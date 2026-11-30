@@ -5,6 +5,7 @@ import { env } from 'cloudflare:workers';
 import Link from 'next/link';
 import { Metadata } from 'next';
 import { notFound } from 'next/navigation';
+import { headers } from 'next/headers';
 import { ChevronLeft } from 'lucide-react';
 import MatchesClientView from '@/app/components/MatchesClientView';
 import { listPostgresMatchesWindow, getPostgresTeamForm } from '@/lib/adapters/postgres-matches';
@@ -15,6 +16,23 @@ export const metadata: Metadata = {
 };
 
 export default async function AllMatchesPage({ searchParams }: { searchParams: { team?: string } }) {
+  const requestHeaders = await headers();
+  const requestHost = (requestHeaders.get('x-forwarded-host') || requestHeaders.get('host') || '')
+    .split(',')[0].trim().toLowerCase().split(':')[0];
+  const bindings = env as unknown as Record<string, unknown>;
+  const environment = typeof bindings.FACTSPORT_ENVIRONMENT === 'string'
+    ? bindings.FACTSPORT_ENVIRONMENT : process.env.FACTSPORT_ENVIRONMENT || '';
+  const rawPrivateHost = typeof bindings.FACTSPORT_PRIVATE_PRODUCT_HOST === 'string'
+    ? bindings.FACTSPORT_PRIVATE_PRODUCT_HOST : process.env.FACTSPORT_PRIVATE_PRODUCT_HOST || '';
+  let privateHost = '';
+  try {
+    privateHost = new URL(rawPrivateHost.includes('://') ? rawPrivateHost : `https://${rawPrivateHost}`)
+      .hostname.toLowerCase();
+  } catch {
+    privateHost = '';
+  }
+  const showFreePlayInvitation = environment === 'production' &&
+    requestHost === 'factsport.com' && privateHost === 'predict.factsport.com';
   const resolvedParams = await searchParams;
   const teamFilter = resolvedParams?.team || null;
   let validMatches: any[] = [];
@@ -84,6 +102,24 @@ export default async function AllMatchesPage({ searchParams }: { searchParams: {
           <p className="text-[9px] md:text-[10px] text-slate-400 font-bold uppercase tracking-widest mt-0.5">Fixtures, Results & Tables</p>
         </div>
       </div>
+      {showFreePlayInvitation && (
+        <section aria-labelledby="free-play-title" className="mx-auto my-5 grid max-w-5xl items-center gap-5 overflow-hidden rounded-3xl border border-blue-900/10 bg-gradient-to-br from-[#0a1428] via-[#102854] to-[#0c4774] px-5 py-6 text-white shadow-xl md:grid-cols-[1fr_220px] md:px-8">
+          <div>
+            <p className="text-[10px] font-black uppercase tracking-[.2em] text-cyan-300">A separate free-play experience</p>
+            <h2 id="free-play-title" className="mt-2 text-2xl font-black tracking-tight md:text-3xl">Make your call on the match.</h2>
+            <p className="mt-2 max-w-2xl text-sm leading-6 text-blue-100">Try FactSport’s free predictions on the dedicated Predict site. No entry fee, stake, or prize; browsing needs no account or email. Email is requested only when you submit your first prediction.</p>
+            <a href="https://predict.factsport.com/free-play" rel="nofollow noopener noreferrer" className="mt-5 inline-flex min-h-11 items-center justify-center rounded-xl bg-cyan-300 px-5 text-sm font-black text-[#0a1428] transition hover:bg-cyan-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white motion-reduce:transition-none">
+              Explore free play <span aria-hidden="true" className="ml-2">→</span>
+            </a>
+          </div>
+          <div aria-hidden="true" className="relative mx-auto hidden h-36 w-52 -rotate-3 rounded-[2rem] border border-cyan-200/30 bg-emerald-500/10 shadow-[0_20px_60px_rgba(34,211,238,.13)] md:block">
+            <div className="absolute inset-3 rounded-[1.5rem] border border-white/30" />
+            <div className="absolute left-1/2 top-3 h-[calc(100%-24px)] border-l border-white/25" />
+            <div className="absolute left-1/2 top-1/2 h-12 w-12 -translate-x-1/2 -translate-y-1/2 rounded-full border border-white/30" />
+            <div className="absolute -right-2 top-1/2 h-4 w-4 -translate-y-1/2 rounded-full bg-white shadow-[0_0_20px_rgba(255,255,255,.55)]" />
+          </div>
+        </section>
+      )}
       <MatchesClientView initialMatches={validMatches} teamFilter={teamFilter} teamFormArray={teamFormArray} />
     </div>
   );

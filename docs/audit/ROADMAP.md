@@ -1,12 +1,3 @@
-Warning: truncated output (original token count: 18620)
-Total output lines: 463
-
-Warning: truncated output (original token count: 36580)
-Total output lines: 778
-
-Warning: truncated output (original token count: 29058)
-Total output lines: 728
-
 # Factsport modernization — master roadmap
 Status: V2 refactor active; full clean-start database migration chain applied to factsport_v2 on 2026-11-18; broader Media/Prediction acceptance and production remain open | Repository: MketyDigital/Factsport | Branch: refactor/factsport-v2
 Updated: 2026-11-21
@@ -327,3 +318,12 @@ The owner-directed Media/TV-first release sequence continues to preserve the cur
 - The public match page emitted `https://schema.org/EventLive` for live matches, but Schema.org's `EventStatusType` currently defines EventCancelled, EventMovedOnline, EventPostponed, EventRescheduled, and EventScheduled; `EventLive` is not a supported member.
 - Match JSON-LD now adds only recognized cancellation/postponement/reschedule statuses, omits the status field for ordinary/live/completed matches, and uses the shared script-safe JSON-LD serializer to prevent match names or venue strings from ending the script element.
 - This is a source-level SEO/security correction. Exact-head type/build, structured-data validator, crawler and staging acceptance remain open; no production change occurred.
+
+
+## M109 — Media invitation to the free-play experience (2026-11-30)
+
+- Added a free-only invitation on `/matches`, gated to the exact production Media host and exact configured Predict host. The route is already excluded from AdSense eligibility; homepage and news/article routes that may carry ads do not receive the invitation.
+- Added a private-host-only, noindex free-play landing, rules and privacy pages. Submission consent now points to these notices and stores a new rules version. The private Predict homepage shortcut routes through the free-play explanation.
+- Google publisher rules include links as page content, so `nofollow` and a separate host do not guarantee AdSense eligibility. This is a scoped product entry point, not an approval claim. No ads were enabled.
+- Anonymous submission API/database feature flag, migration/runtime acceptance, precise published privacy contact/retention details, and publisher/legal review remain gates. No production operation occurred.
+- Source files and rollback details are recorded in `docs/audit/handoffs/M109-MEDIA-TO-FREE-PLAY-INVITATION.md`. No tests, build or staging deploy have been run for this source checkpoint; exact-head release verification remains open.

@@ -173,7 +173,7 @@ export default function PublicPredictionSubmit({ matchId, matchDate, homeTeam, a
               <label className="flex items-start gap-2 text-xs text-slate-700">
                 <input type="checkbox" required checked={acceptRules}
                   onChange={event => setAcceptRules(event.target.checked)} className="mt-0.5" />
-                <span>I have read and accept the Factsport <a href="/how-to-play" target="_blank" rel="noreferrer" className="underline">free prediction rules</a> and <a href="/privacy-policy" target="_blank" rel="noreferrer" className="underline">privacy notice</a>.</span>
+                <span>I have read and accept the Factsport <a href="/free-play/rules" target="_blank" rel="noopener noreferrer" className="underline">free prediction rules</a> and <a href="/free-play/privacy" target="_blank" rel="noopener noreferrer" className="underline">privacy notice</a>.</span>
               </label>
               <label className="flex items-start gap-2 text-xs text-slate-700">
                 <input type="checkbox" checked={marketingOptIn}

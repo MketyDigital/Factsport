@@ -239,7 +239,7 @@ function PredictionEntryPage() {
         <p className="mt-4 max-w-lg text-sm leading-6 text-slate-300 md:text-base">
           Play free predictions without an account, or sign in to your central Predict account for member features.
         </p>
-        <Link href="/matches" className="group mt-8 flex min-h-24 items-center justify-between overflow-hidden rounded-2xl border border-cyan-300/25 bg-gradient-to-r from-blue-700/70 to-cyan-500/20 p-5 shadow-[0_12px_50px_rgba(0,180,255,.14)] transition duration-300 hover:-translate-y-1 hover:border-cyan-200/70 hover:shadow-[0_18px_55px_rgba(0,180,255,.24)]">
+        <Link href="/free-play" className="group mt-8 flex min-h-24 items-center justify-between overflow-hidden rounded-2xl border border-cyan-300/25 bg-gradient-to-r from-blue-700/70 to-cyan-500/20 p-5 shadow-[0_12px_50px_rgba(0,180,255,.14)] transition duration-300 hover:-translate-y-1 hover:border-cyan-200/70 hover:shadow-[0_18px_55px_rgba(0,180,255,.24)]">
           <span><span className="block text-lg font-black">Explore free predictions</span><span className="mt-1 block text-xs text-blue-100">Pick a fixture and submit when you’re ready.</span></span>
           <span aria-hidden="true" className="text-3xl transition-transform duration-300 group-hover:translate-x-1">⚽</span>
         </Link>

@@ -18,9 +18,9 @@ export const runtime = 'edge';
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
 
-const RULES_VERSION = 'free-prediction-v1';
+const RULES_VERSION = 'free-prediction-v2';
 const RULES_ACCEPTANCE_TEXT =
-  'I have read and accept the Factsport free prediction rules and privacy notice.';
+  'I have read and accept the Factsport free prediction rules and privacy notice, version 2.';
 const MARKETING_CONSENT_VERSION = 'factsport-email-marketing-v1';
 const MARKETING_CONSENT_TEXT =
   'Yes, email me Factsport product updates and offers. I understand I can unsubscribe at any time.';
