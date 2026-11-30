@@ -28,7 +28,9 @@ Google publisher-policy guidance treats page content as including links to other
 
 ## Verification, operations and rollback
 
-- `git diff --check` only; no tests, dependency installation, build, staging deploy, production deploy, DNS change, database write, provider setup or AdSense change was performed for this checkpoint.
+- The exact M109 source head `24e8822ad36de4ac107754bec88ecdc6e053c872` passed isolated verification run [46386633144](https://github.com/MketyDigital/Factsport/actions/runs/46386633144), including the engine regression suite, TypeScript, anonymous-prediction/consent contract, migration inventory and critical Media source checks.
+- The following M110 head also passed the native Worker build and protected staging deny-by-default deployment checks; see [46387194429](https://github.com/MketyDigital/Factsport/actions/runs/46387194429) and [46387194454](https://github.com/MketyDigital/Factsport/actions/runs/46387194454). This later run includes M109 source but does not exercise the real free-play first-submit/browser journey.
+- `git diff --check` passed locally. No production deploy, DNS change, database write, provider setup or AdSense change was performed.
 - Rollback is to revert this checkpoint's source commit, removing the `/matches` invitation and the new free-play information routes. Keep the prior submission rules version available for audit; do not overwrite accepted version history.
 - Next: verify these routes on protected staging and exact host bindings; confirm the private landing, match browse, first-submit/email, cookie, optional marketing, rule acceptance and fail-closed database/API paths. Then continue P3/M74 Media completeness and review all source handoffs against the release checklist.
 

@@ -17,7 +17,8 @@
 
 ## Verification and release limits
 
-- `git diff --check` is the only local check for this source checkpoint. No tests, build, provider call, staging deploy, production deploy, database write, DNS change, D1 operation or billing change was performed.
+- Exact source head `f0908a47fa5bfe8b0d1085d45d299295b52b1632` passed the engine regression suite and TypeScript in isolated verification [46387194290](https://github.com/MketyDigital/Factsport/actions/runs/46387194290), the native Worker build [46387194429](https://github.com/MketyDigital/Factsport/actions/runs/46387194429), and protected Cloudflare staging deploy/deny-by-default checks [46387194454](https://github.com/MketyDigital/Factsport/actions/runs/46387194454).
+- `git diff --check` passed locally. The pipeline does not prove browser polling against a real live fixture, exact binding/flag agreement, cache behavior under load, 3-second match-detail freshness or full UI/mobile acceptance. No production deploy, database write, DNS change, D1 operation or billing change was performed.
 - Protected staging must prove the feature flag/binding pair, canonical UUID requests, fresh ESPN response, stale fallback behavior, and cache/load budget with representative live fixtures. The old Worker may remain deployed for the current live product until an approved cutover; this change only removes the V2 browser's direct dependency.
 - Rollback: revert this source commit. Do not restore a cross-origin client URL as a runtime workaround; if the V2 path is unavailable, the page should keep the last canonical snapshot and surface monitoring/acceptance gaps.
 

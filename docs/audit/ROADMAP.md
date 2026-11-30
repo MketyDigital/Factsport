@@ -326,7 +326,7 @@ The owner-directed Media/TV-first release sequence continues to preserve the cur
 - Added a private-host-only, noindex free-play landing, rules and privacy pages. Submission consent now points to these notices and stores a new rules version. The private Predict homepage shortcut routes through the free-play explanation.
 - Google publisher rules include links as page content, so `nofollow` and a separate host do not guarantee AdSense eligibility. This is a scoped product entry point, not an approval claim. No ads were enabled.
 - Anonymous submission API/database feature flag, migration/runtime acceptance, precise published privacy contact/retention details, and publisher/legal review remain gates. No production operation occurred.
-- Source files and rollback details are recorded in `docs/audit/handoffs/M109-MEDIA-TO-FREE-PLAY-INVITATION.md`. No tests, build or staging deploy have been run for this source checkpoint; exact-head release verification remains open.
+- Exact M109 head passed isolated verification run `46386633144`; the following M110 head passed regression/TypeScript, native Worker build and protected staging deploy/deny-by-default runs `46387194290`, `46387194429`, and `46387194454`. These do not complete browser free-play acceptance or publisher approval. Source and rollback details are recorded in `docs/audit/handoffs/M109-MEDIA-TO-FREE-PLAY-INVITATION.md`.
 
 
 ## M110 — Match browser uses the canonical V2 live reader (2026-11-30)
@@ -334,4 +334,4 @@ The owner-directed Media/TV-first release sequence continues to preserve the cur
 - Removed the last known direct `live-api.factsport.com` polling call from the V2 public match browser. It now uses the same-origin canonical match endpoint through the shared deduplicating fetcher, with stale DB fallback protection.
 - Preserved the 8-second refresh cadence and current UI state handling. The V2 fast-live feature flag remains explicit; if disabled or unavailable, the page retains its initial snapshot instead of falling back to the legacy cross-origin Worker.
 - Exact binding/flag agreement, live fixture accuracy, CDN cache behavior, request load and browser runtime remain unverified. No legacy Worker, D1, DB, DNS or production deployment was changed.
-- Source details are recorded in `docs/audit/handoffs/M110-MATCH-BROWSER-CANONICAL-LIVE-READ.md`. No tests, build or staging deploy have been run for this checkpoint.
+- Exact head `f0908a47fa5bfe8b0d1085d45d299295b52b1632` passed regression/TypeScript, native Worker build and protected staging deploy/deny-by-default runs `46387194290`, `46387194429`, and `46387194454`. Real live-match browser freshness, CDN cache/load behavior and all-pages visual review remain open. Source details are recorded in `docs/audit/handoffs/M110-MATCH-BROWSER-CANONICAL-LIVE-READ.md`.
