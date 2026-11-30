@@ -5,7 +5,6 @@ import { env } from 'cloudflare:workers';
 import Link from 'next/link';
 import { Metadata } from 'next';
 import { notFound } from 'next/navigation';
-import { headers } from 'next/headers';
 import { ChevronLeft } from 'lucide-react';
 import MatchesClientView from '@/app/components/MatchesClientView';
 import { listPostgresMatchesWindow, getPostgresTeamForm } from '@/lib/adapters/postgres-matches';
@@ -16,13 +15,6 @@ export const metadata: Metadata = {
 };
 
 export default async function AllMatchesPage({ searchParams }: { searchParams: { team?: string } }) {
-  const configuredHost = (process.env.FACTSPORT_PRIVATE_PRODUCT_HOST || '').trim().toLowerCase();
-  const requestHeaders = await headers();
-  const requestHost = (requestHeaders.get('x-forwarded-host') || requestHeaders.get('host') || '')
-    .split(',')[0].trim().toLowerCase().split(':')[0];
-  const bindings = env as unknown as Record<string, unknown>;
-  const isStagingHost = bindings.FACTSPORT_ENVIRONMENT === 'staging' && /^factsport-v2-staging\.[a-z0-9-]+\.workers\.dev$/i.test(requestHost);
-  const isPredictionHost = (!!configuredHost && requestHost === configuredHost) || isStagingHost;
   const resolvedParams = await searchParams;
   const teamFilter = resolvedParams?.team || null;
   let validMatches: any[] = [];
@@ -92,7 +84,7 @@ export default async function AllMatchesPage({ searchParams }: { searchParams: {
           <p className="text-[9px] md:text-[10px] text-slate-400 font-bold uppercase tracking-widest mt-0.5">Fixtures, Results & Tables</p>
         </div>
       </div>
-      <MatchesClientView initialMatches={validMatches} teamFilter={teamFilter} teamFormArray={teamFormArray} showAds={!isPredictionHost} />
+      <MatchesClientView initialMatches={validMatches} teamFilter={teamFilter} teamFormArray={teamFormArray} />
     </div>
   );
 }

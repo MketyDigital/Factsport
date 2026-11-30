@@ -4,7 +4,6 @@ import { ChevronDown, Search, X, Calendar as CalendarIcon, Trophy, CheckCircle, 
 import Link from 'next/link';
 import CompactMatchRow from '@/app/components/CompactMatchRow';
 import { useSmartInterval } from '@/app/hooks/useSmartInterval';
-import AdsterraStandardBanner from '@/app/components/AdsterraStandardBanner';
 
 const PRIORITY_LEAGUES = ['Premier League', 'La Liga', 'Bundesliga', 'Serie A', 'Ligue 1', 'Champions League'];
 const FINISHED_STATUSES = ['FT', 'FINISHED', 'POST', 'ENDED', 'FULL TIME', 'AET', 'PEN', 'AWARDED', 'ABD'];
@@ -14,7 +13,7 @@ const getLocalYMD = (dateInput: string | Date | number) => {
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
 
-export default function MatchesClientView({ initialMatches, teamFilter, teamFormArray, showAds = true }: { initialMatches: any[], teamFilter?: string | null, teamFormArray?: string[], showAds?: boolean }) {
+export default function MatchesClientView({ initialMatches, teamFilter, teamFormArray }: { initialMatches: any[], teamFilter?: string | null, teamFormArray?: string[] }) {
     const [liveMatches, setLiveMatches] = useState(initialMatches);
     const [selectedLeague, setSelectedLeague] = useState<string>('All'); 
     const [activeTab, setActiveTab] = useState<'fixtures' | 'results'>('fixtures');
@@ -263,7 +262,6 @@ export default function MatchesClientView({ initialMatches, teamFilter, teamForm
                             );
                         })
                     )}
-                    {showAds && <AdsterraStandardBanner />}
                 </div>
             </div>
         );
@@ -341,7 +339,6 @@ export default function MatchesClientView({ initialMatches, teamFilter, teamForm
                         </div>
                     )}
                 </div>
-                {showAds && <AdsterraStandardBanner />}
             </div>
         );
     };
