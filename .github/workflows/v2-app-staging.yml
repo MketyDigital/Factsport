@@ -340,6 +340,14 @@ jobs:
             exit 1
           }
           echo "Factsport staging /search page: newsroom search form rendered."
+          SEARCH_QUERY_STATUS="$(curl --silent --show-error --max-time 30 \
+            -o /tmp/factsport-staging-search-results.html -w '%{http_code}' \
+            -H "x-factsport-staging-token: $FACTSPORT_STAGING_TOKEN" "$BASE/search?q=football")"
+          [ "$SEARCH_QUERY_STATUS" = "200" ] && grep -q 'Search results' /tmp/factsport-staging-search-results.html || {
+            echo "::error::Protected newsroom search query did not render results (HTTP $SEARCH_QUERY_STATUS)."
+            exit 1
+          }
+          echo "Factsport staging /search?q=football: PostgreSQL search query rendered."
 
           ARTICLE_OG_DATA="$(node -e 'process.stdout.write(Buffer.from(JSON.stringify({type:"article",title:"Factsport staging article preview",summary:"A safe editorial share-card smoke check.",category:"Football"})).toString("base64url"))')"
           ARTICLE_OG_STATUS="$(curl --silent --show-error --max-time 25 \
