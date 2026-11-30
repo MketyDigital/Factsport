@@ -341,4 +341,12 @@ The owner-directed Media/TV-first release sequence continues to preserve the cur
 
 - Added a reusable, accessible share action to match details, using their canonical URL and existing result/lineup/versus Open Graph preview. Hardened the same action used by news articles with a clipboard fallback and status feedback.
 - Existing M83 image generation remains the social preview mechanism; this adds the missing in-product match sharing affordance without fabricating match imagery or changing provider data.
-- Source handoff: `docs/audit/handoffs/M111-MATCH-CENTRE-SHARE-UX.md`. CI, real mobile/desktop share, screen-reader, crawler and screenshot review remain pending.
+- Exact source head `f785e62c14647285af5416b7150bb0be40a84db8` passed isolated verification `46396366504`, native Worker build `46396366443` and protected staging deploy/deny-by-default `46396366553`. Real mobile/desktop share, screen-reader, crawler and screenshot review remain pending. Source handoff: `docs/audit/handoffs/M111-MATCH-CENTRE-SHARE-UX.md`.
+
+
+## M112 — Public newsroom search (2026-11-30)
+
+- Implemented a public GET search flow over published newsroom items, with bounded pagination and no autocomplete request load. Added a visible Search item in Media navigation.
+- The server-only adapter searches the published PostgreSQL editorial view for title, summary, category and tags; it does not query drafts, private records or the legacy DB in production. Search results are noindex and outside the ad inventory.
+- No search index was added. Isolated staging must measure query latency/plan against the real schema and corpus before declaring search production-ready. Browser/accessibility acceptance and CI remain pending.
+- Source handoff: `docs/audit/handoffs/M112-PUBLIC-NEWS-SEARCH.md`.

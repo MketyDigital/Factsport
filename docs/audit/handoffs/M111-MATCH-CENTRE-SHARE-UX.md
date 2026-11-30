@@ -1,8 +1,8 @@
 # M111 — Match-center share control
 
-**Date:** 2026-11-30  
-**Branch:** `refactor/factsport-v2`  
-**Status:** source change prepared; CI and browser acceptance pending.
+**Date:** 2026-11-30
+**Branch:** `refactor/factsport-v2`
+**Status:** source passed CI and protected staging deployment checks; browser acceptance pending.
 
 ## Scope
 
@@ -17,7 +17,8 @@ M83 provides data-driven Open Graph cards for completed results and verified sta
 
 ## Verification and limits
 
-- `git diff --check` passed locally. No tests or build have been run for this source checkpoint yet; the branch CI is expected to run after publishing.
+- Exact source head `f785e62c14647285af5416b7150bb0be40a84db8` passed isolated verification [46396366504](https://github.com/MketyDigital/Factsport/actions/runs/46396366504), native Worker build [46396366443](https://github.com/MketyDigital/Factsport/actions/runs/46396366443), and protected staging deploy/deny-by-default [46396366553](https://github.com/MketyDigital/Factsport/actions/runs/46396366553).
+- `git diff --check` passed locally. The CI checks do not exercise the browser share sheet, clipboard permissions or screen-reader feedback.
 - The existing M83 staging renderer smoke confirms PNG signature and 1200×630 dimensions with synthetic data, not visual quality, real provider accuracy, or production crawler reachability. This change does not alter OG metadata or generate images.
 - Browser acceptance still needs to cover the mobile native share sheet, desktop clipboard success/failure, keyboard activation, screen-reader feedback, and the real article/match preview URLs.
 - No Ads, production route, DNS, database, media assets or provider configuration changed.

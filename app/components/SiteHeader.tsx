@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { CalendarDays, Home, Newspaper, PlayCircle, Radio, Table2, Trophy } from 'lucide-react';
+import { CalendarDays, Home, Newspaper, PlayCircle, Radio, Search, Table2, Trophy } from 'lucide-react';
 
 const mediaNavigation = [
   { href: '/', label: 'Home', icon: Home },
@@ -11,6 +11,7 @@ const mediaNavigation = [
   { href: '/standings', label: 'Standings', icon: Table2 },
   { href: '/tournaments', label: 'Leagues', icon: Trophy },
   { href: '/news', label: 'News', icon: Newspaper },
+  { href: '/search', label: 'Search', icon: Search },
   { href: '/highlights', label: 'Highlights', icon: PlayCircle },
 ] as const;
 

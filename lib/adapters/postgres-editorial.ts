@@ -72,6 +72,32 @@ export async function listPublicEditorialArticles(input: {
   });
 }
 
+export async function searchPublicEditorialArticles(input: {
+  query: string; limit?: number; offset?: number;
+}) {
+  const rawQuery = typeof input.query === 'string' ? input.query.trim() : '';
+  const query = rawQuery.replace(/[%_\\]/g, ' ').replace(/\s+/g, ' ').slice(0, 100).trim();
+  const limit = input.limit ?? 30;
+  const offset = input.offset ?? 0;
+  if (!query) return [];
+  if (!Number.isInteger(limit) || limit < 1 || limit > 50) throw new Error('Invalid editorial search page size');
+  if (!Number.isInteger(offset) || offset < 0 || offset > 5000) throw new Error('Invalid editorial search offset');
+  const pattern = `%${query}%`;
+  return withFactsportPostgres(async sql => sql`
+    SELECT id, slug, title, excerpt, category, tags, published_at,
+           hero_media_key, hero_media_content_type, hero_media_alt_text,
+           count(*) OVER()::integer AS total_count
+    FROM public.public_editorial_articles
+    WHERE title ILIKE ${pattern}
+       OR coalesce(excerpt, '') ILIKE ${pattern}
+       OR coalesce(category, '') ILIKE ${pattern}
+       OR coalesce(tags::text, '') ILIKE ${pattern}
+    ORDER BY CASE WHEN title ILIKE ${pattern} THEN 0 ELSE 1 END,
+             published_at DESC, id DESC
+    LIMIT ${limit} OFFSET ${offset}
+  `);
+}
+
 export async function getPublicEditorialArticle(slug: string): Promise<PublicEditorialArticle | null> {
   if (!slug || slug.length > 240 || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) return null;
   return withFactsportPostgres(async sql => {
