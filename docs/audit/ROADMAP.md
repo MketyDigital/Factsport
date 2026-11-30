@@ -348,5 +348,5 @@ The owner-directed Media/TV-first release sequence continues to preserve the cur
 
 - Implemented a public GET search flow over published newsroom items, with bounded pagination and no autocomplete request load. Added a visible Search item in Media navigation.
 - The server-only adapter searches the published PostgreSQL editorial view for title, summary, category and tags; it does not query drafts, private records or the legacy DB in production. Search results are noindex and outside the ad inventory.
-- No search index was added. Isolated staging must measure query latency/plan against the real schema and corpus before declaring search production-ready. Browser/accessibility acceptance and CI remain pending.
+- Exact head `a546f0be2f1be8ad6639931ddbe934fe1d5780ee` passed isolated verification `46397217208`, native Worker build `46397217156`, and protected staging deploy/deny-by-default `46397217247`. No search index was added. Isolated staging must measure query latency/plan against the real schema and corpus before declaring search production-ready; browser/accessibility acceptance remains open.
 - Source handoff: `docs/audit/handoffs/M112-PUBLIC-NEWS-SEARCH.md`.

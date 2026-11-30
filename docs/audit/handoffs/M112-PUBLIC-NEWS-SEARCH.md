@@ -2,7 +2,7 @@
 
 **Date:** 2026-11-30
 **Branch:** `refactor/factsport-v2`
-**Status:** source change prepared; exact-head CI, DB performance and browser acceptance pending.
+**Status:** exact-head CI and protected staging checks passed; DB performance and browser acceptance pending.
 
 ## Gap
 
@@ -24,7 +24,8 @@ The P3/M8 media parity plan explicitly includes search, but the public navigatio
 
 ## Verification and rollback
 
-- No test or build has been run for this source checkpoint yet; branch CI should run after publishing.
+- Exact head `a546f0be2f1be8ad6639931ddbe934fe1d5780ee` passed isolated verification [46397217208](https://github.com/MketyDigital/Factsport/actions/runs/46397217208), native Worker build [46397217156](https://github.com/MketyDigital/Factsport/actions/runs/46397217156), and protected staging deployment/deny-by-default [46397217247](https://github.com/MketyDigital/Factsport/actions/runs/46397217247).
+- These checks prove source contracts and successful deployment, not search correctness/latency against the live staging database or browser navigation/accessibility. `git diff --check` passed locally.
 - Rollback: revert the search route, navigation link and adapter method. No database or production configuration change is required.
 
 ## Status
