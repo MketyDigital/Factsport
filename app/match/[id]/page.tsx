@@ -145,7 +145,16 @@ export async function generateMetadata({ params, searchParams }: Props, parent: 
     const hasValidFinalScore = Number.isSafeInteger(hScore) && (hScore as number) >= 0 &&
         Number.isSafeInteger(aScore) && (aScore as number) >= 0;
 
-    const ogDataObj = isFinished && hasValidFinalScore
+    const ogDataObj = isLive
+        ? {
+            type: 'live',
+            home: match.home_team,
+            away: match.away_team,
+            league: match.league,
+            homeScore: hScore,
+            awayScore: aScore,
+        }
+        : isFinished && hasValidFinalScore
         ? {
             type: 'result',
             home: match.home_team,

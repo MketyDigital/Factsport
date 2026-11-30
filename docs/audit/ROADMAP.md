@@ -357,3 +357,11 @@ The owner-directed Media/TV-first release sequence continues to preserve the cur
 - Extended the protected Cloudflare staging workflow to request `/search` and verify the search form, and to assert that the match-detail page renders the share action.
 - Exact head `868e69fd684c672bf5c176f595fa2cc35ffa12df` passed isolated verification `46398059901` and protected staging `46398059849`; staging logs confirm the `/search` form and match-share assertions passed. Follow-up exact head `9a09df4806011cb51199bfd200077faeecabd0e1` passed the protected `/search?q=football` query assertion (`46398889171`). Relevance, query performance and browser share behavior remain open.
 - These are route-render smoke checks only. Search query correctness/performance, mobile share/clipboard behavior, screenshot review and social-crawler metadata remain separate acceptance work. No production route, DNS, data, provider or ad configuration changed. Handoff: `docs/audit/handoffs/M113-MEDIA-ROUTE-ACCEPTANCE-SMOKE.md`.
+
+
+## M114 — Live-match social preview card (2026-11-30)
+
+- Added a dedicated live-match Open Graph/Twitter image using only the match's supplied team names, league and integer scores. Unknown scores render as dashes; the template does not infer a score or fetch remote crests.
+- Match metadata now selects the live template when the existing canonical match status is live. Final-result, full-lineup, standings, article and generic upcoming-match templates remain separate.
+- Extended protected staging smoke to request a live card with one missing score and verify the response is a 1200×630 PNG. This confirms renderer output and dimensions, not visual design quality or public crawler delivery.
+- Source handoff: `docs/audit/handoffs/M114-LIVE-MATCH-SHARE-CARD.md`. Mobile screenshots, accessibility, public OG crawler compatibility, full M74 coverage and release gates remain open. No production route, DNS, database or provider settings changed.

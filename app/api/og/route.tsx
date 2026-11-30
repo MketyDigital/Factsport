@@ -308,6 +308,55 @@ export async function GET(req: NextRequest) {
 
     const parsedData = decodeBase64Safe(dataParam);
 
+    // Live share cards use only the supplied match snapshot. Missing scores
+    // remain unknown; the renderer never infers a 0–0 result or fetches logos.
+    if (parsedData.type === 'live') {
+      const validScore = (value: unknown) => Number.isSafeInteger(value) && Number(value) >= 0;
+      const homeScore = validScore(parsedData.homeScore) ? String(parsedData.homeScore) : '–';
+      const awayScore = validScore(parsedData.awayScore) ? String(parsedData.awayScore) : '–';
+      const home = shortTeamName(parsedData.home, 'HOME').slice(0, 18);
+      const away = shortTeamName(parsedData.away, 'AWAY').slice(0, 18);
+      const league = cleanText(parsedData.league || 'FOOTBALL').slice(0, 28);
+      const homeNameSize = home.length > 13 ? 28 : 36;
+      const awayNameSize = away.length > 13 ? 28 : 36;
+      return new ImageResponse(
+        (
+          <div style={{
+            width: 1200, height: 630, display: 'flex', flexDirection: 'column',
+            justifyContent: 'space-between', padding: '58px 72px',
+            color: '#fff', fontFamily: 'Arial, sans-serif',
+            background: 'linear-gradient(140deg, #071226 0%, #102b57 58%, #07556a 100%)',
+          }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <span style={{ display: 'flex', color: '#facc15', fontSize: 28, fontWeight: 900, letterSpacing: 5 }}>FACTSPORT</span>
+              <span style={{ display: 'flex', color: '#dbeafe', fontSize: league.length > 20 ? 16 : 20, fontWeight: 800, letterSpacing: 2 }}>{league}</span>
+            </div>
+            <div style={{
+              display: 'flex', flexDirection: 'column', alignItems: 'center',
+              justifyContent: 'center', gap: 28, padding: '42px',
+              borderRadius: 32, background: 'linear-gradient(145deg, #0b213f 0%, #081a34 65%, #0a2d3b 100%)',
+              border: '1px solid #31537d', boxShadow: '0 24px 50px rgba(0,0,0,.28)',
+            }}>
+              <span style={{ display: 'flex', alignItems: 'center', gap: 12, color: '#fda4af', fontSize: 22, fontWeight: 900, letterSpacing: 5 }}>
+                <span style={{ display: 'flex', width: 13, height: 13, borderRadius: 20, background: '#fb4056' }} /> LIVE MATCH
+              </span>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', gap: 28 }}>
+                <span style={{ display: 'flex', flex: 1, justifyContent: 'flex-end', textAlign: 'right', fontSize: homeNameSize, lineHeight: 1.1, fontWeight: 900 }}>{home}</span>
+                <span style={{ display: 'flex', padding: '16px 30px', borderRadius: 22, background: '#10264a', border: '2px solid #31537d', color: '#fff', fontSize: 78, fontWeight: 900, letterSpacing: 4 }}>{homeScore} - {awayScore}</span>
+                <span style={{ display: 'flex', flex: 1, textAlign: 'left', fontSize: awayNameSize, lineHeight: 1.1, fontWeight: 900 }}>{away}</span>
+              </div>
+              <span style={{ display: 'flex', color: '#9fc9ec', fontSize: 18, fontWeight: 700, letterSpacing: 3 }}>LIVE COVERAGE · MATCH CENTRE</span>
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', color: '#cbd5e1', fontSize: 21 }}>
+              <span>FOLLOW THE MATCH</span>
+              <span>factsport.com</span>
+            </div>
+          </div>
+        ),
+        { width: 1200, height: 630 },
+      );
+    }
+
     // M74: standings league share card, layered 2.5D-style typography.
     // This is intentionally a league preview, not a fabricated ranking.
     if (parsedData.type === 'standings') {

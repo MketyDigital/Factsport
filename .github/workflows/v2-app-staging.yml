@@ -375,6 +375,19 @@ jobs:
           node -e 'const fs=require("fs"); const b=fs.readFileSync("/tmp/factsport-result-og.png"); if (b.length < 24 || b.toString("hex",0,4) !== "89504e47" || b.readUInt32BE(16) !== 1200 || b.readUInt32BE(20) !== 630) throw new Error("Result OG PNG must be 1200x630")'
           echo "Factsport staging result share card: complete-score renderer returned 1200x630 PNG."
 
+          LIVE_OG_DATA="$(node -e 'process.stdout.write(Buffer.from(JSON.stringify({type:"live",home:"Home Club",away:"Away Club",league:"Premier League",homeScore:null,awayScore:1})).toString("base64url"))')"
+          LIVE_OG_STATUS="$(curl --silent --show-error --max-time 25 \
+            -D /tmp/factsport-live-og.headers \
+            -o /tmp/factsport-live-og.png -w '%{http_code}' \
+            -H "x-factsport-staging-token: $FACTSPORT_STAGING_TOKEN" \
+            "$BASE/api/og?data=$LIVE_OG_DATA")"
+          [ "$LIVE_OG_STATUS" = "200" ] && grep -Eiq '^content-type:[[:space:]]*image/png' /tmp/factsport-live-og.headers && [ -s /tmp/factsport-live-og.png ] || {
+            echo "::error::Authorized Factsport live-match share card did not return a PNG (HTTP $LIVE_OG_STATUS)."
+            exit 1
+          }
+          node -e 'const fs=require("fs"); const b=fs.readFileSync("/tmp/factsport-live-og.png"); if (b.length < 24 || b.toString("hex",0,4) !== "89504e47" || b.readUInt32BE(16) !== 1200 || b.readUInt32BE(20) !== 630) throw new Error("Live match OG PNG must be 1200x630")'
+          echo "Factsport staging live-match share card: unknown score retained and 1200x630 PNG returned."
+
           LINEUP_OG_DATA="$(node -e 'const homeXI=Array.from({length:11},(_,i)=>({name:"Home Player "+(i+1),is_starter:true})); const awayXI=Array.from({length:11},(_,i)=>({name:"Away Player "+(i+1),is_starter:true})); process.stdout.write(Buffer.from(JSON.stringify({type:"lineups",home:"Home Club",away:"Away Club",homeFormation:"4-3-3",awayFormation:"4-2-3-1",homeXI,awayXI})).toString("base64url"))')"
           LINEUP_OG_STATUS="$(curl --silent --show-error --max-time 25 \
             -D /tmp/factsport-lineup-og.headers \

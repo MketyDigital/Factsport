@@ -84,6 +84,17 @@ test('standings shares reuse existing 1200x630 OG renderer with controlled leagu
   assert.match(og, /parsedData\.type === 'pitch'/);
 });
 
+test('live match social preview is branded and preserves unknown scores', () => {
+  const page = read('app/match/[id]/page.tsx');
+  const og = read('app/api/og/route.tsx');
+  assert.match(page, /const ogDataObj = isLive[\s\S]*?type: 'live'/);
+  assert.match(page, /homeScore: hScore[\s\S]*?awayScore: aScore/);
+  assert.match(og, /parsedData\.type === 'live'/);
+  assert.match(og, /validScore\(parsedData\.homeScore\) \? String\(parsedData\.homeScore\) : '–'/);
+  assert.match(og, /LIVE MATCH/);
+  assert.match(og, /width: 1200, height: 630/);
+});
+
 
 test('editorial article metadata uses the branded text-only Factsport share renderer', () => {
   const page = read('app/news/[slug]/page.tsx');
