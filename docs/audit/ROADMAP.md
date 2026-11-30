@@ -335,3 +335,10 @@ The owner-directed Media/TV-first release sequence continues to preserve the cur
 - Preserved the 8-second refresh cadence and current UI state handling. The V2 fast-live feature flag remains explicit; if disabled or unavailable, the page retains its initial snapshot instead of falling back to the legacy cross-origin Worker.
 - Exact binding/flag agreement, live fixture accuracy, CDN cache behavior, request load and browser runtime remain unverified. No legacy Worker, D1, DB, DNS or production deployment was changed.
 - Exact head `f0908a47fa5bfe8b0d1085d45d299295b52b1632` passed regression/TypeScript, native Worker build and protected staging deploy/deny-by-default runs `46387194290`, `46387194429`, and `46387194454`. Real live-match browser freshness, CDN cache/load behavior and all-pages visual review remain open. Source details are recorded in `docs/audit/handoffs/M110-MATCH-BROWSER-CANONICAL-LIVE-READ.md`.
+
+
+## M111 — Match-center share control (2026-11-30)
+
+- Added a reusable, accessible share action to match details, using their canonical URL and existing result/lineup/versus Open Graph preview. Hardened the same action used by news articles with a clipboard fallback and status feedback.
+- Existing M83 image generation remains the social preview mechanism; this adds the missing in-product match sharing affordance without fabricating match imagery or changing provider data.
+- Source handoff: `docs/audit/handoffs/M111-MATCH-CENTRE-SHARE-UX.md`. CI, real mobile/desktop share, screen-reader, crawler and screenshot review remain pending.

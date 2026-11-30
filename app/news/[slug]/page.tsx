@@ -222,7 +222,7 @@ export default async function ArticlePage({ params }: { params: { slug: string }
 
                 <div className="mt-12 pt-6 border-t border-slate-200 flex items-center justify-between">
                     <span className="text-xs font-black uppercase tracking-widest text-slate-400">Share Story</span>
-                    <ShareButton title={article.title} slug={article.slug} />
+                    <ShareButton title={article.title} url={`https://factsport.com/news/${article.slug}`} label="Share story" />
                 </div>
 
             </div> 

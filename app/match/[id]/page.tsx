@@ -13,6 +13,7 @@ import { cache } from 'react';
 import { ChevronLeft } from 'lucide-react';
 
 import SecureMatchPlayer from '@/app/components/SecureMatchPlayer';
+import ShareButton from '@/app/components/ShareButton';
 import MatchHeaderClient from '@/app/components/MatchHeaderClient'; 
 import MatchMobileHub from '@/app/components/MatchMobileHub'; 
 import ScoreAxisWidget from '@/app/components/ScoreAxisWidget';
@@ -399,6 +400,13 @@ export default async function MatchDetailsPage({ params, searchParams }: Props) 
           )}
 
           <div className="max-w-4xl mx-auto mt-3 px-2">
+              <div className="mb-3 flex items-center justify-between rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-sm">
+                  <div className="min-w-0">
+                      <p className="truncate text-xs font-black text-slate-900">{dbData.home_team} vs {dbData.away_team}</p>
+                      <p className="mt-0.5 text-[10px] font-semibold uppercase tracking-wide text-slate-500">Share this match centre</p>
+                  </div>
+                  <ShareButton title={`${dbData.home_team} vs ${dbData.away_team} | FactSport Match Centre`} url={`https://factsport.com/match/${dbData.id}`} label="Share match" />
+              </div>
               {!hasWidget ? (
                   <MatchMobileHub matchId={dbData.id} espnId={dbData.espn_id} dbData={clientMatchData} chatEnabled={(env.FACTSPORT_MEDIA_COMMUNITY_BACKEND ?? process.env.FACTSPORT_MEDIA_COMMUNITY_BACKEND) === 'postgres'} />
               ) : (
