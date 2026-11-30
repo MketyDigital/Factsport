@@ -23,6 +23,7 @@ import { getTeamForm } from '@/app/lib/teamForm';
 import { MatchLiveProvider } from '@/app/providers/MatchLiveProvider';
 import GoalRushTicker from '@/app/components/GoalRushTicker';
 import PredictMatchSubmission from '@/app/components/PredictMatchSubmission';
+import { serializeJsonLd } from '@/lib/seo/json-ld';
 
 const sanitizeUrl = (url: string | null | undefined) => {
     if (!url) return null;
@@ -286,6 +287,13 @@ export default async function MatchDetailsPage({ params, searchParams }: Props) 
   const currentStatus = (dbData.status || '').toUpperCase();
   const isFinishedApi = FINISHED_STATUSES.includes(currentStatus);
   const isLive = LIVE_STATUSES.includes(currentStatus);
+  const structuredEventStatus = currentStatus === 'CANCELLED' || currentStatus === 'CANCELED'
+      ? 'EventCancelled'
+      : currentStatus === 'POSTPONED'
+        ? 'EventPostponed'
+        : currentStatus === 'RESCHEDULED'
+          ? 'EventRescheduled'
+          : null;
   
   // Raw media URLs remain server-side; the playback API enforces the unlock time.
   const isUniversallyFinished = isFinishedApi;
@@ -302,7 +310,7 @@ export default async function MatchDetailsPage({ params, searchParams }: Props) 
       name: `${dbData.home_team} vs ${dbData.away_team}`,
       description: `Live scores, H2H stats, and match information for ${dbData.home_team} vs ${dbData.away_team} in the ${dbData.league}.`,
       startDate: new Date(dbData.match_date).toISOString(),
-      eventStatus: isUniversallyFinished ? 'https://schema.org/EventScheduled' : (isLive ? 'https://schema.org/EventLive' : 'https://schema.org/EventScheduled'),
+      ...(structuredEventStatus ? { eventStatus: `https://schema.org/${structuredEventStatus}` } : {}),
       sport: 'Soccer',
       competitor: [
           { '@type': 'SportsTeam', name: dbData.home_team, image: sanitizeUrl(dbData.home_logo) || undefined },
@@ -347,7 +355,7 @@ export default async function MatchDetailsPage({ params, searchParams }: Props) 
 
   return (
     <div className="min-h-screen bg-[#F0F2F5] text-slate-900 pb-24 font-sans">
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(jsonLd) }} />
 
       <GoalRushTicker allMatches={tickerMatches || []} currentMatchId={dbData.id} />
 

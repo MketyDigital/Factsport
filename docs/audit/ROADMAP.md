@@ -320,3 +320,10 @@ The owner-directed Media/TV-first release sequence continues to preserve the cur
 - Legacy private Prediction promotions remain isolated in routes/components already restricted to the private product, including the leaderboard and member dashboard. Their host boundary still needs runtime acceptance; this change does not claim Google approval or alter the private product.
 - This is one AdSense-separation correction, not Media completion. Full route/content parity, editorial and rights review, current account/site approval, robots/sitemap/ads.txt, responsive/accessibility/performance checks, data/provider/runtime acceptance, backup/restore and rollback remain release gates. No Ads code was enabled.
 - Source-only change; no tests, build, staging, or production operation has been run for this checkpoint. Production cutover remains blocked until Media acceptance and rollback evidence pass.
+
+
+## M108 — Media match structured-data status and serialization (2026-11-30)
+
+- The public match page emitted `https://schema.org/EventLive` for live matches, but Schema.org's `EventStatusType` currently defines EventCancelled, EventMovedOnline, EventPostponed, EventRescheduled, and EventScheduled; `EventLive` is not a supported member.
+- Match JSON-LD now adds only recognized cancellation/postponement/reschedule statuses, omits the status field for ordinary/live/completed matches, and uses the shared script-safe JSON-LD serializer to prevent match names or venue strings from ending the script element.
+- This is a source-level SEO/security correction. Exact-head type/build, structured-data validator, crawler and staging acceptance remain open; no production change occurred.
