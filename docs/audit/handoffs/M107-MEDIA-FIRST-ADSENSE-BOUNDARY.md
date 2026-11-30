@@ -1,7 +1,7 @@
 # M107 — Media-first AdSense boundary and delivery order
 
-**Date:** 2026-11-30  
-**Branch:** `refactor/factsport-v2`  
+**Date:** 2026-11-30
+**Branch:** `refactor/factsport-v2`
 **Status:** Source correction made; acceptance and cutover remain open.
 
 ## Owner direction
