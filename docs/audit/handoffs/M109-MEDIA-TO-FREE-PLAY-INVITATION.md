@@ -1,7 +1,7 @@
 # M109 — Media invitation to the free-play experience
 
-**Date:** 2026-11-30  
-**Branch:** `refactor/factsport-v2`  
+**Date:** 2026-11-30
+**Branch:** `refactor/factsport-v2`
 **Status:** source change prepared; exact-head build, CI and staging acceptance are still open. No production cutover.
 
 ## Scope and owner direction

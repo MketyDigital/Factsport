@@ -1,7 +1,7 @@
 # M110 — Match browser uses the canonical V2 live reader
 
-**Date:** 2026-11-30  
-**Branch:** `refactor/factsport-v2`  
+**Date:** 2026-11-30
+**Branch:** `refactor/factsport-v2`
 **Status:** source change prepared; exact-head build, CI and staging acceptance are still open.
 
 ## Finding
