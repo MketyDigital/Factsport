@@ -2,7 +2,7 @@
 
 **Date:** 2026-11-30  
 **Branch:** `refactor/factsport-v2`  
-**Status:** source implementation complete; exact-head CI and protected staging pending.
+**Status:** source implementation and exact-head CI/staging passed; visual/crawler review and full Media release acceptance remain open.
 
 ## Objective
 
@@ -17,8 +17,10 @@ Extend the M74-D social preview set with a finished-match fan MOTM poll card whi
 
 ## Verification and limits
 
-- Pending: regression suite, TypeScript, native Vinext build, protected staging deployment and exact-head renderer smoke.
-- Renderer smoke does not test a live database aggregate, query grants/latency, generated metadata against a public crawler, or visual quality/accessibility.
+- Local regression suite passed: 311 tests; `git diff --check` passed.
+- Exact code head `dbbebe50de934668bfbdaa5e53060d857ddc0455` passed isolated verification [46442982156](https://github.com/MketyDigital/Factsport/actions/runs/46442982156), native Cloudflare/Vinext build [46442982033](https://github.com/MketyDigital/Factsport/actions/runs/46442982033), and protected staging [46442982041](https://github.com/MketyDigital/Factsport/actions/runs/46442982041).
+- The first staging attempt returned HTTP 404 on `/matches` before reaching the new card smoke. Rerunning the failed staging job without source changes passed `/matches`, search, live and fan-vote 1200×630 PNG checks, match-detail share, and Media/Prediction isolation assertions.
+- Renderer smoke does not test a live MOTM database aggregate, query grants/latency, generated metadata against a public crawler, or visual quality/accessibility.
 - Full M74 responsive route review, public crawler review, AdSense/compliance acceptance and production cutover gates remain open.
 - No production route, DNS, database, credentials, content or provider configuration changed.
 
