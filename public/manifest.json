@@ -1,7 +1,7 @@
 {
   "name": "FactSport",
   "short_name": "FactSport",
-  "description": "Live Football, News, Predict & Win big with FactSport",
+  "description": "Football news, live scores, fixtures and match analysis from FactSport.",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#0a1428",

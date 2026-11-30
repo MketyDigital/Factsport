@@ -257,7 +257,7 @@ export default async function ArticlePage({ params }: { params: { slug: string }
                                     </div>
                                     <div className="text-[9px] text-slate-400 flex items-center justify-between font-bold uppercase tracking-widest">
                                         <span className="flex items-center gap-1"><Calendar size={10} /> {new Date(match.match_date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short'})}</span>
-                                        <span className="text-blue-500 bg-blue-50 px-2 py-0.5 rounded flex items-center gap-1 group-hover:bg-blue-600 group-hover:text-white transition-colors">Predict <ChevronRight size={10}/></span>
+                                        <span className="text-blue-500 bg-blue-50 px-2 py-0.5 rounded flex items-center gap-1 group-hover:bg-blue-600 group-hover:text-white transition-colors">Match Centre <ChevronRight size={10}/></span>
                                     </div>
                                 </Link>
                             ))}
