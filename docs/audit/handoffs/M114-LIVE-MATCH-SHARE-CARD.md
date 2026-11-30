@@ -2,7 +2,7 @@
 
 **Date:** 2026-11-30  
 **Branch:** `refactor/factsport-v2`  
-**Status:** source implementation complete; exact-head CI and staging checks pending.
+**Status:** source implementation and exact-head CI/staging checks passed; public crawler and full Media release acceptance remain open.
 
 ## Objective
 
@@ -18,7 +18,8 @@ Close the M74-D gap where live match pages shared the generic upcoming-match `ve
 
 ## Verification and limits
 
-- Pending: regression suite, TypeScript, native Vinext build, protected staging deployment and exact-head route smoke.
+- Exact source head `9f0846fb52425079cff6ab2f9bcacc4bd0e8ef6a` passed isolated verification [46409952330](https://github.com/MketyDigital/Factsport/actions/runs/46409952330), native Cloudflare/Vinext build [46409952350](https://github.com/MketyDigital/Factsport/actions/runs/46409952350), and protected staging [46409952451](https://github.com/MketyDigital/Factsport/actions/runs/46409952451).
+- The staging log confirms the card rendered a 1200×630 PNG for a payload with one unknown score. The existing staging checks also passed the DB preflight, Entra protocol-boundary, home/matches/news/search, match-share, and Media/Prediction isolation assertions.
 - The staging smoke proves renderer output and dimensions only. It does not prove card visual quality, accessibility, public social crawler delivery, cache behavior, or the live accuracy of database snapshots.
 - M74 all-route responsive visual acceptance, public crawler validation, full AdSense/compliance review, data/provider parity, backup/restore, rollback, and explicit production cutover gates remain open.
 - No production route, DNS, database, credential, provider or ad configuration changed.
