@@ -355,5 +355,5 @@ The owner-directed Media/TV-first release sequence continues to preserve the cur
 ## M113 — Protected staging checks for search and match sharing (2026-11-30)
 
 - Extended the protected Cloudflare staging workflow to request `/search` and verify the search form, and to assert that the match-detail page renders the share action.
-- These are route-render smoke checks only. Search query correctness/performance, mobile share/clipboard behavior, screenshot review and social-crawler metadata remain separate acceptance work.
-- No production route, DNS, data, provider or ad configuration changed. Exact-head workflow results pending. Handoff: `docs/audit/handoffs/M113-MEDIA-ROUTE-ACCEPTANCE-SMOKE.md`.
+- Exact head `868e69fd684c672bf5c176f595fa2cc35ffa12df` passed isolated verification `46398059901` and protected staging `46398059849`; staging logs confirm the `/search` form and match-share assertions passed.
+- These are route-render smoke checks only. Search query correctness/performance, mobile share/clipboard behavior, screenshot review and social-crawler metadata remain separate acceptance work. No production route, DNS, data, provider or ad configuration changed. Handoff: `docs/audit/handoffs/M113-MEDIA-ROUTE-ACCEPTANCE-SMOKE.md`.

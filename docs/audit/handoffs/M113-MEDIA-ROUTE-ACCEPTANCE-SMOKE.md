@@ -2,7 +2,7 @@
 
 **Date:** 2026-11-30
 **Branch:** `refactor/factsport-v2`
-**Status:** workflow source prepared; exact-head staging run pending.
+**Status:** exact-head verification and protected route smoke passed; deeper journey acceptance remains open.
 
 ## Change
 
@@ -14,7 +14,9 @@
 
 - The `/search` probe checks page/form rendering, not query result accuracy or database performance. Search still needs a query-plan/latency check against the staging corpus.
 - The match-share assertion checks server-rendered control presence, not native mobile share, clipboard permissions, crawler metadata or visual quality.
-- The workflow runs engine regression, TypeScript, native Worker build, deployment and deny-by-default checks before its route probes. Exact-head results are pending.
+- Exact head `868e69fd684c672bf5c176f595fa2cc35ffa12df` passed isolated verification [46398059901](https://github.com/MketyDigital/Factsport/actions/runs/46398059901) and the protected staging workflow [46398059849](https://github.com/MketyDigital/Factsport/actions/runs/46398059849). The staging run passed engine regression, TypeScript, native Worker build, temporary-protected deployment, deny-by-default, and the new `/search`/match-share route assertions; job logs contain both success messages.
+- The smoke checks page rendering only. Search query accuracy/performance, mobile share/clipboard behavior, screenshot review and social-crawler metadata remain unverified.
+- `git diff --check` passed locally.
 - No production deployment, DNS, database, provider, Ads or social account change.
 
 ## Rollback
