@@ -5,6 +5,7 @@ import { createClient as createPublicClient } from '@supabase/supabase-js';
 import { env } from 'cloudflare:workers';
 import { getPostgresMatchById, getPostgresMatchPlaybackById, listPostgresMatchesWindow, getPostgresTeamForm } from '@/lib/adapters/postgres-matches';
 import { getPublicHomepageSettings } from '@/lib/adapters/postgres-homepage';
+import { getPostgresPublicMotmShareLeader } from '@/lib/adapters/postgres-community';
 
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
@@ -144,8 +145,26 @@ export async function generateMetadata({ params, searchParams }: Props, parent: 
     const hasCompleteStartingLineups = homeStartingPlayers.length === 11 && awayStartingPlayers.length === 11;
     const hasValidFinalScore = Number.isSafeInteger(hScore) && (hScore as number) >= 0 &&
         Number.isSafeInteger(aScore) && (aScore as number) >= 0;
+    const communityBackend = env.FACTSPORT_MEDIA_COMMUNITY_BACKEND ?? process.env.FACTSPORT_MEDIA_COMMUNITY_BACKEND;
+    const motmLeader = isFinished && communityBackend === 'postgres'
+        ? await getPostgresPublicMotmShareLeader(resolvedParams.id).catch(() => null)
+        : null;
 
-    const ogDataObj = isLive
+    if (motmLeader) {
+        title = `${motmLeader.playerName} leads FactSport fan MOTM vote | FactSport`;
+        description = `${motmLeader.playerName} leads the FactSport fan vote for ${match.home_team} vs ${match.away_team}, with ${motmLeader.votes} recorded ${motmLeader.votes === 1 ? 'vote' : 'votes'}.`;
+    }
+
+    const ogDataObj = motmLeader
+        ? {
+            type: 'motm',
+            home: match.home_team,
+            away: match.away_team,
+            league: match.league,
+            player: motmLeader.playerName,
+            votes: motmLeader.votes,
+        }
+        : isLive
         ? {
             type: 'live',
             home: match.home_team,

@@ -44,3 +44,16 @@ export async function listPostgresPublicMotmTotals(matchId: string) {
     LIMIT 100
   `);
 }
+
+/** Return a public share candidate only when the persisted fan vote has a unique leader. */
+export async function getPostgresPublicMotmShareLeader(matchId: string): Promise<{
+  playerName: string;
+  votes: number;
+} | null> {
+  const rows = await listPostgresPublicMotmTotals(matchId) as Array<{ player_name?: unknown; votes?: unknown }>;
+  const leader = rows[0];
+  if (!leader || typeof leader.player_name !== 'string' || !leader.player_name.trim() ||
+      !Number.isSafeInteger(leader.votes) || Number(leader.votes) < 1) return null;
+  if (rows[1] && rows[1].votes === leader.votes) return null;
+  return { playerName: leader.player_name.trim().slice(0, 80), votes: Number(leader.votes) };
+}

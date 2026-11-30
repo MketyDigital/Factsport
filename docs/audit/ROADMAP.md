@@ -366,3 +366,11 @@ The owner-directed Media/TV-first release sequence continues to preserve the cur
 - Extended protected staging smoke to request a live card with one missing score and verify the response is a 1200×630 PNG. This confirms renderer output and dimensions, not visual design quality or public crawler delivery.
 - Exact code head `9f0846fb52425079cff6ab2f9bcacc4bd0e8ef6a` passed isolated verification `46409952330`, native Cloudflare/Vinext build `46409952350`, and protected staging `46409952451`; protected staging confirmed a 1200×630 live card with an unknown score. Source handoff: `docs/audit/handoffs/M114-LIVE-MATCH-SHARE-CARD.md`.
 - Mobile screenshots, accessibility, public OG crawler compatibility, full M74 coverage and release gates remain open. No production route, DNS, database or provider settings changed.
+
+
+## M115 — Finished-match fan-vote social preview (2026-11-30)
+
+- Added a finished-match share-card candidate sourced from the public PostgreSQL MOTM totals. It is emitted only when the community read model is enabled and one player has a unique top vote count; ties, empty results or DB errors use the existing result card instead.
+- The card is explicitly labeled as a fan poll and not an official award. The match page metadata uses the same disclosure and vote count. No player image or external asset is fetched.
+- Added a protected staging renderer smoke for its 1200×630 PNG output and regression assertions for the finished-state gate, tie behavior and disclosure. Exact-head CI/staging evidence will be recorded in `docs/audit/handoffs/M115-FAN-VOTE-SHARE-CARD.md`.
+- This adds one M74-D source integration only; runtime database role/query behavior, public crawler rendering and all M74 responsive/accessibility acceptance remain release work. No production configuration changed.

@@ -357,6 +357,51 @@ export async function GET(req: NextRequest) {
       );
     }
 
+    // Fan-vote share cards use only persisted public totals. This is clearly
+    // labeled as a fan vote, not an official award or editorial judgement.
+    if (parsedData.type === 'motm') {
+      const votes = parsedData.votes;
+      if (!Number.isSafeInteger(votes) || votes < 1 || typeof parsedData.player !== 'string' || !parsedData.player.trim()) {
+        return fallbackImage('FAN VOTE UNAVAILABLE');
+      }
+      const player = cleanText(parsedData.player).slice(0, 52);
+      const home = shortTeamName(parsedData.home, 'HOME').slice(0, 18);
+      const away = shortTeamName(parsedData.away, 'AWAY').slice(0, 18);
+      const league = cleanText(parsedData.league || 'FOOTBALL').slice(0, 28);
+      const playerSize = player.length > 34 ? 42 : player.length > 23 ? 52 : 64;
+      return new ImageResponse(
+        (
+          <div style={{
+            width: 1200, height: 630, display: 'flex', flexDirection: 'column',
+            justifyContent: 'space-between', padding: '58px 72px',
+            color: '#fff', fontFamily: 'Arial, sans-serif',
+            background: 'linear-gradient(140deg, #071226 0%, #102b57 58%, #07556a 100%)',
+          }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <span style={{ display: 'flex', color: '#facc15', fontSize: 28, fontWeight: 900, letterSpacing: 5 }}>FACTSPORT</span>
+              <span style={{ display: 'flex', color: '#dbeafe', fontSize: league.length > 20 ? 16 : 20, fontWeight: 800, letterSpacing: 2 }}>{league}</span>
+            </div>
+            <div style={{
+              display: 'flex', flexDirection: 'column', alignItems: 'center',
+              justifyContent: 'center', gap: 24, padding: '38px 46px',
+              borderRadius: 32, background: 'linear-gradient(145deg, #102d4e 0%, #081a34 68%, #0b3441 100%)',
+              border: '1px solid #31537d', boxShadow: '0 24px 50px rgba(0,0,0,.28)',
+            }}>
+              <span style={{ display: 'flex', color: '#facc15', fontSize: 21, fontWeight: 900, letterSpacing: 5 }}>FAN VOTE LEADER</span>
+              <span style={{ display: 'flex', textAlign: 'center', maxWidth: 1000, fontSize: playerSize, lineHeight: 1.08, fontWeight: 900 }}>{player}</span>
+              <span style={{ display: 'flex', color: '#9fc9ec', fontSize: 21, fontWeight: 800 }}>{votes} {votes === 1 ? 'FAN VOTE' : 'FAN VOTES'}</span>
+              <span style={{ display: 'flex', color: '#dbeafe', fontSize: 19, fontWeight: 700, textAlign: 'center' }}>{home} vs {away}</span>
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', color: '#cbd5e1', fontSize: 21 }}>
+              <span>FAN POLL · NOT AN OFFICIAL AWARD</span>
+              <span>factsport.com</span>
+            </div>
+          </div>
+        ),
+        { width: 1200, height: 630 },
+      );
+    }
+
     // M74: standings league share card, layered 2.5D-style typography.
     // This is intentionally a league preview, not a fabricated ranking.
     if (parsedData.type === 'standings') {

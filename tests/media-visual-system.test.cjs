@@ -87,11 +87,25 @@ test('standings shares reuse existing 1200x630 OG renderer with controlled leagu
 test('live match social preview is branded and preserves unknown scores', () => {
   const page = read('app/match/[id]/page.tsx');
   const og = read('app/api/og/route.tsx');
-  assert.match(page, /const ogDataObj = isLive[\s\S]*?type: 'live'/);
+  assert.match(page, /const ogDataObj = motmLeader[\s\S]*?: isLive[\s\S]*?type: 'live'/);
   assert.match(page, /homeScore: hScore[\s\S]*?awayScore: aScore/);
   assert.match(og, /parsedData\.type === 'live'/);
   assert.match(og, /validScore\(parsedData\.homeScore\) \? String\(parsedData\.homeScore\) : '–'/);
   assert.match(og, /LIVE MATCH/);
+  assert.match(og, /width: 1200, height: 630/);
+});
+
+test('finished match MOTM preview requires a unique stored fan-vote leader and discloses poll status', () => {
+  const page = read('app/match/[id]/page.tsx');
+  const community = read('lib/adapters/postgres-community.ts');
+  const og = read('app/api/og/route.tsx');
+  assert.match(page, /isFinished && communityBackend === 'postgres'/);
+  assert.match(page, /getPostgresPublicMotmShareLeader\(resolvedParams\.id\)\.catch\(\(\) => null\)/);
+  assert.match(page, /type: 'motm'/);
+  assert.match(community, /rows\[1\] && rows\[1\]\.votes === leader\.votes/);
+  assert.match(og, /parsedData\.type === 'motm'/);
+  assert.match(og, /FAN VOTE LEADER/);
+  assert.match(og, /FAN POLL · NOT AN OFFICIAL AWARD/);
   assert.match(og, /width: 1200, height: 630/);
 });
 
