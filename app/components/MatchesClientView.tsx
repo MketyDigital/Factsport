@@ -4,6 +4,7 @@ import { ChevronDown, Search, X, Calendar as CalendarIcon, Trophy, CheckCircle, 
 import Link from 'next/link';
 import CompactMatchRow from '@/app/components/CompactMatchRow';
 import { useSmartInterval } from '@/app/hooks/useSmartInterval';
+import { fetchLiveMatchDeduplicated } from '@/app/utils/liveFetcher';
 
 const PRIORITY_LEAGUES = ['Premier League', 'La Liga', 'Bundesliga', 'Serie A', 'Ligue 1', 'Champions League'];
 const FINISHED_STATUSES = ['FT', 'FINISHED', 'POST', 'ENDED', 'FULL TIME', 'AET', 'PEN', 'AWARDED', 'ABD'];
@@ -109,24 +110,19 @@ export default function MatchesClientView({ initialMatches, teamFilter, teamForm
 
     const fetchUpdates = async () => {
         if (isFetching.current) return;
-        const activeEspnIds = liveMatches.filter(m => ['LIVE', 'IN_PLAY', '1H', '2H', 'HT', 'ET', 'P'].includes((m.status || '').toUpperCase()) && m.espn_id).map(m => m.espn_id);
-        if (activeEspnIds.length === 0) return;
+        const activeMatches = liveMatches.filter(m => ['LIVE', 'IN_PLAY', '1H', '2H', 'HT', 'ET', 'P'].includes((m.status || '').toUpperCase()) && m.id);
+        if (activeMatches.length === 0) return;
         
         isFetching.current = true;
         try {
-            const promises = activeEspnIds.map(async (espn_id) => {
-                const res = await fetch(`https://live-api.factsport.com/?espn_id=${espn_id}&t=${Date.now()}`);
-                if (res.ok) {
-                    const data = await res.json();
-                    if (!data.error) return { espn_id, ...data };
-                }
-                return null;
-            });
-
-            const results = await Promise.all(promises);
+            const updates = await Promise.all(activeMatches.map(async match => {
+                const data = await fetchLiveMatchDeduplicated(match.espn_id, match.id);
+                if (!data || data.error || data.stale === true) return null;
+                return { matchId: match.id, data };
+            }));
             let hasChanges = false;
             const newMatches = liveMatches.map(m => {
-                const update = results.find(r => r && r.espn_id === m.espn_id);
+                const update = updates.find(result => result && result.matchId === m.id)?.data;
                 if (update && (update.status !== m.status || update.home_score !== m.home_score || update.away_score !== m.away_score || update.displayClock !== m.displayClock)) {
                     hasChanges = true;
                     return { ...m, status: update.status, home_score: update.home_score, away_score: update.away_score, displayClock: update.displayClock };
