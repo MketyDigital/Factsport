@@ -332,6 +332,15 @@ jobs:
           }
           echo "Factsport staging /news page: PostgreSQL editorial initial render passed."
 
+          SEARCH_PAGE_STATUS="$(curl --silent --show-error --max-time 30 \
+            -o /tmp/factsport-staging-search.html -w '%{http_code}' \
+            -H "x-factsport-staging-token: $FACTSPORT_STAGING_TOKEN" "$BASE/search")"
+          [ "$SEARCH_PAGE_STATUS" = "200" ] && grep -q 'name="q"' /tmp/factsport-staging-search.html && grep -q 'Search the coverage' /tmp/factsport-staging-search.html || {
+            echo "::error::Protected /search page did not render the newsroom search form (HTTP $SEARCH_PAGE_STATUS)."
+            exit 1
+          }
+          echo "Factsport staging /search page: newsroom search form rendered."
+
           ARTICLE_OG_DATA="$(node -e 'process.stdout.write(Buffer.from(JSON.stringify({type:"article",title:"Factsport staging article preview",summary:"A safe editorial share-card smoke check.",category:"Football"})).toString("base64url"))')"
           ARTICLE_OG_STATUS="$(curl --silent --show-error --max-time 25 \
             -D /tmp/factsport-article-og.headers \
@@ -410,6 +419,10 @@ jobs:
             echo "::error::Public Media match detail exposes Prediction or betting UI/content."
             exit 1
           fi
+          grep -q 'Share match' /tmp/factsport-staging-match-detail.html || {
+            echo "::error::Public match detail did not render its match-share control."
+            exit 1
+          }
           echo "Factsport staging public match surfaces: Prediction and betting actions are isolated from list and match detail."
           LIVE_DETAIL_STATUS="$(curl --silent --show-error --max-time 30 \
             -o /tmp/factsport-staging-live-detail.json -w '%{http_code}' \
