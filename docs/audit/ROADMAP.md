@@ -348,12 +348,12 @@ The owner-directed Media/TV-first release sequence continues to preserve the cur
 
 - Implemented a public GET search flow over published newsroom items, with bounded pagination and no autocomplete request load. Added a visible Search item in Media navigation.
 - The server-only adapter searches the published PostgreSQL editorial view for title, summary, category and tags; it does not query drafts, private records or the legacy DB in production. Search results are noindex and outside the ad inventory.
-- Exact head `a546f0be2f1be8ad6639931ddbe934fe1d5780ee` passed isolated verification `46397217208`, native Worker build `46397217156`, and protected staging deploy/deny-by-default `46397217247`. No search index was added. Isolated staging must measure query latency/plan against the real schema and corpus before declaring search production-ready; browser/accessibility acceptance remains open.
+- Exact head `a546f0be2f1be8ad6639931ddbe934fe1d5780ee` passed isolated verification `46397217208`, native Worker build `46397217156`, and protected staging deploy/deny-by-default `46397217247`. Follow-up head `9a09df4806011cb51199bfd200077faeecabd0e1` returned a rendered result page for `/search?q=football` in protected staging (`46398889171`). No search index was added. Query relevance/latency measurement and browser/accessibility acceptance remain open.
 - Source handoff: `docs/audit/handoffs/M112-PUBLIC-NEWS-SEARCH.md`.
 
 
 ## M113 — Protected staging checks for search and match sharing (2026-11-30)
 
 - Extended the protected Cloudflare staging workflow to request `/search` and verify the search form, and to assert that the match-detail page renders the share action.
-- Exact head `868e69fd684c672bf5c176f595fa2cc35ffa12df` passed isolated verification `46398059901` and protected staging `46398059849`; staging logs confirm the `/search` form and match-share assertions passed. A follow-up protected `/search?q=football` assertion was added to exercise the server query adapter; its exact-head result is pending.
+- Exact head `868e69fd684c672bf5c176f595fa2cc35ffa12df` passed isolated verification `46398059901` and protected staging `46398059849`; staging logs confirm the `/search` form and match-share assertions passed. Follow-up exact head `9a09df4806011cb51199bfd200077faeecabd0e1` passed the protected `/search?q=football` query assertion (`46398889171`). Relevance, query performance and browser share behavior remain open.
 - These are route-render smoke checks only. Search query correctness/performance, mobile share/clipboard behavior, screenshot review and social-crawler metadata remain separate acceptance work. No production route, DNS, data, provider or ad configuration changed. Handoff: `docs/audit/handoffs/M113-MEDIA-ROUTE-ACCEPTANCE-SMOKE.md`.

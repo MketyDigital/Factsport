@@ -25,7 +25,8 @@ The P3/M8 media parity plan explicitly includes search, but the public navigatio
 ## Verification and rollback
 
 - Exact head `a546f0be2f1be8ad6639931ddbe934fe1d5780ee` passed isolated verification [46397217208](https://github.com/MketyDigital/Factsport/actions/runs/46397217208), native Worker build [46397217156](https://github.com/MketyDigital/Factsport/actions/runs/46397217156), and protected staging deployment/deny-by-default [46397217247](https://github.com/MketyDigital/Factsport/actions/runs/46397217247).
-- These checks prove source contracts and successful deployment, not search correctness/latency against the live staging database or browser navigation/accessibility. `git diff --check` passed locally.
+- Follow-up exact head `9a09df4806011cb51199bfd200077faeecabd0e1` passed regression/TypeScript and protected staging run [46398889171](https://github.com/MketyDigital/Factsport/actions/runs/46398889171). The staging job issued `/search?q=football` and confirmed the search-results response rendered through the editorial backend.
+- These checks prove a basic parameterized query returns a rendered results page, not relevance quality, query-plan cost, latency under load or browser navigation/accessibility. `git diff --check` passed locally.
 - Rollback: revert the search route, navigation link and adapter method. No database or production configuration change is required.
 
 ## Status
