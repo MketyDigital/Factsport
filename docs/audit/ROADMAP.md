@@ -347,5 +347,5 @@ These are verified file reads but NOT yet a complete file-by-file code audit.
 
 - The auto-rotating newsroom ticker now stops when the visitor prefers reduced motion; its slide transitions and breaking badge pulse also become static. Active timeouts are cleared when the setting changes or the component unmounts.
 - The homepage top-story carousel already paused rotation under reduced motion; added transition/transform overrides to its slides and controls so it no longer animates during manual navigation either.
-- Added source regression coverage for both rotators. Exact-head build and protected staging evidence will be recorded in `docs/audit/handoffs/M117-NEWS-ROTATORS-REDUCED-MOTION.md`.
+- Added source regression coverage for both rotators. Local engine suite passed 313/313. Exact source head `fc3c2ed5688e113149a51bdaaf48b7b8d1634389` passed isolated verification `46654161823`, native Cloudflare/Vinext build `46654161830`, and protected staging `46654161763`. Handoff: `docs/audit/handoffs/M117-NEWS-ROTATORS-REDUCED-MOTION.md`.
 - Full screen-reader, keyboard, browser preference-toggle, and page-level accessibility review remain open. No production routes or data changed.
