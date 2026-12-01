@@ -26,6 +26,7 @@ const safeName = (route) => route === '/' ? 'home' : route.replace(/[^a-z0-9]+/g
 async function main() {
   await fs.mkdir(outputDir, { recursive: true });
   const browser = await chromium.launch({ headless: true });
+  const stagingOrigin = new URL(baseUrl).origin;
   const report = { baseUrl, matchId, checkedAt: new Date().toISOString(), pages: [], axe: [] };
 
   try {
@@ -33,9 +34,15 @@ async function main() {
       const context = await browser.newContext({
         viewport,
         reducedMotion: 'reduce',
-        extraHTTPHeaders: { 'x-factsport-staging-token': token },
       });
       const page = await context.newPage();
+      await page.route('**/*', async (route) => {
+        const requestUrl = new URL(route.request().url());
+        const headers = { ...route.request().headers() };
+        if (requestUrl.origin === stagingOrigin) headers['x-factsport-staging-token'] = token;
+        else delete headers['x-factsport-staging-token'];
+        await route.continue({ headers });
+      });
       for (const route of routes) {
         const runtimeErrors = [];
         const onPageError = (error) => runtimeErrors.push(error.message);
