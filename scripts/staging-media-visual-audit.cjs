@@ -92,12 +92,30 @@ async function main() {
                 viewportWidth: window.innerWidth,
                 heading: document.querySelector('h1')?.textContent?.trim() || null,
               }));
+              if (tabLayout.documentWidth > tabLayout.viewportWidth) {
+                throw new Error(`${route} tab ${tabName} overflows at ${viewport.width}px (${tabLayout.documentWidth}px).`);
+              }
               await page.screenshot({
                 path: path.join(outputDir, `${safeName(route)}-${viewport.width}-tab-${safeName(tabName)}.png`),
                 fullPage: true,
                 animations: 'disabled',
               });
               report.pages.push({ route, ...viewport, state: `tab:${tabName}`, ...tabLayout });
+              await page.addScriptTag({ content: axeSource });
+              const tabAxe = await page.evaluate(async () => window.axe.run(document, {
+                runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] },
+              }));
+              report.axe.push({
+                route,
+                width: viewport.width,
+                state: `tab:${tabName}`,
+                violations: tabAxe.violations.map((violation) => ({
+                  id: violation.id,
+                  impact: violation.impact,
+                  help: violation.help,
+                  nodes: violation.nodes.map((node) => ({ target: node.target, summary: node.failureSummary })),
+                })),
+              });
             }
           }
         }
