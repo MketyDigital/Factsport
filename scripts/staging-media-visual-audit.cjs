@@ -1,0 +1,133 @@
+const fs = require('node:fs/promises');
+const path = require('node:path');
+const { chromium } = require('playwright');
+const axeSource = require('axe-core').source;
+
+const baseUrl = process.env.FACTSPORT_STAGING_BASE;
+const token = process.env.FACTSPORT_STAGING_TOKEN;
+const matchId = process.env.FACTSPORT_STAGING_MATCH_ID;
+const outputDir = process.env.FACTSPORT_VISUAL_OUTPUT || 'artifacts/factsport-media-visual';
+
+if (!baseUrl || !token || !matchId) {
+  throw new Error('Missing staging browser audit configuration.');
+}
+
+const routes = [
+  '/', '/matches', '/live', '/standings', '/tournaments', '/news', '/highlights', '/search', `/match/${matchId}`,
+];
+const viewports = [
+  { width: 320, height: 800 },
+  { width: 375, height: 812 },
+  { width: 768, height: 1024 },
+  { width: 1440, height: 900 },
+];
+const safeName = (route) => route === '/' ? 'home' : route.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '');
+
+async function main() {
+  await fs.mkdir(outputDir, { recursive: true });
+  const browser = await chromium.launch({ headless: true });
+  const report = { baseUrl, matchId, checkedAt: new Date().toISOString(), pages: [], axe: [] };
+
+  try {
+    for (const viewport of viewports) {
+      const context = await browser.newContext({
+        viewport,
+        reducedMotion: 'reduce',
+        extraHTTPHeaders: { 'x-factsport-staging-token': token },
+      });
+      const page = await context.newPage();
+      for (const route of routes) {
+        const runtimeErrors = [];
+        const onPageError = (error) => runtimeErrors.push(error.message);
+        page.on('pageerror', onPageError);
+        const url = new URL(route, baseUrl).toString();
+        let response;
+        for (let attempt = 1; attempt <= 3; attempt++) {
+          response = await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 30000 });
+          if (response?.status() === 200) break;
+          if (attempt < 3) await page.waitForTimeout(1000 * attempt);
+        }
+        if (!response || response.status() !== 200) {
+          throw new Error(`${route} returned HTTP ${response?.status() ?? 'no response'} at ${viewport.width}px.`);
+        }
+        await page.waitForTimeout(900);
+
+        const layout = await page.evaluate(() => ({
+          viewportWidth: window.innerWidth,
+          documentWidth: document.documentElement.scrollWidth,
+          bodyWidth: document.body.scrollWidth,
+          title: document.title,
+          heading: document.querySelector('h1')?.textContent?.trim() || null,
+          imageCount: document.images.length,
+          missingAltImages: [...document.images].filter((image) => !image.hasAttribute('alt')).length,
+          reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches,
+        }));
+        if (layout.documentWidth > layout.viewportWidth || layout.bodyWidth > layout.viewportWidth) {
+          throw new Error(`${route} overflows at ${viewport.width}px (${layout.documentWidth}/${layout.bodyWidth}px).`);
+        }
+        await page.screenshot({
+          path: path.join(outputDir, `${safeName(route)}-${viewport.width}.png`),
+          fullPage: true,
+          animations: 'disabled',
+        });
+        report.pages.push({ route, ...viewport, status: response.status(), ...layout, runtimeErrors: [...runtimeErrors] });
+
+        // Exercise the match center's in-page tabs in mobile and desktop layouts,
+        // capturing their rendered states as part of the visual review package.
+        if (route.startsWith('/match/') && [375, 1440].includes(viewport.width)) {
+          for (const tabName of ['Stats & XI', 'Table', 'Live Chat']) {
+            const tab = page.getByRole('button', { name: new RegExp(tabName, 'i') }).first();
+            if (await tab.count() && await tab.isVisible()) {
+              await tab.click();
+              await page.waitForTimeout(500);
+              const tabLayout = await page.evaluate(() => ({
+                documentWidth: document.documentElement.scrollWidth,
+                viewportWidth: window.innerWidth,
+                heading: document.querySelector('h1')?.textContent?.trim() || null,
+              }));
+              await page.screenshot({
+                path: path.join(outputDir, `${safeName(route)}-${viewport.width}-tab-${safeName(tabName)}.png`),
+                fullPage: true,
+                animations: 'disabled',
+              });
+              report.pages.push({ route, ...viewport, state: `tab:${tabName}`, ...tabLayout });
+            }
+          }
+        }
+
+        if ([320, 1440].includes(viewport.width)) {
+          await page.addScriptTag({ content: axeSource });
+          const axe = await page.evaluate(async () => window.axe.run(document, {
+            runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] },
+          }));
+          report.axe.push({ route, width: viewport.width, violations: axe.violations.map((violation) => ({
+            id: violation.id,
+            impact: violation.impact,
+            help: violation.help,
+            nodes: violation.nodes.map((node) => ({ target: node.target, summary: node.failureSummary })),
+          })) });
+        }
+        page.off('pageerror', onPageError);
+      }
+      await context.close();
+    }
+
+    await fs.writeFile(path.join(outputDir, 'visual-audit.json'), JSON.stringify(report, null, 2));
+    const critical = report.axe.flatMap((entry) => entry.violations
+      .filter((violation) => violation.impact === 'critical')
+      .map((violation) => `${entry.route}@${entry.width}px: ${violation.id}`));
+    if (critical.length) throw new Error(`Critical accessibility violations: ${critical.join('; ')}`);
+    const serious = report.axe.flatMap((entry) => entry.violations
+      .filter((violation) => violation.impact === 'serious')
+      .map((violation) => `${entry.route}@${entry.width}px: ${violation.id}`));
+    console.log(`Media browser visual audit passed: ${report.pages.length} viewport/page captures; ${serious.length} serious axe findings recorded.`);
+    if (serious.length) console.log(`Serious findings: ${serious.join('; ')}`);
+  } finally {
+    await browser.close();
+  }
+}
+
+main().catch((error) => {
+  console.error(error instanceof Error ? error.message : 'Media browser visual audit failed.');
+  process.exitCode = 1;
+});

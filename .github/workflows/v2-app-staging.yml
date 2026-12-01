@@ -31,7 +31,7 @@ jobs:
   deploy:
     if: github.ref == 'refs/heads/refactor/factsport-v2'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 40
     env:
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ID }}
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_KEY }}
@@ -156,6 +156,7 @@ jobs:
           SUBDOMAIN="$(jq -r '.result.subdomain // empty' /tmp/factsport-worker-subdomain.json)"
           [ -n "$SUBDOMAIN" ] || { echo "::error::Workers subdomain not present"; exit 1; }
           BASE="https://factsport-v2-staging.$SUBDOMAIN.workers.dev"
+          printf 'FACTSPORT_STAGING_BASE=%s\n' "$BASE" >> "$GITHUB_ENV"
           for path in / /api/matches /admin /matches; do
             STATUS="$(curl --silent --show-error --max-time 25 --retry 6 --retry-all-errors --retry-delay 3 \
               -o /tmp/factsport-staging-unauthenticated -w '%{http_code}' "$BASE$path")"
@@ -441,6 +442,7 @@ jobs:
           fi
           DETAIL_MATCH_ID="$(jq -r '.[0].id // empty' /tmp/factsport-staging-matches)"
           [ -n "$DETAIL_MATCH_ID" ] || { echo "::error::No staging match ID available for match-center isolation smoke."; exit 1; }
+          printf 'FACTSPORT_STAGING_MATCH_ID=%s\n' "$DETAIL_MATCH_ID" >> "$GITHUB_ENV"
           MATCH_DETAIL_STATUS="$(curl --silent --show-error --max-time 30 \
             -o /tmp/factsport-staging-match-detail.html -w '%{http_code}' \
             -H "x-factsport-staging-token: $FACTSPORT_STAGING_TOKEN" \
@@ -527,7 +529,30 @@ jobs:
           }
           echo "Factsport native vinext app: protected PostgreSQL matches API returned populated fixtures; staging response is private/no-store and auth isolation passed."
 
+      - name: Install temporary Playwright browser audit tooling
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm install --no-save --package-lock=false playwright axe-core
+          npx playwright install --with-deps chromium
+
+      - name: Capture protected Media screenshots and accessibility findings
+        run: node scripts/staging-media-visual-audit.cjs
+
+      - name: Upload Media visual review artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: factsport-media-visual-${{ github.sha }}
+          path: artifacts/factsport-media-visual/
+          if-no-files-found: warn
+          retention-days: 7
+
+      - name: Summarize Factsport staging deployment
+        if: always()
+        shell: bash
+        run: |
           echo "## Factsport v2 application staging" >> "$GITHUB_STEP_SUMMARY"
-          echo "Deployed separate protected Worker: $BASE" >> "$GITHUB_STEP_SUMMARY"
-          echo "Unauthenticated /, /api/matches and /admin blocked; authorized /api/v2/health and /api/matches passed native Hyperdrive + R2 integration." >> "$GITHUB_STEP_SUMMARY"
+          echo "Deployed separate protected Worker: ${FACTSPORT_STAGING_BASE:-not resolved}" >> "$GITHUB_STEP_SUMMARY"
+          echo "Unauthenticated /, /api/matches and /admin blocked; authorized /api/v2/health and /api/matches passed native Hyperdrive + R2 integration when the protected preflight completed." >> "$GITHUB_STEP_SUMMARY"
           echo "No production routes or domains changed. No production Supabase service role deployed." >> "$GITHUB_STEP_SUMMARY"
