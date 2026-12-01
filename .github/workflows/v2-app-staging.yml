@@ -321,9 +321,13 @@ jobs:
               "$BASE/api/matches?league=Premier%20League&type=fixtures&cursor=2099-01-01T00%3A00%3A00Z" || true)"
             RUNTIME_FLAGS="$(jq -c '.runtimeFlags // {}' /tmp/factsport-staging-db-preflight.json 2>/dev/null || echo '{}')"
             echo "::error::Protected /matches page did not render (HTTP $MATCH_PAGE_STATUS); public match API HTTP $MATCH_API_STATUS; runtime flags $RUNTIME_FLAGS."
-            exit 1
+            printf 'FACTSPORT_MATCH_PAGE_SMOKE_FAILED=true\n' >> "$GITHUB_ENV"
           }
-          echo "Factsport staging /matches page: PostgreSQL-backed initial render passed"
+          if [ "$MATCH_PAGE_STATUS" = "200" ] && grep -q "Match Center" /tmp/factsport-staging-match-page.html; then
+            echo "Factsport staging /matches page: PostgreSQL-backed initial render passed"
+          else
+            echo "Continuing remaining staging and screenshot checks to collect the complete protected Media failure artifact."
+          fi
 
           NEWS_PAGE_STATUS="$(curl --silent --show-error --max-time 30 \
             -H "x-factsport-staging-token: $FACTSPORT_STAGING_TOKEN" \
