@@ -29,6 +29,9 @@ const factsportWorker = defineWorker(async () => {
       }),
       FACTSPORT_ENVIRONMENT: bindings.text("staging"),
       FACTSPORT_MATCHES_BACKEND: bindings.text("postgres"),
+      // Live Center uses only the public PostgreSQL studio projection in V2;
+      // Stream room controls stay fail-closed until the token issuer is ready.
+      FACTSPORT_BROADCAST_BACKEND: bindings.text("postgres"),
       // V2 staging has migrations 0008/0017 applied and its reader grants verified.
       FACTSPORT_MATCH_DETAIL_BACKEND: bindings.text("postgres"),
       // Editorial reads use the dedicated least-privilege staging Hyperdrive.
