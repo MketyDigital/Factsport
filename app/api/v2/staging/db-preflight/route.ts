@@ -90,7 +90,8 @@ export async function GET() {
           stagingEnvironment: env.FACTSPORT_ENVIRONMENT === 'staging',
           matchesReader: (env.FACTSPORT_MATCHES_BACKEND ?? process.env.FACTSPORT_MATCHES_BACKEND) === 'postgres',
           matchDetailReader: (env.FACTSPORT_MATCH_DETAIL_BACKEND ?? process.env.FACTSPORT_MATCH_DETAIL_BACKEND) === 'postgres',
-          editorialReader: (env.FACTSPORT_EDITORIAL_BACKEND ?? process.env.FACTSPORT_EDITORIAL_BACKEND) === 'postgres',
+          editorialReader: (((env as unknown as Record<string, unknown>).FACTSPORT_EDITORIAL_BACKEND as string | undefined) ??
+            process.env.FACTSPORT_EDITORIAL_BACKEND) === 'postgres',
         },
         requiredMediaTables: tables,
         discoveredMigrationTrackingTables: migrationTables,
