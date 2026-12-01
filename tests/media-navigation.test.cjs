@@ -7,6 +7,7 @@ const read = (file) => fs.readFileSync(path.join(__dirname, '..', file), 'utf8')
 const header = read('app/components/SiteHeader.tsx');
 const layout = read('app/layout.tsx');
 const home = read('app/page.tsx');
+const matches = read('app/matches/page.tsx');
 
 test('shared public header presents Media routes and keeps Prediction navigation separate', () => {
   for (const href of ['/', '/matches', '/live', '/standings', '/tournaments', '/news', '/highlights']) {
@@ -29,4 +30,9 @@ test('private Prediction hostname gets its own root and does not query Media hom
   assert.match(home, /href="\/register"/);
   assert.match(home, /href="\/matches"/);
   assert.match(home, /Play free predictions without an account/);
+});
+
+
+test('match browser back control has an accessible name', () => {
+  assert.match(matches, /<Link href="\/" aria-label="Back to FactSport home"[^>]*><ChevronLeft[^>]*aria-hidden="true"/);
 });

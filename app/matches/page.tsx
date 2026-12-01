@@ -96,7 +96,7 @@ export default async function AllMatchesPage({ searchParams }: { searchParams: {
     <div className="min-h-screen bg-[#F0F2F5] text-slate-900 pb-0 font-sans selection:bg-blue-200">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
       <div className="bg-[#0a1428] text-white p-3 md:p-4 flex items-center gap-3 sticky top-0 z-50 shadow-md">
-        <Link href="/" className="p-1.5 rounded-full hover:bg-white/10 transition bg-white/5"><ChevronLeft size={20} /></Link>
+        <Link href="/" aria-label="Back to FactSport home" className="p-1.5 rounded-full hover:bg-white/10 transition bg-white/5"><ChevronLeft size={20} aria-hidden="true" /></Link>
         <div>
           <h1 className="font-black text-base md:text-lg leading-none uppercase tracking-tight">Match Center</h1>
           <p className="text-[9px] md:text-[10px] text-slate-400 font-bold uppercase tracking-widest mt-0.5">Fixtures, Results & Tables</p>

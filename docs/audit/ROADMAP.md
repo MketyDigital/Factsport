@@ -349,3 +349,10 @@ These are verified file reads but NOT yet a complete file-by-file code audit.
 - The homepage top-story carousel already paused rotation under reduced motion; added transition/transform overrides to its slides and controls so it no longer animates during manual navigation either.
 - Added source regression coverage for both rotators. Local engine suite passed 313/313. Exact source head `fc3c2ed5688e113149a51bdaaf48b7b8d1634389` passed isolated verification `46654161823`, native Cloudflare/Vinext build `46654161830`, and protected staging `46654161763`. Handoff: `docs/audit/handoffs/M117-NEWS-ROTATORS-REDUCED-MOTION.md`.
 - Full screen-reader, keyboard, browser preference-toggle, and page-level accessibility review remain open. No production routes or data changed.
+
+
+## M118 — Match browser accessible back control (2026-12-01)
+
+- Protected visual audit run `46665431066` rendered `/matches` successfully at 320px and 1440px and captured 38 page/viewport states. Its only serious axe finding was an unnamed icon-only back link on `/matches`; the earlier route smoke 404 was transient because the later visual audit and page checks returned HTTP 200.
+- Added a screen-reader name and hid the decorative chevron from the accessibility tree; added a regression assertion to the Media navigation suite.
+- The finding is addressed in source. Exact-head isolated verification, native build, protected staging, refreshed visual audit and human screenshot review are still required. No production deployment or routing change occurred.
