@@ -315,7 +315,12 @@ jobs:
             -o /tmp/factsport-staging-match-page.html -w '%{http_code}' \
             -H "x-factsport-staging-token: $FACTSPORT_STAGING_TOKEN" "$BASE/matches")"
           [ "$MATCH_PAGE_STATUS" = "200" ] && grep -q "Match Center" /tmp/factsport-staging-match-page.html || {
-            echo "::error::Protected /matches page did not render from the v2 PostgreSQL reader (HTTP $MATCH_PAGE_STATUS)."
+            MATCH_API_STATUS="$(curl --silent --show-error --max-time 20 \
+              -o /tmp/factsport-staging-match-api -w '%{http_code}' \
+              -H "x-factsport-staging-token: $FACTSPORT_STAGING_TOKEN" \
+              "$BASE/api/matches?league=Premier%20League&type=fixtures&cursor=2099-01-01T00%3A00%3A00Z" || true)"
+            RUNTIME_FLAGS="$(jq -c '.runtimeFlags // {}' /tmp/factsport-staging-db-preflight.json 2>/dev/null || echo '{}')"
+            echo "::error::Protected /matches page did not render (HTTP $MATCH_PAGE_STATUS); public match API HTTP $MATCH_API_STATUS; runtime flags $RUNTIME_FLAGS."
             exit 1
           }
           echo "Factsport staging /matches page: PostgreSQL-backed initial render passed"

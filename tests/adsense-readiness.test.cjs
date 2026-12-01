@@ -180,9 +180,14 @@ test('registered Prediction account and authentication routes are private-host o
 test('private Prediction deployment cannot publish the Media robots or sitemap', () => {
   const robots = read('app/robots.ts');
   const sitemap = read('app/sitemap.ts');
-  assert.match(robots, /requestHost === privateHost/);
+  const hostPolicy = read('lib/seo/host.ts');
+  assert.match(robots, /!isCanonicalMediaHost\(requestHost\)/);
+  assert.match(robots, /isPrivateProductHost\(requestHost, privateHost\)/);
   assert.match(robots, /disallow: '\/'/);
-  assert.match(sitemap, /requestHost === privateHost\) return \[\]/);
+  assert.match(sitemap, /!isCanonicalMediaHost\(requestHost\).*return \[\]/);
+  assert.match(sitemap, /isPrivateProductHost\(requestHost, privateHost\)/);
+  assert.match(hostPolicy, /normalizeHostname/);
+  assert.match(hostPolicy, /=== 'factsport\.com'/);
 });
 
 test('root layout has one valid document shell after public/private split', () => {

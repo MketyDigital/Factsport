@@ -1,5 +1,6 @@
 import { MetadataRoute } from 'next'
 import { headers } from 'next/headers'
+import { isCanonicalMediaHost, isPrivateProductHost } from '@/lib/seo/host'
 
 const SITE_URL = 'https://factsport.com'
 const PRIVATE_PATHS = [
@@ -9,10 +10,12 @@ const PRIVATE_PATHS = [
 ]
 
 export default async function robots(): Promise<MetadataRoute.Robots> {
-  const privateHost = (process.env.FACTSPORT_PRIVATE_PRODUCT_HOST || '').trim().toLowerCase();
+  const privateHost = process.env.FACTSPORT_PRIVATE_PRODUCT_HOST || '';
   const requestHeaders = await headers();
-  const requestHost = (requestHeaders.get('x-forwarded-host') || requestHeaders.get('host') || '').split(',')[0].trim().toLowerCase().split(':')[0];
-  if (privateHost && requestHost === privateHost) return { rules: { userAgent: '*', disallow: '/' } };
+  const requestHost = requestHeaders.get('x-forwarded-host') || requestHeaders.get('host') || '';
+  if (!isCanonicalMediaHost(requestHost) || isPrivateProductHost(requestHost, privateHost)) {
+    return { rules: { userAgent: '*', disallow: '/' } };
+  }
   // Cloudflare Workers does not guarantee Vercel's VERCEL_ENV variable.
   // Indexing is disabled unless the owner explicitly enables it after the
   // V2 PostgreSQL sitemap, public content and live host have been verified.
