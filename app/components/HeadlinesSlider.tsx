@@ -53,7 +53,7 @@ export default function HeadlinesSlider({ headlines }: { headlines: any[] }) {
             inert={index !== currentIndex}
             aria-roledescription="slide"
             aria-label={`${index + 1} of ${headlines.length}`}
-            className={`absolute inset-0 w-full h-full transition-opacity duration-1000 ease-in-out ${index === currentIndex ? 'opacity-100 z-10' : 'opacity-0 z-0 pointer-events-none'}`}
+            className={`absolute inset-0 w-full h-full transition-opacity duration-1000 ease-in-out motion-reduce:transition-none ${index === currentIndex ? 'opacity-100 z-10' : 'opacity-0 z-0 pointer-events-none'}`}
           >
             <Link href={`/news/${item.slug || '#'}`} className="block w-full h-full relative">
               <NewsArtwork
@@ -77,7 +77,7 @@ export default function HeadlinesSlider({ headlines }: { headlines: any[] }) {
             key={`headline-text-${item.id}`}
             aria-hidden={index !== currentIndex}
             inert={index !== currentIndex}
-            className={`absolute left-0 right-0 px-5 md:px-8 transition-all duration-700 ease-in-out ${index === currentIndex ? 'opacity-100 translate-y-0 z-10' : 'opacity-0 translate-y-4 z-0 pointer-events-none'}`}
+            className={`absolute left-0 right-0 px-5 md:px-8 transition-all duration-700 ease-in-out motion-reduce:transition-none motion-reduce:transform-none ${index === currentIndex ? 'opacity-100 translate-y-0 z-10' : 'opacity-0 translate-y-4 z-0 pointer-events-none'}`}
           >
             <Link href={`/news/${item.slug || '#'}`} className="block w-full group">
               <span className="bg-blue-600 text-white text-[9px] md:text-[10px] font-black px-2.5 py-1 rounded uppercase tracking-widest mb-3 inline-block shadow-md">
@@ -96,7 +96,7 @@ export default function HeadlinesSlider({ headlines }: { headlines: any[] }) {
             type="button"
             onClick={() => setCurrentIndex((currentIndex - 1 + headlines.length) % headlines.length)}
             aria-label="Show previous top story"
-            className="grid h-10 w-10 place-items-center rounded-full border border-white/25 bg-slate-950/80 text-lg text-white shadow-lg backdrop-blur transition hover:bg-blue-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300"
+            className="grid h-10 w-10 place-items-center rounded-full border border-white/25 bg-slate-950/80 text-lg text-white shadow-lg backdrop-blur transition hover:bg-blue-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300 motion-reduce:transition-none"
           >
             ‹
           </button>
@@ -107,7 +107,7 @@ export default function HeadlinesSlider({ headlines }: { headlines: any[] }) {
             type="button"
             onClick={() => setUserPaused(!paused)}
             aria-label={paused ? 'Play automatic story rotation' : 'Pause automatic story rotation'}
-            className="rounded-full border border-white/25 bg-slate-950/80 px-4 py-2 text-xs font-bold text-white shadow-lg backdrop-blur transition hover:bg-blue-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300"
+            className="rounded-full border border-white/25 bg-slate-950/80 px-4 py-2 text-xs font-bold text-white shadow-lg backdrop-blur transition hover:bg-blue-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300 motion-reduce:transition-none"
           >
             {paused ? 'Play' : 'Pause'}
           </button>
@@ -115,7 +115,7 @@ export default function HeadlinesSlider({ headlines }: { headlines: any[] }) {
             type="button"
             onClick={() => setCurrentIndex((currentIndex + 1) % headlines.length)}
             aria-label="Show next top story"
-            className="grid h-10 w-10 place-items-center rounded-full border border-white/25 bg-slate-950/80 text-lg text-white shadow-lg backdrop-blur transition hover:bg-blue-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300"
+            className="grid h-10 w-10 place-items-center rounded-full border border-white/25 bg-slate-950/80 text-lg text-white shadow-lg backdrop-blur transition hover:bg-blue-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300 motion-reduce:transition-none"
           >
             ›
           </button>

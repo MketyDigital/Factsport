@@ -122,6 +122,21 @@ test('news artwork lazy-loads non-lead images and respects reduced motion', () =
   assert.match(article, /motion-reduce:transition-none/);
 });
 
+test('homepage news rotators stop automatic movement and transitions for reduced-motion users', () => {
+  const ticker = read('app/components/NewsTicker.tsx');
+  const slider = read('app/components/HeadlinesSlider.tsx');
+  assert.match(ticker, /matchMedia\('\(prefers-reduced-motion: reduce\)'\)/);
+  assert.match(ticker, /tickerNews\.length <= 1 \|\| reducedMotion/);
+  assert.match(ticker, /@media \(prefers-reduced-motion: reduce\)/);
+  assert.match(ticker, /transition: none/);
+  assert.match(ticker, /clearTimeout\(transitionTimeoutRef\.current\)/);
+  assert.match(ticker, /motion-reduce:animate-none/);
+  assert.match(slider, /matchMedia\('\(prefers-reduced-motion: reduce\)'\)/);
+  assert.match(slider, /userPaused \?\? reducedMotion/);
+  assert.match(slider, /motion-reduce:transition-none/);
+  assert.match(slider, /motion-reduce:transform-none/);
+});
+
 
 test('editorial article metadata uses the branded text-only Factsport share renderer', () => {
   const page = read('app/news/[slug]/page.tsx');

@@ -1,32 +1,62 @@
 'use client';
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { Newspaper } from "lucide-react";
 
 export default function NewsTicker({ tickerNews }: { tickerNews: any[] }) {
     const [currentIndex, setCurrentIndex] = useState(0);
     const [isTransitioning, setIsTransitioning] = useState(false);
+    const [reducedMotion, setReducedMotion] = useState(false);
+    const transitionTimeoutRef = useRef<number | undefined>();
 
     useEffect(() => {
-        if (!tickerNews || tickerNews.length <= 1) return;
+        const mediaQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+        const updateMotionPreference = () => {
+            setReducedMotion(mediaQuery.matches);
+            if (mediaQuery.matches) {
+                if (transitionTimeoutRef.current !== undefined) {
+                    window.clearTimeout(transitionTimeoutRef.current);
+                    transitionTimeoutRef.current = undefined;
+                }
+                setIsTransitioning(false);
+            }
+        };
+        updateMotionPreference();
+        mediaQuery.addEventListener?.('change', updateMotionPreference);
+        return () => mediaQuery.removeEventListener?.('change', updateMotionPreference);
+    }, []);
+
+    useEffect(() => {
+        if (!tickerNews || tickerNews.length <= 1 || reducedMotion) return;
 
         const interval = setInterval(() => {
             setIsTransitioning(true);
             
             // Wait for the slide-out animation to complete before changing content
-            setTimeout(() => {
+            transitionTimeoutRef.current = window.setTimeout(() => {
                 setCurrentIndex((prevIndex) => (prevIndex + 1) % tickerNews.length);
                 setIsTransitioning(false);
+                transitionTimeoutRef.current = undefined;
             }, 400); // Matches transition duration
         }, 5000); // Rotates every 5 seconds
 
-        return () => clearInterval(interval);
-    }, [tickerNews]);
+        return () => {
+            clearInterval(interval);
+            if (transitionTimeoutRef.current !== undefined) {
+                window.clearTimeout(transitionTimeoutRef.current);
+                transitionTimeoutRef.current = undefined;
+            }
+        };
+    }, [tickerNews.length, reducedMotion]);
+
+    useEffect(() => {
+        setCurrentIndex((index) => Math.min(index, Math.max(0, tickerNews.length - 1)));
+    }, [tickerNews.length]);
 
     if (!tickerNews || tickerNews.length === 0) return null;
 
-    const currentItem = tickerNews[currentIndex];
+    const currentItem = tickerNews[Math.min(currentIndex, tickerNews.length - 1)];
 
     return (
         <div className="bg-slate-950 text-white text-[11px] uppercase tracking-wider font-extrabold h-11 overflow-hidden relative flex items-center shadow-lg z-40 border-b border-slate-800 selection:bg-red-600 selection:text-white">
@@ -40,6 +70,9 @@ export default function NewsTicker({ tickerNews }: { tickerNews: any[] }) {
                     transform: translateY(-15px);
                     opacity: 0;
                     transition: transform 0.4s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.4s ease;
+                }
+                @media (prefers-reduced-motion: reduce) {
+                    .slide-active, .slide-hidden { transform: none; opacity: 1; transition: none; }
                 }
             `}</style>
             
@@ -75,7 +108,7 @@ export default function NewsTicker({ tickerNews }: { tickerNews: any[] }) {
                         className="hover:text-red-500 transition-colors duration-200 text-slate-100 flex items-center line-clamp-1 truncate"
                     >
                         {currentItem.is_breaking && (
-                            <span className="bg-red-600 text-white text-[9px] px-1.5 py-0.5 rounded mr-2 font-black animate-pulse flex-shrink-0">
+                            <span className="bg-red-600 text-white text-[9px] px-1.5 py-0.5 rounded mr-2 font-black animate-pulse motion-reduce:animate-none flex-shrink-0">
                                 BREAKING
                             </span>
                         )} 

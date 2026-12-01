@@ -1,3 +1,6 @@
+Warning: truncated output (original token count: 12509)
+Total output lines: 364
+
 Warning: truncated output (original token count: 13690)
 Total output lines: 376
 
@@ -190,23 +193,7 @@ These are verified file reads but NOT yet a complete file-by-file code audit.
 - Reinstated AUTH-005 as active host-specific requirements: browse/play freely without registration; request email only after clicking Submit Prediction; optional unticked marketing consent; no anonymous prize entitlement. `/` on Predict now offers a free-prediction path into the fixture list as well as central account sign-in/registration. Match-detail submission is rendered only on the exact configured production subdomain; the Cloudflare staging Worker has a noindex `/predict-preview` entry for browser acceptance. The submission API retains the exact production-host gate and staging-only Workers hostname allowance. Media route stays prediction-free.
 - TV is a required concurrent V2 workstream, not a post-cutover deferral. Its evidence-backed Match Story planner, social video package, private YouTube resumable-upload primitive, TikTok creator-inbox draft primitive, and protected read-only storyboard preview are implemented. YouTube uploads start private; TikTok requires explicit upload consent and creator completion. Both require server-held OAuth, cleared sources/assets and human approval. The renderer, durable outbox/studio, Meta/other-social dispatch, TikTok verified media origin and staging acceptance remain open. The master release tracker includes Media, Predict and TV, and cutover remains no-go until all gates plus rollback evidence pass.
 - TV visual direction remains cinematic football media: animated 3D for explicitly illustrative match scenes, accurate 2D for data/lineups/overlays where geometry or source facts are limited. No fabricated play presented as real footage.
-- Exact head `4fa2da66da00136297b2b000bc99b77c2b9cbd21` passed isolated verification [45218367133](https://github.com/MketyDigital/Factsport/actions/runs/45218367133), native Cloudflare build [45218367793](https://github.com/MketyDigital/Factsport/actions/runs/45218367793), and protected staging [45218368208](https://github.com/MketyDigital/Factsport/actions/runs/45218368208). Staging completed deny-by-default routes, Media/Entra readiness, the read-only Hyperdrive database preflight, public homepage/news/match journeys and share-card checks. The earlier one-shot preflight 404 did not recur; bounded retries and sanitized diagnostics are retained. Prediction submissions remain disabled in staging until their dedicated writer/sc…1690 tokens truncated…ted verification at source `3e5f742` passed [45320132831](https://github.com/MketyDigital/Factsport/actions/runs/45320132831); native build and protected staging preflight remain in progress.
-- Still open: read-only sports snapshot API, TV Studio CRUD, signed R2 asset flow, external renderer/leases, caption/audio muxing, output QA, rights evidence, OAuth and platform dispatch, editor browser acceptance. The existing free Prediction host remains outside this release.
-- No production route, DNS, database, credentials, schedules or social posts changed.
-
-
-## M97 — Entra-protected TV episode inventory (2026-11-24)
-
-- Added a read-only `GET /api/admin/tv/episodes` endpoint under the Entra-backed TV capability and existing V2 editorial DB writer binding. It returns bounded private episode summaries with no-store caching.
-- Connected the TV workspace to show inventory, access-denied and unavailable states while keeping the synthetic scene preview visibly separate from publishable episodes.
-- This establishes the first persisted Studio read path only. No episode create/edit, snapshot build, render worker, signed R2 link or social dispatch is implemented. Authenticated owner browser acceptance and exact-head staging deployment remain pending.
-- Preserves the current `predict.factsport.com` free-play service and the Media/TV release boundary.
-
-
-## M98 — rights-gated Match Story draft entry (2026-11-24)
-
-- Added Entra-protected final-match listing and same-origin draft creation from canonical V2 match rows. The API validates final status and non-null scores, freezes a deterministic score-only source plan, and writes an idempotent private episode/audit record.
-- Every newly created episode remains `blocked_rights`; provider/data and asset rights are false, script/audio are unstarted, and there is no render job, upload or publish action. Missing scores and non-final matches are rejected. No third-party event prose is copied.
+- Exact head `4fa2da66da00136297b2b000bc99b77c2b9cbd21` passed isolated verification [45218367133](https://github.com/MketyDigital/Factsport/actions/runs/45218367133), native Cloudflare build [45218367793](https://github.com/MketyDigital/Factsport/actions/runs/45218367793), and protected staging [45218368208](https://github.com/MketyDigital/Factsport/actions/runs/45218368208). Staging completed deny-by-default routes, Media/Entra readiness, the read-only Hyperdrive database preflight, public homepage/news/match journeys and share-card checks. The earlier one-shot preflight 404 did not recur; bounded retries and sanitized diagnostics are retained. …509 tokens truncated… event prose is copied.
 - The workspace now shows final match options, creates the blocked draft, and refreshes the private episode inventory. Existing Entra registration is reused; active TV role membership is still required and the owner’s browser journey remains open.
 - Exact-head isolated verification `1b83e87` passed [45321681478](https://github.com/MketyDigital/Factsport/actions/runs/45321681478); native build/protected staging are pending. The scoped Media/TV release still preserves the existing free Prediction host.
 
@@ -354,3 +341,11 @@ These are verified file reads but NOT yet a complete file-by-file code audit.
 - The featured newsroom story and article hero explicitly request eager/high-priority loading. Existing homepage headline-slider priority behavior remains unchanged.
 - Added reduced-motion transition/transform overrides to newsroom image hover effects and source regression coverage. This improves loading priority and preference handling; it is not a measured Core Web Vitals result.
 - Local engine suite passed 312/312. Exact source head `0ff25344d310ec431ff6fe153bd6aadbc9e36dae` passed isolated verification `46607485182`, native Cloudflare/Vinext build `46607484771`, and protected staging `46607484831`; staging also rendered the PostgreSQL-backed newsroom route. Full screenshots, browser image waterfall, LCP/CWV measurement and whole-site accessibility review remain open. Handoff: `docs/audit/handoffs/M116-NEWSROOM-IMAGE-PERFORMANCE.md`.
+
+
+## M117 — Homepage news rotator reduced-motion behavior (2026-12-01)
+
+- The auto-rotating newsroom ticker now stops when the visitor prefers reduced motion; its slide transitions and breaking badge pulse also become static. Active timeouts are cleared when the setting changes or the component unmounts.
+- The homepage top-story carousel already paused rotation under reduced motion; added transition/transform overrides to its slides and controls so it no longer animates during manual navigation either.
+- Added source regression coverage for both rotators. Exact-head build and protected staging evidence will be recorded in `docs/audit/handoffs/M117-NEWS-ROTATORS-REDUCED-MOTION.md`.
+- Full screen-reader, keyboard, browser preference-toggle, and page-level accessibility review remain open. No production routes or data changed.
