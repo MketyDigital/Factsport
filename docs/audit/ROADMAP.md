@@ -346,3 +346,11 @@ These are verified file reads but NOT yet a complete file-by-file code audit.
 - The card is explicitly labeled as a fan poll and not an official award. The match page metadata uses the same disclosure and vote count. No player image or external asset is fetched.
 - Added a protected staging renderer smoke for its 1200×630 PNG output and regression assertions for the finished-state gate, tie behavior and disclosure. Exact source head `dbbebe50de934668bfbdaa5e53060d857ddc0455` passed isolated verification `46442982156`, native Cloudflare/Vinext build `46442982033`, and protected staging `46442982041`. The first staging attempt had a `/matches` 404 before the new card smoke; rerunning the failed job without code changes passed `/matches`, search, live/fan-vote card renders, match-detail share and Media/Prediction isolation. Handoff: `docs/audit/handoffs/M115-FAN-VOTE-SHARE-CARD.md`.
 - This adds one M74-D source integration only; runtime database role/query behavior, public crawler rendering and all M74 responsive/accessibility acceptance remain release work. No production configuration changed.
+
+
+## M116 — Newsroom image loading and reduced motion (2026-12-01)
+
+- Set newsroom artwork to lazy loading, automatic fetch priority and async decoding by default so cards and below-fold imagery do not eagerly compete with page content.
+- The featured newsroom story and article hero explicitly request eager/high-priority loading. Existing homepage headline-slider priority behavior remains unchanged.
+- Added reduced-motion transition/transform overrides to newsroom image hover effects and source regression coverage. This improves loading priority and preference handling; it is not a measured Core Web Vitals result.
+- Exact-head CI and protected staging evidence will be recorded in `docs/audit/handoffs/M116-NEWSROOM-IMAGE-PERFORMANCE.md`. Full screenshots, LCP/CWV measurement and whole-site accessibility review remain open.

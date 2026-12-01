@@ -17,24 +17,22 @@ interface NewsArtworkProps {
   decoding?: 'sync' | 'async' | 'auto'; // Added this prop as it's also relevant for images
 }
 
-export default function NewsArtwork({ image, team1Logo, team2Logo, imageAlt, team1Alt, team2Alt, title, className = "", loading, fetchPriority, decoding }: NewsArtworkProps) {
-
-  // **Important:** The actual <img> tags within this component
-  // need to be updated to accept and use these new props.
-  // Otherwise, they won't be passed down.
+export default function NewsArtwork({
+  image, team1Logo, team2Logo, imageAlt, team1Alt, team2Alt, title,
+  className = "", loading = 'lazy', fetchPriority = 'auto', decoding = 'async',
+}: NewsArtworkProps) {
 
   // 1. PRIORITY: If a real photo exists, show it.
   if (image) {
     return (
       <div className={`relative overflow-hidden bg-slate-900 ${className}`}>
-        {/* The img tag below needs to accept loading, fetchPriority, and decoding */}
         <img
           src={image}
           alt={imageAlt || title || "News"}
           className="w-full h-full object-cover"
-          loading={loading} // Pass the prop down
-          fetchPriority={fetchPriority} // Pass the prop down
-          decoding={decoding} // Pass the prop down
+          loading={loading}
+          fetchPriority={fetchPriority}
+          decoding={decoding}
         />
         <div className="absolute inset-0 bg-gradient-to-t from-[#0a1428]/90 via-[#0a1428]/20 to-transparent"></div>
       </div>

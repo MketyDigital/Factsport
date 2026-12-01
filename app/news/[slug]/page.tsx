@@ -126,7 +126,9 @@ export default async function ArticlePage({ params }: { params: { slug: string }
             team1Alt={article.team_1_name || 'Team 1'}
             team2Alt={article.team_2_name || 'Team 2'}
             title={article.title} 
-            className="w-full h-full opacity-60 transition duration-[2000ms] ease-out group-hover:scale-105 group-hover:opacity-40" 
+            loading="eager"
+            fetchPriority="high"
+            className="w-full h-full opacity-60 transition duration-[2000ms] ease-out group-hover:scale-105 group-hover:opacity-40 motion-reduce:transform-none motion-reduce:transition-none"
         />
         <div className="absolute inset-0 bg-gradient-to-t from-[#0a1428] via-[#0a1428]/80 to-transparent"></div>
         

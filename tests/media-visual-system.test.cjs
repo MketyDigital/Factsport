@@ -109,6 +109,19 @@ test('finished match MOTM preview requires a unique stored fan-vote leader and d
   assert.match(og, /width: 1200, height: 630/);
 });
 
+test('news artwork lazy-loads non-lead images and respects reduced motion', () => {
+  const artwork = read('app/components/NewsArtwork.tsx');
+  const listing = read('app/news/page.tsx');
+  const article = read('app/news/[slug]/page.tsx');
+  assert.match(artwork, /loading = 'lazy', fetchPriority = 'auto', decoding = 'async'/);
+  assert.match(artwork, /loading=\{loading\}/);
+  assert.match(artwork, /fetchPriority=\{fetchPriority\}/);
+  assert.match(listing, /loading="eager" fetchPriority="high"/);
+  assert.match(article, /loading="eager"[\s\S]*?fetchPriority="high"/);
+  assert.equal((listing.match(/motion-reduce:transition-none/g) || []).length, 3);
+  assert.match(article, /motion-reduce:transition-none/);
+});
+
 
 test('editorial article metadata uses the branded text-only Factsport share renderer', () => {
   const page = read('app/news/[slug]/page.tsx');
