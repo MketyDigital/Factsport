@@ -82,7 +82,7 @@ export default async function LiveMediaPage() {
       {/* HEADER */}
       <div className="bg-[#0f1c3a] border-b border-white/10 text-white p-4 sticky top-0 z-50 shadow-2xl flex items-center justify-between backdrop-blur-lg">
           <div className="flex items-center gap-4">
-              <Link href="/" className="p-1.5 bg-white/5 rounded-full hover:bg-white/10 transition border border-white/5"><ChevronLeft size={20} /></Link>
+              <Link href="/" aria-label="Back to FactSport home" className="p-1.5 bg-white/5 rounded-full hover:bg-white/10 transition border border-white/5"><ChevronLeft size={20} aria-hidden="true" /></Link>
               <div>
                 <h1 className="font-black text-lg leading-none italic uppercase flex items-center gap-2 tracking-tight">
                     <Radio className="text-red-500 animate-pulse"/> Live Center

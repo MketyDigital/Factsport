@@ -98,8 +98,8 @@ export default async function HighlightsPage({ searchParams }: { searchParams: {
       <div className="bg-[#0f1c3a] border-b border-white/10 sticky top-0 z-40 shadow-2xl backdrop-blur-lg">
         <div className="max-w-7xl mx-auto px-4 py-3 flex items-center justify-between">
             <div className="flex items-center gap-3">
-                <Link href="/" className="p-2 bg-white/5 hover:bg-white/10 border border-white/5 rounded-full transition text-white active:scale-95">
-                    <ArrowLeft size={18} />
+                <Link href="/" aria-label="Back to FactSport home" className="p-2 bg-white/5 hover:bg-white/10 border border-white/5 rounded-full transition text-white active:scale-95">
+                    <ArrowLeft size={18} aria-hidden="true" />
                 </Link>
                 <h1 className="text-lg md:text-xl font-black uppercase tracking-tight flex items-center gap-2">
                     <Tv className="text-red-500" size={20} /> Video Hub

@@ -78,7 +78,7 @@ export default function HeroMatchCards({ heroMatches }: { heroMatches: any[] }) 
                             <div className="fs-visual-card p-3 relative group min-h-[90px]">
                                 {match.home_fanart || match.home_stadium ? (
                                     <>
-                                        <img src={match.home_fanart || match.home_stadium} className="absolute inset-0 w-full h-full object-cover opacity-20" />
+                                        <img src={match.home_fanart || match.home_stadium} alt="" aria-hidden="true" className="absolute inset-0 w-full h-full object-cover opacity-20" />
                                         <div className="absolute inset-0 bg-gradient-to-r from-[#14234b]/90 to-transparent"></div>
                                     </>
                                 ) : (
@@ -106,7 +106,7 @@ export default function HeroMatchCards({ heroMatches }: { heroMatches: any[] }) 
                                     
                                     <div className="flex justify-between items-center mt-auto gap-0.5">
                                         <div className="flex flex-col items-center w-[35%]">
-                                            {match.home_logo ? <img src={match.home_logo} className="w-4 h-4 object-contain mb-0.5"/> : <div className="w-4 h-4 bg-white/10 rounded-full mb-0.5 flex items-center justify-center text-[7px] font-bold text-white">H</div>}
+                                            {match.home_logo ? <img src={match.home_logo} alt={`${match.home_team} crest`} className="w-4 h-4 object-contain mb-0.5"/> : <div aria-hidden="true" className="w-4 h-4 bg-white/10 rounded-full mb-0.5 flex items-center justify-center text-[7px] font-bold text-white">H</div>}
                                             <span className="text-[7px] font-bold text-center text-white truncate w-full">{match.home_team}</span>
                                         </div>
                                         <div className="flex flex-col items-center justify-center w-[30%]">
@@ -115,7 +115,7 @@ export default function HeroMatchCards({ heroMatches }: { heroMatches: any[] }) 
                                             </div>
                                         </div>
                                         <div className="flex flex-col items-center w-[35%]">
-                                            {match.away_logo ? <img src={match.away_logo} className="w-4 h-4 object-contain mb-0.5"/> : <div className="w-4 h-4 bg-white/10 rounded-full mb-0.5 flex items-center justify-center text-[7px] font-bold text-white">A</div>}
+                                            {match.away_logo ? <img src={match.away_logo} alt={`${match.away_team} crest`} className="w-4 h-4 object-contain mb-0.5"/> : <div aria-hidden="true" className="w-4 h-4 bg-white/10 rounded-full mb-0.5 flex items-center justify-center text-[7px] font-bold text-white">A</div>}
                                             <span className="text-[7px] font-bold text-center text-white truncate w-full">{match.away_team}</span>
                                         </div>
                                     </div>

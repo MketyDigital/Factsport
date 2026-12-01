@@ -118,8 +118,8 @@ export default async function StandingsPage({ searchParams }: { searchParams: Pr
             <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(jsonLd) }} />
 
             <div className="bg-[#0a1428] text-white p-3 md:p-4 flex items-center gap-3 md:gap-4 sticky top-0 z-50 shadow-lg">
-                <Link href="/matches" className="p-1.5 bg-white/10 rounded-full hover:bg-white/20 transition backdrop-blur-sm">
-                    <ChevronLeft size={20}/>
+                <Link href="/matches" aria-label="Back to matches" className="p-1.5 bg-white/10 rounded-full hover:bg-white/20 transition backdrop-blur-sm">
+                    <ChevronLeft size={20} aria-hidden="true" />
                 </Link>
                 <h1 className="font-bold text-base md:text-lg uppercase tracking-wider flex items-center gap-2">
                     <BarChart2 className="text-blue-500" size={18} /> Standings

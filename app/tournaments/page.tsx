@@ -53,7 +53,7 @@ export default async function TournamentsPage() {
         <div className="flex items-center justify-between gap-4 mb-6">
           <div>
             <h2 className="text-lg md:text-xl font-black">Competitions</h2>
-            <p className="text-xs text-slate-500 mt-1">Competition pages show verified data when current-season feeds are available.</p>
+            <p className="text-xs text-slate-700 mt-1">Competition pages show verified data when current-season feeds are available.</p>
           </div>
           <Link href="/standings" className="text-xs font-bold text-blue-700 hover:text-blue-900 inline-flex items-center gap-1">
             League tables <ArrowRight size={14} />

@@ -45,7 +45,7 @@ export default function MatchTimeline({ events }: { events: any[] }) {
                                             </div>
                                             <div className="flex flex-col">
                                                 <span className="text-[10px] md:text-xs font-black text-slate-800 leading-tight">{e.player}</span>
-                                                <span className="text-[8px] font-bold text-slate-400 uppercase tracking-widest">{e.text}</span>
+                                                <span className="text-[8px] font-bold text-slate-600 uppercase tracking-widest">{e.text}</span>
                                             </div>
                                         </div>
                                     </div>

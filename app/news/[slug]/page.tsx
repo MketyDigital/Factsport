@@ -133,7 +133,7 @@ export default async function ArticlePage({ params }: { params: { slug: string }
         <div className="absolute inset-0 bg-gradient-to-t from-[#0a1428] via-[#0a1428]/80 to-transparent"></div>
         
         <div className="absolute top-6 left-4 md:left-8 z-20">
-            <Link href="/news" className="bg-white/10 backdrop-blur-md border border-white/20 text-white p-2.5 rounded-full hover:bg-white/20 transition-all inline-flex shadow-xl group/btn">
+            <Link href="/news" aria-label="Back to news" className="bg-white/10 backdrop-blur-md border border-white/20 text-white p-2.5 rounded-full hover:bg-white/20 transition-all inline-flex shadow-xl group/btn">
                 <ChevronLeft size={20} className="group-hover/btn:-translate-x-1 transition-transform" />
             </Link>
         </div>

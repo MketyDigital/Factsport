@@ -393,7 +393,7 @@ export default async function MatchDetailsPage({ params, searchParams }: Props) 
               <div className="w-full">
                   <div className="bg-[#0a1428]">
                       <div className="text-white px-2 py-1.5 flex items-center justify-between border-b border-white/5 max-w-4xl mx-auto">
-                          <Link href="/matches" className="p-1 bg-white/10 rounded-full hover:bg-white/20 transition"><ChevronLeft size={16} /></Link>
+                          <Link href="/matches" aria-label="Back to matches" className="p-1 bg-white/10 rounded-full hover:bg-white/20 transition"><ChevronLeft size={16} aria-hidden="true" /></Link>
                           <span className="text-[9px] font-black tracking-widest uppercase opacity-80">{dbData.league}</span>
                           <div className="w-6"></div>
                       </div>
@@ -421,7 +421,7 @@ export default async function MatchDetailsPage({ params, searchParams }: Props) 
                       </div>
           ) : (
               <div className="bg-[#0a1428] text-white p-3 shadow-md flex items-center justify-between sticky top-0 z-40">
-                  <Link href="/matches" className="p-1.5 bg-white/10 rounded-full"><ChevronLeft size={16} /></Link>
+                  <Link href="/matches" aria-label="Back to matches" className="p-1.5 bg-white/10 rounded-full"><ChevronLeft size={16} aria-hidden="true" /></Link>
                   <span className="text-[10px] font-bold tracking-widest uppercase">{dbData.league}</span>
                   <div className="w-8"></div>
               </div>

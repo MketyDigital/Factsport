@@ -45,13 +45,13 @@ export default function PitchLineup({ data, dbData }: { data: any, dbData: any }
             <div className="flex border-b border-slate-100">
                 <button 
                     onClick={() => setActiveTab('home')}
-                    className={`flex-1 py-3 text-[10px] font-black uppercase tracking-widest transition-colors ${activeTab === 'home' ? 'text-blue-600 bg-blue-50 border-b-2 border-blue-600' : 'text-slate-400 hover:bg-slate-50'}`}
+                    className={`flex-1 py-3 text-[10px] font-black uppercase tracking-widest transition-colors ${activeTab === 'home' ? 'text-blue-600 bg-blue-50 border-b-2 border-blue-600' : 'text-slate-700 hover:bg-slate-50'}`}
                 >
                     {homeTeamName}
                 </button>
                 <button 
                     onClick={() => setActiveTab('away')}
-                    className={`flex-1 py-3 text-[10px] font-black uppercase tracking-widest transition-colors ${activeTab === 'away' ? 'text-red-600 bg-red-50 border-b-2 border-red-600' : 'text-slate-400 hover:bg-slate-50'}`}
+                    className={`flex-1 py-3 text-[10px] font-black uppercase tracking-widest transition-colors ${activeTab === 'away' ? 'text-red-600 bg-red-50 border-b-2 border-red-600' : 'text-slate-700 hover:bg-slate-50'}`}
                 >
                     {awayTeamName}
                 </button>
@@ -107,7 +107,7 @@ export default function PitchLineup({ data, dbData }: { data: any, dbData: any }
                 {/* THE BENCH */}
                 {bench.length > 0 && (
                     <div className="mt-4 bg-white rounded-xl p-4 shadow-sm border border-slate-200">
-                        <h4 className="text-[9px] font-black text-slate-400 uppercase tracking-widest mb-3 flex items-center gap-2">
+                        <h4 className="text-[9px] font-black text-slate-700 uppercase tracking-widest mb-3 flex items-center gap-2">
                             Substitutes
                         </h4>
                         <div className="grid grid-cols-2 gap-2">

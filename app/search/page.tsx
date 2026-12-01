@@ -65,7 +65,7 @@ export default async function MediaSearchPage({ searchParams }: { searchParams: 
               <div>
                 <p className="text-[10px] font-black uppercase tracking-[.18em] text-blue-700">Search results</p>
                 <h2 id="search-results-title" className="mt-1 text-xl font-black">“{query}”</h2>
-                <p className="mt-1 text-xs font-semibold text-slate-500">{total} {total === 1 ? 'story' : 'stories'} found</p>
+                <p className="mt-1 text-xs font-semibold text-slate-700">{total} {total === 1 ? 'story' : 'stories'} found</p>
               </div>
               <span className="hidden items-center gap-2 rounded-full border border-slate-200 bg-white px-3 py-2 text-[10px] font-bold uppercase tracking-wide text-slate-500 sm:inline-flex">
                 <SlidersHorizontal size={13} aria-hidden="true" /> Published coverage

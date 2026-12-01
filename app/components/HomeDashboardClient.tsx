@@ -153,7 +153,7 @@ export default function HomeDashboardClient({
 
             <section className="mt-6 max-w-6xl mx-auto">
                 <div className="px-4 flex justify-between items-center mb-3">
-                    <h3 className="text-xs font-black uppercase text-slate-400 tracking-wider flex items-center gap-2"><TrendingUp className="text-red-500" size={14}/> Match Center</h3>
+                    <h3 className="text-xs font-black uppercase text-slate-700 tracking-wider flex items-center gap-2"><TrendingUp className="text-red-600" size={14}/> Match Center</h3>
                     <Link href="/matches" className="text-[10px] font-black bg-[#0a1428] text-white px-4 py-2 rounded-lg flex items-center gap-1 shadow-md active:scale-95 transition hover:bg-slate-900">
                         All Fixtures <ArrowRight size={10} />
                     </Link>

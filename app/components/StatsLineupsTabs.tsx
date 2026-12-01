@@ -40,10 +40,10 @@ export default function StatsLineupsTabs({ matchId, dbData }: { matchId: string,
   return (
     <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden w-full flex flex-col mt-4">
       <div className="flex border-b border-slate-200 bg-slate-50">
-        <button onClick={() => setActiveTab('stats')} className={`flex-1 py-3 text-[10px] font-black uppercase tracking-wider flex items-center justify-center gap-1 transition-colors ${activeTab === 'stats' ? 'text-blue-600 bg-white border-b-2 border-blue-600' : 'text-slate-400 hover:text-slate-700'}`}>
+        <button onClick={() => setActiveTab('stats')} className={`flex-1 py-3 text-[10px] font-black uppercase tracking-wider flex items-center justify-center gap-1 transition-colors ${activeTab === 'stats' ? 'text-blue-600 bg-white border-b-2 border-blue-600' : 'text-slate-700 hover:text-slate-900'}`}>
             <BarChart2 size={14} /> Match Stats
         </button>
-        <button onClick={() => setActiveTab('lineups')} className={`flex-1 py-3 text-[10px] font-black uppercase tracking-wider flex items-center justify-center gap-1 transition-colors ${activeTab === 'lineups' ? 'text-blue-600 bg-white border-b-2 border-blue-600' : 'text-slate-400 hover:text-slate-700'}`}>
+        <button onClick={() => setActiveTab('lineups')} className={`flex-1 py-3 text-[10px] font-black uppercase tracking-wider flex items-center justify-center gap-1 transition-colors ${activeTab === 'lineups' ? 'text-blue-600 bg-white border-b-2 border-blue-600' : 'text-slate-700 hover:text-slate-900'}`}>
             <Users size={14} /> Starting XI
         </button>
       </div>
@@ -51,7 +51,7 @@ export default function StatsLineupsTabs({ matchId, dbData }: { matchId: string,
       <div className="p-4 min-h-[250px] bg-white">
         {activeTab === 'stats' && (
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                {!hasStats ? <div className="text-center py-10 opacity-50"><p className="text-xs font-bold tracking-widest uppercase">Stats updating...</p></div> : <>
+                {!hasStats ? <div className="text-center py-10"><p className="text-xs font-bold tracking-widest uppercase text-slate-700">Stats updating...</p></div> : <>
                     <VisualStatCompare label="Possession" home={stats?.home?.possession} away={stats?.away?.possession} homeTeam={homeTeam} awayTeam={awayTeam} />
                     <VisualStatCompare label="Total Shots" home={getSafeShots(stats?.home)} away={getSafeShots(stats?.away)} homeTeam={homeTeam} awayTeam={awayTeam} />
                     {showTargetStats && <VisualStatCompare label="Shots on Target" home={homeShotsOn} away={awayShotsOn} homeTeam={homeTeam} awayTeam={awayTeam} />}

@@ -103,7 +103,7 @@ export default function HeadToHeadStats({ dbData }: { dbData: any }) {
                 </div>
                 
                 <div className="w-[33%] flex items-center justify-center gap-1.5 text-center">
-                    <span className="text-slate-400 text-[9px] md:text-[10px] uppercase">DRAW</span>
+                    <span className="text-slate-600 text-[9px] md:text-[10px] uppercase">DRAW</span>
                     <span className="text-slate-600 text-sm md:text-base">{stats.h2hDraws}</span>
                 </div>
                 
@@ -127,7 +127,7 @@ export default function HeadToHeadStats({ dbData }: { dbData: any }) {
                 <div className="mt-1 flex flex-col">
                     <button 
                         onClick={() => setIsExpanded(!isExpanded)}
-                        className="flex items-center justify-between w-full py-2 px-1 text-[9px] font-bold text-slate-400 uppercase tracking-widest hover:text-slate-600 transition-colors"
+                        className="flex items-center justify-between w-full py-2 px-1 text-[9px] font-bold text-slate-600 uppercase tracking-widest hover:text-slate-800 transition-colors"
                     >
                         <span>Recent Meetings</span>
                         {isExpanded ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
@@ -145,7 +145,7 @@ export default function HeadToHeadStats({ dbData }: { dbData: any }) {
 
                                 return (
                                     <div key={idx} className="flex items-center justify-between bg-slate-50 hover:bg-slate-100 transition-colors p-2 rounded-lg text-[10px] md:text-xs">
-                                        <div className="w-[20%] text-slate-400 font-bold flex items-center gap-1">
+                                        <div className="w-[20%] text-slate-600 font-bold flex items-center gap-1">
                                             <CalendarDays size={10} /> <span className="hidden md:inline">{formattedDate}</span><span className="md:hidden">{formattedDate.replace(/ /g, '/')}</span>
                                         </div>
                                         <div className="w-[30%] text-right font-bold text-slate-700 truncate pr-2">{hName}</div>

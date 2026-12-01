@@ -112,7 +112,10 @@ export default async function RootLayout({
           <script
             dangerouslySetInnerHTML={{
               __html: `
-                if ('serviceWorker' in navigator) {
+                // Protected staging pages require a temporary request header;
+                // a browser-managed service-worker request cannot carry it.
+                // Keep the PWA worker active on the public Factsport hosts.
+                if ('serviceWorker' in navigator && !window.location.hostname.endsWith('.workers.dev')) {
                   window.addEventListener('load', function() {
                     navigator.serviceWorker.register('/sw.js');
                   });

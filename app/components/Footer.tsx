@@ -21,19 +21,19 @@ export default function Footer() {
                 />
             </div>
 
-            <p className="text-xs leading-relaxed max-w-xs text-slate-500">
+            <p className="text-xs leading-relaxed max-w-xs text-slate-300">
                 Independent football coverage, live scores, fixtures, match analysis and highlights from leagues around the world.
             </p>
 
             {/* Social Media Buttons */}
             <div className="flex items-center gap-3 mt-6 flex-wrap">
                 {/* Facebook (General) */}
-                <a href="https://facebook.com/factsportlive" target="_blank" title="General Sport News" className="bg-white/5 hover:bg-blue-600 text-white p-2 rounded-lg transition active:scale-95">
+                <a href="https://facebook.com/factsportlive" target="_blank" rel="noopener noreferrer" aria-label="FactSport on Facebook" title="General Sport News" className="bg-white/5 hover:bg-blue-600 text-white p-2 rounded-lg transition active:scale-95">
                     <Facebook size={16} />
                 </a>
                 
                 {/* Facebook (Football Only) */}
-                <a href="https://facebook.com/Factsportfootball" target="_blank" title="Football Updates Only" className="bg-white/5 hover:bg-blue-600 text-white p-2 rounded-lg transition active:scale-95 relative">
+                <a href="https://facebook.com/Factsportfootball" target="_blank" rel="noopener noreferrer" aria-label="FactSport Football on Facebook" title="Football Updates Only" className="bg-white/5 hover:bg-blue-600 text-white p-2 rounded-lg transition active:scale-95 relative">
                     <Facebook size={16} />
                     <span className="absolute -top-1 -right-1 flex h-2 w-2">
                       <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-blue-400 opacity-75"></span>
@@ -42,22 +42,22 @@ export default function Footer() {
                 </a>
 
                 {/* Instagram */}
-                <a href="https://instagram.com/factsportlive" target="_blank" className="bg-white/5 hover:bg-pink-600 text-white p-2 rounded-lg transition active:scale-95">
+                <a href="https://instagram.com/factsportlive" target="_blank" rel="noopener noreferrer" aria-label="FactSport on Instagram" className="bg-white/5 hover:bg-pink-600 text-white p-2 rounded-lg transition active:scale-95">
                     <Instagram size={16} />
                 </a>
 
                 {/* X (Twitter) */}
-                <a href="https://x.com/factsportlive" target="_blank" className="bg-white/5 hover:bg-black text-white p-2 rounded-lg transition active:scale-95">
+                <a href="https://x.com/factsportlive" target="_blank" rel="noopener noreferrer" aria-label="FactSport on X" className="bg-white/5 hover:bg-black text-white p-2 rounded-lg transition active:scale-95">
                     <Twitter size={16} />
                 </a>
 
                 {/* Telegram */}
-                <a href="https://t.me/Factsportlive" target="_blank" className="bg-white/5 hover:bg-sky-500 text-white p-2 rounded-lg transition active:scale-95">
+                <a href="https://t.me/Factsportlive" target="_blank" rel="noopener noreferrer" aria-label="FactSport on Telegram" className="bg-white/5 hover:bg-sky-500 text-white p-2 rounded-lg transition active:scale-95">
                     <Send size={16} />
                 </a>
 
                 {/* YouTube */}
-                <a href="https://youtube.com/@factsportlive" target="_blank" className="bg-white/5 hover:bg-red-600 text-white p-2 rounded-lg transition active:scale-95">
+                <a href="https://youtube.com/@factsportlive" target="_blank" rel="noopener noreferrer" aria-label="FactSport on YouTube" className="bg-white/5 hover:bg-red-600 text-white p-2 rounded-lg transition active:scale-95">
                     <Youtube size={16} />
                 </a>
             </div>
@@ -88,7 +88,7 @@ export default function Footer() {
       </div>
 
       {/* Copyright & Safe Harbor Statement */}
-      <div className="border-t border-white/5 pt-8 text-center text-[10px] text-slate-600 leading-relaxed">
+      <div className="border-t border-white/5 pt-8 text-center text-[10px] text-slate-300 leading-relaxed">
         <p>&copy; {currentYear} FactSport. All rights reserved.</p>
         <p className="mt-2 max-w-2xl mx-auto">
             FactSport provides sports information, original editorial coverage, live match data and highlights. Private Prediction and premium services, where available, are separately operated under their own terms and are not part of this public Media experience.
