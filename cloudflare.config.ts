@@ -38,6 +38,8 @@ const factsportWorker = defineWorker(async () => {
       FACTSPORT_EDITORIAL_BACKEND: bindings.text("postgres"),
       FACTSPORT_COMPETITIONS_BACKEND: bindings.text("disabled"),
       FACTSPORT_HOMEPAGE_BACKEND: bindings.text("postgres"),
+      // Public highlights are sourced from the rights-filtered PostgreSQL view.
+      FACTSPORT_HIGHLIGHTS_BACKEND: bindings.text("postgres"),
       FACTSPORT_PREDICTION_SETTINGS_BACKEND: bindings.text("disabled"),
       ...workersCache.env,
     },
