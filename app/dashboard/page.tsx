@@ -1,3 +1,6 @@
+Warning: truncated output (original token count: 5106)
+Total output lines: 358
+
 // ✅ RUNS ON EDGE WITH AGGRESSIVE CACHE BUSTING
 export const runtime = 'edge';
 export const dynamic = 'force-dynamic';
@@ -205,14 +208,7 @@ export default async function Dashboard() {
             <div className="bg-white p-4 rounded-2xl shadow-lg border border-slate-100 relative overflow-hidden group">
                 <div className="absolute right-0 top-0 w-16 h-16 bg-blue-50 rounded-bl-full -mr-2 -mt-2 transition group-hover:bg-blue-100"></div>
                 <div className="relative z-10">
-                    <div className="text-[10px] font-bold uppercase text-slate-400 mb-1 flex items-center gap-1">
-                        <Trophy size={12} className="text-blue-500" /> All-Time
-                    </div>
-                    <div className="text-3xl font-black text-slate-900 tracking-tighter">{profile?.points || 0}</div>
-                    <div className="text-[10px] text-slate-400 mt-1">Total Lifetime Points</div>
-                </div>
-            </div>
-      </div>
+                    <div className="text-[10px] font-bold upperc…106 tokens truncated…iv>
 
       {activeCamps.length > 0 && (
           <div className="px-4 mb-4">
@@ -282,7 +278,7 @@ export default async function Dashboard() {
             </div>
             
             <div className="mt-3 pt-3 border-t border-slate-100 relative z-10 flex items-center justify-between">
-                <span className="text-[9px] text-slate-500 font-medium italic">Remember the Champion's Checklist!</span>
+                <span className="text-[9px] text-slate-500 font-medium italic">Remember the Champion&apos;s Checklist!</span>
                 <Link href="/how-to-play" className="text-[9px] font-bold text-blue-600 hover:text-blue-800 flex items-center gap-1">
                     View full rules <ArrowRight size={10} />
                 </Link>
@@ -297,12 +293,12 @@ export default async function Dashboard() {
                 <div className="relative z-10 flex items-center justify-between gap-4">
                     <div>
                         <p className="text-[10px] font-black uppercase tracking-widest text-yellow-900 mb-0.5 flex items-center gap-1">
-                            <Trophy size={10} /> Last Month's Winner
+                            <Trophy size={10} /> Last Month&apos;s Winner
                         </p>
                         <h4 className="font-black text-sm">
                             {winnerName} won <span className="text-white bg-black/20 px-1.5 py-0.5 rounded">{latestWinner.prize_amount}</span>!
                         </h4>
-                        <p className="text-[9px] font-medium text-yellow-900 mt-1">Upgrade to VIP to qualify for this month's prizes.</p>
+                        <p className="text-[9px] font-medium text-yellow-900 mt-1">Upgrade to VIP to qualify for this month&apos;s prizes.</p>
                     </div>
                     <Link href="/vip/upgrade" className="bg-slate-900 text-yellow-400 text-[10px] font-black uppercase px-3 py-2 rounded-xl shadow-lg shrink-0 hover:bg-black transition active:scale-95">
                         Upgrade

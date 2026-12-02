@@ -1,3 +1,6 @@
+Warning: truncated output (original token count: 5328)
+Total output lines: 348
+
 export const runtime = 'edge';
 export const revalidate = 15;
 
@@ -175,7 +178,7 @@ export default async function LeaderboardPage() {
 
         <div className="text-center mt-4 mb-8">
             <Link href="/how-to-play" className="text-xs font-bold text-blue-400 hover:text-blue-300 flex items-center justify-center gap-1">
-                Read the Champion's Audit rules to see how winners are verified <ArrowRight size={12} />
+                Read the Champion&apos;s Audit rules to see how winners are verified <ArrowRight size={12} />
             </Link>
         </div>
 
@@ -188,28 +191,7 @@ export default async function LeaderboardPage() {
         <div className="bg-white/5 rounded-3xl border border-white/10 overflow-hidden mb-12 shadow-2xl">
             <div className="p-4 border-b border-white/5 bg-white/5 flex items-center justify-between">
                 <h3 className="font-bold text-sm flex items-center gap-2"><TrendingUp size={16} /> Live Standings (Top 100)</h3>
-                <span className="text-[10px] bg-white/10 px-2 py-1 rounded text-slate-300">Total Points</span>
-            </div>
-            
-            {(!users || users.length === 0) ? (
-                <div className="p-8 text-center text-xs font-bold text-slate-400">
-                    No active predictions yet. Be the first to score!
-                </div>
-            ) : (
-                <div className="max-h-[400px] overflow-y-auto relative styled-scrollbar">
-                    <table className="w-full text-sm text-left">
-                        <thead className="text-[9px] uppercase text-slate-400 bg-[#0f192e] sticky top-0 z-20 shadow-sm">
-                            <tr>
-                                <th className="p-3 pl-4">Rank</th>
-                                <th className="p-3">User</th>
-                                <th className="p-3 text-center">Total Pts</th>
-                                <th className="p-3 text-center">Overall</th>
-                                <th className="p-3 text-right pr-4">Total CS</th>
-                            </tr>
-                        </thead>
-                        <tbody className="divide-y divide-white/5">
-                            {users.map((u, i) => (
-                                <tr key={i} className={`transition group ${u.is_vip ? 'hover:bg-yellow-500/5' : 'hover:bg-white/5'}`}>
+       …328 tokens truncated…up ${u.is_vip ? 'hover:bg-yellow-500/5' : 'hover:bg-white/5'}`}>
                                     <td className="p-3 pl-4 font-mono text-slate-500 text-xs font-bold">{i + 1}</td>
                                     <td className="p-3 font-bold">
                                         <div className="flex items-center gap-2">

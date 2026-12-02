@@ -30,12 +30,12 @@ export default function NotFound() {
 
         <h2 className="text-5xl font-black italic tracking-tighter mb-2">OFFSIDE!</h2>
         <p className="text-slate-400 mb-8 text-lg">
-            The linesman raised his flag. We couldn't find that page.
+            The linesman raised his flag. We couldn&apos;t find that page.
         </p>
 
         {/* --- MINI GAME --- */}
         <div className="bg-white/5 border border-white/10 p-6 rounded-2xl mb-8 backdrop-blur-sm">
-            <p className="text-xs font-bold uppercase tracking-widest text-slate-500 mb-4">While you're here, take a penalty</p>
+            <p className="text-xs font-bold uppercase tracking-widest text-slate-500 mb-4">While you&apos;re here, take a penalty</p>
             
             {result ? (
                 <div className="mb-4">

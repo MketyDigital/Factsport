@@ -73,7 +73,7 @@ export default function PromoSettingsManager() {
                         <div className="space-y-3 border p-4 rounded-xl bg-slate-50">
                             <label className="text-[10px] font-black uppercase tracking-widest text-slate-700">Fallback Affiliate Link</label>
                             <input type="url" placeholder="https://refpa..." className="w-full border rounded-lg p-2.5 text-xs focus:ring-2 focus:ring-blue-500 focus:outline-none" value={formData.default_affiliate_link || ''} onChange={e => setFormData({...formData, default_affiliate_link: e.target.value})} />
-                            <p className="text-[9px] text-slate-400 font-medium">Used when a match doesn't have a specific booking code.</p>
+                            <p className="text-[9px] text-slate-400 font-medium">Used when a match doesn&apos;t have a specific booking code.</p>
                         </div>
                         <div className="space-y-3 border p-4 rounded-xl bg-red-50">
                             <label className="text-[10px] font-black uppercase tracking-widest text-red-700">Official YouTube Channel</label>
@@ -123,7 +123,7 @@ export default function PromoSettingsManager() {
                         <div className="space-y-3 border p-4 rounded-xl bg-slate-50">
                             <label className="text-[10px] font-black uppercase tracking-widest text-slate-700">Fiat Gateway (Stripe/Paystack)</label>
                             <input type="url" placeholder="https://pay..." className="w-full border rounded-lg p-2.5 text-xs focus:ring-2 focus:ring-slate-800 focus:outline-none" value={formData.gateway_link || ''} onChange={e => setFormData({...formData, gateway_link: e.target.value})} />
-                            <p className="text-[9px] text-slate-400 font-medium">Leave empty to show "Unavailable" on the frontend.</p>
+                            <p className="text-[9px] text-slate-400 font-medium">Leave empty to show &quot;Unavailable&quot; on the frontend.</p>
                         </div>
                         
                         <div className="space-y-3 border p-4 rounded-xl bg-slate-50">

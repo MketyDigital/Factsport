@@ -55,7 +55,7 @@ export default function ResetMonthButton() {
         <div>
           <h3 className="text-lg font-black text-red-900">Monthly Reset Zone</h3>
           <p className="text-sm text-red-700 mb-4 max-w-md">
-            Click this button only on the <b>1st of the month</b>. It will wipe the Leaderboard "Monthly Points" to zero so a new race can begin.
+            Click this button only on the <b>1st of the month</b>. It will wipe the Leaderboard &quot;Monthly Points&quot; to zero so a new race can begin.
           </p>
           
           <button 

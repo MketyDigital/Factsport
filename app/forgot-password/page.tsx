@@ -80,7 +80,7 @@ export default function ForgotPassword() {
         </Link>
 
         <h1 className="text-2xl font-black text-white italic uppercase mb-2">Reset Password</h1>
-        <p className="text-sm text-slate-400 mb-6">Enter your email and we'll send you a secure link to reset your password.</p>
+        <p className="text-sm text-slate-400 mb-6">Enter your email and we&apos;ll send you a secure link to reset your password.</p>
 
         {/* 🟢 NEW: Google Login Upsell (Only shows if they haven't succeeded yet) */}
         {!success && (
@@ -113,7 +113,7 @@ export default function ForgotPassword() {
                     <CheckCircle size={24} />
                 </div>
                 <h3 className="text-sm font-black text-white mb-1 uppercase">Check your inbox</h3>
-                <p className="text-xs text-slate-300">We've sent a password reset link to <br/><span className="font-bold text-white">{email}</span>.</p>
+                <p className="text-xs text-slate-300">We&apos;ve sent a password reset link to <br/><span className="font-bold text-white">{email}</span>.</p>
                 
                 {/* 🟢 NEW: Return to Login Button so they aren't stuck */}
                 <Link href="/login" className="mt-6 block w-full bg-white/10 hover:bg-white/20 text-white font-bold py-3 rounded-xl transition-all">

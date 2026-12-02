@@ -200,7 +200,7 @@ export default async function HowToPlay() {
                  <ShieldAlert size={64} className="text-purple-400" />
              </div>
             <h3 className="text-xl font-bold text-purple-400 mb-2 flex items-center gap-2">
-                🏆 Champion's Audit
+                🏆 Champion&apos;s Audit
             </h3>
             <p className="text-xs text-slate-300 leading-relaxed mb-4 pr-8">
                 To claim your Monthly VIP cash prize, your predictions must pass the ultimate test. You must meet <b>ALL</b> of these conditions:
@@ -225,7 +225,7 @@ export default async function HowToPlay() {
                 </li>
                 <li className="flex items-start gap-2">
                     <span className="text-purple-400 mt-0.5">●</span>
-                    <span><b>Scoreline Variety:</b> Exact scores cannot all be identical, and a max of one "0-0" counts.</span>
+                    <span><b>Scoreline Variety:</b> Exact scores cannot all be identical, and a max of one &quot;0-0&quot; counts.</span>
                 </li>
             </ul>
         </div>

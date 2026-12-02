@@ -90,7 +90,7 @@ export default function RegisterPage() {
           <div className="w-16 h-16 bg-green-500/20 text-green-500 rounded-full flex items-center justify-center mx-auto mb-4"><CheckCircle size={32} /></div>
           <h2 className="text-2xl font-black text-white mb-2">Check your Inbox!</h2>
           <p className="text-slate-400 text-sm mb-6">We sent a verification link to <span className="text-white font-bold">{formData.email}</span>.<br />You need to click it before you can log in.</p>
-          <div className="p-3 bg-blue-500/10 border border-blue-500/20 rounded-xl text-blue-400 text-xs font-bold mb-6">Tip: Check your Spam folder if you don't see it.</div>
+          <div className="p-3 bg-blue-500/10 border border-blue-500/20 rounded-xl text-blue-400 text-xs font-bold mb-6">Tip: Check your Spam folder if you don&apos;t see it.</div>
           <Link href="/login" className="block w-full bg-white/10 hover:bg-white/20 text-white font-bold py-3 rounded-xl transition-all">Go to Login</Link>
         </div>
       </div>
