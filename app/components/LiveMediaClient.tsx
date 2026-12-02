@@ -3,7 +3,6 @@ import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { Video, Mic, Calendar, Trophy, Activity, PlayCircle, ArrowRight } from 'lucide-react';
 import LiveScoreLabel from '@/app/components/LiveScoreLabel'; 
-import BettingPromo from '@/app/components/BettingPromo';
 import MatchTime from '@/app/components/MatchTime'; // 🟢 INJECTED LOCAL TIME COMPONENT
 
 export default function LiveMediaClient({ matches }: { matches: any[] }) {
@@ -162,7 +161,6 @@ export default function LiveMediaClient({ matches }: { matches: any[] }) {
                 </>
             )}
 
-            <BettingPromo affiliateLink={null} />
         </div>
     );
 }

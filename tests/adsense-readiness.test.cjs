@@ -44,6 +44,7 @@ test('public pages do not render betting affiliate widgets or promote private VI
   const publicFiles = [
     'app/page.tsx', 'app/news/page.tsx', 'app/news/[slug]/page.tsx',
     'app/live/page.tsx', 'app/match/[id]/page.tsx',
+    'app/components/LiveMediaClient.tsx',
     'app/highlights/page.tsx', 'app/standings/page.tsx', 'app/tournaments/page.tsx', 'app/tournaments/[league]/page.tsx',
     'app/components/Footer.tsx', 'app/components/SiteHeader.tsx',
     'app/components/HomeDashboardClient.tsx', 'app/components/MatchMobileHub.tsx',

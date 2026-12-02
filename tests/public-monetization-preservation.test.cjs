@@ -9,7 +9,7 @@ const read = file => fs.readFileSync(path.join(root, file), 'utf8');
 test('AdSense-first public Media surfaces do not render betting affiliate widgets', () => {
   const publicFiles = [
     'app/page.tsx', 'app/news/page.tsx', 'app/news/[slug]/page.tsx',
-    'app/live/page.tsx', 'app/match/[id]/page.tsx',
+    'app/live/page.tsx', 'app/components/LiveMediaClient.tsx', 'app/match/[id]/page.tsx',
     'app/highlights/page.tsx', 'app/standings/page.tsx',
     'app/tournaments/page.tsx', 'app/tournaments/[league]/page.tsx',
     'app/components/Footer.tsx', 'app/components/SiteHeader.tsx',
