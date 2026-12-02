@@ -1,5 +1,4 @@
 import Link from 'next/link';
-import { createClient } from '@supabase/supabase-js';
 import { listCurrentCompetitionStandings } from '@/lib/adapters/postgres-homepage';
 import { ChevronRight, BarChart2 } from 'lucide-react';
 
@@ -21,6 +20,10 @@ export default async function MiniStandings({ leagueName = 'Premier League' }: {
         if (process.env.FACTSPORT_COMPETITIONS_BACKEND === 'postgres') {
             dbStandings = await listCurrentCompetitionStandings(leagueCode);
         } else {
+            // Match the other public Media readers: legacy data is available
+            // for local development only, never as an implicit production fallback.
+            if (process.env.NODE_ENV !== 'development') return null;
+            const { createClient } = await import('@supabase/supabase-js');
             const supabase = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!);
             const result = await supabase
                 .from('standings')

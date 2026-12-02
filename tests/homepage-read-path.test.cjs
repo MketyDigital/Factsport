@@ -38,6 +38,9 @@ test('homepage settings are server-routed and do not expose the full social sett
 test('mini standings has a PostgreSQL season-aware read path', () => {
   assert.ok(standings.includes('listCurrentCompetitionStandings'));
   assert.ok(standings.includes("FACTSPORT_COMPETITIONS_BACKEND === 'postgres'"));
+  assert.ok(standings.includes("process.env.NODE_ENV !== 'development'"));
+  assert.ok(standings.includes("await import('@supabase/supabase-js')"));
+  assert.doesNotMatch(standings, /import \{ createClient \} from '@supabase\/supabase-js'/);
 });
 
 test('highlight cards use public R2 thumbnails and stable highlight identifiers', () => {

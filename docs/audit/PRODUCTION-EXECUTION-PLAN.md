@@ -287,6 +287,13 @@ M118 protected staging covered 38 route/viewport states and reported zero seriou
 
 Match-detail navigation now implements accessible tab roles, selected state, labelled panels, keyboard arrow/Home/End navigation and focus management. The finished-match rule still removes the live Table tab and keeps Stats selected. This is source-level M74-E progress only. Local engine/type/lint/Vinext checks passed; browser screen-reader acceptance is still required. It does not change the Media/TV/Prediction cutover order or any production service. See [M121](./handoffs/M121-MATCH-DETAIL-TAB-ACCESSIBILITY.md).
 
+Protected staging for the same product tree captured 36 page/viewport states and reported zero serious axe findings; it also passed its read-only database preflight and media share-card renders. This still does not establish real-data breadth or manual tab/screen-reader acceptance.
+
+
+### 2026-12-02 — M122 homepage mini-standings legacy fallback
+
+Source review found the public homepage `MiniStandings` component could use the legacy Supabase reader in a production deployment when its V2 competition backend flag was absent. It now fails closed outside local development unless the PostgreSQL reader is enabled; the local fallback loads dynamically only in development. This protects the public Media data boundary without changing the active backend flag. Verify the exact M122 head in CI/staging; no database, production configuration, or route was changed. See [M122](./handoffs/M122-HOMEPAGE-STANDINGS-FAIL-CLOSED.md).
+
 
 ### 2026-12-02 — M120 public Live Center monetization boundary
 
