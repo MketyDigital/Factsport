@@ -26,6 +26,7 @@ import { MatchLiveProvider } from '@/app/providers/MatchLiveProvider';
 import GoalRushTicker from '@/app/components/GoalRushTicker';
 import PredictMatchSubmission from '@/app/components/PredictMatchSubmission';
 import { serializeJsonLd } from '@/lib/seo/json-ld';
+import { isStaleScheduledMatch } from '@/lib/media/match-phase';
 
 const sanitizeUrl = (url: string | null | undefined) => {
     if (!url) return null;
@@ -105,6 +106,7 @@ export async function generateMetadata({ params, searchParams }: Props, parent: 
     const status = (match.status || '').toUpperCase();
     const isLive = LIVE_STATUSES.includes(status);
     const isFinished = FINISHED_STATUSES.includes(status);
+    const isStaleScheduled = isStaleScheduledMatch(status, match.match_date);
     
     // Never contact the archived D1-capable external live Worker from V2.
     // SEO metadata uses the canonical PostgreSQL snapshot until a verified,
@@ -117,6 +119,12 @@ export async function generateMetadata({ params, searchParams }: Props, parent: 
     let title = `${match.home_team} vs ${match.away_team} H2H, Stats & Live Score | FactSport`;
     let description = `View match details, team form, starting lineups and live updates for ${match.home_team} vs ${match.away_team} in the ${match.league}.`;
     let label = 'UPCOMING MATCH';
+
+    if (isStaleScheduled) {
+        title = `Match status unconfirmed: ${match.home_team} vs ${match.away_team} | FactSport`;
+        description = `The latest confirmed match status is not available for ${match.home_team} vs ${match.away_team}. Check back for verified updates.`;
+        label = 'STATUS UNCONFIRMED';
+    }
 
     if (isLive) {
         title = `🔴 LIVE: ${match.home_team} ${scoreText} ${match.away_team}`;
@@ -182,7 +190,7 @@ export async function generateMetadata({ params, searchParams }: Props, parent: 
             homeScore: hScore,
             awayScore: aScore,
         }
-        : !isLive && !isFinished && hasCompleteStartingLineups
+        : !isLive && !isFinished && !isStaleScheduled && hasCompleteStartingLineups
             ? {
                 type: 'lineups',
                 home: match.home_team,
@@ -215,7 +223,7 @@ export async function generateMetadata({ params, searchParams }: Props, parent: 
 
     const previousImages = (await parent).openGraph?.images || [];
     const mediaUnlockAt = new Date(match.match_date).getTime() - 15 * 60 * 1000;
-    const mediaUnlocked = isFinished || isLive || (Number.isFinite(mediaUnlockAt) && Date.now() >= mediaUnlockAt);
+    const mediaUnlocked = !isStaleScheduled && (isFinished || isLive || (Number.isFinite(mediaUnlockAt) && Date.now() >= mediaUnlockAt));
     const activeVideoUrl = mediaUnlocked ? sanitizeUrl(isFinished ? playback?.video_url : playback?.livestream_url) : null;
 
     const isPlayerShare = resolvedSearchParams?.embed === 'true' || resolvedSearchParams?.play === 'true';
@@ -316,6 +324,7 @@ export default async function MatchDetailsPage({ params, searchParams }: Props) 
   const currentStatus = (dbData.status || '').toUpperCase();
   const isFinishedApi = FINISHED_STATUSES.includes(currentStatus);
   const isLive = LIVE_STATUSES.includes(currentStatus);
+  const isStaleScheduled = isStaleScheduledMatch(data.status || currentStatus, dbData.match_date);
   const structuredEventStatus = currentStatus === 'CANCELLED' || currentStatus === 'CANCELED'
       ? 'EventCancelled'
       : currentStatus === 'POSTPONED'
@@ -326,8 +335,8 @@ export default async function MatchDetailsPage({ params, searchParams }: Props) 
   
   // Raw media URLs remain server-side; the playback API enforces the unlock time.
   const isUniversallyFinished = isFinishedApi;
-  const hasVideoSource = !!sanitizeUrl(isUniversallyFinished ? playback?.video_url : playback?.livestream_url);
-  const hasAudioSource = !isUniversallyFinished && !!sanitizeUrl(playback?.audio_url);
+  const hasVideoSource = !isStaleScheduled && !!sanitizeUrl(isUniversallyFinished ? playback?.video_url : playback?.livestream_url);
+  const hasAudioSource = !isStaleScheduled && !isUniversallyFinished && !!sanitizeUrl(playback?.audio_url);
   const hasPlayerSource = hasVideoSource || hasAudioSource;
   const initialPlayerMode: 'video' | 'audio' = hasVideoSource ? 'video' : 'audio';
 

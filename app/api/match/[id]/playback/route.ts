@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { env } from 'cloudflare:workers';
 import { getPostgresMatchPlaybackById } from '@/lib/adapters/postgres-matches';
+import { isStaleScheduledMatch } from '@/lib/media/match-phase';
 
 export const runtime = 'edge';
 export const dynamic = 'force-dynamic';
@@ -53,6 +54,9 @@ export async function GET(_request: Request, { params }: { params: { id: string 
       const isFinished = FINISHED.has(status);
       const isLive = LIVE.has(status);
       if (UNAVAILABLE.has(status)) return NextResponse.json({ status: 'unavailable' }, { headers: { 'Cache-Control': 'private, no-store, max-age=0', Vary: 'Cookie' } });
+      if (isStaleScheduledMatch(status, match.match_date)) {
+        return NextResponse.json({ status: 'unavailable' }, { headers: { 'Cache-Control': 'private, no-store, max-age=0', Vary: 'Cookie' } });
+      }
       const matchTime = new Date(match.match_date).getTime();
       if (!Number.isFinite(matchTime)) return NextResponse.json({ status: 'unavailable' }, { status: 422, headers: { 'Cache-Control': 'no-store' } });
       const unlockAt = matchTime - 15 * 60 * 1000;

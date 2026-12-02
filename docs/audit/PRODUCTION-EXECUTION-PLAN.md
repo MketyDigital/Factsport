@@ -284,6 +284,8 @@ M118 protected staging covered 38 route/viewport states and reported zero seriou
 
 **Latest Media source verification (M121–M124):** The exact M124 head `838b46ec12634617193b8897e2fb4af9aaaec62a` passed isolated verification [46979527787](https://github.com/MketyDigital/Factsport/actions/runs/46979527787), native Cloudflare build [46979527767](https://github.com/MketyDigital/Factsport/actions/runs/46979527767), and protected staging [46979527895](https://github.com/MketyDigital/Factsport/actions/runs/46979527895). Staging verified the PostgreSQL-backed RSS response and completed 36 page/viewport captures with zero serious axe findings. These checks support continued implementation; they do not close the go/no-go gates above or authorize production cutover. The Vercel context remains a separate failing status pending ownership/relevance review. See `docs/audit/handoffs/M121-MATCH-DETAIL-TAB-ACCESSIBILITY.md` through `M124-RSS-CANONICAL-HOST.md`.
 
+**M125 source follow-up:** Screenshot review found a protected-staging fixture from 6 Nov still marked `PRE_MATCH` on 2 Dec. The current local patch renders scheduled-like records more than six hours past kickoff as status unconfirmed and blocks date-only player unlocks, including direct playback requests; it does not infer a result. Local verification passed; exact-head isolated/native/staging evidence is pending. This is a fail-safe UI/API improvement, not provider freshness monitoring or a substitute for the live data acceptance gate. See `docs/audit/handoffs/M125-STALE-SCHEDULED-MATCH-STATUS.md`.
+
 
 ### 2026-12-02 — M121 match-detail tab accessibility
 

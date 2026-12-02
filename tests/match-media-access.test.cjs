@@ -42,7 +42,7 @@ test('match page does not serialize raw stream or VIP analysis data into client 
   assert.match(page, /MatchMobileHub matchId=\{dbData\.id\} espnId=\{dbData\.espn_id\} dbData=\{clientMatchData\}/);
   assert.doesNotMatch(page, /mediaUrl=\{activeVideoUrl\}|mediaUrl=\{activeAudioUrl\}/);
   assert.doesNotMatch(page, /pro_analysis|campaign_id/);
-  assert.match(page, /mediaUnlocked = isFinished \|\| isLive/);
+  assert.match(page, /mediaUnlocked = !isStaleScheduled && \(isFinished \|\| isLive/);
   assert.match(page, /const LIVE_STATUSES = \[/);
   assert.doesNotMatch(page, /!SCHEDULED_STATUSES\.includes/);
   assert.match(page, /trimmed\.toLowerCase\(\) === 'streamio'/);
@@ -56,6 +56,8 @@ test('playback endpoint withholds media URLs until the server-side 15-minute unl
   assert.doesNotMatch(playback, /supabase|createClient|\.from\(/i);
   assert.match(playback, /Date\.now\(\) < unlockAt/);
   assert.match(playback, /const isLive = LIVE\.has\(status\)/);
+  assert.match(playback, /isStaleScheduledMatch\(status, match\.match_date\)/);
+  assert.match(playback, /if \(isStaleScheduledMatch\(status, match\.match_date\)\)/);
   assert.doesNotMatch(playback, /!SCHEDULED\.has\(status\) && !isFinished/);
   assert.match(playback, /UNAVAILABLE\.has\(status\)/);
   assert.match(playback, /trimmed\.startsWith\('\/'\)/);

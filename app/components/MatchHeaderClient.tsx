@@ -7,6 +7,7 @@ import { getLeagueAssets } from '@/app/lib/league-assets';
 import MatchTime from '@/app/components/MatchTime';
 import { MapPin, Trophy, Calendar, Flag, Zap } from 'lucide-react';
 import { useMatchLive } from '@/app/providers/MatchLiveProvider'; 
+import { isStaleScheduledMatch } from '@/lib/media/match-phase';
 
 const formatGoals = (goals: any[]) => {
     const grouped: Record<string, string[]> = {};
@@ -50,7 +51,8 @@ export default function MatchHeaderClient({ dbData }: any) {
   const isHT = ['HT', 'HALFTIME', 'HALF TIME', 'HALF-TIME'].includes(currentStatus);
   const isLive = ['LIVE', 'IN_PLAY', '1H', '2H', 'ET', 'EXTRA TIME', 'P', 'PENALTIES'].includes(currentStatus) || isHT;
   const isFinished = ['FT', 'FINISHED', 'AET', 'PEN', 'AWARDED'].includes(currentStatus);
-  const isUpcoming = ['SCHEDULED', 'PRE', 'UPCOMING', 'TBD', 'DELAYED'].includes(currentStatus);
+  const isStaleScheduled = isStaleScheduledMatch(currentStatus, dbData?.match_date);
+  const isUpcoming = ['SCHEDULED', 'PRE', 'PRE_MATCH', 'UPCOMING', 'TBD', 'TIMED', 'DELAYED'].includes(currentStatus) && !isStaleScheduled;
   const leagueData = getLeagueAssets(dbData?.league);
 
   const homeTeamName = dbData?.home_team || '';
@@ -130,12 +132,14 @@ export default function MatchHeaderClient({ dbData }: any) {
                       )}
                       {!isLive && (
                            <span className={`mb-2 rounded-full border px-3 py-1 text-[10px] font-extrabold tracking-wide shadow-md md:text-xs ${isFinished ? 'border-white/10 bg-slate-800/90 text-slate-200' : 'border-white/15 bg-white/15 text-white backdrop-blur'}`}>
-                              {isFinished ? 'FULL TIME' : isUpcoming ? <MatchTime date={dbData?.match_date} /> : currentStatus || 'MATCH'}
+                              {isFinished ? 'FULL TIME' : isStaleScheduled ? 'STATUS UNCONFIRMED' : isUpcoming ? <MatchTime date={dbData?.match_date} /> : currentStatus || 'MATCH'}
                            </span>
                       )}
 
                       {isUpcoming ? (
                            <div className="py-2 text-2xl font-black italic tracking-widest text-white/45 md:text-4xl">VS</div>
+                      ) : isStaleScheduled ? (
+                          <div className="max-w-36 py-2 text-center text-xs font-black leading-tight tracking-wide text-amber-100 md:max-w-48 md:text-sm">MATCH STATUS<br />NEEDS CONFIRMATION</div>
                       ) : (
                           <div className="mt-1 flex flex-col items-center">
                               <div className="fs-match-score flex items-center gap-2 rounded-2xl border border-white/10 bg-black/25 px-4 py-1 text-4xl font-black tracking-tight text-white shadow-inner md:gap-4 md:px-7 md:py-2 md:text-6xl" aria-label={`${homeTeamName} ${homeScore ?? 'score unavailable'} to ${awayScore ?? 'score unavailable'} ${awayTeamName}`} aria-live="polite">
