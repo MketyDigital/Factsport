@@ -23,6 +23,19 @@ test('match center scoreboard scales responsively and preserves unknown scores',
   assert.match(matchHeader, /aria-live="polite"/);
 });
 
+test('match detail tabs expose accessible selection and keyboard navigation', () => {
+  assert.match(mobileHub, /role="tablist" aria-label="Match details"/);
+  assert.match(mobileHub, /role="tab"/);
+  assert.match(mobileHub, /aria-selected=\{selected\}/);
+  assert.match(mobileHub, /aria-controls=\{panelId\(tab\)\}/);
+  assert.match(mobileHub, /role="tabpanel" aria-labelledby=\{tabId\(visibleTab\)\}/);
+  assert.match(mobileHub, /event\.key === 'ArrowRight'/);
+  assert.match(mobileHub, /event\.key === 'ArrowLeft'/);
+  assert.match(mobileHub, /event\.key === 'Home'/);
+  assert.match(mobileHub, /event\.key === 'End'/);
+  assert.match(mobileHub, /if \(!isUniversallyFinished\) availableTabs\.push\('table'\)/);
+});
+
 test('match page does not serialize raw stream or VIP analysis data into client props', () => {
   assert.match(page, /const clientMatchData = \{/);
   assert.match(page, /MatchHeaderClient dbData=\{clientMatchData\}/);

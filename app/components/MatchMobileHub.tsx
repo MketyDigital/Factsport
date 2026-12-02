@@ -1,5 +1,5 @@
 'use client';
-import { useState, useEffect } from 'react';
+import { useId, useState, useEffect } from 'react';
 import { MessageCircle, BarChart2, Table } from 'lucide-react';
 import FanZoneChat from '@/app/components/FanZoneChat';
 import StatsLineupsTabs from '@/app/components/StatsLineupsTabs';
@@ -10,8 +10,9 @@ import { useMatchLive } from '@/app/providers/MatchLiveProvider';
 export default function MatchMobileHub({ matchId, espnId, dbData, chatEnabled = false }: any) {
     const [activeTab, setActiveTab] = useState<'chat' | 'stats' | 'table'>('stats');
     const liveData = useMatchLive();
+    const tablistId = useId();
 
-    const currentStatus = (liveData?.status || '').toUpperCase();
+    const currentStatus = (liveData?.status || dbData?.status || '').toUpperCase();
     const isFinished = ['FT', 'FINISHED', 'POST', 'ENDED', 'FULL TIME', 'AET', 'PEN', 'AWARDED', 'ABD'].includes(currentStatus);
     
     const matchDateMs = new Date(dbData.match_date).getTime();
@@ -25,42 +26,78 @@ export default function MatchMobileHub({ matchId, espnId, dbData, chatEnabled = 
         }
     }, [isUniversallyFinished, activeTab, chatEnabled]);
 
+    const availableTabs: Array<'chat' | 'stats' | 'table'> = ['stats'];
+    if (chatEnabled) availableTabs.unshift('chat');
+    if (!isUniversallyFinished) availableTabs.push('table');
+    const visibleTab = availableTabs.includes(activeTab) ? activeTab : 'stats';
+
+    const tabLabel: Record<'chat' | 'stats' | 'table', string> = {
+        chat: 'Live Chat',
+        stats: 'Stats & XI',
+        table: 'Table',
+    };
+
+    const tabId = (tab: string) => `${tablistId}-${tab}-tab`;
+    const panelId = (tab: string) => `${tablistId}-${tab}-panel`;
+    const onTabKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>, tab: 'chat' | 'stats' | 'table') => {
+        const currentIndex = availableTabs.indexOf(tab);
+        let nextIndex: number | null = null;
+        if (event.key === 'ArrowRight') nextIndex = (currentIndex + 1) % availableTabs.length;
+        if (event.key === 'ArrowLeft') nextIndex = (currentIndex - 1 + availableTabs.length) % availableTabs.length;
+        if (event.key === 'Home') nextIndex = 0;
+        if (event.key === 'End') nextIndex = availableTabs.length - 1;
+        if (nextIndex === null) return;
+
+        event.preventDefault();
+        const nextTab = availableTabs[nextIndex];
+        setActiveTab(nextTab);
+        document.getElementById(tabId(nextTab))?.focus();
+    };
+
     return (
         <div className="w-full flex flex-col bg-white shadow-md md:rounded-2xl overflow-hidden mb-4 border border-slate-200">
             
-            <div className="flex overflow-x-auto scrollbar-hide border-b border-slate-200 bg-white sticky top-0 z-40 shadow-[0_2px_10px_rgba(0,0,0,0.05)]">
-                {chatEnabled && <button onClick={() => setActiveTab('chat')} className={`flex-1 py-3 px-3 min-w-max text-[10px] md:text-xs font-black uppercase tracking-wider flex items-center justify-center gap-1.5 transition-all ${activeTab === 'chat' ? 'text-blue-600 border-b-2 border-blue-600 bg-blue-50/30' : 'text-slate-500 hover:bg-slate-50'}`}>
-                    <MessageCircle size={14} className={activeTab === 'chat' ? 'fill-blue-100' : ''}/> Live Chat
-                </button>}
-                <button onClick={() => setActiveTab('stats')} className={`flex-1 py-3 px-3 min-w-max text-[10px] md:text-xs font-black uppercase tracking-wider flex items-center justify-center gap-1.5 transition-all ${activeTab === 'stats' ? 'text-blue-600 border-b-2 border-blue-600 bg-blue-50/30' : 'text-slate-500 hover:bg-slate-50'}`}>
-                    <BarChart2 size={14} /> Stats & XI
-                </button>
-                
-                {/* 🟢 Post-Match Purge: Destroy the Table tab */}
-                {!isUniversallyFinished && (
-                    <button onClick={() => setActiveTab('table')} className={`flex-1 py-3 px-3 min-w-max text-[10px] md:text-xs font-black uppercase tracking-wider flex items-center justify-center gap-1.5 transition-all ${activeTab === 'table' ? 'text-blue-600 border-b-2 border-blue-600 bg-blue-50/30' : 'text-slate-500 hover:bg-slate-50'}`}>
-                        <Table size={14} /> Table
-                    </button>
-                )}
-
+            <div id={tablistId} role="tablist" aria-label="Match details" aria-orientation="horizontal" className="flex overflow-x-auto scrollbar-hide border-b border-slate-200 bg-white sticky top-0 z-40 shadow-[0_2px_10px_rgba(0,0,0,0.05)]">
+                {availableTabs.map((tab) => {
+                    const selected = visibleTab === tab;
+                    const Icon = tab === 'chat' ? MessageCircle : tab === 'stats' ? BarChart2 : Table;
+                    return (
+                        <button
+                            key={tab}
+                            id={tabId(tab)}
+                            type="button"
+                            role="tab"
+                            aria-selected={selected}
+                            aria-controls={panelId(tab)}
+                            tabIndex={selected ? 0 : -1}
+                            onClick={() => setActiveTab(tab)}
+                            onKeyDown={(event) => onTabKeyDown(event, tab)}
+                            className={`flex-1 py-3 px-3 min-w-max text-[10px] md:text-xs font-black uppercase tracking-wider flex items-center justify-center gap-1.5 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-600 ${selected ? 'text-blue-600 border-b-2 border-blue-600 bg-blue-50/30' : 'text-slate-500 hover:bg-slate-50'}`}
+                        >
+                            <Icon size={14} className={tab === 'chat' && selected ? 'fill-blue-100' : ''} />
+                            {tabLabel[tab]}
+                        </button>
+                    );
+                })}
             </div>
 
             <div className="bg-[#F0F2F5] relative min-h-[300px]">
-                {activeTab === 'chat' && (
+                <section id={panelId(visibleTab)} role="tabpanel" aria-labelledby={tabId(visibleTab)} tabIndex={0} className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-600">
+                {visibleTab === 'chat' && chatEnabled && (
                     <div className="p-2 md:p-4 bg-white flex flex-col h-full">
                         <MOTMVoteWidget matchId={matchId} lineups={liveData?.lineups} />
                         <FanZoneChat matchId={matchId} espnId={espnId} />
                     </div>
                 )}
                 
-                {activeTab === 'stats' && <div className="p-2 md:p-4 bg-white"><StatsLineupsTabs matchId={matchId} dbData={dbData} /></div>}
+                {visibleTab === 'stats' && <div className="p-2 md:p-4 bg-white"><StatsLineupsTabs matchId={matchId} dbData={dbData} /></div>}
                 
-                {!isUniversallyFinished && activeTab === 'table' && (
+                {!isUniversallyFinished && visibleTab === 'table' && (
                     <div className="p-2 md:p-4 bg-white">
                         <LiveStandings leagueName={dbData.league} homeTeam={dbData.home_team} awayTeam={dbData.away_team} homeScore={liveData?.home_score} awayScore={liveData?.away_score} status={liveData?.status} />
                     </div>
                 )}
-                
+                </section>
             </div>
         </div>
     );
