@@ -282,6 +282,8 @@ M118 protected staging covered 38 route/viewport states and reported zero seriou
 
 **Media remains no-go** pending representative provider data/freshness and cache/load evidence; a real Entra editor callback with issuer+subject mapping and distinct author/reviewer/publisher controls; rights/public-content review; complete responsive, keyboard/screen-reader, performance and crawler acceptance; owner-confirmed AdSense account/site, policy, legal and consent checks; V2 database PITR restore; route separation and rollback rehearsal; and resolution/ownership of the failing Vercel context. No production route, DNS, data, secret, schedule, or AdSense configuration changed during this audit. Full details: `docs/audit/handoffs/M119-MEDIA-AUDIT-AND-CUTOVER-READINESS.md`.
 
+**Latest Media source verification (M121–M124):** The exact M124 head `838b46ec12634617193b8897e2fb4af9aaaec62a` passed isolated verification [46979527787](https://github.com/MketyDigital/Factsport/actions/runs/46979527787), native Cloudflare build [46979527767](https://github.com/MketyDigital/Factsport/actions/runs/46979527767), and protected staging [46979527895](https://github.com/MketyDigital/Factsport/actions/runs/46979527895). Staging verified the PostgreSQL-backed RSS response and completed 36 page/viewport captures with zero serious axe findings. These checks support continued implementation; they do not close the go/no-go gates above or authorize production cutover. The Vercel context remains a separate failing status pending ownership/relevance review. See `docs/audit/handoffs/M121-MATCH-DETAIL-TAB-ACCESSIBILITY.md` through `M124-RSS-CANONICAL-HOST.md`.
+
 
 ### 2026-12-02 — M121 match-detail tab accessibility
 
