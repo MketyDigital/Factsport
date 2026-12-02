@@ -2,8 +2,9 @@
 
 **Date:** 2026-12-02  
 **Branch:** `refactor/factsport-v2`  
-**Current source commit:** `1ecf9e6b5401ea731231205e5eefba2bd5d29703`  
-**Status:** Local checks pass; exact-head remote checks pending; production Media cutover is not ready.
+**Current branch head:** `84e804b4ae8d4481b883a0291aa29f2cf0d787da`
+**Verified product tree:** `5a351408b29447dea25b95deb1b02bb9ca0ed43d`
+**Status:** Local checks and exact-head Cloudflare verification/build/staging pass; production Media cutover is not ready.
 
 ## Owner-directed release order
 
@@ -22,11 +23,11 @@ The audit found the most important stale conflict: M78/M93 describe previous rel
 ## Branch and local verification
 
 - Upstream branch was at `b3dcec23150bd0b552e0e2b91c4704496c676dde`, a documentation-only head whose code parent is `d7e5faafb993dc75b129553f50f1024c1233b545`.
-- Source commit `1ecf9e6b5401ea731231205e5eefba2bd5d29703` adds `.eslintrc.json` extending `next/core-web-vitals` and escapes JSX apostrophe/quote literals in existing copy without changing rendered wording.
+- The source change adds `.eslintrc.json` extending `next/core-web-vitals` and escapes JSX apostrophe/quote literals in existing copy without changing rendered wording. The local source patch was `1ecf9e6b5401ea731231205e5eefba2bd5d29703`; its published GitHub commit is `364b7a464e5150398cf9a8d35dfdb17ec4eec663`.
 - Fresh local verification passed: `npm ci`; `npm run test:engine` (314/314); `npm run typecheck`; `npm run lint` (exit 0, warnings only for existing React Hook dependency and raw `<img>` findings); `npm run build:vinext` (exit 0); and `git diff --check`.
 - The native build reports existing ecosystem/build warnings (middleware convention, import optimization, sourcemap/chunk warnings and route classification); no build error remains.
-- Prior exact-head checks on code head `d7e5faafb993dc75b129553f50f1024c1233b545`: isolated verification [46692949570](https://github.com/MketyDigital/Factsport/actions/runs/46692949570), Cloudflare build [46692949518](https://github.com/MketyDigital/Factsport/actions/runs/46692949518), protected staging [46692949945](https://github.com/MketyDigital/Factsport/actions/runs/46692949945). Documentation-only head `b3dcec23150bd0b552e0e2b91c4704496c676dde` passed isolated verification [46694298553](https://github.com/MketyDigital/Factsport/actions/runs/46694298553). These checks precede M119 source changes; do not report them as verification of `1ecf9e6`.
-- GitHub showed a failing Vercel status context on the docs head, separate from successful Cloudflare workflows. Whether it is stale/owned by an obsolete integration is not yet verified; track and resolve its ownership rather than silently treating it as passing.
+- Exact product-tree checks on `5a351408b29447dea25b95deb1b02bb9ca0ed43d`: isolated verification [46851977942](https://github.com/MketyDigital/Factsport/actions/runs/46851977942), native Cloudflare build [46851977729](https://github.com/MketyDigital/Factsport/actions/runs/46851977729), and protected staging/read-only DB preflight [46851977702](https://github.com/MketyDigital/Factsport/actions/runs/46851977702) all passed. The current docs-only branch head `84e804b4ae8d4481b883a0291aa29f2cf0d787da` passed isolated verification [46852767598](https://github.com/MketyDigital/Factsport/actions/runs/46852767598).
+- The external Vercel status context is failing on the product tree and current docs head, separate from successful Cloudflare workflows. Its ownership and branch-protection relevance are unresolved; do not treat it as passing or as proof the Cloudflare build failed.
 
 ## Latest Media acceptance evidence
 
