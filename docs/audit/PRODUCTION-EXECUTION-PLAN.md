@@ -1,6 +1,3 @@
-Warning: truncated output (original token count: 11729)
-Total output lines: 333
-
 
 # Factsport v2 — production execution plan and cutover gates
 
@@ -173,7 +170,49 @@ The staging app's `/api/matches` response previously used `Cache-Control: public
 - [ ] Keep direct Facebook/Telegram integrations separate; route third-party Buffer/Make only through the chosen Logic Apps adapter.
 - [ ] Create one authoritative job catalog and application JobRunner; deterministic run keys, durable locks, retries/backoff, dead-letter/manual replay, audit status and alerting.
 - [ ] Preserve fixture ingestion, ESPN cup imports, matchmaker, live DB snapshot, FT verify, settlement, standings, monthly audit/reset, editorial AI, previews/roundups, social distribution, logo/highlight sync, indexing, unconfirmed-user cleanup and log/media retention.
-- [ ] Fix jo…1729 tokens truncated…tal/Factsport/actions/runs/44362059881) provisioned the dedicated editorial application LOGIN and TLS-required/cache-disabled Hyperdrive, and staging app run [44362390781](https://github.com/MketyDigital/Factsport/actions/runs/44362390781) passed on commit `3b1ef8fe79bbd39baea790bf747d81def0bda6f8`. Generated credentials remain out of source and CI logs. This closes the first editorial DB runtime identity/binding step; real Entra identity linking and editor flow, other required Media adapters, Logic Apps validation (workflow stays disabled), V2 backup/PITR recovery, public/editorial acceptance, route isolation, rollback and P9A remain open. No legacy database restore/import is part of V2; the recovery gate is for `factsport_v2`.
+- [ ] Fix job ordering: FT sync -> verify/finalize -> settlement -> standings/social outbox; await each critical dependency, never rely on a two-second sleep or concurrent independent requests.
+- [ ] Verify every Cloudflare Cron invocation and Logic Apps test execution; ensure only one scheduler owns each production job.
+- [ ] Rotate/remove old cron secrets and never use `?key=` URLs or client-exposed environment variables.
+
+**Exit:** all jobs are observable/idempotent and only one production scheduler owns each; provi…9495 tokens truncated…ned-gate sequence only for release order; the scoped Media/TV switch still requires route proof, staging acceptance, backup/restore, rollback and a written owner go/no-go. No Predict cutover or legacy retirement is implied. See ROADMAP M78/M94.
+
+
+### M79 Azure inventory reconciliation — 2026-11-16
+
+Read-only Cloud Shell inventory confirms customer External ID tenant `factsports.onmicrosoft.com`; app registrations and OIDC journeys remain unverified. It confirms PostgreSQL Flexible Server `mketypostgres` (`mkety_group`, West US, Ready, PG18, B1ms, 32 GiB, 7-day backups) and database `factsport_v2`. Do not run the legacy PG16 bootstrap with `APPLY=1`; its duplicate-database guard now fails closed. The Logic App `la-factsport-v2-staging` is Disabled with a five-minute recurrence and only `NonMutatingDesignOnly`; the staging resource group has no API connections and no subscription budgets were listed. Firewall/TLS, migration versions, grants, Hyperdrive target, restore proof and Entra app configuration remain open. No cloud resources were changed. See ROADMAP M79.
+
+### M79 PostgreSQL network follow-up — public endpoint allowlist
+
+Azure Cloud Shell reports `publicNetworkAccess=Enabled`, no subnet ID, and 15 IPv4 firewall rules on `mketypostgres`. The endpoint is public with IP allowlisting. The screenshot shows `factsport-cf-04` spans 104.16.0.0–104.31.255.255, broader than Cloudflare's published 104.16.0.0/13 and 104.24.0.0/14 blocks. Treat as firewall drift; verify the real Hyperdrive source path before any scoped correction. Do not edit firewall rules from screenshot evidence alone. Database detail query failed due CLI argument parsing; DB metadata, TLS, roles, migrations, Hyperdrive target and restore proof remain open. No Azure network changes were made.
+
+### M79 Entra staging configuration boundary
+
+Source review of `lib/auth/entra-external.ts` and `app/api/auth/entra/*` shows an implemented, host-restricted OIDC/PKCE sign-in path for the **Media editor/admin surface**. It requires `ENTRA_EXTERNAL_DISCOVERY_URL`, `ENTRA_EXTERNAL_ISSUER`, `ENTRA_EXTERNAL_CLIENT_ID`, `ENTRA_EXTERNAL_REDIRECT_URI`, and `FACTSPORT_AUTH_SESSION_SECRET` (base64url-encoded 32-byte key). The current code does not read or use `ENTRA_EXTERNAL_CLIENT_SECRET`; do not add one without a deliberate confidential-client code change. Callback sign-in only succeeds for an issuer/subject already linked in `public.external_identities`; it is not self-service account creation.
+
+This is **not yet customer Entra sign-up/login or Prediction account auth**. Public customer identity, account linking/claim, recovery, registration, entitlements, and Prediction host flows remain unfinished. The staging deployment now accepts all five values as GitHub Actions secrets, validates them as an all-or-none set (HTTPS endpoints, exact callback path, canonical 32-byte session key), and includes them only in the staging Worker's secrets file. If none are set, Entra stays disabled. This is configuration plumbing only; sign-in still needs a real External ID user flow, a linked editorial identity, and staging end-to-end acceptance. The existing `DATABASE_URL` is a privileged PostgreSQL setup/migration credential and is unrelated to Entra registration. Keep it inside a reviewed, sanitized workflow; never paste or log its value. The app uses Cloudflare Hyperdrive for runtime DB access.
+
+
+### 2026-11-18 owner clarification — clean V2 target
+
+The clean-reset decision means no legacy operational database restore/import: the existing `factsport_v2` database is the V2 target, its operational gameplay data starts fresh, and newly ingested V2 fixtures are preserved. The P1 backup/PITR requirement is a recovery-resilience check of this V2 target before production release; it is not a legacy data source and does not block implementation of the reviewed forward migration chain. Keep production routes and data untouched.
+
+### 2026-11-18 — fresh V2 schema chain applied
+
+The guarded staging migration workflow [44358887095](https://github.com/MketyDigital/Factsport/actions/runs/44358887095) completed successfully against the verified Azure PostgreSQL target `factsport_v2`, connecting as the administrative migration identity `mketydbadmin` through the exact V2 Hyperdrive. It applied all 49 ordered migrations, versions 0000–0048, and verified a contiguous SHA-256 migration ledger. No legacy operational data was restored or imported; the V2 clean-start target and existing V2 fixtures remain the intended source of truth.
+
+This closes the applied-schema step for the V2 migration chain. It does not prove all Media/runtime roles and credentials are provisioned, create runtime Hyperdrive bindings/logins, complete the real Entra editor journey, complete Media/provider acceptance, enable the disabled Azure Logic App, or establish backup/PITR recovery. Production remains no-go. Continue with a separate read-only schema/role/ledger audit, then finish Media runtime provisioning and acceptance, recovery rehearsal, route isolation and P9A rollback/go-no-go before any Media cutover. Prediction remains P9B; Factsport TV remains P10 after Media and Prediction are stable.
+
+
+### 2026-11-18 — V2 migration and catalog verification
+
+The migration step against the existing V2 target is complete: [44358887095](https://github.com/MketyDigital/Factsport/actions/runs/44358887095) applied 49 migrations (0000–0048), then read-only audit [44360257808](https://github.com/MketyDigital/Factsport/actions/runs/44360257808) verified the complete checksum ledger, 80 public relations and all 11 NOLOGIN capability roles. The audit found no role memberships, no schema object creation/temp rights, and the scoped community and Prediction function grants. No legacy restore/import and no production changes.
+
+The remaining P1 work is to prove V2-target backup/PITR recovery, not to restore the legacy database. Media still needs its dedicated LOGIN roles/Hyperdrive bindings, real linked Entra editor journey, provider delivery reconciliation, selected Logic Apps adapter/identity/cost/monitoring and full acceptance. Do not begin P9A cutover until route inventory and rollback rehearsal pass; Prediction remains P9B and TV P10.
+
+
+### 2026-11-18 follow-up — editorial runtime binding is live in staging
+
+Staging bootstrap [44362059881](https://github.com/MketyDigital/Factsport/actions/runs/44362059881) provisioned the dedicated editorial application LOGIN and TLS-required/cache-disabled Hyperdrive, and staging app run [44362390781](https://github.com/MketyDigital/Factsport/actions/runs/44362390781) passed on commit `3b1ef8fe79bbd39baea790bf747d81def0bda6f8`. Generated credentials remain out of source and CI logs. This closes the first editorial DB runtime identity/binding step; real Entra identity linking and editor flow, other required Media adapters, Logic Apps validation (workflow stays disabled), V2 backup/PITR recovery, public/editorial acceptance, route isolation, rollback and P9A remain open. No legacy database restore/import is part of V2; the recovery gate is for `factsport_v2`.
 
 
 ### 2026-11-21 M82 — Entra callback acceptance follow-up
