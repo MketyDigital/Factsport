@@ -342,6 +342,18 @@ jobs:
           }
           echo "Factsport staging /news page: PostgreSQL editorial initial render passed."
 
+          RSS_STATUS="$(curl --silent --show-error --max-time 30 \
+            -D /tmp/factsport-staging-feed.headers \
+            -o /tmp/factsport-staging-feed.xml -w '%{http_code}' \
+            -H "x-factsport-staging-token: $FACTSPORT_STAGING_TOKEN" "$BASE/feed.xml")"
+          [ "$RSS_STATUS" = "200" ] && \
+            grep -Eiq '^content-type:[[:space:]]*application/rss\+xml' /tmp/factsport-staging-feed.headers && \
+            grep -q '<rss version="2.0">' /tmp/factsport-staging-feed.xml || {
+              echo "::error::Protected public RSS feed did not return V2 editorial XML (HTTP $RSS_STATUS)."
+              exit 1
+            }
+          echo "Factsport staging /feed.xml: PostgreSQL-backed RSS response passed."
+
           SEARCH_PAGE_STATUS="$(curl --silent --show-error --max-time 30 \
             -o /tmp/factsport-staging-search.html -w '%{http_code}' \
             -H "x-factsport-staging-token: $FACTSPORT_STAGING_TOKEN" "$BASE/search")"

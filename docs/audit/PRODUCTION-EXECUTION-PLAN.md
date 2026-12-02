@@ -297,7 +297,7 @@ Source review found the public homepage `MiniStandings` component could use the 
 
 ### 2026-12-02 — M123 public RSS V2 editorial boundary
 
-`/feed.xml` now reads only the published PostgreSQL editorial view when the editorial backend flag is on and fails closed in non-development if it is off or fails. Local development alone retains an explicit narrow fallback. RSS output escapes XML, uses bounded plain text and skips invalid publication dates. The parent M122 isolated/type/native checks passed, while its staging search query returned HTTP 404 before visual capture. M123 must rerun the complete workflow and confirm the protected search smoke. See [M123](./handoffs/M123-PUBLIC-RSS-V2-READ-PATH.md).
+`/feed.xml` now reads only the published PostgreSQL editorial view when the editorial backend flag is on and fails closed in non-development if it is off or fails. Local development alone retains an explicit narrow fallback. RSS output escapes XML, uses bounded plain text and skips invalid publication dates. Exact head `8ac5823e94633d59a1faabc0d9ceddabea530446` passed isolated verification, native Cloudflare build, and protected staging with 36 page/viewport captures and zero serious axe findings. The one HTTP 404 on the parent run's newsroom query cleared on this run. A dedicated protected `/feed.xml` RSS smoke has since been added and still needs its exact-head run. See [M123](./handoffs/M123-PUBLIC-RSS-V2-READ-PATH.md).
 
 
 ### 2026-12-02 — M120 public Live Center monetization boundary

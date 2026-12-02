@@ -2,7 +2,8 @@
 
 **Date:** 2026-12-02  
 **Branch:** `refactor/factsport-v2`  
-**Status:** Source implementation and local checks passed; exact-head isolated/native/staging checks pending.
+**Source head:** `8ac5823e94633d59a1faabc0d9ceddabea530446`
+**Status:** Source, local checks, exact-head isolated/native build and protected staging/browser capture passed. A dedicated RSS route smoke was added to the staging workflow afterward and is pending its next exact-head run.
 
 ## Finding
 
@@ -23,7 +24,8 @@ The public `/feed.xml` route still used the legacy Supabase client in every envi
 - `npm run typecheck`: passed.
 - `npm run lint`: exit 0 with existing project warnings.
 - `npm run build:vinext`: passed with existing middleware/import optimization/sourcemap/route classification warnings.
-- Exact-head isolated verification, native build and protected staging are pending. The protected staging newsroom search smoke failed on the parent head `d20a5a50` with HTTP 404 after initial routes and DB preflight passed; the next run should confirm whether that was transient or a reproducible blocker before interpreting the RSS staging result.
+- Exact-head isolated verification [46977219459](https://github.com/MketyDigital/Factsport/actions/runs/46977219459), native Cloudflare build [46977219617](https://github.com/MketyDigital/Factsport/actions/runs/46977219617), and protected staging [46977219506](https://github.com/MketyDigital/Factsport/actions/runs/46977219506) passed. Staging verified the read-only DB preflight, public homepage, `/matches`, `/news`, `/search` and `/search?q=football`, 36 page/viewport captures, and zero serious axe findings. It did not yet make a direct `/feed.xml` request; the next workflow revision adds that exact RSS smoke.
+- The parent M122 staging search query returned HTTP 404 once, then passed on this subsequent exact product tree, so it is recorded as transient rather than an unresolved route failure.
 
 ## Boundary
 

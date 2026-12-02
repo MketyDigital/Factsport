@@ -28,3 +28,11 @@ test('RSS escapes XML fields and omits articles without a valid publication date
   assert.match(route, /toPlainText\(article\.excerpt \|\| article\.body_markdown \|\| article\.body, 500\)/);
   assert.match(route, /application\/rss\+xml; charset=utf-8/);
 });
+
+test('protected staging exercises the RSS route with the PostgreSQL editorial backend', () => {
+  const workflow = fs.readFileSync(path.join(__dirname, '..', '.github/workflows/v2-app-staging.yml'), 'utf8');
+  assert.match(workflow, /Protected public RSS feed did not return V2 editorial XML/);
+  assert.match(workflow, /Factsport staging \/feed\.xml: PostgreSQL-backed RSS response passed/);
+  assert.match(workflow, /application\/rss\\\+xml/);
+  assert.match(workflow, /<rss version="2\.0">/);
+});
