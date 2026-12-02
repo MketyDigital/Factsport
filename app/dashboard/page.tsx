@@ -1,6 +1,3 @@
-Warning: truncated output (original token count: 5106)
-Total output lines: 358
-
 // ✅ RUNS ON EDGE WITH AGGRESSIVE CACHE BUSTING
 export const runtime = 'edge';
 export const dynamic = 'force-dynamic';
@@ -208,7 +205,14 @@ export default async function Dashboard() {
             <div className="bg-white p-4 rounded-2xl shadow-lg border border-slate-100 relative overflow-hidden group">
                 <div className="absolute right-0 top-0 w-16 h-16 bg-blue-50 rounded-bl-full -mr-2 -mt-2 transition group-hover:bg-blue-100"></div>
                 <div className="relative z-10">
-                    <div className="text-[10px] font-bold upperc…106 tokens truncated…iv>
+                    <div className="text-[10px] font-bold uppercase text-slate-400 mb-1 flex items-center gap-1">
+                        <Trophy size={12} className="text-blue-500" /> All-Time
+                    </div>
+                    <div className="text-3xl font-black text-slate-900 tracking-tighter">{profile?.points || 0}</div>
+                    <div className="text-[10px] text-slate-400 mt-1">Total Lifetime Points</div>
+                </div>
+            </div>
+      </div>
 
       {activeCamps.length > 0 && (
           <div className="px-4 mb-4">
