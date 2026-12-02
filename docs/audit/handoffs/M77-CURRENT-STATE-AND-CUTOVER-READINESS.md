@@ -1,5 +1,7 @@
 # M77 — Current V2 implementation and cutover readiness
 
+**Current-order note (2026-12-02):** this dated checkpoint contains older release sequencing. The current order is Media cutover → TV completion/cutover → Prediction completion/cutover; see M119. Keep free-play Prediction and `predict.factsport.com` unchanged through the Media and TV releases.
+
 Date: 2026-11-16  
 Repository: `MketyDigital/Factsport`  
 Branch: `refactor/factsport-v2`  

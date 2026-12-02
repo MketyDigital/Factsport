@@ -2,7 +2,7 @@
 
 Date: 2026-11-16  
 Branch: `refactor/factsport-v2`  
-Status: active Media-phase V2 workstream, owner-directed 2026-11-23. Evidence-backed planner, rights-gated self-contained SVG scene-frame renderer, 15-second synthetic H.264 preview compiler, server-only YouTube resumable-upload adapter, and protected read-only storyboard prototype are implemented. Full episode rendering/audio, durable studio/outbox, non-YouTube dispatch and staging acceptance remain open. Production uploads still require rights, OAuth, platform and editorial gates.
+Status: TV is the next delivery phase after Media cutover, per owner direction 2026-12-02. Prior source work remains on the branch. Evidence-backed planner, rights-gated self-contained SVG scene-frame renderer, 15-second synthetic H.264 preview compiler, server-only YouTube resumable-upload adapter, and protected read-only storyboard prototype are implemented. Full episode rendering/audio, durable studio/outbox, non-YouTube dispatch and staging acceptance remain open. Production uploads still require rights, OAuth, platform and editorial gates.
 
 ## Source of truth
 
@@ -10,7 +10,7 @@ The full product contract is [`docs/product/FACTSPORT-TV-MEDIA-ENGINE-SPEC.md`](
 
 ## Product boundary and order
 
-Factsport TV is an internal modular subsystem of Factsport V2, delivered in the Media phase. The scoped `factsport.com` Media/TV release may preserve the current `predict.factsport.com` service and free-play flow; the broader Predict product migration has a separate later P9B gate. No release changes the Predict route, cookies or API without its own staging acceptance and go/no-go. Keep existing V2 architecture, canonical match IDs, Azure PostgreSQL via Hyperdrive, R2, replaceable adapters, and Media ownership boundaries.
+Factsport TV is an internal modular subsystem of Factsport V2, delivered as the phase after Media cutover and before Prediction cutover. Keep the existing `predict.factsport.com` service and free-play flow unchanged during both earlier releases. No release changes the Predict route, cookies or API without its own staging acceptance and go/no-go. Keep existing V2 architecture, canonical match IDs, Azure PostgreSQL via Hyperdrive, R2, replaceable adapters, and Media ownership boundaries.
 
 ## Implementation stages
 
@@ -110,7 +110,7 @@ Factsport TV is an internal modular subsystem of Factsport V2, delivered in the 
 - Roadmap: `docs/audit/ROADMAP.md` M78
 - Release plan: `docs/audit/PRODUCTION-EXECUTION-PLAN.md` P9A/P9B/P9C/P10
 - Product spec: `docs/product/FACTSPORT-TV-MEDIA-ENGINE-SPEC.md`
-- Core public Media acceptance remains P0–P3 and M74/M75; Prediction remains P4–P6. TV is developed concurrently; final cutover waits for all three tracks.
+- Core public Media acceptance remains the first release gate. Per the 2026-12-02 owner order, begin active TV delivery only after Media cutover; complete TV cutover before resuming Prediction. Preserve free-play Prediction on its existing host through both releases.
 
 
 ## 2026-11-24 — caption provenance primitive

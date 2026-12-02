@@ -1,5 +1,7 @@
 # M82 — Entra callback threat-filter boundary and release reposition
 
+**Current-order note (2026-12-02):** the release order recorded in this dated checkpoint is superseded. Complete/cut over Media, then complete/cut over TV, then resume Prediction; preserve the current free-play Prediction host until its phase. See M119.
+
 **Date:** 2026-11-21  
 **Branch:** `refactor/factsport-v2`  
 **Status:** source and staging-workflow change committed; automatic verification result not yet confirmed. No production change.

@@ -1,5 +1,7 @@
 # Factsport v2 release gate — evidence and remaining scope
 
+**Current order (2026-12-02):** complete and cut over Media, then complete and cut over TV, then resume Prediction. This file is a dated evidence ledger; older sequencing below is historical and superseded by `docs/audit/handoffs/M119-MEDIA-AUDIT-AND-CUTOVER-READINESS.md`.
+
 As of 2026-11-05, work is isolated to **refactor/factsport-v2**.
 
 ## Verified

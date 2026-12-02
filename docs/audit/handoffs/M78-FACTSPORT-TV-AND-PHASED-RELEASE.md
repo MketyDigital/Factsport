@@ -52,3 +52,8 @@ The latest protected app-staging pass `43888294900` verifies only the protected 
 ## 7. Owner direction update — 2026-11-23
 
 The original sequence above is historical and superseded. Factsport TV is a concurrent required workstream with Media and Predict. Free anonymous prediction remains required on `predict.factsport.com`; M84 only keeps it off the AdSense Media host. Do not cut over production until Media, Predict and TV acceptance and combined rollback gates pass. Current status is tracked in ROADMAP M93 and production-plan P10.
+
+
+## 8. 2026-12-02 owner sequencing update
+
+The 2026-11-23 concurrent-workstream update above is now historical. Current delivery is sequential: cut over Media first; then complete and cut over TV; then resume Prediction and its cutover. Preserve the current free-play service and `predict.factsport.com` behavior during Media and TV. See ROADMAP's current release order and M119 for the latest acceptance gates.
