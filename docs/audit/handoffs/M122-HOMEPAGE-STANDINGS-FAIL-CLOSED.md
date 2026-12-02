@@ -2,7 +2,8 @@
 
 **Date:** 2026-12-02  
 **Branch:** `refactor/factsport-v2`  
-**Status:** Source change and regression coverage implemented; local regression, type, lint, and Vinext checks passed. Exact-head Cloudflare checks pending.
+**Source head:** `d20a5a5080aeeab80b9af0aa1df154b0403dee66`
+**Status:** Source, local checks, exact-head isolated verification and native build passed. Protected staging deployed the Worker and passed DB preflight, but its unrelated protected newsroom search query returned HTTP 404; full staging acceptance is not claimed.
 
 ## Finding
 
@@ -22,7 +23,8 @@ The homepage `MiniStandings` server component used `listCurrentCompetitionStandi
 - `npm run typecheck`: passed.
 - `npm run lint`: exit 0; existing project warnings remain.
 - `npm run build:vinext`: passed with existing middleware/import optimization/sourcemap/route classification warnings.
-- Exact-head isolated verification, native build and protected staging remain pending.
+- Exact-head isolated verification [46976152820](https://github.com/MketyDigital/Factsport/actions/runs/46976152820) and native Cloudflare build [46976152836](https://github.com/MketyDigital/Factsport/actions/runs/46976152836) passed.
+- Protected staging run [46976152848](https://github.com/MketyDigital/Factsport/actions/runs/46976152848) built/deployed the protected staging Worker and passed DB preflight and initial homepage, `/matches`, `/news`, and search-form checks, then failed because the protected newsroom search query returned HTTP 404. It produced no visual artifact, and does not establish complete staging acceptance. This check is unrelated to `MiniStandings`; verify both the search smoke and M122 change on a subsequent exact head.
 
 ## Boundary
 

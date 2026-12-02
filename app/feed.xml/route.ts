@@ -1,47 +1,82 @@
-import { createClient } from '@/app/lib/supabase/server';
 import { NextResponse } from 'next/server';
+import { listPublicEditorialArticles } from '@/lib/adapters/postgres-editorial';
+import { toPlainText } from '@/lib/seo/json-ld';
 
-export const revalidate = 60; // Cache for 1 minute
+export const runtime = 'edge';
+export const revalidate = 60;
+
+const BASE_URL = 'https://factsport.com';
+
+function escapeXml(value: unknown) {
+  return String(value ?? '').replace(/[&<>"']/g, character => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;',
+  })[character]!);
+}
+
+function unavailable() {
+  return new NextResponse('RSS feed temporarily unavailable', {
+    status: 503,
+    headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store', 'Retry-After': '60' },
+  });
+}
 
 export async function GET() {
-  const supabase = createClient();
-  
-  // Get latest 20 news articles for the RSS feed
-  const { data: articles } = await supabase
-    .from('news')
-    .select('*')
-    .order('created_at', { ascending: false })
-    .limit(20);
+  let articles: any[] = [];
+  if (process.env.FACTSPORT_EDITORIAL_BACKEND === 'postgres') {
+    try {
+      articles = await listPublicEditorialArticles({ limit: 20, offset: 0 });
+    } catch {
+      return unavailable();
+    }
+  } else {
+    if (process.env.NODE_ENV !== 'development') return unavailable();
+    try {
+      const { createClient } = await import('@supabase/supabase-js');
+      const supabase = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!);
+      const { data, error } = await supabase
+        .from('news')
+        .select('slug, title, body, created_at')
+        .order('created_at', { ascending: false })
+        .limit(20);
+      if (error) return unavailable();
+      articles = data || [];
+    } catch {
+      return unavailable();
+    }
+  }
 
-  const baseUrl = 'https://factsport.com';
-
-  const rssItems = (articles || []).map((article) => `
+  const items = articles.flatMap(article => {
+    const slug = typeof article.slug === 'string' ? article.slug : '';
+    const publishedAt = article.published_at || article.created_at;
+    const timestamp = publishedAt ? new Date(publishedAt) : null;
+    if (!slug || !timestamp || !Number.isFinite(timestamp.getTime())) return [];
+    const url = `${BASE_URL}/news/${encodeURIComponent(slug)}`;
+    const description = toPlainText(article.excerpt || article.body_markdown || article.body, 500);
+    return [`
     <item>
-      <title><![CDATA[${article.title}]]></title>
-      <link>${baseUrl}/news/${article.slug}</link>
-      <guid>${baseUrl}/news/${article.slug}</guid>
-      <pubDate>${new Date(article.created_at).toUTCString()}</pubDate>
-      <description><![CDATA[${article.body?.substring(0, 200) || ''}...]]></description>
-      ${article.image_url ? `<enclosure url="${article.image_url}" type="image/jpeg" length="0" />` : ''}
-    </item>
-  `).join('');
+      <title>${escapeXml(article.title)}</title>
+      <link>${escapeXml(url)}</link>
+      <guid isPermaLink="true">${escapeXml(url)}</guid>
+      <pubDate>${timestamp.toUTCString()}</pubDate>
+      <description>${escapeXml(description)}</description>
+    </item>`];
+  }).join('');
 
-  const rssFeed = `<?xml version="1.0" encoding="UTF-8" ?>
-    <rss version="2.0" xmlns:media="http://search.yahoo.com/mrss/">
-      <channel>
-        <title>FactSport - Breaking News</title>
-        <link>${baseUrl}</link>
-        <description>The latest football news, transfers, and sports updates.</description>
-        <language>en-us</language>
-        <lastBuildDate>${new Date().toUTCString()}</lastBuildDate>
-        ${rssItems}
-      </channel>
-    </rss>`;
+  const rss = `<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>FactSport — Breaking News</title>
+    <link>${BASE_URL}</link>
+    <description>The latest football news, transfers, and sports updates.</description>
+    <language>en-us</language>
+    <lastBuildDate>${new Date().toUTCString()}</lastBuildDate>${items}
+  </channel>
+</rss>`;
 
-  return new NextResponse(rssFeed, {
+  return new NextResponse(rss, {
     headers: {
-      'Content-Type': 'text/xml',
-      'Cache-Control': 's-maxage=60, stale-while-revalidate=30',
+      'Content-Type': 'application/rss+xml; charset=utf-8',
+      'Cache-Control': 'public, s-maxage=60, stale-while-revalidate=30',
     },
   });
 }

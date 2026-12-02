@@ -295,6 +295,11 @@ Protected staging for the same product tree captured 36 page/viewport states and
 Source review found the public homepage `MiniStandings` component could use the legacy Supabase reader in a production deployment when its V2 competition backend flag was absent. It now fails closed outside local development unless the PostgreSQL reader is enabled; the local fallback loads dynamically only in development. This protects the public Media data boundary without changing the active backend flag. Verify the exact M122 head in CI/staging; no database, production configuration, or route was changed. See [M122](./handoffs/M122-HOMEPAGE-STANDINGS-FAIL-CLOSED.md).
 
 
+### 2026-12-02 — M123 public RSS V2 editorial boundary
+
+`/feed.xml` now reads only the published PostgreSQL editorial view when the editorial backend flag is on and fails closed in non-development if it is off or fails. Local development alone retains an explicit narrow fallback. RSS output escapes XML, uses bounded plain text and skips invalid publication dates. The parent M122 isolated/type/native checks passed, while its staging search query returned HTTP 404 before visual capture. M123 must rerun the complete workflow and confirm the protected search smoke. See [M123](./handoffs/M123-PUBLIC-RSS-V2-READ-PATH.md).
+
+
 ### 2026-12-02 — M120 public Live Center monetization boundary
 
 Source audit found the public `app/live` page rendered `LiveMediaClient`, which still mounted `BettingPromo`. Although the affiliate settings API is host-gated, this left a public betting-promotion path in the Media client. Removed it and extended the existing AdSense/public-monetization tests to inspect that nested component. Local engine tests (314/314), TypeScript, lint (warnings only), and `npm run build:vinext` passed. Exact-head isolated verification [46854034151](https://github.com/MketyDigital/Factsport/actions/runs/46854034151), native Cloudflare build [46854034023](https://github.com/MketyDigital/Factsport/actions/runs/46854034023), and protected staging/read-only DB preflight and browser/accessibility capture [46854034200](https://github.com/MketyDigital/Factsport/actions/runs/46854034200) passed.
