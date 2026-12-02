@@ -1,0 +1,22 @@
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const read = file => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
+
+test('Media homepage and match center provide primary headings', () => {
+  const homepage = read('app/page.tsx');
+  const matchHeader = read('app/components/MatchHeaderClient.tsx');
+
+  assert.match(homepage, /<h1 className="sr-only">FactSport football news, live scores, fixtures and match analysis<\/h1>/);
+  assert.match(matchHeader, /const matchHeading = `\$\{dbData\?\.home_team \|\| 'Home'\} vs \$\{dbData\?\.away_team \|\| 'Away'\} match center`/);
+  assert.match(matchHeader, /<h1 className="sr-only">\{matchHeading\}<\/h1>/);
+  assert.match(matchHeader, /if \(hasPremiumWidget\) return <>.*?<h1 className="sr-only">\{matchHeading\}<\/h1>/s);
+});
+
+test('staging visual audit fails when either primary Media route lacks an h1', () => {
+  const audit = read('scripts/staging-media-visual-audit.cjs');
+  assert.ok(audit.includes("if ((route === '/' || route.startsWith('/match/')) && !layout.heading)"));
+  assert.match(audit, /has no primary page heading/);
+});

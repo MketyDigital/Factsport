@@ -69,6 +69,9 @@ async function main() {
           missingAltImages: [...document.images].filter((image) => !image.hasAttribute('alt')).length,
           reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches,
         }));
+        if ((route === '/' || route.startsWith('/match/')) && !layout.heading) {
+          throw new Error(`${route} has no primary page heading at ${viewport.width}px.`);
+        }
         if (layout.documentWidth > layout.viewportWidth || layout.bodyWidth > layout.viewportWidth) {
           throw new Error(`${route} overflows at ${viewport.width}px (${layout.documentWidth}/${layout.bodyWidth}px).`);
         }

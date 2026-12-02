@@ -180,6 +180,7 @@ export default async function Home({ searchParams }: { searchParams: { league?: 
 
   return (
     <div className="min-h-screen bg-[#F0F2F5] text-slate-900 font-sans pb-0 overflow-x-hidden">
+      <h1 className="sr-only">FactSport football news, live scores, fixtures and match analysis</h1>
       
       <NewsTicker tickerNews={tickerNews} />
 

@@ -28,6 +28,7 @@ const formatGoals = (goals: any[]) => {
 export default function MatchHeaderClient({ dbData }: any) {
   const liveData = useMatchLive();
   const hasPremiumWidget = !!dbData?.widget_id;
+  const matchHeading = `${dbData?.home_team || 'Home'} vs ${dbData?.away_team || 'Away'} match center`;
   
   const [homeFlash, setHomeFlash] = useState(false);
   const [awayFlash, setAwayFlash] = useState(false);
@@ -45,7 +46,7 @@ export default function MatchHeaderClient({ dbData }: any) {
       prevAwayScore.current = liveData?.away_score || 0;
   }, [liveData?.home_score, liveData?.away_score]);
 
-  if (hasPremiumWidget) return <ScoreAxisWidget matchId={dbData.widget_id} />;
+  if (hasPremiumWidget) return <><h1 className="sr-only">{matchHeading}</h1><ScoreAxisWidget matchId={dbData.widget_id} /></>;
 
   const currentStatus = liveData?.status?.toUpperCase() || '';
   const isHT = ['HT', 'HALFTIME', 'HALF TIME', 'HALF-TIME'].includes(currentStatus);
@@ -84,6 +85,7 @@ export default function MatchHeaderClient({ dbData }: any) {
 
   return (
     <>
+      <h1 className="sr-only">{matchHeading}</h1>
       <div className="relative z-10 w-full overflow-hidden bg-[#0a1428]">
           <div className="absolute inset-0 z-0 pointer-events-none" aria-hidden="true">
               <img src={leagueData.bg} alt="" decoding="async" fetchPriority="high" loading="eager" className="absolute inset-0 w-full h-full object-cover opacity-25" />

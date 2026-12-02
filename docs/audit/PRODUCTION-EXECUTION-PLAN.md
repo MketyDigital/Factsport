@@ -286,6 +286,8 @@ M118 protected staging covered 38 route/viewport states and reported zero seriou
 
 **M125 source follow-up:** Screenshot review found a protected-staging fixture from 6 Nov still marked `PRE_MATCH` on 2 Dec. Exact head `baaaffe4b396071379e5373c8ff8191472e31755` passed isolated verification [46982675138](https://github.com/MketyDigital/Factsport/actions/runs/46982675138), native Cloudflare build [46982675246](https://github.com/MketyDigital/Factsport/actions/runs/46982675246), and protected staging [46982675013](https://github.com/MketyDigital/Factsport/actions/runs/46982675013). The 36-state browser audit reported zero serious axe findings, and manual review confirmed the stale fixture renders **Status unconfirmed** with no score/upcoming state. The change blocks date-only player unlocks, including direct playback requests, without inferring a result. This is a fail-safe UI/API improvement, not provider freshness monitoring or a substitute for the live data acceptance gate. The separate Vercel context remains failing and unresolved. See `docs/audit/handoffs/M125-STALE-SCHEDULED-MATCH-STATUS.md`.
 
+**M126 source follow-up:** Staging metadata also exposed missing primary `<h1>` landmarks on the Media homepage and match detail. Accessible headings are now present, and the visual audit will fail if either core page loses its heading. Local checks passed; exact-head verification and staging are pending. Full manual screen-reader review and all other Media production gates remain separate. See `docs/audit/handoffs/M126-MEDIA-PAGE-PRIMARY-HEADINGS.md`.
+
 
 ### 2026-12-02 — M121 match-detail tab accessibility
 
