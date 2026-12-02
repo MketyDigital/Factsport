@@ -1,3 +1,4 @@
+
 # Factsport v2 — production execution plan and cutover gates
 
 **Branch:** `refactor/factsport-v2`  
@@ -269,6 +270,19 @@ This does not close P9A. Complete public Media parity and visual/accessibility/r
 Free anonymous Predictions remain a required feature on `predict.factsport.com`; AUTH-005 is active. Public Media (`factsport.com`) remains prediction-free, including its page UI and submission API. At the time of this 2026-11-23 note, TV was treated as a concurrent required workstream and the whole program was gated on combined acceptance. That sequencing has been superseded by the 2026-12-02 owner direction at the top of this plan and in [ROADMAP](./ROADMAP.md). The still-valid safety constraint is that each host/system cutover needs its own accepted evidence and rollback plan; free-play Prediction remains isolated on its dedicated hostname. See [TV-001](../implementation/TV-001-factsport-tv-engine.md).
 
 
+### 2026-12-02 — M119 current-head audit and release-order reconciliation
+
+The workspace was recreated from upstream branch head `b3dcec23150bd0b552e0e2b91c4704496c676dde`, a documentation-only commit whose code parent is `d7e5faafb993dc75b129553f50f1024c1233b545`. Source commit `1ecf9e6b5401ea731231205e5eefba2bd5d29703` adds a Next core web-vitals ESLint configuration and safely escapes literal JSX quote/apostrophe characters without changing displayed copy. Local verification passed: `npm ci`, 314/314 engine tests, TypeScript, ESLint (warnings only), and `npm run build:vinext`. The native Worker build completes; existing build warnings are recorded in the handoff. Remote exact-head checks for the new source commit have not yet run.
+
+The latest prior exact product-head checks on `d7e5faafb993dc75b129553f50f1024c1233b545` passed isolated verification `46692949570`, native Cloudflare build `46692949518`, and protected staging `46692949945`. The docs-only upstream head passed isolated verification `46694298553`. A Vercel status context remained failing on the docs head and is not evidence of failure in the Cloudflare workflows; its integration ownership/current relevance is unresolved.
+
+M118 protected staging covered 38 route/viewport states and reported zero serious axe findings. The inspected `/matches` captures at 320px and 1440px had no horizontal overflow. Staging exposed only one fixture, so this is route/UI acceptance evidence, not adequate competition or live-data coverage.
+
+**Current release sequence:** Media cutover → TV cutover → Prediction cutover. Keep free-play Prediction and `predict.factsport.com` unchanged during Media and TV releases. This updates the historical M78/M93 sequencing and aligns the execution plan with M107 and the owner's current instruction.
+
+**Media remains no-go** pending representative provider data/freshness and cache/load evidence; a real Entra editor callback with issuer+subject mapping and distinct author/reviewer/publisher controls; rights/public-content review; complete responsive, keyboard/screen-reader, performance and crawler acceptance; owner-confirmed AdSense account/site, policy, legal and consent checks; V2 database PITR restore; route separation and rollback rehearsal; and resolution/ownership of the failing Vercel context. No production route, DNS, data, secret, schedule, or AdSense configuration changed during this audit. Full details: `docs/audit/handoffs/M119-MEDIA-AUDIT-AND-CUTOVER-READINESS.md`.
+
+
 ### M93 implementation update — 2026-11-23
 
 The Predict landing now exposes free fixtures without registration and the match-detail submit UI is guarded by the exact configured subdomain and submission-ready flag; match-list advertisements are suppressed on the Predict host. The submission API uses the same host boundary. TV has an offline planner, reviewable social package, server-only YouTube resumable-upload primitives, and a read-only `/admin/tv` storyboard prototype. Rendering, storage/outbox, OAuth connection, rights and end-to-end acceptance remain open. No production posting has occurred.
@@ -305,16 +319,3 @@ Exact head `f002be521e6013a022adb25a5a090c55678225b6` passed isolated verificati
 Rendered and visually inspected an original 3-second, 960×540, 24-fps Blender stadium/football animation with visible fictional-scene disclosure. The isolated preview uses procedural geometry only. It is not a match episode, is not connected to production data, has no audio/captions or publishing flow, and does not clear or consume the owner's stadium model.
 
 Exact head `2639d84a83d817f6ae7968afce8f2377a5df1357` passed isolated verification [45358005169](https://github.com/MketyDigital/Factsport/actions/runs/45358005169), native build [45358005177](https://github.com/MketyDigital/Factsport/actions/runs/45358005177), and protected staging deploy/preflight [45358005256](https://github.com/MketyDigital/Factsport/actions/runs/45358005256). Authenticated TV Studio and real asset-rights acceptance remain pending.
-
-
-### 2026-12-02 — M119 current-head audit and release-order reconciliation
-
-The workspace was recreated from upstream branch head `b3dcec23150bd0b552e0e2b91c4704496c676dde`, a documentation-only commit whose code parent is `d7e5faafb993dc75b129553f50f1024c1233b545`. Source commit `1ecf9e6b5401ea731231205e5eefba2bd5d29703` adds a Next core web-vitals ESLint configuration and safely escapes literal JSX quote/apostrophe characters without changing displayed copy. Local verification passed: `npm ci`, 314/314 engine tests, TypeScript, ESLint (warnings only), and `npm run build:vinext`. The native Worker build completes; existing build warnings are recorded in the handoff. Remote exact-head checks for the new source commit have not yet run.
-
-The latest prior exact product-head checks on `d7e5faafb993dc75b129553f50f1024c1233b545` passed isolated verification `46692949570`, native Cloudflare build `46692949518`, and protected staging `46692949945`. The docs-only upstream head passed isolated verification `46694298553`. A Vercel status context remained failing on the docs head and is not evidence of failure in the Cloudflare workflows; its integration ownership/current relevance is unresolved.
-
-M118 protected staging covered 38 route/viewport states and reported zero serious axe findings. The inspected `/matches` captures at 320px and 1440px had no horizontal overflow. Staging exposed only one fixture, so this is route/UI acceptance evidence, not adequate competition or live-data coverage.
-
-**Current release sequence:** Media cutover → TV cutover → Prediction cutover. Keep free-play Prediction and `predict.factsport.com` unchanged during Media and TV releases. This updates the historical M78/M93 sequencing and aligns the execution plan with M107 and the owner's current instruction.
-
-**Media remains no-go** pending representative provider data/freshness and cache/load evidence; a real Entra editor callback with issuer+subject mapping and distinct author/reviewer/publisher controls; rights/public-content review; complete responsive, keyboard/screen-reader, performance and crawler acceptance; owner-confirmed AdSense account/site, policy, legal and consent checks; V2 database PITR restore; route separation and rollback rehearsal; and resolution/ownership of the failing Vercel context. No production route, DNS, data, secret, schedule, or AdSense configuration changed during this audit. Full details: `docs/audit/handoffs/M119-MEDIA-AUDIT-AND-CUTOVER-READINESS.md`.

@@ -1,18 +1,8 @@
-Warning: truncated output (original token count: 13690)
-Total output lines: 376
+
 
 # Factsport modernization — master roadmap
 Status: V2 refactor active; full clean-start database migration chain applied to factsport_v2 on 2026-11-18; broader Media/Prediction acceptance and production remain open | Repository: MketyDigital/Factsport | Branch: refactor/factsport-v2
 Updated: 2026-12-02
-
-## Governing decisions
-- Preserve original repository and commit history throughout the modernization; repository remains PUBLIC until release and production reactivation. Do not put confidential audit outputs, user data, credentials or Supabase exports in this repo.
-- Production is paused. Never deploy or trigger production-writing workflows without approval.
-- Football media, live scores, news, fixtures, highlights and match center FIRST; prediction games and VIP SECOND.
-- Use **vinext** as the target Cloudflare Workers deployment toolchain. Do not use OpenNext. Run `vinext check` on an upgraded compatible project, then `vinext init` in the isolated branch only after dependency checks; preserve Next.js as verification baseline until parity tests pass.
-- Preserve both ESPN and football-data.org pathways, matching/arbitration behavior, match updates, editorial tools, games, prediction settlement and all other existing behaviors unless a change is explicitly approved.
-- Replace Supabase methodically with Mkety Core PostgreSQL (authoritative) and Cloudflare supporting services; only use D1 where measured useful. Authentication migration requires its own tested plan.
-- GitHub Actions hosted runner allowance and shared Mkety development runners are separate concerns; production is on Cloudflare.
 
 ## Current release order and status — 2026-12-02
 
@@ -23,6 +13,14 @@ Updated: 2026-12-02
 - **Media is not cutover-ready.** Remaining release evidence includes representative provider data and freshness/cache/load behavior; real Entra callback and exact issuer/subject identity plus distinct author/reviewer/publisher acceptance; rights and public-content review; page-level keyboard/screen-reader/responsive/performance and crawler metadata checks; owner-confirmed AdSense status/policy/legal/consent; V2 database PITR restore; route separation and rollback rehearsal; and resolution of the unrelated failing Vercel status context. Passing build/staging checks do not substitute for these gates.
 - M78 and M93 remain historical decision records. M107 already records the sequential order; this checkpoint makes the latest owner direction authoritative across the roadmap and release plan. See `docs/audit/handoffs/M119-MEDIA-AUDIT-AND-CUTOVER-READINESS.md`.
 
+## Governing decisions
+- Preserve original repository and commit history throughout the modernization; repository remains PUBLIC until release and production reactivation. Do not put confidential audit outputs, user data, credentials or Supabase exports in this repo.
+- Production is paused. Never deploy or trigger production-writing workflows without approval.
+- Football media, live scores, news, fixtures, highlights and match center FIRST; prediction games and VIP SECOND.
+- Use **vinext** as the target Cloudflare Workers deployment toolchain. Do not use OpenNext. Run `vinext check` on an upgraded compatible project, then `vinext init` in the isolated branch only after dependency checks; preserve Next.js as verification baseline until parity tests pass.
+- Preserve both ESPN and football-data.org pathways, matching/arbitration behavior, match updates, editorial tools, games, prediction settlement and all other existing behaviors unless a change is explicitly approved.
+- Replace Supabase methodically with Mkety Core PostgreSQL (authoritative) and Cloudflare supporting services; only use D1 where measured useful. Authentication migration requires its own tested plan.
+- GitHub Actions hosted runner allowance and shared Mkety development runners are separate concerns; production is on Cloudflare.
 - AdSense readiness means genuine policy-compliant content, navigation and monetization, not disguising prize or wagering mechanics.
 
 
