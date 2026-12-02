@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
+import { env } from 'cloudflare:workers';
 import { listPublicEditorialArticles } from '@/lib/adapters/postgres-editorial';
 import { toPlainText } from '@/lib/seo/json-ld';
+import { isCanonicalMediaHost } from '@/lib/seo/host';
 
 export const runtime = 'edge';
 export const revalidate = 60;
@@ -20,7 +22,13 @@ function unavailable() {
   });
 }
 
-export async function GET() {
+export async function GET(request: Request) {
+  const environment = env.FACTSPORT_ENVIRONMENT ?? process.env.FACTSPORT_ENVIRONMENT;
+  const requestHost = new URL(request.url).hostname;
+  if (environment !== 'development' && environment !== 'staging' && !isCanonicalMediaHost(requestHost)) {
+    return new NextResponse('Not found', { status: 404, headers: { 'Cache-Control': 'no-store' } });
+  }
+
   let articles: any[] = [];
   if (process.env.FACTSPORT_EDITORIAL_BACKEND === 'postgres') {
     try {

@@ -8,6 +8,8 @@ const route = fs.readFileSync(path.join(__dirname, '..', 'app/feed.xml/route.ts'
 test('public RSS uses published V2 editorial data and fails closed outside development', () => {
   assert.match(route, /listPublicEditorialArticles\(\{ limit: 20, offset: 0 \}\)/);
   assert.match(route, /FACTSPORT_EDITORIAL_BACKEND === 'postgres'/);
+  assert.match(route, /isCanonicalMediaHost\(requestHost\)/);
+  assert.match(route, /environment !== 'staging'/);
   assert.match(route, /process\.env\.NODE_ENV !== 'development'/);
   assert.match(route, /status: 503/);
   assert.match(route, /Retry-After/);

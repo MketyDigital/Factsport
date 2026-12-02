@@ -299,6 +299,13 @@ Source review found the public homepage `MiniStandings` component could use the 
 
 `/feed.xml` now reads only the published PostgreSQL editorial view when the editorial backend flag is on and fails closed in non-development if it is off or fails. Local development alone retains an explicit narrow fallback. RSS output escapes XML, uses bounded plain text and skips invalid publication dates. Exact head `8ac5823e94633d59a1faabc0d9ceddabea530446` passed isolated verification, native Cloudflare build, and protected staging with 36 page/viewport captures and zero serious axe findings. The one HTTP 404 on the parent run's newsroom query cleared on this run. A dedicated protected `/feed.xml` RSS smoke has since been added and still needs its exact-head run. See [M123](./handoffs/M123-PUBLIC-RSS-V2-READ-PATH.md).
 
+The dedicated RSS smoke in workflow revision `972b40970df5c6945d200251c2b24eb2e9a1901d` passed its protected route check: staging returned HTTP 200, the RSS content type, and the RSS 2.0 document root. The full workflow also passed the 36-state browser audit with zero serious axe findings. Follow-on M124 limits production feed delivery to `factsport.com`; local development and protected staging remain available for verification.
+
+
+### 2026-12-02 — M124 RSS canonical host isolation
+
+Production `/feed.xml` now returns 404 from a non-canonical host, preserving the boundary between public Media and the dedicated Predict host. Development and protected staging are explicit exceptions. Local source tests cover the hostname gate; exact-head verification and the repeated RSS staging smoke remain pending. See [M124](./handoffs/M124-RSS-CANONICAL-HOST.md).
+
 
 ### 2026-12-02 — M120 public Live Center monetization boundary
 
