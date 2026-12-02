@@ -283,6 +283,13 @@ M118 protected staging covered 38 route/viewport states and reported zero seriou
 **Media remains no-go** pending representative provider data/freshness and cache/load evidence; a real Entra editor callback with issuer+subject mapping and distinct author/reviewer/publisher controls; rights/public-content review; complete responsive, keyboard/screen-reader, performance and crawler acceptance; owner-confirmed AdSense account/site, policy, legal and consent checks; V2 database PITR restore; route separation and rollback rehearsal; and resolution/ownership of the failing Vercel context. No production route, DNS, data, secret, schedule, or AdSense configuration changed during this audit. Full details: `docs/audit/handoffs/M119-MEDIA-AUDIT-AND-CUTOVER-READINESS.md`.
 
 
+### 2026-12-02 — M120 public Live Center monetization boundary
+
+Source audit found the public `app/live` page rendered `LiveMediaClient`, which still mounted `BettingPromo`. Although the affiliate settings API is host-gated, this left a public betting-promotion path in the Media client. Removed it and extended the existing AdSense/public-monetization tests to inspect that nested component. Local engine tests (314/314), TypeScript, lint (warnings only), and `npm run build:vinext` passed. Exact-head isolated verification [46854034151](https://github.com/MketyDigital/Factsport/actions/runs/46854034151), native Cloudflare build [46854034023](https://github.com/MketyDigital/Factsport/actions/runs/46854034023), and protected staging/read-only DB preflight and browser/accessibility capture [46854034200](https://github.com/MketyDigital/Factsport/actions/runs/46854034200) passed.
+
+This is one public-surface source correction, not AdSense approval or full M74/P9A acceptance. Provider breadth/freshness, real Entra editor flow, rights, complete responsive/accessibility/performance/crawler acceptance, publisher/legal/consent confirmation, V2 PITR restore, route isolation and rollback remain open. No production system or AdSense configuration changed. See `docs/audit/handoffs/M120-LIVE-CENTER-ADSENSE-BOUNDARY.md`.
+
+
 ### M93 implementation update — 2026-11-23
 
 The Predict landing now exposes free fixtures without registration and the match-detail submit UI is guarded by the exact configured subdomain and submission-ready flag; match-list advertisements are suppressed on the Predict host. The submission API uses the same host boundary. TV has an offline planner, reviewable social package, server-only YouTube resumable-upload primitives, and a read-only `/admin/tv` storyboard prototype. Rendering, storage/outbox, OAuth connection, rights and end-to-end acceptance remain open. No production posting has occurred.
