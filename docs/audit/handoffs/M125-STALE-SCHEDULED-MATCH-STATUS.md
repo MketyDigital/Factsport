@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-02  
 **Branch:** `refactor/factsport-v2`  
-**Status:** Local implementation and checks passed; exact-head Cloudflare verification and staging are pending.
+**Status:** Local implementation plus exact-head isolated verification, native Cloudflare build, and protected staging passed. Media production cutover remains no-go under M119.
 
 ## Finding
 
@@ -23,7 +23,9 @@ Manual inspection of M124's protected staging screenshots found the sample Evert
 - Lint exited 0 with existing project warnings.
 - Vinext production build passed with existing middleware/import/sourcemap/route-classification warnings.
 - `git diff --check` passed.
-- Exact-head isolated/native/staging results are pending.
+- Exact head `baaaffe4b396071379e5373c8ff8191472e31755` passed isolated verification [46982675138](https://github.com/MketyDigital/Factsport/actions/runs/46982675138), native Cloudflare build [46982675246](https://github.com/MketyDigital/Factsport/actions/runs/46982675246), and protected staging [46982675013](https://github.com/MketyDigital/Factsport/actions/runs/46982675013).
+- Staging completed its read-only database preflight and captured 36 page/viewport states with zero serious axe findings. The match route returned 200 at 320, 375, 768, and 1440px with no runtime errors or horizontal overflow. I inspected the 320px capture: the old fixture displayed **STATUS UNCONFIRMED / MATCH STATUS NEEDS CONFIRMATION** and no score or upcoming `VS` state. Artifact: [staging screenshots and findings](https://github.com/MketyDigital/Factsport/actions/runs/46982675013/artifacts/15660068337).
+- The separate combined GitHub status still reports the `Vercel` context as failing; the Cloudflare workflows above passed. Vercel ownership/branch-protection relevance remains unresolved.
 
 ## Boundary
 
