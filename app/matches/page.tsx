@@ -53,7 +53,15 @@ export default async function AllMatchesPage({ searchParams }: { searchParams: {
       to: to.toISOString(),
       teamFilter,
     });
-    if (teamFilter) teamFormArray = await getPostgresTeamForm(teamFilter);
+    if (teamFilter) {
+      try {
+        teamFormArray = await getPostgresTeamForm(teamFilter);
+      } catch (error) {
+        // Team form is supplementary; keep the primary fixture/result list
+        // available when historical form data cannot be read.
+        console.error('Unable to load optional team form', error instanceof Error ? error.name : 'UnknownError');
+      }
+    }
   } else {
     if (process.env.NODE_ENV !== 'development') return notFound();
     // Legacy Supabase remains the verification baseline until the staged

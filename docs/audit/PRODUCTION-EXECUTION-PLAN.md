@@ -1,3 +1,6 @@
+Warning: truncated output (original token count: 12046)
+Total output lines: 331
+
 Warning: truncated output (original token count: 13403)
 Total output lines: 364
 
@@ -192,12 +195,7 @@ Azure Cloud Shell reports `publicNetworkAccess=Enabled`, no subnet ID, and 15 IP
 
 Source review of `lib/auth/entra-external.ts` and `app/api/auth/entra/*` shows an implemented, host-restricted OIDC/PKCE sign-in path for the **Media editor/admin surface**. It requires `ENTRA_EXTERNAL_DISCOVERY_URL`, `ENTRA_EXTERNAL_ISSUER`, `ENTRA_EXTERNAL_CLIENT_ID`, `ENTRA_EXTERNAL_REDIRECT_URI`, and `FACTSPORT_AUTH_SESSION_SECRET` (base64url-encoded 32-byte key). The current code does not read or use `ENTRA_EXTERNAL_CLIENT_SECRET`; do not add one without a deliberate confidential-client code change. Callback sign-in only succeeds for an issuer/subject already linked in `public.external_identities`; it is not self-service account creation.
 
-This is **not yet customer Entra sign-up/login or Prediction account auth**. Public customer identity, account linking/claim, recovery, registration, entitlements, and Prediction host flows remain unfinished. The staging deployment now accepts all five values as GitHub Actions secrets, validates them as an all-or-none set (HTTPS endpoints, exact callback path, canonical 32-byte session key), and includes them only in the staging Worker's secrets file. If none are set, Entra stays disabled. This is configuration plumbing only; sign-in still needs a real External ID user flow, a linked editorial identity, and staging end-to-end acceptance. The existing `DATABASE_URL` is a privileged PostgreSQL setup/migration credential and is unrelated to Entra registration. Keep it inside a reviewed, sanitized workflow; never paste or log its value. The app uses Cloudflare Hyperdrive for runtime DB access.
-
-
-### 2026-11-18 owner clarification — clean V2 target
-
-The clea…1403 tokens truncated…b, renamed the homepage `/matches` shortcut, and stripped model probabilities from public match serialization/live API responses. Prediction source and backend contracts remain available for the later private P9B product. A staging assertion now checks rendered `/matches` and a real `/match/{id}` route, and an enabled public live API response must omit the `predictor` field. See [M84](./handoffs/M84-PUBLIC-MEDIA-PREDICTION-ISOLATION.md) and [ROADMAP M84](./ROADMAP.md#m84--public-mediaprediction-surface-isolation-2026-11-21).
+This is **not yet customer Entra sign-up/login or Prediction account auth**. Public customer identity, account linking/claim, recovery, registration, entitlements, and Prediction host flows remain unfinished. The staging deployment now accepts all five values as GitHub Actions secrets, validates them as an all-or-none set (HTTPS endpoints, exact callback path, canonical 32-byte session key), and includes them only in the staging Worker's secrets file. If none are set, Entra stays disabled. This is configuration plumbing only; sign-in still needs a real External ID user flow, a linked editorial identity, and staging end-to-end acceptance. The existing `DATABASE_URL` is a privileged PostgreSQL setup/migration credential and is unrelated to Entra registration. Keep it inside a reviewed, sanitized workflow; never paste or log its value. The app uses Cloudflare Hyperdrive for runt…46 tokens truncated…s from public match serialization/live API responses. Prediction source and backend contracts remain available for the later private P9B product. A staging assertion now checks rendered `/matches` and a real `/match/{id}` route, and an enabled public live API response must omit the `predictor` field. See [M84](./handoffs/M84-PUBLIC-MEDIA-PREDICTION-ISOLATION.md) and [ROADMAP M84](./ROADMAP.md#m84--public-mediaprediction-surface-isolation-2026-11-21).
 
 This is implementation only until exact-head build/staging and full public-route/metadata/feed/manifest review pass. It does not close P9A or authorize a route switch. No production changes.
 
@@ -259,7 +257,7 @@ M118 protected staging covered 38 route/viewport states and reported zero seriou
 
 ### 2026-12-03 — M128 match browsing keyboard access and M127 repair
 
-The Stats/Starting XI wrap logic was corrected after the M127 staging audit failed at `ArrowRight` from the last tab. League/team Fixtures and Results switches now expose tab roles, selection/panel relationships, roving focus and Left/Right/Up/Down/Home/End behavior. The first M128 staging run deployed but found `/matches?team=Arsenal` returned HTTP 500 before the keyboard sequence. The team-pattern query now explicitly casts its bound array to `text[]`; local adapter tests and TypeScript pass, but fresh exact-head Cloudflare verification/build/staging remain the acceptance gates. No production service or route changed. Vercel is not part of Factsport. See `docs/audit/handoffs/M128-MATCH-BROWSING-KEYBOARD.md`.
+The Stats/Starting XI wrap logic was corrected after the M127 staging audit failed at `ArrowRight` from the last tab. League/team Fixtures and Results switches now expose tab roles, selection/panel relationships, roving focus and Left/Right/Up/Down/Home/End behavior. Two M128 staging runs deployed but found `/matches?team=Arsenal` returned HTTP 500 before the keyboard sequence. An explicit `text[]` cast did not resolve the failure and its cause remains unconfirmed. The supplementary historical form lookup now fails soft while preserving the primary match list. Fresh exact-head Cloudflare verification/build/staging must verify the route and keyboard paths. No production service or route changed. Vercel is not part of Factsport. See `docs/audit/handoffs/M128-MATCH-BROWSING-KEYBOARD.md`.
 
 
 ### 2026-12-02 — M121 match-detail tab accessibility

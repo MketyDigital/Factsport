@@ -33,8 +33,8 @@ export async function listPostgresMatchesWindow(input: {
                source_updated_at, version, created_at, updated_at
         FROM public.matches
         WHERE match_date >= ${from.toISOString()} AND match_date <= ${to.toISOString()}
-          AND (home_team ILIKE ANY(${sql.array(patterns)}::text[])
-            OR away_team ILIKE ANY(${sql.array(patterns)}::text[]))
+          AND (home_team ILIKE ANY(${sql.array(patterns)})
+            OR away_team ILIKE ANY(${sql.array(patterns)}))
         ORDER BY match_date ASC, id ASC LIMIT 100
       `;
     }

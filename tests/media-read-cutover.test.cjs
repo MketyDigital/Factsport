@@ -89,6 +89,9 @@ test('public Media match API strips Prediction output and bounds team-form reads
   assert.match(matches, /home_team = \$\{canonicalTeamName\}/);
   assert.match(matches, /away_team = \$\{canonicalTeamName\}/);
   assert.match(matches, /ORDER BY match_date DESC LIMIT 30/);
+  const matchesPage = read('app/matches/page.tsx');
+  assert.match(matchesPage, /teamFormArray = await getPostgresTeamForm\(teamFilter\);[\s\S]*?catch \(error\)/);
+  assert.match(matchesPage, /Team form is supplementary; keep the primary fixture\/result list/);
 });
 
 test('successful Hyperdrive reads survive client cleanup errors', () => {
