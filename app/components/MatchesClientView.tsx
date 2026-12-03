@@ -144,6 +144,30 @@ export default function MatchesClientView({ initialMatches, teamFilter, teamForm
         window.scrollTo({ top: 0, behavior: 'smooth' });
     };
 
+    const selectMatchTab = (tab: 'fixtures' | 'results') => {
+        setActiveTab(tab);
+        setVisibleCount(15);
+    };
+
+    const handleMatchTabKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>) => {
+        const tabs = Array.from(event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('[role="tab"]') || []);
+        const currentIndex = tabs.indexOf(event.currentTarget);
+        if (currentIndex < 0) return;
+
+        let nextIndex: number | undefined;
+        if (event.key === 'Home') nextIndex = 0;
+        else if (event.key === 'End') nextIndex = tabs.length - 1;
+        else if (event.key === 'ArrowRight' || event.key === 'ArrowDown') nextIndex = (currentIndex + 1) % tabs.length;
+        else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') nextIndex = (currentIndex - 1 + tabs.length) % tabs.length;
+        if (nextIndex === undefined) return;
+
+        event.preventDefault();
+        const nextTab = tabs[nextIndex];
+        const nextValue = nextTab.dataset.matchTab;
+        if (nextValue === 'fixtures' || nextValue === 'results') selectMatchTab(nextValue);
+        nextTab.focus();
+    };
+
     // 🟢 THE API SHIELD HYDRATOR
     const handleLoadMore = async (activeList: any[]) => {
         if (visibleCount + 15 <= activeList.length) {
@@ -291,11 +315,11 @@ export default function MatchesClientView({ initialMatches, teamFilter, teamForm
                         </div>
                     </div>
                     
-                    <div className="flex px-2 md:px-4 gap-2 py-3 bg-slate-50 border-b border-slate-200">
-                        <button onClick={() => { setActiveTab('fixtures'); setVisibleCount(15); }} className={`flex-1 py-2 text-[10px] md:text-xs font-black uppercase tracking-widest rounded-lg transition-all flex items-center justify-center gap-2 ${activeTab === 'fixtures' ? 'bg-white shadow-sm text-blue-600 border border-slate-200' : 'text-slate-400 hover:bg-slate-100 border border-transparent'}`}>
+                    <div role="tablist" aria-label={`${selectedLeague} matches`} className="flex px-2 md:px-4 gap-2 py-3 bg-slate-50 border-b border-slate-200">
+                        <button id="fixtures-tab" role="tab" aria-selected={activeTab === 'fixtures'} aria-controls="fixtures-panel" tabIndex={activeTab === 'fixtures' ? 0 : -1} data-match-tab="fixtures" onKeyDown={handleMatchTabKeyDown} onClick={() => selectMatchTab('fixtures')} className={`flex-1 py-2 text-[10px] md:text-xs font-black uppercase tracking-widest rounded-lg transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${activeTab === 'fixtures' ? 'bg-white shadow-sm text-blue-600 border border-slate-200' : 'text-slate-500 hover:bg-slate-100 border border-transparent'}`}>
                             <CalendarIcon size={14} /> Fixtures
                         </button>
-                        <button onClick={() => { setActiveTab('results'); setVisibleCount(15); }} className={`flex-1 py-2 text-[10px] md:text-xs font-black uppercase tracking-widest rounded-lg transition-all flex items-center justify-center gap-2 ${activeTab === 'results' ? 'bg-white shadow-sm text-blue-600 border border-slate-200' : 'text-slate-400 hover:bg-slate-100 border border-transparent'}`}>
+                        <button id="results-tab" role="tab" aria-selected={activeTab === 'results'} aria-controls="results-panel" tabIndex={activeTab === 'results' ? 0 : -1} data-match-tab="results" onKeyDown={handleMatchTabKeyDown} onClick={() => selectMatchTab('results')} className={`flex-1 py-2 text-[10px] md:text-xs font-black uppercase tracking-widest rounded-lg transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${activeTab === 'results' ? 'bg-white shadow-sm text-blue-600 border border-slate-200' : 'text-slate-500 hover:bg-slate-100 border border-transparent'}`}>
                             <CheckCircle size={14} /> Results
                         </button>
                         <Link href={`/standings?league=${encodeURIComponent(selectedLeague)}`} className="flex-1 py-2 text-[10px] md:text-xs font-black uppercase tracking-widest rounded-lg text-slate-400 hover:bg-slate-100 border border-transparent flex items-center justify-center gap-2 transition-all">
@@ -303,7 +327,7 @@ export default function MatchesClientView({ initialMatches, teamFilter, teamForm
                         </Link>
                     </div>
 
-                    <div className="divide-y divide-slate-50 min-h-[200px] bg-slate-50/30">
+                    <div id={`${activeTab}-panel`} role="tabpanel" aria-labelledby={`${activeTab}-tab`} tabIndex={0} className="divide-y divide-slate-50 min-h-[200px] bg-slate-50/30 focus:outline-none">
                         {displayMatches.length === 0 && !isLoadingMore ? (
                             <div className="flex flex-col items-center justify-center py-16 text-slate-400">
                                 <CalendarIcon size={32} className="mb-2 opacity-30"/>
@@ -374,15 +398,15 @@ export default function MatchesClientView({ initialMatches, teamFilter, teamForm
                     <Link href="/matches" className="bg-white/20 hover:bg-white/30 p-1.5 rounded-full backdrop-blur-sm transition"><X size={16} /></Link>
                 </div>
                 <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden mb-6 flex flex-col">
-                    <div className="flex px-2 md:px-4 gap-2 py-3 bg-slate-50 border-b border-slate-200">
-                        <button onClick={() => { setActiveTab('fixtures'); setVisibleCount(15); }} className={`flex-1 py-2 text-[10px] md:text-xs font-black uppercase tracking-widest rounded-lg transition-all flex items-center justify-center gap-2 ${activeTab === 'fixtures' ? 'bg-white shadow-sm text-blue-600 border border-slate-200' : 'text-slate-400 hover:bg-slate-100 border border-transparent'}`}>
+                    <div role="tablist" aria-label={`${teamFilter} matches`} className="flex px-2 md:px-4 gap-2 py-3 bg-slate-50 border-b border-slate-200">
+                        <button id="fixtures-tab" role="tab" aria-selected={activeTab === 'fixtures'} aria-controls="fixtures-panel" tabIndex={activeTab === 'fixtures' ? 0 : -1} data-match-tab="fixtures" onKeyDown={handleMatchTabKeyDown} onClick={() => selectMatchTab('fixtures')} className={`flex-1 py-2 text-[10px] md:text-xs font-black uppercase tracking-widest rounded-lg transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${activeTab === 'fixtures' ? 'bg-white shadow-sm text-blue-600 border border-slate-200' : 'text-slate-500 hover:bg-slate-100 border border-transparent'}`}>
                             <CalendarIcon size={14} /> Fixtures <span className={`px-1.5 rounded-full text-[9px] ${activeTab === 'fixtures' ? 'bg-blue-50 text-blue-600' : 'bg-slate-100 text-slate-500'}`}>{fixtures.length}</span>
                         </button>
-                        <button onClick={() => { setActiveTab('results'); setVisibleCount(15); }} className={`flex-1 py-2 text-[10px] md:text-xs font-black uppercase tracking-widest rounded-lg transition-all flex items-center justify-center gap-2 ${activeTab === 'results' ? 'bg-white shadow-sm text-blue-600 border border-slate-200' : 'text-slate-400 hover:bg-slate-100 border border-transparent'}`}>
+                        <button id="results-tab" role="tab" aria-selected={activeTab === 'results'} aria-controls="results-panel" tabIndex={activeTab === 'results' ? 0 : -1} data-match-tab="results" onKeyDown={handleMatchTabKeyDown} onClick={() => selectMatchTab('results')} className={`flex-1 py-2 text-[10px] md:text-xs font-black uppercase tracking-widest rounded-lg transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${activeTab === 'results' ? 'bg-white shadow-sm text-blue-600 border border-slate-200' : 'text-slate-500 hover:bg-slate-100 border border-transparent'}`}>
                             <CheckCircle size={14} /> Results <span className={`px-1.5 rounded-full text-[9px] ${activeTab === 'results' ? 'bg-blue-50 text-blue-600' : 'bg-slate-100 text-slate-500'}`}>{results.length}</span>
                         </button>
                     </div>
-                    <div className="divide-y divide-slate-50 min-h-[200px] bg-slate-50/30">
+                    <div id={`${activeTab}-panel`} role="tabpanel" aria-labelledby={`${activeTab}-tab`} tabIndex={0} className="divide-y divide-slate-50 min-h-[200px] bg-slate-50/30 focus:outline-none">
                         {displayMatches.length === 0 ? (
                             <div className="flex flex-col items-center justify-center py-16 text-slate-400">
                                 <HistoryIcon size={32} className="mb-2 opacity-30"/>

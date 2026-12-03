@@ -3,7 +3,7 @@
 
 **Branch:** `refactor/factsport-v2`  
 **Plan owner:** Factsport maintainer  
-**Updated:** 2026-12-02
+**Updated:** 2026-12-03
 **Status:** Staging foundation exists; product migration is in progress. **Not production-ready.**
 
 This plan operationalizes `docs/audit/ROADMAP.md`, the handoffs under `docs/audit/handoffs/`, the clean-reset policy, provider decisions, and the implementation notes. The master roadmap remains authoritative for product scope. This document is the ordered engineering execution and release checklist. It is intentionally not a list of smoke tests: each phase must deliver working product capability, durable data semantics, operational ownership, and rollback.
@@ -288,7 +288,11 @@ M118 protected staging covered 38 route/viewport states and reported zero seriou
 
 **M126 source follow-up:** Staging metadata exposed missing primary `<h1>` landmarks on the Media homepage and match detail. Exact head `23936192bed1f307f8b872e6564c26072f36be42` passed isolated verification [46984763223](https://github.com/MketyDigital/Factsport/actions/runs/46984763223), native Cloudflare build [46984763159](https://github.com/MketyDigital/Factsport/actions/runs/46984763159), and protected staging [46984763133](https://github.com/MketyDigital/Factsport/actions/runs/46984763133). Staging verified both headings at four viewport widths, completed 36 page/viewport captures with zero serious axe findings, and had no runtime or overflow findings. The visual audit now fails if either core page loses its heading. Manual screen-reader review and all other Media production gates remain separate. See `docs/audit/handoffs/M126-MEDIA-PAGE-PRIMARY-HEADINGS.md`.
 
-**M127 source follow-up:** The nested Match Stats / Starting XI switcher now has tab roles, selection state, labelled panels, roving focus and Left/Right/Home/End behavior; its entrance animation is motion-safe. The staging visual audit now drives the keyboard sequence at mobile and desktop widths. Local engine/type/lint/Vinext checks passed; exact-head Cloudflare acceptance is pending. Manual screen-reader testing and remaining M119 production gates remain open. Vercel is outside the deployment system and excluded. See `docs/audit/handoffs/M127-MATCH-STAT-LINEUP-KEYBOARD.md`.
+**M127 source follow-up:** The nested Match Stats / Starting XI switcher has tab roles, selection state, labelled panels, roving focus and a motion-safe entrance animation. Exact-head isolated verification `47004925992` and native Cloudflare build `47004925815` passed. Protected staging `47004925871` deployed, then exposed an ArrowRight wrap defect at 375px. M128 fixes that defect and adds keyboard acceptance for Fixtures/Results on team browsing. Do not mark the tab audit accepted until the corrected exact head passes Cloudflare staging. Vercel is outside the deployment system and excluded. See `docs/audit/handoffs/M127-MATCH-STAT-LINEUP-KEYBOARD.md` and M128 below.
+
+### 2026-12-03 — M128 match browsing keyboard access and M127 repair
+
+The Stats/Starting XI wrap logic was corrected after the M127 staging audit failed at `ArrowRight` from the last tab. League/team Fixtures and Results switches now expose tab roles, selection/panel relationships, roving focus and Left/Right/Up/Down/Home/End behavior. The staging browser audit drives the keyboard paths at 375px and 1440px. Local focused tests and exact-head Cloudflare verification/build/staging are the acceptance gates; no production service or route changed. Vercel is not part of Factsport. See `docs/audit/handoffs/M128-MATCH-BROWSING-KEYBOARD.md`.
 
 
 ### 2026-12-02 — M121 match-detail tab accessibility

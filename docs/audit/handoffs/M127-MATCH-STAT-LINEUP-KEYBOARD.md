@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-03  
 **Branch:** `refactor/factsport-v2`  
-**Status:** Local implementation and checks passed; exact-head Cloudflare verification and staging are pending.
+**Status:** Local implementation/checks and exact-head isolated/native builds passed. The first protected staging browser run deployed successfully but exposed an ArrowRight wrap defect; corrected in M128 and awaiting rerun.
 
 ## Change
 
@@ -18,7 +18,9 @@
 - Lint exited 0 with existing project warnings.
 - Vinext production build passed with existing middleware/import/sourcemap/route-classification warnings.
 - `git diff --check` passed.
-- Exact-head isolated/native/staging checks are pending.
+- Exact-head isolated verification/native build passed; protected staging deployed but failed the browser keyboard path as detailed below.
+
+Correction to the verification record: exact-head isolated verification `47004925992` and native Cloudflare build `47004925815` passed. Protected staging `47004925871` deployed, then its 375px keyboard audit failed when ArrowRight was pressed from the last tab. This was a source defect in the wrap logic, not an external deployment check. M128 corrects it and adds fixture/results coverage.
 
 ## Boundary
 

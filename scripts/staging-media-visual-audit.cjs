@@ -13,7 +13,7 @@ if (!baseUrl || !token || !matchId) {
 }
 
 const routes = [
-  '/', '/matches', '/live', '/standings', '/tournaments', '/news', '/highlights', '/search', `/match/${matchId}`,
+  '/', '/matches', '/matches?team=Arsenal', '/live', '/standings', '/tournaments', '/news', '/highlights', '/search', `/match/${matchId}`,
 ];
 const viewports = [
   { width: 320, height: 800 },
@@ -96,6 +96,30 @@ async function main() {
           } else {
             throw new Error(`${route} is missing the Match Stats or Starting XI tab at ${viewport.width}px.`);
           }
+        }
+        if (route.startsWith('/matches?team=') && [375, 1440].includes(viewport.width)) {
+          const fixturesTab = page.getByRole('tab', { name: /Fixtures/i });
+          const resultsTab = page.getByRole('tab', { name: /Results/i });
+          if (!(await fixturesTab.count()) || !(await resultsTab.count())) {
+            throw new Error(`${route} is missing accessible Fixtures/Results tabs at ${viewport.width}px.`);
+          }
+          await fixturesTab.focus();
+          for (const action of [
+            { key: 'End', target: 'results' },
+            { key: 'ArrowRight', target: 'fixtures' },
+            { key: 'ArrowLeft', target: 'results' },
+            { key: 'Home', target: 'fixtures' },
+          ]) {
+            await page.keyboard.press(action.key);
+            const focusedTab = await page.evaluate(() => ({
+              selected: document.activeElement?.getAttribute('aria-selected'),
+              controls: document.activeElement?.getAttribute('aria-controls') || '',
+            }));
+            if (focusedTab.selected !== 'true' || !focusedTab.controls.startsWith(`${action.target}-`)) {
+              throw new Error(`${route} ${action.key} did not focus and select the ${action.target} tab at ${viewport.width}px.`);
+            }
+          }
+          report.keyboard.push({ route, width: viewport.width, keys: ['End', 'ArrowRight', 'ArrowLeft', 'Home'], result: 'passed' });
         }
         if (layout.documentWidth > layout.viewportWidth || layout.bodyWidth > layout.viewportWidth) {
           throw new Error(`${route} overflows at ${viewport.width}px (${layout.documentWidth}/${layout.bodyWidth}px).`);

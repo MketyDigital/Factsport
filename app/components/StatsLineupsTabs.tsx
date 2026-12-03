@@ -43,8 +43,10 @@ export default function StatsLineupsTabs({ matchId, dbData }: { matchId: string,
   const onTabKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>, tab: 'stats' | 'lineups') => {
     if (!['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(event.key)) return;
     event.preventDefault();
-    const nextTab = event.key === 'Home' || event.key === 'ArrowLeft' && tab === 'lineups'
-      || event.key === 'ArrowRight' && tab === 'stats' ? 'stats' : 'lineups';
+    const nextTab = event.key === 'Home' ? 'stats'
+      : event.key === 'End' ? 'lineups'
+      : event.key === 'ArrowRight' ? (tab === 'stats' ? 'lineups' : 'stats')
+      : (tab === 'stats' ? 'lineups' : 'stats');
     setActiveTab(nextTab);
     document.getElementById(tabId(nextTab))?.focus();
   };

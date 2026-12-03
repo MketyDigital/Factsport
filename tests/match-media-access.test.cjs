@@ -12,6 +12,7 @@ const proCard = read('app/components/ProBettingSlipLock.tsx');
 const mobileHub = read('app/components/MatchMobileHub.tsx');
 const matchHeader = read('app/components/MatchHeaderClient.tsx');
 const statTabs = read('app/components/StatsLineupsTabs.tsx');
+const matchesView = read('app/components/MatchesClientView.tsx');
 
 test('match center scoreboard scales responsively and preserves unknown scores', () => {
   assert.match(matchHeader, /const homeScore = liveData\?\.home_score \?\? dbData\?\.home_score \?\? null/);
@@ -45,8 +46,20 @@ test('match stats and lineup tabs expose roving focus, labelled panels and reduc
   assert.match(statTabs, /aria-controls=\{panelId\('lineups'\)\}/);
   assert.match(statTabs, /role="tabpanel" aria-labelledby=\{tabId\(activeTab\)\}/);
   assert.match(statTabs, /\['ArrowRight', 'ArrowLeft', 'Home', 'End'\]\.includes\(event\.key\)/);
+  assert.match(statTabs, /event\.key === 'ArrowRight' \? \(tab === 'stats' \? 'lineups' : 'stats'\)/);
+  assert.match(statTabs, /: \(tab === 'stats' \? 'lineups' : 'stats'\);/);
   assert.match(statTabs, /motion-safe:animate-in/);
   assert.doesNotMatch(statTabs, /className="animate-in/);
+});
+
+test('fixture and result switches are accessible tabs with keyboard navigation', () => {
+  assert.equal((matchesView.match(/role="tablist" aria-label=\{`\$\{(?:selectedLeague|teamFilter)\} matches`\}/g) || []).length, 2);
+  assert.equal((matchesView.match(/role="tab" aria-selected=\{activeTab === '(?:fixtures|results)'\}/g) || []).length, 4);
+  assert.match(matchesView, /role="tabpanel" aria-labelledby=\{`\$\{activeTab\}-tab`\}/);
+  assert.match(matchesView, /event\.key === 'Home'/);
+  assert.match(matchesView, /event\.key === 'End'/);
+  assert.match(matchesView, /event\.key === 'ArrowRight' \|\| event\.key === 'ArrowDown'/);
+  assert.match(matchesView, /event\.key === 'ArrowLeft' \|\| event\.key === 'ArrowUp'/);
 });
 
 test('match page does not serialize raw stream or VIP analysis data into client props', () => {
