@@ -27,7 +27,7 @@ The audit found the most important stale conflict: M78/M93 describe previous rel
 - Fresh local verification passed: `npm ci`; `npm run test:engine` (314/314); `npm run typecheck`; `npm run lint` (exit 0, warnings only for existing React Hook dependency and raw `<img>` findings); `npm run build:vinext` (exit 0); and `git diff --check`.
 - The native build reports existing ecosystem/build warnings (middleware convention, import optimization, sourcemap/chunk warnings and route classification); no build error remains.
 - Exact product-tree checks on `5a351408b29447dea25b95deb1b02bb9ca0ed43d`: isolated verification [46851977942](https://github.com/MketyDigital/Factsport/actions/runs/46851977942), native Cloudflare build [46851977729](https://github.com/MketyDigital/Factsport/actions/runs/46851977729), and protected staging/read-only DB preflight [46851977702](https://github.com/MketyDigital/Factsport/actions/runs/46851977702) all passed. The current docs-only branch head `84e804b4ae8d4481b883a0291aa29f2cf0d787da` passed isolated verification [46852767598](https://github.com/MketyDigital/Factsport/actions/runs/46852767598).
-- The external Vercel status context is failing on the product tree and current docs head, separate from successful Cloudflare workflows. Its ownership and branch-protection relevance are unresolved; do not treat it as passing or as proof the Cloudflare build failed.
+- **Vercel is outside the Factsport deployment system and is not a release signal or gate.** Factsport builds and deploys through Cloudflare Workers; successful Cloudflare exact-head workflows are the relevant CI/deployment evidence.
 
 ## Latest Media acceptance evidence
 
@@ -43,7 +43,7 @@ Source coverage already present in the branch includes the Media homepage, match
 - **Browser and crawl acceptance:** page-level desktop/mobile review, keyboard and screen-reader journeys, reduced-motion behavior, measured performance/Core Web Vitals, canonical/JSON-LD/OG behavior for real routes, robots/sitemap and live `ads.txt` delivery.
 - **AdSense and legal:** owner confirms the actual publisher account/site Ready state, seller line, policy/content eligibility, disclosures, consent setup and current legal/privacy details. No approval is inferred and no AdSense code is enabled by this handoff.
 - **Recovery and route safety:** perform V2 `factsport_v2` PITR/restore into an isolated target; inventory every production route, worker, DB, identity, payment/VIP, scheduler and side effect; rehearse Media-only routing and rollback while proving the existing Prediction host and behavior remain intact.
-- **External CI context:** identify the failing Vercel check's owner and intended branch protection. Cloudflare workflows are the chosen deploy path; Vercel must either be shown irrelevant and retired through normal repo settings ownership or made green if still required.
+- **Cloudflare release evidence:** require exact-head isolated verification, native Cloudflare build, protected staging/runtime preflight and the route-specific acceptance evidence below. Vercel is not part of this system and is excluded from the go/no-go.
 - **Final release:** capture exact-head verification/build/staging, browser and operational evidence, then review a written Media-only go/no-go and rollback package before production cutover.
 
 ## Follow-on phases

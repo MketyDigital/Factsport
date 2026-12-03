@@ -20,3 +20,13 @@ test('staging visual audit fails when either primary Media route lacks an h1', (
   assert.ok(audit.includes("if ((route === '/' || route.startsWith('/match/')) && !layout.heading)"));
   assert.match(audit, /has no primary page heading/);
 });
+
+test('staging visual audit executes real Match Stats and Starting XI keyboard paths', () => {
+  const audit = read('scripts/staging-media-visual-audit.cjs');
+  assert.match(audit, /getByRole\('tab', \{ name: \/Match Stats\/i \}\)/);
+  assert.match(audit, /getByRole\('tab', \{ name: \/Starting XI\/i \}\)/);
+  assert.match(audit, /\{ key: 'End', target: 'lineups' \}/);
+  assert.match(audit, /\{ key: 'ArrowRight', target: 'stats' \}/);
+  assert.match(audit, /\{ key: 'ArrowLeft', target: 'lineups' \}/);
+  assert.match(audit, /\{ key: 'Home', target: 'stats' \}/);
+});

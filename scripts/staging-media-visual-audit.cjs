@@ -27,7 +27,7 @@ async function main() {
   await fs.mkdir(outputDir, { recursive: true });
   const browser = await chromium.launch({ headless: true });
   const stagingOrigin = new URL(baseUrl).origin;
-  const report = { baseUrl, matchId, checkedAt: new Date().toISOString(), pages: [], axe: [] };
+  const report = { baseUrl, matchId, checkedAt: new Date().toISOString(), pages: [], axe: [], keyboard: [] };
 
   try {
     for (const viewport of viewports) {
@@ -71,6 +71,31 @@ async function main() {
         }));
         if ((route === '/' || route.startsWith('/match/')) && !layout.heading) {
           throw new Error(`${route} has no primary page heading at ${viewport.width}px.`);
+        }
+        if (route.startsWith('/match/') && [375, 1440].includes(viewport.width)) {
+          const statsTab = page.getByRole('tab', { name: /Match Stats/i }).first();
+          const lineupTab = page.getByRole('tab', { name: /Starting XI/i }).first();
+          if (await statsTab.count() && await lineupTab.count()) {
+            await statsTab.focus();
+            for (const action of [
+              { key: 'End', target: 'lineups' },
+              { key: 'ArrowRight', target: 'stats' },
+              { key: 'ArrowLeft', target: 'lineups' },
+              { key: 'Home', target: 'stats' },
+            ]) {
+              await page.keyboard.press(action.key);
+              const focusedTab = await page.evaluate(() => ({
+                selected: document.activeElement?.getAttribute('aria-selected'),
+                controls: document.activeElement?.getAttribute('aria-controls') || '',
+              }));
+              if (focusedTab.selected !== 'true' || !focusedTab.controls.endsWith(`${action.target}-panel`)) {
+                throw new Error(`${route} ${action.key} did not focus and select the ${action.target} tab at ${viewport.width}px.`);
+              }
+            }
+            report.keyboard.push({ route, width: viewport.width, keys: ['End', 'ArrowRight', 'ArrowLeft', 'Home'], result: 'passed' });
+          } else {
+            throw new Error(`${route} is missing the Match Stats or Starting XI tab at ${viewport.width}px.`);
+          }
         }
         if (layout.documentWidth > layout.viewportWidth || layout.bodyWidth > layout.viewportWidth) {
           throw new Error(`${route} overflows at ${viewport.width}px (${layout.documentWidth}/${layout.bodyWidth}px).`);

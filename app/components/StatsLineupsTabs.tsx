@@ -1,5 +1,5 @@
 'use client';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { BarChart2, Users } from 'lucide-react';
 import PitchLineup from './PitchLineup';
 import VisualStatCompare from './VisualStatCompare';
@@ -9,6 +9,7 @@ import { useMatchLive } from '@/app/providers/MatchLiveProvider';
 
 export default function StatsLineupsTabs({ matchId, dbData }: { matchId: string, dbData?: any }) {
   const [activeTab, setActiveTab] = useState<'stats' | 'lineups'>('stats');
+  const tablistId = useId();
 
   const liveData = useMatchLive();
 
@@ -37,18 +38,28 @@ export default function StatsLineupsTabs({ matchId, dbData }: { matchId: string,
     getSafeShots(stats?.home), getSafeShots(stats?.away)].some(value => value !== null && value !== undefined);
   const homeTeam = dbData?.home_team || 'Home';
   const awayTeam = dbData?.away_team || 'Away';
+  const tabId = (tab: 'stats' | 'lineups') => `${tablistId}-${tab}-tab`;
+  const panelId = (tab: 'stats' | 'lineups') => `${tablistId}-${tab}-panel`;
+  const onTabKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>, tab: 'stats' | 'lineups') => {
+    if (!['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(event.key)) return;
+    event.preventDefault();
+    const nextTab = event.key === 'Home' || event.key === 'ArrowLeft' && tab === 'lineups'
+      || event.key === 'ArrowRight' && tab === 'stats' ? 'stats' : 'lineups';
+    setActiveTab(nextTab);
+    document.getElementById(tabId(nextTab))?.focus();
+  };
   return (
     <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden w-full flex flex-col mt-4">
-      <div className="flex border-b border-slate-200 bg-slate-50">
-        <button onClick={() => setActiveTab('stats')} className={`flex-1 py-3 text-[10px] font-black uppercase tracking-wider flex items-center justify-center gap-1 transition-colors ${activeTab === 'stats' ? 'text-blue-600 bg-white border-b-2 border-blue-600' : 'text-slate-700 hover:text-slate-900'}`}>
+      <div id={tablistId} role="tablist" aria-label="Match statistics and lineups" aria-orientation="horizontal" className="flex border-b border-slate-200 bg-slate-50">
+        <button id={tabId('stats')} type="button" role="tab" aria-selected={activeTab === 'stats'} aria-controls={panelId('stats')} tabIndex={activeTab === 'stats' ? 0 : -1} onKeyDown={event => onTabKeyDown(event, 'stats')} onClick={() => setActiveTab('stats')} className={`flex-1 py-3 text-[10px] font-black uppercase tracking-wider flex items-center justify-center gap-1 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-600 ${activeTab === 'stats' ? 'text-blue-600 bg-white border-b-2 border-blue-600' : 'text-slate-700 hover:text-slate-900'}`}>
             <BarChart2 size={14} /> Match Stats
         </button>
-        <button onClick={() => setActiveTab('lineups')} className={`flex-1 py-3 text-[10px] font-black uppercase tracking-wider flex items-center justify-center gap-1 transition-colors ${activeTab === 'lineups' ? 'text-blue-600 bg-white border-b-2 border-blue-600' : 'text-slate-700 hover:text-slate-900'}`}>
+        <button id={tabId('lineups')} type="button" role="tab" aria-selected={activeTab === 'lineups'} aria-controls={panelId('lineups')} tabIndex={activeTab === 'lineups' ? 0 : -1} onKeyDown={event => onTabKeyDown(event, 'lineups')} onClick={() => setActiveTab('lineups')} className={`flex-1 py-3 text-[10px] font-black uppercase tracking-wider flex items-center justify-center gap-1 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-600 ${activeTab === 'lineups' ? 'text-blue-600 bg-white border-b-2 border-blue-600' : 'text-slate-700 hover:text-slate-900'}`}>
             <Users size={14} /> Starting XI
         </button>
       </div>
 
-      <div className="p-4 min-h-[250px] bg-white">
+      <div id={panelId(activeTab)} role="tabpanel" aria-labelledby={tabId(activeTab)} tabIndex={0} className="p-4 min-h-[250px] bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-600">
         {activeTab === 'stats' && (
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 {!hasStats ? <div className="text-center py-10"><p className="text-xs font-bold tracking-widest uppercase text-slate-700">Stats updating...</p></div> : <>
@@ -63,7 +74,7 @@ export default function StatsLineupsTabs({ matchId, dbData }: { matchId: string,
             </div>
         )}
         {activeTab === 'lineups' && (
-            <div className="animate-in fade-in slide-in-from-bottom-4 duration-500 -m-4">
+            <div className="motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-4 motion-safe:duration-500 -m-4">
                 <PitchLineup data={{ lineups: lineups }} dbData={dbData} />
                 <div className="p-4 bg-white border-t border-slate-100">
                     <PlayerRatingsWidget matchId={matchId} lineups={lineups} status={liveData?.status} matchDate={dbData?.match_date} />
