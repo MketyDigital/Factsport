@@ -1,3 +1,6 @@
+Warning: truncated output (original token count: 16035)
+Total output lines: 417
+
 
 
 # Factsport modernization — master roadmap
@@ -194,93 +197,7 @@ These are verified file reads but NOT yet a complete file-by-file code audit.
 
 ## M93 — Predict host and concurrent TV delivery (2026-11-23)
 
-- Owner clarified that the free prediction experience remains in scope, while all Prediction entry/actions belong on its own `predict.factsport.com` subdomain. The main `factsport.com` Media host must remain free of Prediction UI and API access to protect its distinct AdSense review surface.
-- Reinstated AUTH-005 as active host-specific requirements: browse/play freely without registration; request email only after clicking Submit Prediction; optional unticked marketing consent; no anonymous prize entitlement. `/` on Predict now offers a free-prediction path into the fixture list as well as central account sign-in/registration. Match-detail submission is rendered only on the exact configured production subdomain; the Cloudflare staging Worker has a noindex `/predict-preview` entry for browser acceptance. The submission API retains the exact production-host gate and staging-only Workers hostname allowance. Media route stays prediction-free.
-- TV is a required concurrent V2 workstream, not a post-cutover deferral. Its evidence-backed Match Story planner, social video package, private YouTube resumable-upload primitive, TikTok creator-inbox draft primitive, and protected read-only storyboard preview are implemented. YouTube uploads start private; TikTok requires explicit upload consent and creator completion. Both require server-held OAuth, cleared sources/assets and human approval. The renderer, durable outbox/studio, Meta/other-social dispatch, TikTok verified media origin and staging acceptance remain open. The master release tracker includes Media, Predict and TV, and cutover remains no-go until all gates plus rollback evidence pass.
-- TV visual direction remains cinematic football media: animated 3D for explicitly illustrative match scenes, accurate 2D for data/lineups/overlays where geometry or source facts are limited. No fabricated play presented as real footage.
-- Exact head `4fa2da66da00136297b2b000bc99b77c2b9cbd21` passed isolated verification [45218367133](https://github.com/MketyDigital/Factsport/actions/runs/45218367133), native Cloudflare build [45218367793](https://github.com/MketyDigital/Factsport/actions/runs/45218367793), and protected staging [45218368208](https://github.com/MketyDigital/Factsport/actions/runs/45218368208). Staging completed deny-by-default routes, Media/Entra readiness, the read-only Hyperdrive database preflight, public homepage/news/match journeys and share-card checks. The earlier one-shot preflight 404 did not recur; bounded retries and sanitized diagnostics are retained. …509 tokens truncated… event prose is copied.
-- The workspace now shows final match options, creates the blocked draft, and refreshes the private episode inventory. Existing Entra registration is reused; active TV role membership is still required and the owner’s browser journey remains open.
-- Exact-head isolated verification `1b83e87` passed [45321681478](https://github.com/MketyDigital/Factsport/actions/runs/45321681478); native build/protected staging are pending. The scoped Media/TV release still preserves the existing free Prediction host.
-
-
-## M99 — evidence-linked narration draft editor (2026-11-24)
-
-- Added a protected episode-detail API and a script-draft editor in the TV workspace. Narration blocks must cite verified facts from the frozen episode plan; text is bounded, optimistic-concurrency checked and audit logged.
-- Saving narration keeps the episode rights-blocked and does not advance review status, clear rights, enqueue a render, generate audio, or post to any platform.
-- Exact-head isolated verification `3c3b110` passed [45323117266](https://github.com/MketyDigital/Factsport/actions/runs/45323117266). Native build and protected staging preflight remain in progress; authenticated owner browser acceptance remains open.
-- The existing free Prediction host remains outside this workstream.
-
-
-## M100 — independent TV script review and storyboard draft (2026-11-24)
-
-- Added a self-review-resistant editorial approval bound to the current script digest and episode revision. Script edits clear that approval and remove saved storyboard scenes.
-- Added a persisted, protected storyboard draft: one source-linked 2D fact-card scene per approved narration block, with estimated timings and no external assets. The Studio displays scene text and fact references.
-- This advances the episode from script draft into editorial planning only. It does not clear source or asset rights, advance status, create audio/video/render jobs, or publish. Rights evidence, real editor browser acceptance, 4-minute renderer/audio/caption QA, durable asset storage, channel OAuth, publisher journey and human-reviewed platform dispatch remain open.
-- Exact source head `aa0a5e9` passed isolated verification [45324494210](https://github.com/MketyDigital/Factsport/actions/runs/45324494210), native build [45324494239](https://github.com/MketyDigital/Factsport/actions/runs/45324494239), and protected staging preflight [45324494220](https://github.com/MketyDigital/Factsport/actions/runs/45324494220). The free Prediction service and current production routing remain untouched.
-
-
-## M101 — animated private storyboard preview (2026-11-24)
-
-- Added a scene-by-scene private Studio preview for persisted, independently approved storyboards: animated broadcast framing, an abstract 2.5D pitch, source-linked fact cards, approximate timing, accessible scene selection and previous/next controls.
-- The preview observes reduced-motion settings and labels the abstract visual as illustrative. It does not render or upload media, depict real match events, use player likenesses, or change rights/status.
-- Exact source head `454c932` passed isolated verification [45342942972](https://github.com/MketyDigital/Factsport/actions/runs/45342942972), native build [45342942964](https://github.com/MketyDigital/Factsport/actions/runs/45342942964), and protected staging [45342943031](https://github.com/MketyDigital/Factsport/actions/runs/45342943031). TV acceptance still needs the real Entra editor browser journey, rights, production renderer/audio/caption QA, durable private assets, OAuth and human-reviewed social publication. The free Prediction subdomain and production routes are unchanged.
-
-
-## M102 — visible fact provenance in TV scene preview (2026-11-24)
-
-- Added the underlying source and observation time to each fact card in the private TV storyboard preview and scene list, keeping evidence visible during editorial review.
-- Exact head `3f0d6c6` passed isolated verification [45343476559](https://github.com/MketyDigital/Factsport/actions/runs/45343476559), native build [45343476547](https://github.com/MketyDigital/Factsport/actions/runs/45343476547), and protected staging [45343476525](https://github.com/MketyDigital/Factsport/actions/runs/45343476525). No rights, status, rendering, OAuth or publication gate changed. Prediction routing remains unchanged.
-
-
-## M103 — private 3D model asset intake (2026-11-24)
-
-- Added a reusable, private model library and episode links, with protected upload/list/download endpoints. The Studio accepts self-contained GLB 2.0 stadium, generic-player and football assets up to 32 MiB, rejects external file references, and records a SHA-256 digest plus submitted source/license details.
-- All submissions stay `pending`; owner-entered “free to use” wording is not treated as rights evidence. No model is used by the renderer or publisher until an authorized rights review clears it.
-- Staging migration 0053 is applied to isolated `factsport_v2`; guarded ledger run [45353663369](https://github.com/MketyDigital/Factsport/actions/runs/45353663369) reports versions 0–53 across 54 migrations, and disposable PostgreSQL migration verification [45353666408](https://github.com/MketyDigital/Factsport/actions/runs/45353666408) passed. Exact code head `cb2d13a` passed verification [45354250796](https://github.com/MketyDigital/Factsport/actions/runs/45354250796), build [45354250921](https://github.com/MketyDigital/Factsport/actions/runs/45354250921) and staging [45354251013](https://github.com/MketyDigital/Factsport/actions/runs/45354251013).
-- For generic, non-identifiable 3D players/animation, candidate sources are Quaternius [Universal Base Characters](https://quaternius.com/packs/universalbasecharacters.html) and [Universal Animation Library](https://quaternius.com/packs/universalanimationlibrary.html); both official pages mark the packs CC0 and describe commercial use. Keep the package's license file with provenance and avoid real player likenesses.
-- The stadium model itself is still needed from the owner; its upload and exact source/license review remain open. Upload limit is 32 MiB, so optimize/export larger source files as self-contained GLB or add multipart upload.
-
-## M104 — independent 3D asset rights review (2026-11-24)
-
-- Added a `rights_admin`-protected model review API and Studio decision form. Only a media admin can clear, restrict or revoke a model; the uploader cannot review their own asset.
-- A clear decision requires a license name, source/license evidence URL and written review note. Evidence is recorded with the reviewer and timestamp and audited; the API does not fetch or attest to external URLs. Revoked versions cannot be re-cleared.
-- This resolves the rights-decision workflow in code, but not the actual stadium-model rights evidence, real editor-session acceptance, renderer integration, final video QC, OAuth or human-reviewed social delivery. The 32 MiB upload limit remains.
-- Exact head `f002be521e6013a022adb25a5a090c55678225b6` passed isolated verification [45356633949](https://github.com/MketyDigital/Factsport/actions/runs/45356633949), native Cloudflare build [45356633844](https://github.com/MketyDigital/Factsport/actions/runs/45356633844), and protected staging [45356633825](https://github.com/MketyDigital/Factsport/actions/runs/45356633825). Staging verifies the protected deploy/preflight, not the authenticated media-admin review journey. No production route, database, credential or social account changed.
-
-
-## M105 — original procedural 3D look-dev proof (2026-11-24)
-
-- Added an offline Blender look-dev scene built from original procedural geometry: stadium bowl, pitch markings, goal frames, animated camera path and rolling football. It uses no external models, real teams, player likenesses, logos, provider data or footage.
-- Generated and visually inspected a 3-second 960×540 H.264 proof at 24 fps. The clip carries visible “fictional / illustrative / not match footage” disclosure and has no audio or social delivery.
-- This demonstrates a true 3D visual direction alongside the private 2D/2.5D storyboard. It is not the required 3–5 minute episode renderer, does not load the owner’s stadium model, and does not satisfy audio, captions, QC, durable render-job or publishing acceptance.
-- The owner's `.glb` and source/license evidence are still needed before model-based rendering. No production route, R2 public access, social OAuth or post changed.
-- Exact head `2639d84a83d817f6ae7968afce8f2377a5df1357` passed isolated verification [45358005169](https://github.com/MketyDigital/Factsport/actions/runs/45358005169), native build [45358005177](https://github.com/MketyDigital/Factsport/actions/runs/45358005177), and protected staging [45358005256](https://github.com/MketyDigital/Factsport/actions/runs/45358005256). The staging run proves deploy and deny-by-default preflight, not authenticated TV editor acceptance.
-
-
-## M106 — TV three-mode production architecture (2026-11-24)
-
-- Owner requirement: Factsport TV must support three production modes through one versioned episode/storyboard/render/QC/approval/publishing architecture: **A data-only**, **B licensed highlight-assisted (primary requirement)**, and **C tracking-based independent match reconstruction (advanced, separately quality-gated)**. These are production modes; automatic/assisted/manual describe editing level and remain separate controls.
-- Mode B requires resumable private video ingest, a documented commercial/derivative/platform rights grant, event-to-video time alignment, editor-confirmed clip ranges, optional AI segmentation/tracking suggestions, and preserved source originals. AI suggestions cannot establish match events, identities or rights. First Mode B pilot is manual-first with optional assisted analysis.
-- Mode A must remain a complete no-highlight fallback using verified facts, original narration, clear 2D data graphics and labeled illustrative 3D scenes. Mode C should prefer an authorized tracking feed; video-derived reconstruction must expose camera calibration/tracking confidence and block low-quality scenes rather than fabricate trajectories.
-- Manual path: editor trims highlights, confirms alignment, annotates/corrects tracks and prepares approved media in Studio plus CVAT/Blender or an approved desktop editor; finished render re-enters the same episode for QC and review. Programmatic path: isolated container/GPU render worker for media probing, optional vision inference, Blender rendering and FFmpeg compositing; Workers orchestrate, PostgreSQL records revisions/gates, R2 holds private inputs/outputs.
-- Acceptance: golden Mode A and B episodes use the same match snapshot and common scene contract; Mode A succeeds without a video upload; Mode B preserves source lineage and rights grants, supports manual correction and creates a separate derivative; Mode C stays feature-flagged until calibrated tracking, identity/event alignment, rights, human correction and benchmark thresholds are signed off. All modes retain human-reviewed first publication and current cutover gates.
-- Detailed contract, candidate tool boundaries and caveats: [TV Media Engine Specification](../product/FACTSPORT-TV-MEDIA-ENGINE-SPEC.md) §2.1 and [TV-001 implementation sequence](../implementation/TV-001-factsport-tv-engine.md) TV2–TV5. No Mode B/C renderer or tracking pipeline is claimed implemented by this planning change.
-
-
-## M107 — Media-first AdSense boundary and delivery order (2026-11-30)
-
-- Owner clarified the immediate sequence: complete and cut over Media first; then finish and deploy TV; then continue the broader Prediction work. This supersedes the prior parallel-workstream sequencing. Keep the existing free Prediction service and `predict.factsport.com` behavior unchanged during the Media release.
-- Route review found `app/matches/page.tsx` passed `showAds={!isPredictionHost}` to `MatchesClientView`, causing the legacy 1xBet welcome-bonus affiliate banner to appear on the public Media fixtures/results inventory. Removed that banner import/placement from the Media match browser.
-- Continued the same public-surface scan: changed the article sidebar fixture link label from “Predict” to “Match Centre” (it already linked to `/match/{id}`), and removed “Predict & Win big” from the shared PWA manifest description. Prediction APIs, free-play routes and their dedicated host remain untouched.
-- Legacy private Prediction promotions remain isolated in routes/components already restricted to the private product, including the leaderboard and member dashboard. Their host boundary still needs runtime acceptance; this change does not claim Google approval or alter the private product.
-- This is one AdSense-separation correction, not Media completion. Full route/content parity, editorial and rights review, current account/site approval, robots/sitemap/ads.txt, responsive/accessibility/performance checks, data/provider/runtime acceptance, backup/restore and rollback remain release gates. No Ads code was enabled.
-- Source-only change; no tests, build, staging, or production operation has been run for this checkpoint. Production cutover remains blocked until Media acceptance and rollback evidence pass.
-
-
-## M108 — Media match structured-data status and serialization (2026-11-30)
-
-- The public match page emitted `https://schema.org/EventLive` for live matches, but Schema.org's `EventStatusType` currently defines EventCancelled, EventMovedOnline, EventPostponed, EventRescheduled, and EventScheduled; `EventLive` is not a supported member.
-- Match JSON-LD now adds only recognized cancellation/postponement/reschedule statuses, omits the status field for ordinary/live/completed matches, and uses the shared script-safe JSON-LD serializer to prevent match names or venue strings from ending the script element.
+- Owner clarified that the free prediction experience remains in scope, while all Prediction entry/actions belong on its own `predict.factsport.com` subdomain. The main `factsport.com` Media host must remain free of Prediction UI and API access to protect its distinct AdSense revie…4035 tokens truncated…zer to prevent match names or venue strings from ending the script element.
 - This is a source-level SEO/security correction. Exact-head type/build, structured-data validator, crawler and staging acceptance remain open; no production change occurred.
 
 
@@ -414,4 +331,4 @@ These are verified file reads but NOT yet a complete file-by-file code audit.
 ## M128 — Match browsing tabs and keyboard wrap correction (2026-12-03)
 - Fixed the M127 edge case: Left/Right now wrap in both directions between Match Stats and Starting XI; Home/End select the first/last tab. Added accessible tab semantics, labelled panels, roving tab stop and visible focus for Fixtures/Results on league and team match browsing.
 - The protected staging audit now exercises Fixtures/Results keys on `/matches?team=Arsenal` at 375px and 1440px in addition to the nested match-detail tabs. Focused regressions and the full exact-head verification/build/staging run are required before marking this interaction pass complete.
-- This is M74-A/B/E source progress. It does not close manual screen-reader review, route-wide visual/CWV/crawler acceptance, provider freshness/coverage, rights, owner AdSense/legal/consent review, database recovery or route rollback. No production change. Vercel remains outside Factsport. Handoff: `docs/audit/handoffs/M128-MATCH-BROWSING-KEYBOARD.md`.
+- The first exact-head staging deployment completed, but the browser audit stopped when `/matches?team=Arsenal` returned HTTP 500 before reaching the keyboard checks. The V2 team-filter query now explicitly casts its array parameter to `text[]`; local adapter tests and TypeScript pass, and a new exact-head staging run is required. This is M74-A/B/E source progress, not acceptance. It does not close manual screen-reader review, route-wide visual/CWV/crawler acceptance, provider freshness/coverage, rights, owner AdSense/legal/consent review, database recovery or route rollback. No production change. Vercel remains outside Factsport. Handoff: `docs/audit/handoffs/M128-MATCH-BROWSING-KEYBOARD.md`.

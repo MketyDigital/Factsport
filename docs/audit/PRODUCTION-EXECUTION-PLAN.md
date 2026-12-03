@@ -1,3 +1,6 @@
+Warning: truncated output (original token count: 13403)
+Total output lines: 364
+
 
 # Factsport v2 — production execution plan and cutover gates
 
@@ -194,43 +197,7 @@ This is **not yet customer Entra sign-up/login or Prediction account auth**. Pub
 
 ### 2026-11-18 owner clarification — clean V2 target
 
-The clean-reset decision means no legacy operational database restore/import: the existing `factsport_v2` database is the V2 target, its operational gameplay data starts fresh, and newly ingested V2 fixtures are preserved. The P1 backup/PITR requirement is a recovery-resilience check of this V2 target before production release; it is not a legacy data source and does not block implementation of the reviewed forward migration chain. Keep production routes and data untouched.
-
-### 2026-11-18 — fresh V2 schema chain applied
-
-The guarded staging migration workflow [44358887095](https://github.com/MketyDigital/Factsport/actions/runs/44358887095) completed successfully against the verified Azure PostgreSQL target `factsport_v2`, connecting as the administrative migration identity `mketydbadmin` through the exact V2 Hyperdrive. It applied all 49 ordered migrations, versions 0000–0048, and verified a contiguous SHA-256 migration ledger. No legacy operational data was restored or imported; the V2 clean-start target and existing V2 fixtures remain the intended source of truth.
-
-This closes the applied-schema step for the V2 migration chain. It does not prove all Media/runtime roles and credentials are provisioned, create runtime Hyperdrive bindings/logins, complete the real Entra editor journey, complete Media/provider acceptance, enable the disabled Azure Logic App, or establish backup/PITR recovery. Production remains no-go. Continue with a separate read-only schema/role/ledger audit, then finish Media runtime provisioning and acceptance, recovery rehearsal, route isolation and P9A rollback/go-no-go before any Media cutover. Prediction remains P9B; Factsport TV remains P10 after Media and Prediction are stable.
-
-
-### 2026-11-18 — V2 migration and catalog verification
-
-The migration step against the existing V2 target is complete: [44358887095](https://github.com/MketyDigital/Factsport/actions/runs/44358887095) applied 49 migrations (0000–0048), then read-only audit [44360257808](https://github.com/MketyDigital/Factsport/actions/runs/44360257808) verified the complete checksum ledger, 80 public relations and all 11 NOLOGIN capability roles. The audit found no role memberships, no schema object creation/temp rights, and the scoped community and Prediction function grants. No legacy restore/import and no production changes.
-
-The remaining P1 work is to prove V2-target backup/PITR recovery, not to restore the legacy database. Media still needs its dedicated LOGIN roles/Hyperdrive bindings, real linked Entra editor journey, provider delivery reconciliation, selected Logic Apps adapter/identity/cost/monitoring and full acceptance. Do not begin P9A cutover until route inventory and rollback rehearsal pass; Prediction remains P9B and TV P10.
-
-
-### 2026-11-18 follow-up — editorial runtime binding is live in staging
-
-Staging bootstrap [44362059881](https://github.com/MketyDigital/Factsport/actions/runs/44362059881) provisioned the dedicated editorial application LOGIN and TLS-required/cache-disabled Hyperdrive, and staging app run [44362390781](https://github.com/MketyDigital/Factsport/actions/runs/44362390781) passed on commit `3b1ef8fe79bbd39baea790bf747d81def0bda6f8`. Generated credentials remain out of source and CI logs. This closes the first editorial DB runtime identity/binding step; real Entra identity linking and editor flow, other required Media adapters, Logic Apps validation (workflow stays disabled), V2 backup/PITR recovery, public/editorial acceptance, route isolation, rollback and P9A remain open. No legacy database restore/import is part of V2; the recovery gate is for `factsport_v2`.
-
-
-### 2026-11-21 M82 — Entra callback acceptance follow-up
-
-The exact Media Entra callback route now bypasses the legacy middleware threat-pattern heuristic so opaque OAuth query values can reach the existing OIDC validator. The validator still fails closed on missing/invalid state and enforces PKCE, issuer, audience, signature, nonce and an exact linked editorial identity. The staging workflow now checks the no-state failure redirect. Source/handoff: [M82](./handoffs/M82-ENTRA-CALLBACK-THREAT-BOUNDARY.md); roadmap record: [M82](./ROADMAP.md#m82--entra-callback-filter-and-release-reposition-2026-11-21).
-
-This is a staging verification hook, not completion of P4 identity acceptance. Confirm a run on the exact changed head, then complete real browser sign-in, issuer/subject membership, negative RBAC, publish/unpublish/logout and redacted operational evidence. P9A remains blocked on the full Media, sports, recovery, route-isolation, rollback and owner go/no-go gates; P9B and P10 remain separately ordered. No production changes.
-
-
-### 2026-11-21 M83 — match share-card implementation follow-up
-
-The M74-D source now has text-only finished-result and complete-starting-XI Open Graph templates, conditionally wired from canonical match metadata. Public match title metadata no longer includes Prediction wording. The staging workflow checks PNG signatures and exact 1200×630 dimensions for article, result and lineup cards. Record: [M83](./handoffs/M83-MATCH-SHARE-CARDS.md), [ROADMAP M83](./ROADMAP.md#m83--match-result-and-lineup-share-cards-2026-11-21).
-
-This remains source implementation until exact-head build/staging and visual/crawler/mobile/accessibility/rights acceptance pass. It does not close P3, P8, P9A or establish public/private route isolation. No production change.
-
-### 2026-11-21 M84 — Public Media and Prediction boundary
-
-Removed Prediction/bookmaker actions from public match cards, match detail and the match-center tab, renamed the homepage `/matches` shortcut, and stripped model probabilities from public match serialization/live API responses. Prediction source and backend contracts remain available for the later private P9B product. A staging assertion now checks rendered `/matches` and a real `/match/{id}` route, and an enabled public live API response must omit the `predictor` field. See [M84](./handoffs/M84-PUBLIC-MEDIA-PREDICTION-ISOLATION.md) and [ROADMAP M84](./ROADMAP.md#m84--public-mediaprediction-surface-isolation-2026-11-21).
+The clea…1403 tokens truncated…b, renamed the homepage `/matches` shortcut, and stripped model probabilities from public match serialization/live API responses. Prediction source and backend contracts remain available for the later private P9B product. A staging assertion now checks rendered `/matches` and a real `/match/{id}` route, and an enabled public live API response must omit the `predictor` field. See [M84](./handoffs/M84-PUBLIC-MEDIA-PREDICTION-ISOLATION.md) and [ROADMAP M84](./ROADMAP.md#m84--public-mediaprediction-surface-isolation-2026-11-21).
 
 This is implementation only until exact-head build/staging and full public-route/metadata/feed/manifest review pass. It does not close P9A or authorize a route switch. No production changes.
 
@@ -292,7 +259,7 @@ M118 protected staging covered 38 route/viewport states and reported zero seriou
 
 ### 2026-12-03 — M128 match browsing keyboard access and M127 repair
 
-The Stats/Starting XI wrap logic was corrected after the M127 staging audit failed at `ArrowRight` from the last tab. League/team Fixtures and Results switches now expose tab roles, selection/panel relationships, roving focus and Left/Right/Up/Down/Home/End behavior. The staging browser audit drives the keyboard paths at 375px and 1440px. Local focused tests and exact-head Cloudflare verification/build/staging are the acceptance gates; no production service or route changed. Vercel is not part of Factsport. See `docs/audit/handoffs/M128-MATCH-BROWSING-KEYBOARD.md`.
+The Stats/Starting XI wrap logic was corrected after the M127 staging audit failed at `ArrowRight` from the last tab. League/team Fixtures and Results switches now expose tab roles, selection/panel relationships, roving focus and Left/Right/Up/Down/Home/End behavior. The first M128 staging run deployed but found `/matches?team=Arsenal` returned HTTP 500 before the keyboard sequence. The team-pattern query now explicitly casts its bound array to `text[]`; local adapter tests and TypeScript pass, but fresh exact-head Cloudflare verification/build/staging remain the acceptance gates. No production service or route changed. Vercel is not part of Factsport. See `docs/audit/handoffs/M128-MATCH-BROWSING-KEYBOARD.md`.
 
 
 ### 2026-12-02 — M121 match-detail tab accessibility

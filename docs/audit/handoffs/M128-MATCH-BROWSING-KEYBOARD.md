@@ -2,19 +2,21 @@
 
 **Date:** 2026-12-03  
 **Branch:** `refactor/factsport-v2`  
-**Status:** Source implemented; local and exact-head Cloudflare acceptance pending.
+**Status:** Source implemented; local checks pass; exact-head Cloudflare acceptance pending.
 
 ## Scope
 
 - Corrected the nested Match Stats / Starting XI tab cycle after exact-head M127 staging found that ArrowRight from Starting XI failed to wrap to Match Stats.
 - Converted the league and team Fixtures / Results switches in `MatchesClientView` to accessible tablists with selection state, labelled tabpanels, roving tab stops, visible focus and Left/Right/Up/Down/Home/End navigation.
 - Extended the protected browser audit to open `/matches?team=Arsenal` and exercise End, ArrowRight, ArrowLeft and Home at 375px and 1440px.
+- Made the team-filter `ILIKE ANY` bind parameter explicitly `text[]` after the first protected staging run returned HTTP 500 for `/matches?team=Arsenal`.
 
 ## Verification and remaining boundary
 
 - Focused and full local regression tests, TypeScript, lint, and native Vinext build must pass on this exact source head.
 - Cloudflare isolated verification, native build and protected staging must pass; staging must show all keyboard actions selecting and focusing the expected tab at both viewport widths.
 - M127 exact-head staging failure: workflow `47004925871` deployed successfully, then failed the 375px Match Stats / Starting XI ArrowRight wrap assertion. The correction is captured in this milestone; the earlier failure is not waived.
+- M128 exact-head staging `47005967893` deployed the Worker, then stopped at `/matches?team=Arsenal` with HTTP 500 before the browser audit reached either tab keyboard path. The database team-filter expression received an explicit array cast; this correction is unverified until a fresh protected staging run passes the route and keyboard assertions.
 - This closes only the audited keyboard interaction paths. Manual screen-reader review, broader responsive/contrast/CWV/crawler acceptance, provider freshness/competition coverage, content and asset rights, owner-confirmed AdSense/legal/consent status, V2 database restore, and route separation/rollback remain open.
 - Vercel is outside Factsport and is not a deployment or release gate. Cloudflare Workers is the deployment system.
 - No production route, Worker, database, identity, ad configuration, credential or schedule changed.

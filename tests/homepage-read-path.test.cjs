@@ -67,6 +67,7 @@ test('domain adapters use request-scoped Hyperdrive clients and prepared static 
   }
   const baseWindow = matchesAdapter.slice(matchesAdapter.indexOf('export async function listPostgresMatchesWindow'), matchesAdapter.indexOf('export async function getPostgresTeamForm'));
   assert.ok(baseWindow.includes('FROM public.matches'));
+  assert.ok(matchesAdapter.includes('sql.array(patterns)}::text[]'));
   assert.ok(!baseWindow.includes('season'));
   assert.ok(matchesAdapter.includes('AND season ='));
   assert.ok(matchesAdapter.includes('::timestamptz'));
