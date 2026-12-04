@@ -80,8 +80,14 @@ async function handle(request, env) {
   }
   const now = new Date();
   const from = shiftDays(now, -DAYS_BEFORE), to = shiftDays(now, DAYS_AFTER);
-  const years = Array.from({ length: to.getUTCFullYear() - from.getUTCFullYear() + 1 },
+    const availableYears = Array.from({ length: to.getUTCFullYear() - from.getUTCFullYear() + 1 },
     (_, index) => from.getUTCFullYear() + index);
+    const requestedYear = body.calendarYear === undefined ? null : Number(body.calendarYear);
+    if (requestedYear !== null && (!Number.isInteger(requestedYear) || !availableYears.includes(requestedYear))) {
+      return Response.json({ ok: false, error: 'calendar_year_outside_import_window', availableYears },
+        { status: 400, headers: { 'Cache-Control': 'no-store' } });
+    }
+    const years = requestedYear === null ? availableYears : [requestedYear];
   const dryRun = env.FACTSPORT_ESPN_CUP_FIXTURES_WRITES_ENABLED !== '1' || body.dryRun !== false;
   let sql;
   try {
@@ -172,7 +178,8 @@ async function handle(request, env) {
     return Response.json({
       ok: providerErrors.length === 0, dryRun, writesPerformed: dryRun ? 0 : insertsApplied,
       database: 'factsport_v2', role: 'factsport_v2_schedule_writer',
-      dateFrom: from.toISOString(), dateTo: to.toISOString(), competitionsChecked: competitionEntries.length,
+      dateFrom: from.toISOString(), dateTo: to.toISOString(), calendarYearsChecked: years,
+      competitionsChecked: competitionEntries.length,
       fixturesScanned, plannedInserts, insertsApplied, matchedExisting, alreadyLinked, ambiguous,
       ignoredStatus, ignoredFake, ignoredOutsideWindow, providerErrors,
     }, { status: providerErrors.length ? 503 : 200, headers: { 'Cache-Control': 'no-store' } });
