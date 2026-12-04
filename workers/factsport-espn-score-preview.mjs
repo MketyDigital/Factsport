@@ -9,6 +9,10 @@ const COMPETITIONS = {
   'Serie A': 'ita.1',
   'Ligue 1': 'fra.1',
   'Champions League': 'uefa.champions',
+  'Euros': 'uefa.euro',
+  'World Cup': 'fifa.world',
+  'Copa America': 'conmebol.america',
+  'AFCON': 'caf.nations',
 };
 
 async function tokenValid(expected, actual) {
