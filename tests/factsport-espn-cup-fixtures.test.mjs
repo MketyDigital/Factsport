@@ -68,6 +68,8 @@ test('cup writer has no Cron, gates writes, and inserts no score or settlement f
   assert.match(worker, /FACTSPORT_ESPN_CUP_COMPETITIONS/);
   assert.match(worker, /url\.searchParams\.set\('dates', String\(year\)\)/);
   assert.match(worker, /url\.searchParams\.set\('limit', '1000'\)/);
+  assert.match(worker, /calendar_year_outside_import_window/);
+  assert.match(worker, /calendarYearsChecked: years/);
   assert.match(worker, /responseHint/);
   assert.doesNotMatch(worker, /Cache-Control: 'no-cache'/);
   assert.doesNotMatch(worker.match(/INSERT INTO public\.matches \([\s\S]*?\) VALUES/)?.[0] || '', /home_score|away_score|points_distributed/);
