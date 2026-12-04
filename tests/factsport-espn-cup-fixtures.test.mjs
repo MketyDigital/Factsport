@@ -67,6 +67,8 @@ test('cup writer has no Cron, gates writes, and inserts no score or settlement f
   assert.match(worker, /ON CONFLICT \(espn_id\) DO NOTHING/);
   assert.match(worker, /FACTSPORT_ESPN_CUP_COMPETITIONS/);
   assert.doesNotMatch(worker, /url\.searchParams\.set\('limit'/);
+  assert.match(worker, /responseHint/);
+  assert.doesNotMatch(worker, /Cache-Control: 'no-cache'/);
   assert.doesNotMatch(worker.match(/INSERT INTO public\.matches \([\s\S]*?\) VALUES/)?.[0] || '', /home_score|away_score|points_distributed/);
 });
 
