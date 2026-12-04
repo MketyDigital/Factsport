@@ -1,15 +1,17 @@
 # ESPN live-score parity preview — read-only v2 step
 
-**Branch:** `refactor/factsport-v2` only. **Status:** implementation and unit tests added; preview Worker is not deployed or scheduled.
+**Branch:** `refactor/factsport-v2` only. **Status:** read-only parity preview plus a separate writer implementation; preview Worker is not deployed, and writer changes remain dry-run by default.
+
+**2026-12-04 update:** `workers/factsport-espn-live-sync.mjs` now reads linked fixtures through the dedicated ESPN writer Hyperdrive, applies ESPN status/score updates only for exact linked event IDs, and records rich ESPN match events and stats when available. Final-score disagreements are held for review; missing scores stay null; final states cannot regress. The Worker has no Cron, and its write gate is off unless `FACTSPORT_ESPN_LIVE_SYNC_WRITES_ENABLED=1` is explicitly provisioned. An ephemeral CI preview workflow is prepared to deploy it with writes disabled. It has not yet been deployed or run against staging.
 
 ## Scope
 
 - Reads only already-linked, football-data-owned fixtures in the staging database.
-- Uses the dedicated `factsport_v2_espn_writer` Hyperdrive and verifies the exact database and role identity before querying.
+- Uses the read-only `factsport_v2_reader` Hyperdrive and verifies the exact database and role identity before querying.
 - Fetches ESPN scoreboard data with a concurrency ceiling of three provider requests.
 - Compares linked fixture status and available score values by exact ESPN event ID.
 - Treats missing provider scores as unknown; it never converts them to zero.
-- Reports proposed differences only. It contains no SQL INSERT, UPDATE, DELETE, linking, settlement, or social side-effect path.
+- The parity preview reports proposed differences only. It contains no SQL INSERT, UPDATE, DELETE, linking, settlement, or social side-effect path.
 
 ## Safety boundaries
 
