@@ -3,16 +3,11 @@
  * Logic Apps is the only intended scheduler. This Worker has no Cron trigger.
  */
 import postgres from 'postgres';
-import { normalizeEspnScoreboardEvent } from '../lib/ingestion/factsport-espn-reconciliation.mjs';
+import { normalizeEspnScoreboardEvent, FACTSPORT_ESPN_SOCCER_COMPETITIONS } from '../lib/ingestion/factsport-espn-reconciliation.mjs';
 import { planEspnFixtureLinks, decideEspnLiveUpdate } from '../lib/ingestion/factsport-espn-live-sync.mjs';
 import { normalizeLegacyEspnSummary } from '../lib/live/legacy-espn-summary.mjs';
 
-const COMPETITIONS = {
-  'Premier League': 'eng.1', 'La Liga': 'esp.1', 'Bundesliga': 'ger.1',
-  'Serie A': 'ita.1', 'Ligue 1': 'fra.1', 'Champions League': 'uefa.champions',
-  'Euros': 'uefa.euro', 'World Cup': 'fifa.world',
-  'Copa America': 'conmebol.america', 'AFCON': 'caf.nations',
-};
+const COMPETITIONS = FACTSPORT_ESPN_SOCCER_COMPETITIONS;
 const SCHEDULE_STATUSES = ['SCHEDULED', 'TBD', 'POSTPONED', 'SUSPENDED', 'PRE', 'PRE_MATCH', 'TIMED'];
 const ACTIVE_STATUSES = ['SCHEDULED', 'TBD', 'PRE', 'PRE_MATCH', 'TIMED', 'LIVE', 'HT', '1H', '2H', 'ET', 'P', 'FT', 'FINISHED', 'AET', 'PEN'];
 const FINAL = new Set(['FT', 'FINISHED', 'AET', 'PEN', 'AWARDED']);

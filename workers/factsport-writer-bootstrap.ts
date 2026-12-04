@@ -62,7 +62,7 @@ export default {
         await tx`REVOKE ALL ON TABLE public.matches FROM PUBLIC, factsport_v2_schedule_writer`;
         await tx`GRANT SELECT ON TABLE public.matches TO factsport_v2_schedule_writer`;
         await tx`GRANT INSERT (
-          api_id, league, home_team, away_team,
+          api_id, espn_id, league, home_team, away_team,
           match_date, status, home_logo, away_logo, venue, stage, match_group,
           source, source_updated_at
         ) ON TABLE public.matches TO factsport_v2_schedule_writer`;
@@ -74,6 +74,8 @@ export default {
         const [priv] = await tx`
           SELECT has_column_privilege('factsport_v2_schedule_writer',
                     'public.matches','api_id','INSERT') AS can_insert,
+                 has_column_privilege('factsport_v2_schedule_writer',
+                    'public.matches','espn_id','INSERT') AS can_insert_espn_id,
                  has_table_privilege('factsport_v2_schedule_writer',
                     'public.matches','DELETE') AS can_delete,
                  has_column_privilege('factsport_v2_schedule_writer',
@@ -93,7 +95,7 @@ export default {
                  has_table_privilege('factsport_v2_schedule_writer',
                     'public.app_users','SELECT') AS can_read_users
         `;
-        if (!priv.can_insert || priv.can_delete || priv.can_insert_home_score || priv.can_insert_away_score ||
+        if (!priv.can_insert || !priv.can_insert_espn_id || priv.can_delete || priv.can_insert_home_score || priv.can_insert_away_score ||
             priv.can_change_home_score || priv.can_change_away_score || priv.can_change_settlement ||
             priv.can_change_espn_link || priv.inherits_roles || Number(priv.connection_limit) !== 5 || priv.can_read_users) {
           throw new Error('Writer permissions invalid');

@@ -6,9 +6,11 @@
     "location": { "type": "string", "defaultValue": "[resourceGroup().location]" },
     "scheduleWorkerUrl": { "type": "string", "metadata": { "description": "HTTPS workers.dev origin for the staging schedule importer; no path or query string." } },
     "espnWriterUrl": { "type": "string", "metadata": { "description": "HTTPS workers.dev origin for the protected staging ESPN writer; no path or query string." } },
+    "espnCupFixtureWorkerUrl": { "type": "string", "metadata": { "description": "HTTPS workers.dev origin for the protected staging ESPN-only fixture importer; no path or query string." } },
     "competitionWorkerUrl": { "type": "string", "metadata": { "description": "HTTPS workers.dev origin for the protected staging competition snapshot worker; no path or query string." } },
     "scheduleToken": { "type": "secureString", "metadata": { "description": "FACTSPORT_SYNC_TOKEN for the schedule worker. Keep it out of source control." } },
     "espnSyncToken": { "type": "secureString", "metadata": { "description": "FACTSPORT_ESPN_SYNC_TOKEN for the ESPN writer. Keep it out of source control." } },
+    "espnCupSyncToken": { "type": "secureString", "metadata": { "description": "FACTSPORT_ESPN_CUP_SYNC_TOKEN for the ESPN-only fixture importer. Keep it out of source control." } },
     "competitionSyncToken": { "type": "secureString", "metadata": { "description": "FACTSPORT_COMPETITION_SYNC_TOKEN for the competition snapshot worker. Keep it out of source control." } },
     "enabled": { "type": "bool", "defaultValue": false, "metadata": { "description": "Remain false until staging data and every writer are accepted and both Cloudflare schedule and competition snapshot Crons are retired." } }
   },
@@ -32,9 +34,11 @@
           "parameters": {
             "scheduleWorkerUrl": { "type": "String" },
             "espnWriterUrl": { "type": "String" },
+            "espnCupFixtureWorkerUrl": { "type": "String" },
             "competitionWorkerUrl": { "type": "String" },
             "scheduleToken": { "type": "SecureString" },
             "espnSyncToken": { "type": "SecureString" },
+            "espnCupSyncToken": { "type": "SecureString" },
             "competitionSyncToken": { "type": "SecureString" }
           },
           "triggers": {
@@ -65,20 +69,25 @@
                         }
                       },
                       "runtimeConfiguration": { "secureData": { "properties": ["inputs", "outputs"] } }
+                    },
+                    "Wait_between_provider_calls": {
+                      "type": "Wait",
+                      "runAfter": { "Import_schedule": ["Succeeded"] },
+                      "inputs": { "interval": { "count": 7, "unit": "Second" } }
                     }
                   }
                 },
-                "Run_ESPN_live_sync_after_schedule": {
+                "Import_ESPN_only_cup_fixtures": {
                   "type": "Http",
                   "runAfter": { "Refresh_FD_competitions": ["Succeeded"] },
                   "inputs": {
                     "method": "POST",
-                    "uri": "@{concat(parameters('espnWriterUrl'), '/__internal/espn-live-sync')}",
+                    "uri": "@{concat(parameters('espnCupFixtureWorkerUrl'), '/__internal/espn-cup-fixtures')}",
                     "headers": {
-                      "Authorization": "@{concat('Bearer ', parameters('espnSyncToken'))}",
+                      "Authorization": "@{concat('Bearer ', parameters('espnCupSyncToken'))}",
                       "Content-Type": "application/json"
                     },
-                    "body": { "source": "logic-app-media-sports-sync-staging" }
+                    "body": { "dryRun": false, "source": "logic-app-media-sports-sync-staging" }
                   },
                   "runtimeConfiguration": { "secureData": { "properties": ["inputs", "outputs"] } }
                 }
@@ -108,7 +117,10 @@
             },
             "Run_ESPN_live_sync": {
               "type": "Http",
-              "runAfter": { "Competition_snapshots_due": ["Succeeded"] },
+              "runAfter": {
+                "Schedule_refresh_due": ["Succeeded"],
+                "Competition_snapshots_due": ["Succeeded"]
+              },
               "inputs": {
                 "method": "POST",
                 "uri": "@{concat(parameters('espnWriterUrl'), '/__internal/espn-live-sync')}",
@@ -126,9 +138,11 @@
         "parameters": {
           "scheduleWorkerUrl": { "value": "[parameters('scheduleWorkerUrl')]" },
           "espnWriterUrl": { "value": "[parameters('espnWriterUrl')]" },
+          "espnCupFixtureWorkerUrl": { "value": "[parameters('espnCupFixtureWorkerUrl')]" },
           "competitionWorkerUrl": { "value": "[parameters('competitionWorkerUrl')]" },
           "scheduleToken": { "value": "[parameters('scheduleToken')]" },
           "espnSyncToken": { "value": "[parameters('espnSyncToken')]" },
+          "espnCupSyncToken": { "value": "[parameters('espnCupSyncToken')]" },
           "competitionSyncToken": { "value": "[parameters('competitionSyncToken')]" }
         }
       }

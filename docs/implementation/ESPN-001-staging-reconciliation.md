@@ -1,8 +1,10 @@
 # ESPN fixture reconciliation — safe v2 groundwork
 
-**Branch:** `refactor/factsport-v2` only. **Status:** conservative match-candidate generation and a protected writer implementation exist; the temporary staging Worker deployed with writes disabled, but its protected preview failed with a runtime exception. No match links or live data were written.
+**Branch:** `refactor/factsport-v2` only. **Status:** conservative match-candidate generation, protected ESPN live writer, and ESPN-only scheduled-cup importer source exist; live-writer preview still fails and cup fixture preview/privilege grant remain pending. No ESPN links or live values were written.
 
 **2026-12-04 update:** A separate `factsport_v2_espn_writer` Worker implementation now exists at `workers/factsport-espn-live-sync.mjs`. It defaults to dry-run unless `FACTSPORT_ESPN_LIVE_SYNC_WRITES_ENABLED=1`; it has no Cron binding. It automatically proposes only exact, same-order, one-to-one team/competition links within the three-hour kickoff window and checks that an ESPN event ID is not already used. The first staging dry run returned Cloudflare 1101 after deployment propagation; no link or live data writes occurred. See M136 for the error trace and next step.
+
+The 2026-12-04 follow-up adds a separate no-Cron importer for the full 26-competition ESPN map verified against legacy `main`. It checks football-data fixtures before inserting a row, holds ambiguous/unique matches for the existing linker, skips non-scheduled and legacy fake-match categories, uses `api_id=NULL`, and never includes score or settlement fields in its insert. A temporary admin worker is scoped to grant only `INSERT(espn_id)` to the existing staging schedule role. This import path is not accepted until that privilege check and a read-only 26-feed staging preview pass.
 
 ## Existing behavior audited
 

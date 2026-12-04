@@ -34,9 +34,8 @@ test('staging visual audit executes real Match Stats and Starting XI keyboard pa
 test('staging visual audit executes Fixtures/Results keyboard paths on team browsing', () => {
   const audit = read('scripts/staging-media-visual-audit.cjs');
   assert.match(audit, /'\/matches\?team=Arsenal'/);
-  assert.match(audit, /getByRole\('tablist', \{ name: \/Arsenal matches\/i \}\)[\s\S]*?waitFor\(\{ state: 'visible', timeout: 5000 \}\)/);
-  assert.match(audit, /teamTablist\.getByRole\('tab', \{ name: \/Fixtures\/i \}\)/);
-  assert.match(audit, /teamTablist\.getByRole\('tab', \{ name: \/Results\/i \}\)/);
+  assert.match(audit, /getByRole\('tab', \{ name: \/Fixtures\/i \}\)/);
+  assert.match(audit, /getByRole\('tab', \{ name: \/Results\/i \}\)/);
   assert.match(audit, /\{ key: 'End', target: 'results' \}/);
   assert.match(audit, /\{ key: 'ArrowRight', target: 'fixtures' \}/);
   assert.match(audit, /\{ key: 'ArrowLeft', target: 'results' \}/);

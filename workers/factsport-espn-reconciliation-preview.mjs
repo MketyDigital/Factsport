@@ -1,18 +1,8 @@
 import postgres from 'postgres';
-import { normalizeEspnScoreboardEvent, findUniqueEspnFixtureCandidate } from '../lib/ingestion/factsport-espn-reconciliation.mjs';
+import { normalizeEspnScoreboardEvent, findUniqueEspnFixtureCandidate,
+  FACTSPORT_ESPN_SOCCER_COMPETITIONS } from '../lib/ingestion/factsport-espn-reconciliation.mjs';
 
-const COMPETITIONS = {
-  'Premier League': 'eng.1',
-  'La Liga': 'esp.1',
-  'Bundesliga': 'ger.1',
-  'Serie A': 'ita.1',
-  'Ligue 1': 'fra.1',
-  'Champions League': 'uefa.champions',
-  'Euros': 'uefa.euro',
-  'World Cup': 'fifa.world',
-  'Copa America': 'conmebol.america',
-  'AFCON': 'caf.nations',
-};
+const COMPETITIONS = FACTSPORT_ESPN_SOCCER_COMPETITIONS;
 const SCHEDULE_STATUSES = ['SCHEDULED', 'TBD', 'POSTPONED', 'SUSPENDED', 'PRE', 'PRE_MATCH', 'TIMED'];
 
 async function tokenValid(expected, actual) {

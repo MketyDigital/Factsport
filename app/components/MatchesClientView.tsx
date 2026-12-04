@@ -395,7 +395,7 @@ export default function MatchesClientView({ initialMatches, teamFilter, teamForm
                             </div>
                         )}
                     </div>
-                    <Link href="/matches" aria-label="Clear team filter" className="bg-white/20 hover:bg-white/30 p-1.5 rounded-full backdrop-blur-sm transition"><X size={16} aria-hidden="true" /></Link>
+                    <Link href="/matches" className="bg-white/20 hover:bg-white/30 p-1.5 rounded-full backdrop-blur-sm transition"><X size={16} /></Link>
                 </div>
                 <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden mb-6 flex flex-col">
                     <div role="tablist" aria-label={`${teamFilter} matches`} className="flex px-2 md:px-4 gap-2 py-3 bg-slate-50 border-b border-slate-200">
@@ -417,7 +417,7 @@ export default function MatchesClientView({ initialMatches, teamFilter, teamForm
                                 <div key={dateKey}>
                                     <div className="bg-slate-100/80 backdrop-blur-sm px-4 py-1.5 border-b border-slate-50 sticky top-[52px] md:top-[60px] z-10 flex items-center gap-1.5">
                                         <Clock size={12} className="text-slate-400"/>
-                                        <span className="text-[10px] font-black text-slate-600 uppercase tracking-widest">{dateKey}</span>
+                                        <span className="text-[10px] font-black text-slate-500 uppercase tracking-widest">{dateKey}</span>
                                     </div>
                                     <div className="flex flex-col bg-white">
                                         {groupedData[dateKey].map((match) => (

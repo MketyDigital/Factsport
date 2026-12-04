@@ -121,6 +121,13 @@ jobs:
             } catch { /* Wrangler tail status or non-JSON diagnostics. */ }
           }
           NODE
+          if [ -s /tmp/factsport-espn-worker-tail.jsonl ]; then
+            echo "Sanitized Wrangler tail records (exception diagnostics only):"
+            grep -iE 'exception|error|stack|tail.*connected|unauthorized' \
+              /tmp/factsport-espn-worker-tail.jsonl | head -n 20 | cut -c1-1200 || true
+          else
+            echo "Wrangler tail returned no diagnostic records."
+          fi
           [ "$READY" = true ] || { echo "::error::Protected dry-run ESPN sync did not pass"; exit 1; }
           jq -r '"Database: \(.database)/\(.role); competitions: \(.competitionsChecked); fixtures: \(.fixturesScanned); proposed links: \(.proposedLinks); proposed score/status updates: \(.proposedScoreUpdates); proposed detail updates: \(.proposedDetailUpdates); review: \(.reviewCount); writes: \(.writesPerformed)"' \
             /tmp/factsport-espn-live-preview.json | tee -a "$GITHUB_STEP_SUMMARY"
@@ -141,14 +148,62 @@ jobs:
           fi
           if [ "$STATUS" = 404 ]; then
             CHECK="$(curl -sS -o /tmp/factsport-espn-live-check.json -w '%{http_code}' \
-              -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
-              "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/factsport-v2-espn-live-sync")"
-            if [ "$CHECK" = 404 ]; then
-              echo "Temporary ESPN live-sync Worker is already absent."
-              exit 0
-            fi
-          fi
-          echo "Cloudflare cleanup response: HTTP $STATUS"
-          jq '{success,errors}' /tmp/factsport-espn-live-delete.json 2>/dev/null || true
-          echo "::error::Temporary ESPN live-sync Worker cleanup failed"
-          exit 1
+              -H "Authorization: Bearer $CLOUDFL…10677 tokens truncated…a host (2026-12-02)
+
+- The RSS route now returns 404 for non-canonical production hosts so the Media feed is not served from `predict.factsport.com` or arbitrary hostnames. Local development and the protected staging environment retain access for development and acceptance checks. The explicit editorial backend and XML protections from M123 remain in force.
+- Added regression coverage for the host boundary. Focused RSS tests (3/3), full engine suite (318/318), TypeScript, lint (exit 0 with existing warnings), and Vinext build passed locally. Exact head `838b46ec12634617193b8897e2fb4af9aaaec62a` passed isolated verification [46979527787](https://github.com/MketyDigital/Factsport/actions/runs/46979527787), native Cloudflare build [46979527767](https://github.com/MketyDigital/Factsport/actions/runs/46979527767), and protected staging [46979527895](https://github.com/MketyDigital/Factsport/actions/runs/46979527895). Staging passed the read-only database preflight and `/feed.xml` RSS 2.0 response check, then captured 36 page/viewport states with zero serious axe findings. Review artifact: [screenshots and findings](https://github.com/MketyDigital/Factsport/actions/runs/46979527895/artifacts/15658888083). This is host isolation and staging evidence only, not production feed activation or Media cutover approval. No production routing/configuration changed. Handoff: `docs/audit/handoffs/M124-RSS-CANONICAL-HOST.md`.
+
+## M125 — Fail safe on stale scheduled match status (2026-12-02)
+
+- Visual inspection of protected staging found a 6 Nov fixture still marked `PRE_MATCH` on the 2 Dec run. Automated accessibility and layout checks had not detected this data-freshness issue.
+- Added a shared six-hour grace check for scheduled-like match states. Overdue scheduled fixtures now show **Status unconfirmed**, are excluded from upcoming-lineup previews, and cannot unlock direct player content by elapsed kickoff alone. No score, completion, or provider status is inferred.
+- Focused checks passed 5/5, full engine suite 320/320, TypeScript, lint (warnings only), and Vinext build. Exact head `baaaffe4b396071379e5373c8ff8191472e31755` passed isolated verification [46982675138](https://github.com/MketyDigital/Factsport/actions/runs/46982675138), native Cloudflare build [46982675246](https://github.com/MketyDigital/Factsport/actions/runs/46982675246), and protected staging [46982675013](https://github.com/MketyDigital/Factsport/actions/runs/46982675013). Staging captured 36 states with zero serious axe findings; the old fixture displayed **STATUS UNCONFIRMED** in the manually reviewed 320px capture. This does not close representative provider freshness, cache/load, rights, identity, full responsive/accessibility/performance/crawler acceptance, AdSense/legal/consent, V2 recovery, or route isolation/rollback gates. No production data or routing changed. Review artifact: [staging screenshots and findings](https://github.com/MketyDigital/Factsport/actions/runs/46982675013/artifacts/15660068337). Handoff: `docs/audit/handoffs/M125-STALE-SCHEDULED-MATCH-STATUS.md`.
+
+## M126 — Core Media page heading landmarks (2026-12-02)
+
+- M125 staging audit metadata also showed no primary heading on the Media homepage or match detail, despite zero serious axe findings. Added descriptive accessible headings without changing visual layout and made the staging audit fail if either core route lacks an `<h1>`.
+- Focused tests, full engine suite (322/322), TypeScript, lint (warnings only), and Vinext build passed locally. Exact head `23936192bed1f307f8b872e6564c26072f36be42` passed isolated verification [46984763223](https://github.com/MketyDigital/Factsport/actions/runs/46984763223), native Cloudflare build [46984763159](https://github.com/MketyDigital/Factsport/actions/runs/46984763159), and protected staging [46984763133](https://github.com/MketyDigital/Factsport/actions/runs/46984763133). Staging verified both named headings at 320/375/768/1440px; all eight core-route checks returned 200, with no runtime errors or overflow. Full capture: 36 states, zero serious axe findings. Artifact: [staging screenshots and findings](https://github.com/MketyDigital/Factsport/actions/runs/46984763133/artifacts/15662286199). This improves semantic accessibility but does not replace manual screen-reader review or close other M119 production gates. No production change. Handoff: `docs/audit/handoffs/M126-MEDIA-PAGE-PRIMARY-HEADINGS.md`.
+
+## M127 — Match Stats and Starting XI keyboard access (2026-12-03)
+
+- The nested Match Stats / Starting XI controls were plain buttons without tab semantics. They now expose selected state, roving focus, labelled panels and Left/Right/Home/End keyboard behavior. The lineup entrance animation is disabled for reduced-motion users.
+- Protected staging visual audit now exercises these keys at mobile and desktop widths and fails when focus and selected state disagree. Local full engine suite passed 324/324; TypeScript, lint and Vinext build passed. Exact-head isolated verification and native Cloudflare build passed; the first protected staging browser audit exposed an ArrowRight wrap defect, corrected in M128 and awaiting a fresh exact-head run. This advances M74-A/E and does not close manual screen-reader, provider, rights, performance, crawler or production acceptance. No production change. Vercel is excluded from Factsport deployment/readiness. Handoff: `docs/audit/handoffs/M127-MATCH-STAT-LINEUP-KEYBOARD.md`.
+
+## M128 — Match browsing tabs and keyboard wrap correction (2026-12-03)
+- Fixed the M127 edge case: Left/Right now wrap in both directions between Match Stats and Starting XI; Home/End select the first/last tab. Added accessible tab semantics, labelled panels, roving tab stop and visible focus for Fixtures/Results on league and team match browsing.
+- The protected staging audit now exercises Fixtures/Results keys on `/matches?team=Arsenal` at 375px and 1440px in addition to the nested match-detail tabs. Focused regressions and the full exact-head verification/build/staging run are required before marking this interaction pass complete.
+- Two exact-head staging deployments completed, but both browser audits stopped when `/matches?team=Arsenal` returned HTTP 500 before reaching the keyboard checks. An explicit `text[]` cast did not resolve the failure, so its cause remains unconfirmed. The latest source change lets the supplementary historical form lookup fail soft and preserves the primary match list; the route still needs a new exact-head staging result. This is M74-A/B/E source progress, not acceptance. It does not close manual screen-reader review, route-wide visual/CWV/crawler acceptance, provider freshness/coverage, rights, owner AdSense/legal/consent review, database recovery or route rollback. No production change. Vercel remains outside Factsport. Handoff: `docs/audit/handoffs/M128-MATCH-BROWSING-KEYBOARD.md`.
+
+## M129 — Team-filtered match query diagnosis (2026-12-04)
+- Protected staging's read-only runtime probe isolated the `/matches?team=Arsenal` HTTP 500 to `team_matches_window_query`; the match-detail and general match-list probes passed. The error had no PostgreSQL SQLSTATE, and the earlier explicit `text[]` cast did not resolve it.
+- Replaced `ILIKE ANY` array binding with individually bound, validated alias predicates. Exact head `148fd2e85b42336cf0cadebf5574a2d197cbefde` passed isolated verification and native Cloudflare build. Protected staging confirmed the query and optional form read (10 matches, 0 form entries); `/matches?team=Arsenal` returned 200 and keyboard checks passed at 375px and 1440px. Its visual audit then found low contrast in the team date headers and an unnamed clear-filter icon link. No production service or route changed.
+
+## M130 — Team match filter accessibility findings (2026-12-04)
+- Increased team date header contrast and gave the clear-filter link an accessible name while hiding its decorative X from assistive technology. Added source regression assertions. Focused tests (12/12) and TypeScript passed locally. Exact head `292cb8304c4ff60ef43b22bef7cba589bbdf01ac` passed isolated verification and native Cloudflare build; its staging retry stopped before the browser audit at 375px because the client tablist had not yet appeared after the fixed wait. No production change.
+
+## M131 — Wait for team tab hydration in staging audit (2026-12-04)
+- The M130 exact-head browser audit stopped at 375px because the team Fixtures/Results tablist was not yet present after a fixed 900ms delay. The 320px capture showed the controls, and earlier staging had passed the same 375px keyboard path, pointing to a client-hydration race in the audit.
+- The audit now waits up to five seconds for the named team tablist and scopes its keyboard controls to that list. Exact head `59dd23944ea041f3faeb969e0516720c2090a349` passed isolated verification, native Cloudflare build and protected staging `47368028368`. The audit captured 40 page/viewport states with zero serious axe findings; team-filter and match-detail keyboard checks passed at 375px and 1440px. Team-filtered staging query returned 10 matches; form data was empty. No production change.
+
+## M132 — Protected sports data freshness inventory (2026-12-04)
+- Added a read-only, aggregate-only staging probe for total matches, distinct competitions/providers, live/finished counts, source update recency, overdue scheduled fixtures and match-date bounds. It returns no match rows and is included in sanitized staging diagnostics.
+- Focused regression coverage is added. Exact-head protected staging `47370143362` passed, along with isolated verification `47370143331` and the native Cloudflare build `47370143092`. The sample reported 344 matches, 6 competitions, 1 provider, 154 source updates within six hours, 190 source updates older than 24 hours, 190 overdue scheduled rows, 0 recognized live/finished rows, and a newest source update 41 minutes old. It also showed only 96 current standings rows and 60 player-stat rows, last updated 2026-11-26. The browser audit covered 40 page/viewport states with zero serious axe findings. These are staging-only observations; no data or production configuration changed.
+
+## M133 — Explain staging sports-data concentration
+- Extend the protected aggregate-only probe with grouped status and competition counts. Do not return match rows or change provider data while diagnosing.
+- Use the exact-head staging result to trace the stored status values and the single active provider against the existing schedule/ESPN ingestion paths. Decide the smallest safe, staging-only reconciliation needed to prove fixtures, live updates and final scores; keep production writers and schedules untouched.
+- Exit evidence: representative competitions, valid scheduled/live/finished lifecycle coverage, current provider timestamps, and a repeatable ingest-to-read path. Current sample fails this gate.
+
+## M134 — ESPN candidate preview and provider-scope clarification (2026-12-04)
+- A read-only preview scanned 48 near-term staging fixtures and 48 ESPN events, returning 20 unique candidates, no ambiguous candidates and 28 events without a candidate. No IDs were written. The user clarified that this small staging sample is diagnostic only; the product target remains automated fetching from both sources, conservative matching and correctly synchronized live data through Logic Apps where appropriate.
+- The candidate report is not an ingestion acceptance result. See `docs/audit/handoffs/M134-ESPN-RECONCILIATION-CANDIDATES.md` and the legacy source comparison in M135.
+
+## M135 — Audit actual legacy `main` dual-source behavior (2026-12-04)
+- Read the actual `main` scripts, workflows, matchmaker, FD verification, ESPN live updater, fast browser reader and match-detail merger. Documented fixture/source precedence, legacy live polling, final verification and hazards in `docs/audit/handoffs/M135-LEGACY-MAIN-DUAL-SOURCE-PARITY.md`.
+- The V2 fast reader retains the 3-second live, 60-second scheduled and 1-hour finished cache behavior. V2 staging still lacked a live writer and the Logic App was design-only.
+
+## M136 — Protected ESPN writer and Logic Apps orchestration source (2026-12-04)
+- Added a no-Cron ESPN live writer with exact one-to-one linking, live score/status/detail updates, final-score review and dry-run default. Its temporary staging deployment succeeded with writes disabled, but protected requests returned Cloudflare 1101; cleanup succeeded and no database writes occurred. Added a guarded outer handler and tail diagnostics; the rerun is still pending.
+- The schedule backfill race came from concurrent workflows rotating one bearer token. A shared concurrency group prevents mid-run invalidation. The serialized run reached nine football-data.org codes: PD 30, BL1 26, SA 29, FL1 17, CL 18, EC/WC/CLI zero eligible within the 21-day window. AFCON returned provider HTTP 400 and is excluded from football-data calls until confirmed; the full ESPN map keeps AFCON coverage.
+- Added an ESPN-only scheduled-cup importer for the 26 legacy ESPN competitions. It uses the -3/+35 day window, leaves `api_id` null, inserts no score fields and only plans unmatched/unambiguous scheduled events. Its read-only 26-feed preview and exact `INSERT(espn_id)` staging-role grant are pending. The Logic Apps template sequences FD fixtures, ESPN cup fixtures and ESPN live sync; refreshes standings/scorers twice daily; and remains disabled until both existing Cloudflare Crons are retired.
+- Focused tests/typecheck pass locally; exact-head CI for the latest importer/role changes is pending. FD unmatched live fallback/final verification, Logic Apps runtime execution, single-owner scheduler transition and full Media release acceptance remain open. See `docs/audit/handoffs/M136-ESPN-LIVE-SYNC-WRITER-AND-LOGIC-APPS.md`.

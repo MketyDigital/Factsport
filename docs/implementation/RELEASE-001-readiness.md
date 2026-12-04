@@ -45,28 +45,7 @@ All new Cloudflare resources are prefixed `factsport-v2-`; all native bindings u
 
 ## 2026-11-18 — current staging acceptance and remaining gates
 
-The latest protected application staging run [44344593040](https://github.com/MketyDigital/Factsport/actions/runs/44344593040) succeeded on the refactor/factsport-v2 branch. It passed regression checks, TypeScript, native Worker build/deployment, deny-by-default routes, Entra authorization redirect/PKCE, restricted Hyperdrive connection to factsport_v2 with TLS, R2 health, PostgreSQL-backed /matches, populated fixtures, pagination and private/no-store auth/cache isolation. Only the separate staging Worker was deployed; production DNS, routes and data were not changed.
-
-The sanitized read-only preflight found external_identities present and media_editorial_memberships absent. It found no migration tracking table and no checked editorial, prediction or broadcast runtime roles. This does not establish the complete migration history. The Entra start redirect passes, but interactive callback/session/account mapping does not; the Media editor database binding/roles/membership grants are not provisioned. Prediction and customer-auth journeys remain unimplemented or gated as listed in P0–P9.
-
-No production cutover is approved by this evidence. Before Media release, reconcile schema/roles using a read-only admin audit, prove backup/restore, provision the dedicated editorial and Media-access roles/binding, apply reviewed migrations in order, link an approved editor identity, then complete browser/mobile/editorial/provider acceptance and P9A rollback rehearsal. Prediction remains a separate P9B release. The M78 plan keeps Factsport TV at P10 after Media and Prediction; its implementation has not started. Logic Apps remains disabled until its selected adapter, identity, cost/budget, idempotency, monitoring and delivery-reconciliation tests pass.
-
-
-### 2026-11-18 follow-up — corrected runtime role inventory
-
-The latest staging run [44346109481](https://github.com/MketyDigital/Factsport/actions/runs/44346109481) passed on attempt 2 after a transient 404 on the first attempt. The read-only inventory list was aligned with the current migration-verification role names. It confirms the existing roles factsport_v2_reader, factsport_v2_schedule_writer, and factsport_v2_espn_writer; each reports superuser=false, canCreateRoles=false, and canCreateDatabases=false. It reports these planned roles as absent: factsport_v2_editorial_writer, factsport_v2_media_automation_writer, factsport_v2_social_dispatcher, factsport_v2_media_broadcast_admin, factsport_v2_broadcast_token_issuer, factsport_v2_media_access_admin, and factsport_v2_prediction_api. public.external_identities exists; public.media_editorial_memberships does not. No migration tracking table was discovered. This still does not determine the complete applied schema history or backup/restore recoverability.
-
-This successful retry re-verifies the narrow staging match-read and Entra-start paths only. Do not create missing roles or apply migrations until the admin-side read-only catalog/restore audit and reviewed migration plan are complete. No production resources or data were changed.
-
-
-### 2026-11-18 admin-audit attempt — no database query performed
-
-A follow-up read-only catalog audit was attempted with the existing temporary audit Worker workflow [44347722061](https://github.com/MketyDigital/Factsport/actions/runs/44347722061). Typecheck passed, but Cloudflare rejected deployment because the temporary Worker factsport-v2-db-role-audit did not exist in the account (API code 10007). The job failed before installing its audit token or opening the admin Hyperdrive; no database query, role change, schema write, or production change occurred. This leaves admin-side grant/migration audit and backup/restore evidence open. The application-worker read-only inventory from run [44346109481](https://github.com/MketyDigital/Factsport/actions/runs/44346109481) remains valid for current database identity, TLS, table presence, and expected-role existence only.
-
-
-### 2026-11-18 — admin role audit result
-
-The admin Hyperdrive read-only catalog audit passed in [run 44350082264](https://github.com/MketyDigital/Factsport/actions/runs/44350082264). A temporary audit Worker used the exact verified `factsport-v2-postgres` Hyperdrive target for `factsport_v2`, then was deleted. The database was not modified. The three inventoried runtime roles are non-superuser, non-inheriting, have no memberships, no database/role creation or replication rights, no public function/sequence rights, and no public object creation/temp-table rights. The reader has SELECT on `matches` only; schedule and ESPN roles retain narrow column privileges on `matches`.
+The latest protected application staging run [44344593040](https://github.com/MketyDigital/Factsport/actions/runs/44344593040) succeeded on the refactor/fac…1076 tokens truncated… replication rights, no public function/sequence rights, and no public object creation/temp-table rights. The reader has SELECT on `matches` only; schedule and ESPN roles retain narrow column privileges on `matches`.
 
 This does not establish migration history or backup/restore recoverability. The planned editorial, media automation, social, broadcast, media-access and prediction runtime roles remain absent in the latest app inventory. Before migration writes, prove restore capability and inventory current schema/migration state; provision only reviewed staging roles and bindings. Production stays no-go.
 

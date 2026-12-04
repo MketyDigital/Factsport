@@ -1,0 +1,109 @@
+name: Factsport v2 ESPN-only cup fixture preview
+
+on:
+  push:
+    branches:
+      - refactor/factsport-v2
+    paths:
+      - '.github/workflows/v2-espn-cup-fixture-preview.yml'
+      - 'workers/factsport-espn-cup-fixture-sync.mjs'
+      - 'lib/ingestion/factsport-espn-cup-fixtures.mjs'
+      - 'lib/ingestion/factsport-espn-reconciliation.mjs'
+      - 'tests/factsport-espn-cup-fixtures.test.mjs'
+      - 'wrangler.factsport-espn-cup-fixture-sync.jsonc'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: factsport-v2-espn-cup-fixture-preview
+  cancel-in-progress: false
+
+jobs:
+  preview:
+    if: github.ref == 'refs/heads/refactor/factsport-v2'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_KEY }}
+      FACTSPORT_WRITER_HD_ID: eb634fef8bb443839fd0847c6c370f85
+    steps:
+      - name: Verify the exact restricted Factsport schedule Hyperdrive
+        shell: bash
+        run: |
+          set -euo pipefail
+          [ -n "$CLOUDFLARE_ACCOUNT_ID" ] && [ -n "$CLOUDFLARE_API_TOKEN" ] || {
+            echo "::error::Cloudflare staging credentials are unavailable"; exit 1;
+          }
+          STATUS="$(curl -sS -o /tmp/factsport-cup-writer-hd.json -w '%{http_code}' \
+            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/hyperdrive/configs/$FACTSPORT_WRITER_HD_ID")"
+          [ "$STATUS" = 200 ] && jq -e '.success == true and
+            .result.name == "factsport-v2-schedule-postgres" and
+            .result.origin.database == "factsport_v2" and
+            .result.origin.user == "factsport_v2_schedule_writer" and
+            .result.mtls.sslmode == "require"' /tmp/factsport-cup-writer-hd.json >/dev/null || {
+              echo "::error::Refusing an unexpected ESPN cup fixture database"; exit 1;
+            }
+      - uses: actions/checkout@v4
+        with:
+          ref: refactor/factsport-v2
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Run ESPN cup fixture and reconciliation tests
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          node --test tests/factsport-espn-cup-fixtures.test.mjs tests/factsport-espn-live-sync.test.mjs
+          node --check workers/factsport-espn-cup-fixture-sync.mjs
+      - name: Deploy temporary ESPN-only fixture Worker with writes disabled
+        id: deploy
+        run: npx --yes wrangler@4 deploy --config wrangler.factsport-espn-cup-fixture-sync.jsonc
+      - name: Run protected ESPN-only read-only preview
+        shell: bash
+        run: |
+          set -euo pipefail
+          TOKEN="$(openssl rand -hex 32)"
+          echo "::add-mask::$TOKEN"
+          printf '%s' "$TOKEN" | npx --yes wrangler@4 secret put FACTSPORT_ESPN_CUP_SYNC_TOKEN \
+            --config wrangler.factsport-espn-cup-fixture-sync.jsonc
+          DOMAIN="$(curl -sS --fail-with-body \
+            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain" |
+            jq -r '.result.subdomain // empty')"
+          [ -n "$DOMAIN" ] || { echo "::error::Workers subdomain is missing"; exit 1; }
+          URL="https://factsport-v2-espn-cup-fixture-sync.$DOMAIN.workers.dev/__internal/espn-cup-fixtures"
+          sleep 10
+          READY=false
+          for attempt in 1 2 3 4 5 6 7 8; do
+            STATUS="$(curl -sS --max-time 180 -o /tmp/factsport-espn-cup-preview.json -w '%{http_code}' \
+              -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+              --data '{"dryRun":true}' "$URL" || true)"
+            if [ "$STATUS" = 200 ] && jq -e '.ok == true and .dryRun == true and .writesPerformed == 0' \
+              /tmp/factsport-espn-cup-preview.json >/dev/null 2>&1; then READY=true; break; fi
+            echo "ESPN cup fixture preview attempt $attempt: HTTP $STATUS"
+            jq '{ok,error,database,role,dryRun,competitionsChecked,fixturesScanned,plannedInserts,matchedExisting,alreadyLinked,ambiguous,providerErrors}' \
+              /tmp/factsport-espn-cup-preview.json 2>/dev/null || true
+            RESPONSE="$(head -c 80 /tmp/factsport-espn-cup-preview.json 2>/dev/null || true)"
+            if { [ "$STATUS" = 404 ] && [[ "$RESPONSE" == *"error code: 1042"* ]]; } ||
+               { [ "$STATUS" = 500 ] && [[ "$RESPONSE" == *"error code: 1101"* ]]; }; then sleep 5; else break; fi
+          done
+          [ "$READY" = true ] || { echo "::error::ESPN cup fixture preview did not pass"; exit 1; }
+          jq -r '"Database: \(.database)/\(.role); competitions checked: \(.competitionsChecked); existing fixtures scanned: \(.fixturesScanned); unmatched scheduled ESPN rows proposed: \(.plannedInserts); matched to FD: \(.matchedExisting); ambiguous held: \(.ambiguous); writes: \(.writesPerformed)"' \
+            /tmp/factsport-espn-cup-preview.json | tee -a "$GITHUB_STEP_SUMMARY"
+          echo "Date window: UTC -3 to +35 days. Dry-run only; no matches were inserted or updated." >> "$GITHUB_STEP_SUMMARY"
+      - name: Delete temporary ESPN cup fixture Worker
+        if: always() && steps.deploy.outcome == 'success'
+        shell: bash
+        run: |
+          set -euo pipefail
+          STATUS="$(curl -sS -o /tmp/factsport-espn-cup-delete.json -w '%{http_code}' -X DELETE \
+            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/factsport-v2-espn-cup-fixture-sync")"
+          [ "$STATUS" = 200 ] && jq -e '.success == true' /tmp/factsport-espn-cup-delete.json >/dev/null || {
+            echo "::error::Temporary ESPN cup fixture Worker cleanup failed"; exit 1;
+          }
+          echo "Temporary ESPN cup fixture Worker removed."

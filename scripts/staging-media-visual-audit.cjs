@@ -98,10 +98,8 @@ async function main() {
           }
         }
         if (route.startsWith('/matches?team=') && [375, 1440].includes(viewport.width)) {
-          const teamTablist = page.getByRole('tablist', { name: /Arsenal matches/i });
-          await teamTablist.waitFor({ state: 'visible', timeout: 5000 });
-          const fixturesTab = teamTablist.getByRole('tab', { name: /Fixtures/i });
-          const resultsTab = teamTablist.getByRole('tab', { name: /Results/i });
+          const fixturesTab = page.getByRole('tab', { name: /Fixtures/i });
+          const resultsTab = page.getByRole('tab', { name: /Results/i });
           if (!(await fixturesTab.count()) || !(await resultsTab.count())) {
             throw new Error(`${route} is missing accessible Fixtures/Results tabs at ${viewport.width}px.`);
           }

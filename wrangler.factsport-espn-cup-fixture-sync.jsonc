@@ -1,0 +1,12 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "factsport-v2-espn-cup-fixture-sync",
+  "main": "workers/factsport-espn-cup-fixture-sync.mjs",
+  "compatibility_date": "2026-11-03",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "observability": { "enabled": true },
+  "hyperdrive": [
+    { "binding": "FACTSPORT_HYPERDRIVE", "id": "eb634fef8bb443839fd0847c6c370f85" }
+  ]
+}

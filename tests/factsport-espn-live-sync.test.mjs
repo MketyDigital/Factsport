@@ -85,10 +85,18 @@ test('Logic Apps sports sync is disabled by default and keeps bearer inputs and 
   assert.match(actions.Schedule_refresh_due.expression, /'00'/);
   assert.equal(actions.Schedule_refresh_due.actions.Refresh_FD_competitions.operationOptions, 'Sequential');
   assert.equal(actions.Schedule_refresh_due.actions.Refresh_FD_competitions.foreach.length, 9);
+  const scheduleActions = actions.Schedule_refresh_due.actions;
+  assert.equal(scheduleActions.Refresh_FD_competitions.actions.Wait_between_provider_calls.inputs.interval.count, 7);
+  assert.deepEqual(scheduleActions.Import_ESPN_only_cup_fixtures.runtimeConfiguration.secureData.properties, ['inputs', 'outputs']);
+  assert.deepEqual(scheduleActions.Import_ESPN_only_cup_fixtures.runAfter, { Refresh_FD_competitions: ['Succeeded'] });
+  assert.equal(scheduleActions.Import_ESPN_only_cup_fixtures.inputs.body.dryRun, false);
   assert.match(actions.Competition_snapshots_due.expression, /'04'/);
   assert.match(actions.Competition_snapshots_due.expression, /'16'/);
   assert.deepEqual(actions.Competition_snapshots_due.actions.Refresh_competition_snapshots.runtimeConfiguration.secureData.properties, ['inputs', 'outputs']);
   assert.deepEqual(actions.Run_ESPN_live_sync.runtimeConfiguration.secureData.properties, ['inputs', 'outputs']);
-  assert.deepEqual(actions.Run_ESPN_live_sync.runAfter, { Competition_snapshots_due: ['Succeeded'] });
+  assert.deepEqual(actions.Run_ESPN_live_sync.runAfter, {
+    Schedule_refresh_due: ['Succeeded'], Competition_snapshots_due: ['Succeeded'],
+  });
   assert.equal(workflow.parameters.competitionSyncToken.type, 'SecureString');
+  assert.equal(workflow.parameters.espnCupSyncToken.type, 'SecureString');
 });

@@ -11,11 +11,9 @@ const MATCH_UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9
 
 function teamPatterns(teamName: string) {
   if (!teamName || teamName.length > 100) throw new Error('Invalid team filter');
-  const patterns = Array.from(new Set(getTeamSearchVariations(teamName)
+  return Array.from(new Set(getTeamSearchVariations(teamName)
     .map(value => value.replace(/[%_\\\\]/g, '').trim().toLowerCase())
     .filter(Boolean).map(value => `%${value}%`)));
-  if (!patterns.length) throw new Error('Invalid team filter');
-  return patterns;
 }
 
 export async function listPostgresMatchesWindow(input: {
@@ -28,11 +26,6 @@ export async function listPostgresMatchesWindow(input: {
   const patterns = input.teamFilter ? teamPatterns(input.teamFilter) : null;
   return withFactsportPostgres(async sql => {
     if (patterns) {
-      const [firstPattern, ...otherPatterns] = patterns;
-      const teamPredicate = otherPatterns.reduce(
-        (predicate, pattern) => sql`${predicate} OR (home_team ILIKE ${pattern} OR away_team ILIKE ${pattern})`,
-        sql`(home_team ILIKE ${firstPattern} OR away_team ILIKE ${firstPattern})`,
-      );
       return sql`
         SELECT id, api_id, espn_id, league, home_team, away_team, home_score, away_score,
                match_date, status, home_logo, away_logo, venue, stage, match_group,
@@ -40,7 +33,8 @@ export async function listPostgresMatchesWindow(input: {
                source_updated_at, version, created_at, updated_at
         FROM public.matches
         WHERE match_date >= ${from.toISOString()} AND match_date <= ${to.toISOString()}
-          AND (${teamPredicate})
+          AND (home_team ILIKE ANY(${sql.array(patterns)})
+            OR away_team ILIKE ANY(${sql.array(patterns)}))
         ORDER BY match_date ASC, id ASC LIMIT 100
       `;
     }

@@ -1,0 +1,186 @@
+/**
+ * Protected ESPN-only scheduled-fixture importer. No Cron; Logic Apps is the
+ * intended scheduler. Defaults to a read-only preview until the write gate is set.
+ */
+import postgres from 'postgres';
+import { FACTSPORT_ESPN_SOCCER_COMPETITIONS } from '../lib/ingestion/factsport-espn-reconciliation.mjs';
+import { planEspnCupFixtureImports } from '../lib/ingestion/factsport-espn-cup-fixtures.mjs';
+
+const SCHEDULE_STATUSES = ['SCHEDULED', 'TBD', 'POSTPONED', 'SUSPENDED', 'PRE', 'PRE_MATCH', 'TIMED'];
+const DAYS_BEFORE = 3;
+const DAYS_AFTER = 35;
+
+async function tokenValid(expected, actual) {
+  if (!expected || !actual || expected.length > 4096 || actual.length > 4096) return false;
+  const enc = new TextEncoder();
+  const [a, b] = await Promise.all([
+    crypto.subtle.digest('SHA-256', enc.encode(expected)),
+    crypto.subtle.digest('SHA-256', enc.encode(actual)),
+  ]);
+  const left = new Uint8Array(a), right = new Uint8Array(b);
+  let diff = 0;
+  for (let i = 0; i < left.length; i++) diff |= left[i] ^ right[i];
+  return diff === 0;
+}
+
+function shiftDays(value, days) {
+  const date = new Date(value);
+  date.setUTCDate(date.getUTCDate() + days);
+  return date;
+}
+
+function dateKey(value) { return value.toISOString().slice(0, 10).replaceAll('-', ''); }
+
+function database(env) {
+  if (!env.FACTSPORT_HYPERDRIVE?.connectionString) throw new Error('hyperdrive_missing');
+  return postgres(env.FACTSPORT_HYPERDRIVE.connectionString, {
+    max: 1, fetch_types: false, prepare: true, connect_timeout: 10, idle_timeout: 5,
+  });
+}
+
+async function fetchScoreboard(code, dates) {
+  const url = new URL(`https://site.api.espn.com/apis/site/v2/sports/soccer/${code}/scoreboard`);
+  url.searchParams.set('dates', dates);
+  url.searchParams.set('limit', '1000');
+  const response = await fetch(url, {
+    headers: { Accept: 'application/json', 'Cache-Control': 'no-cache' },
+    signal: AbortSignal.timeout(18000),
+  });
+  if (!response.ok) throw new Error('espn_http_' + response.status);
+  const payload = await response.json();
+  if (!Array.isArray(payload.events) || payload.events.length > 1000) throw new Error('invalid_scoreboard_payload');
+  return payload.events;
+}
+
+async function mapLimit(items, limit, fn) {
+  const out = new Array(items.length);
+  let next = 0;
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (true) {
+      const index = next++;
+      if (index >= items.length) return;
+      out[index] = await fn(items[index]);
+    }
+  }));
+  return out;
+}
+
+async function handle(request, env) {
+  const url = new URL(request.url);
+  if (request.method !== 'POST' || url.pathname !== '/__internal/espn-cup-fixtures') return new Response('Not found', { status: 404 });
+  const auth = request.headers.get('Authorization') || '';
+  if (!(await tokenValid(env.FACTSPORT_ESPN_CUP_SYNC_TOKEN || '', auth.startsWith('Bearer ') ? auth.slice(7) : ''))) {
+    return new Response('Not found', { status: 404 });
+  }
+  let body = {};
+  if (request.headers.get('Content-Length') !== '0') {
+    try { body = await request.json(); } catch {
+      return Response.json({ ok: false, error: 'invalid_json' }, { status: 400, headers: { 'Cache-Control': 'no-store' } });
+    }
+  }
+  const now = new Date();
+  const from = shiftDays(now, -DAYS_BEFORE), to = shiftDays(now, DAYS_AFTER);
+  const dates = `${dateKey(from)}-${dateKey(to)}`;
+  const dryRun = env.FACTSPORT_ESPN_CUP_FIXTURES_WRITES_ENABLED !== '1' || body.dryRun !== false;
+  let sql;
+  try {
+    sql = database(env);
+    const [identity] = await sql`
+      SELECT current_database() AS database, current_user AS role,
+        has_column_privilege(current_user,'public.matches','espn_id','INSERT') AS can_insert_espn_id,
+        has_column_privilege(current_user,'public.matches','espn_id','UPDATE') AS can_update_espn_id,
+        has_column_privilege(current_user,'public.matches','home_score','INSERT') AS can_insert_home_score,
+        has_column_privilege(current_user,'public.matches','away_score','INSERT') AS can_insert_away_score,
+        has_column_privilege(current_user,'public.matches','home_score','UPDATE') AS can_update_home_score,
+        has_column_privilege(current_user,'public.matches','away_score','UPDATE') AS can_update_away_score,
+        has_column_privilege(current_user,'public.matches','points_distributed','UPDATE') AS can_update_settlement,
+        has_table_privilege(current_user,'public.matches','DELETE') AS can_delete_matches
+    `;
+    if (identity.database !== 'factsport_v2' || identity.role !== 'factsport_v2_schedule_writer') {
+      return Response.json({ ok: false, error: 'unexpected_database_identity' }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
+    }
+    if (!dryRun && (!identity.can_insert_espn_id || identity.can_update_espn_id ||
+        identity.can_insert_home_score || identity.can_insert_away_score ||
+        identity.can_update_home_score || identity.can_update_away_score ||
+        identity.can_update_settlement || identity.can_delete_matches)) {
+      return Response.json({ ok: false, error: 'unsafe_espn_cup_writer_privileges' },
+        { status: 503, headers: { 'Cache-Control': 'no-store' } });
+    }
+    const competitionEntries = Object.entries(FACTSPORT_ESPN_SOCCER_COMPETITIONS);
+    const fetched = await mapLimit(competitionEntries, 3, async ([league, code]) => {
+      try { return { league, code, events: await fetchScoreboard(code, dates), error: null }; }
+      catch (error) { return { league, code, events: [], error: error instanceof Error ? error.message : 'espn_fetch_failed' }; }
+    });
+    const providerErrors = fetched.filter(item => item.error).map(({ league, code, error }) => ({ league, code, error }));
+    let fixturesScanned = 0, plannedInserts = 0, insertsApplied = 0;
+    let matchedExisting = 0, alreadyLinked = 0, ambiguous = 0, ignoredStatus = 0, ignoredFake = 0, ignoredOutsideWindow = 0;
+    for (const result of fetched) {
+      if (result.error) continue;
+      const fixtures = await sql`
+        SELECT id::text, espn_id, source, league, home_team, away_team,
+          match_date, status, points_distributed
+        FROM public.matches
+        WHERE league = ${result.league}
+          AND match_date >= ${from.toISOString()} AND match_date <= ${to.toISOString()}
+          AND status = ANY(${sql.array(SCHEDULE_STATUSES)})
+          AND points_distributed = false
+        ORDER BY match_date ASC
+        LIMIT 1000
+      `;
+      fixturesScanned += fixtures.length;
+      const plan = planEspnCupFixtureImports(fixtures, result.events, result.league, from.getTime(), to.getTime());
+      matchedExisting += plan.matchedExistingCount;
+      alreadyLinked += plan.alreadyLinkedCount;
+      ambiguous += plan.ambiguousCount;
+      ignoredStatus += plan.ignoredStatus;
+      ignoredFake += plan.ignoredFake;
+      ignoredOutsideWindow += plan.ignoredOutsideWindow;
+      plannedInserts += plan.imports.length;
+      if (!dryRun) {
+        insertsApplied += await sql.begin(async tx => {
+          let count = 0;
+          for (const fixture of plan.imports) {
+            const inserted = await tx`
+              INSERT INTO public.matches (
+                api_id, espn_id, league, home_team, away_team, match_date,
+                status, home_logo, away_logo, source, source_updated_at
+              ) VALUES (
+                NULL, ${fixture.espn_id}, ${fixture.league}, ${fixture.home_team},
+                ${fixture.away_team}, ${fixture.match_date}, ${fixture.status},
+                ${fixture.home_logo}, ${fixture.away_logo}, 'espn', now()
+              ) ON CONFLICT (espn_id) DO NOTHING
+              RETURNING id::text
+            `;
+            count += inserted.length;
+          }
+          return count;
+        });
+      }
+    }
+    return Response.json({
+      ok: providerErrors.length === 0, dryRun, writesPerformed: dryRun ? 0 : insertsApplied,
+      database: 'factsport_v2', role: 'factsport_v2_schedule_writer',
+      dateFrom: from.toISOString(), dateTo: to.toISOString(), competitionsChecked: competitionEntries.length,
+      fixturesScanned, plannedInserts, insertsApplied, matchedExisting, alreadyLinked, ambiguous,
+      ignoredStatus, ignoredFake, ignoredOutsideWindow, providerErrors,
+    }, { status: providerErrors.length ? 503 : 200, headers: { 'Cache-Control': 'no-store' } });
+  } catch (error) {
+    const code = error && typeof error === 'object' && 'code' in error ? String(error.code) : '';
+    return Response.json({ ok: false, error: 'espn_cup_fixture_sync_failed',
+      sqlState: /^[A-Z0-9]{5}$/.test(code) ? code : 'none' }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
+  } finally {
+    if (sql) { try { await sql.end(); } catch { /* preserve the sanitized response */ } }
+  }
+}
+
+export default {
+  async fetch(request, env) {
+    try { return await handle(request, env); }
+    catch (error) {
+      const name = error && typeof error === 'object' && 'name' in error ? String(error.name) : 'UnknownError';
+      console.error('Factsport ESPN cup fixture handler escaped guarded path', name);
+      return Response.json({ ok: false, error: 'espn_cup_fixture_sync_unhandled' },
+        { status: 503, headers: { 'Cache-Control': 'no-store' } });
+    }
+  },
+};
