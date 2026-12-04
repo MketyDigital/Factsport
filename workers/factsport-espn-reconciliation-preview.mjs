@@ -8,6 +8,10 @@ const COMPETITIONS = {
   'Serie A': 'ita.1',
   'Ligue 1': 'fra.1',
   'Champions League': 'uefa.champions',
+  'Euros': 'uefa.euro',
+  'World Cup': 'fifa.world',
+  'Copa America': 'conmebol.america',
+  'AFCON': 'caf.nations',
 };
 const SCHEDULE_STATUSES = ['SCHEDULED', 'TBD', 'POSTPONED', 'SUSPENDED', 'PRE', 'PRE_MATCH', 'TIMED'];
 
@@ -72,7 +76,7 @@ export default {
         SELECT id::text, league, home_team, away_team, match_date,
           espn_id, source, status, points_distributed
         FROM public.matches
-        WHERE league IN ('Premier League', 'La Liga', 'Bundesliga', 'Serie A', 'Ligue 1', 'Champions League')
+        WHERE league = ANY(${sql.array(Object.keys(COMPETITIONS))})
           AND match_date >= now() - interval '1 day'
           AND match_date < now() + interval '3 days'
           AND espn_id IS NULL
