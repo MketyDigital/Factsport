@@ -29,8 +29,6 @@ function shiftDays(value, days) {
   return date;
 }
 
-function dateKey(value) { return value.toISOString().slice(0, 10).replaceAll('-', ''); }
-
 function database(env) {
   if (!env.FACTSPORT_HYPERDRIVE?.connectionString) throw new Error('hyperdrive_missing');
   return postgres(env.FACTSPORT_HYPERDRIVE.connectionString, {
@@ -38,9 +36,10 @@ function database(env) {
   });
 }
 
-async function fetchScoreboard(code, dates) {
+async function fetchScoreboard(code, year) {
   const url = new URL(`https://site.api.espn.com/apis/site/v2/sports/soccer/${code}/scoreboard`);
-  url.searchParams.set('dates', dates);
+  url.searchParams.set('dates', String(year));
+  url.searchParams.set('limit', '1000');
   const response = await fetch(url, { signal: AbortSignal.timeout(18000) });
   if (!response.ok) {
     const responseHint = (await response.text()).replace(/[\u0000-\u001f\u007f]+/gu, ' ').replace(/\s+/gu, ' ').trim().slice(0, 180);
@@ -81,7 +80,8 @@ async function handle(request, env) {
   }
   const now = new Date();
   const from = shiftDays(now, -DAYS_BEFORE), to = shiftDays(now, DAYS_AFTER);
-  const dates = `${dateKey(from)}-${dateKey(to)}`;
+  const years = Array.from({ length: to.getUTCFullYear() - from.getUTCFullYear() + 1 },
+    (_, index) => from.getUTCFullYear() + index);
   const dryRun = env.FACTSPORT_ESPN_CUP_FIXTURES_WRITES_ENABLED !== '1' || body.dryRun !== false;
   let sql;
   try {
@@ -108,14 +108,22 @@ async function handle(request, env) {
         { status: 503, headers: { 'Cache-Control': 'no-store' } });
     }
     const competitionEntries = Object.entries(FACTSPORT_ESPN_CUP_COMPETITIONS);
-    const fetched = await mapLimit(competitionEntries, 3, async ([league, code]) => {
-      try { return { league, code, events: await fetchScoreboard(code, dates), error: null }; }
+    const requests = competitionEntries.flatMap(([league, code]) => years.map(year => ({ league, code, year })));
+    const fetchedByYear = await mapLimit(requests, 6, async ({ league, code, year }) => {
+      try { return { league, code, year, events: await fetchScoreboard(code, year), error: null }; }
       catch (error) {
-        return { league, code, events: [], error: error instanceof Error ? error.message : 'espn_fetch_failed',
+        return { league, code, year, events: [], error: error instanceof Error ? error.message : 'espn_fetch_failed',
           responseHint: error && typeof error === 'object' && 'responseHint' in error ? error.responseHint : undefined };
       }
     });
-    const providerErrors = fetched.filter(item => item.error).map(({ league, code, error, responseHint }) => ({ league, code, error, responseHint }));
+    const providerErrors = fetchedByYear.filter(item => item.error)
+      .map(({ league, code, year, error, responseHint }) => ({ league, code, year, error, responseHint }));
+    const fetched = competitionEntries.map(([league, code]) => {
+      const parts = fetchedByYear.filter(item => item.league === league);
+      const unique = new Map();
+      for (const item of parts) for (const event of item.events) unique.set(String(event.id), event);
+      return { league, code, events: [...unique.values()], error: parts.some(item => item.error) };
+    });
     let fixturesScanned = 0, plannedInserts = 0, insertsApplied = 0;
     let matchedExisting = 0, alreadyLinked = 0, ambiguous = 0, ignoredStatus = 0, ignoredFake = 0, ignoredOutsideWindow = 0;
     for (const result of fetched) {
