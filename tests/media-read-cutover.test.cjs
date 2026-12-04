@@ -94,6 +94,9 @@ test('public Media match API strips Prediction output and bounds team-form reads
   assert.match(matches, /home_team = \$\{canonicalTeamName\}/);
   assert.match(matches, /away_team = \$\{canonicalTeamName\}/);
   assert.match(matches, /ORDER BY match_date DESC LIMIT 30/);
+  assert.match(matches, /const teamPredicate = otherPatterns\.reduce\([\s\S]*?home_team ILIKE \$\{pattern\} OR away_team ILIKE \$\{pattern\}/);
+  assert.match(matches, /AND \(\$\{teamPredicate\}\)/);
+  assert.doesNotMatch(matches, /ILIKE ANY\(\$\{sql\.array\(patterns\)/);
   const matchesPage = read('app/matches/page.tsx');
   assert.match(matchesPage, /teamFormArray = await getPostgresTeamForm\(teamFilter\);[\s\S]*?catch \(error\)/);
   assert.match(matchesPage, /Team form is supplementary; keep the primary fixture\/result list/);
