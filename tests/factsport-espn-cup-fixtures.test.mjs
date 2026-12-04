@@ -1,7 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { planEspnCupFixtureImports } from '../lib/ingestion/factsport-espn-cup-fixtures.mjs';
-import { FACTSPORT_ESPN_SOCCER_COMPETITIONS } from '../lib/ingestion/factsport-espn-reconciliation.mjs';
+import {
+  FACTSPORT_ESPN_CUP_COMPETITIONS,
+  FACTSPORT_ESPN_SOCCER_COMPETITIONS,
+} from '../lib/ingestion/factsport-espn-reconciliation.mjs';
 import { readFileSync } from 'node:fs';
 
 const from = Date.parse('2026-12-01T00:00:00Z');
@@ -15,8 +18,10 @@ function event(id, home, away, date = '2026-12-10T18:00:00Z', state = 'pre') {
 
 test('preserves the full legacy ESPN cup and tournament mapping', () => {
   assert.equal(Object.keys(FACTSPORT_ESPN_SOCCER_COMPETITIONS).length, 26);
-  assert.equal(FACTSPORT_ESPN_SOCCER_COMPETITIONS['AFCON'], 'caf.nations');
-  assert.equal(FACTSPORT_ESPN_SOCCER_COMPETITIONS['Europa Conference League'], 'uefa.conference');
+  assert.equal(Object.keys(FACTSPORT_ESPN_CUP_COMPETITIONS).length, 18);
+  assert.equal(FACTSPORT_ESPN_CUP_COMPETITIONS['AFCON'], 'caf.nations');
+  assert.equal(FACTSPORT_ESPN_CUP_COMPETITIONS['Europa Conference League'], 'uefa.conference');
+  assert.equal(Object.hasOwn(FACTSPORT_ESPN_CUP_COMPETITIONS, 'Premier League'), false);
 });
 
 test('plans only unmatched scheduled ESPN fixtures with null FD IDs and no scores', () => {
@@ -60,7 +65,8 @@ test('cup writer has no Cron, gates writes, and inserts no score or settlement f
   assert.equal(Object.hasOwn(config, 'triggers'), false);
   assert.match(worker, /FACTSPORT_ESPN_CUP_FIXTURES_WRITES_ENABLED !== '1'/);
   assert.match(worker, /ON CONFLICT \(espn_id\) DO NOTHING/);
-  assert.match(worker, /FACTSPORT_ESPN_SOCCER_COMPETITIONS/);
+  assert.match(worker, /FACTSPORT_ESPN_CUP_COMPETITIONS/);
+  assert.doesNotMatch(worker, /url\.searchParams\.set\('limit'/);
   assert.doesNotMatch(worker.match(/INSERT INTO public\.matches \([\s\S]*?\) VALUES/)?.[0] || '', /home_score|away_score|points_distributed/);
 });
 
