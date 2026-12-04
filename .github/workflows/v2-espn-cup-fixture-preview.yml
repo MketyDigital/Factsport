@@ -68,10 +68,12 @@ jobs:
           range_start="$(date -u -d '-3 days' +%Y%m%d)"
           range_end="$(date -u -d '+35 days' +%Y%m%d)"
           year="$(date -u +%Y)"
-          for query in "dates=$today" "dates=$today,$tomorrow" "dates=$today-$tomorrow" "dates=$year" "dates=$range_start-$range_end"; do
+          next_year="$(date -u -d '+35 days' +%Y)"
+          for query in "dates=$today" "dates=$today,$tomorrow" "dates=$today-$tomorrow" \
+            "dates=$year" "dates=$year&limit=1000" "dates=$next_year&limit=1000" "dates=$range_start-$range_end"; do
             url="https://site.api.espn.com/apis/site/v2/sports/soccer/eng.fa/scoreboard?$query"
             status="$(curl --compressed -sS --max-time 30 -o /tmp/espn-runner-probe.json -w '%{http_code}' "$url" || true)"
-            summary="$(jq -c '{events:(.events|length),code,message}' /tmp/espn-runner-probe.json 2>/dev/null || head -c 180 /tmp/espn-runner-probe.json 2>/dev/null || true)"
+            summary="$(jq -c '{events:(.events|length),first:.events[0].date,last:.events[-1].date,code,message}' /tmp/espn-runner-probe.json 2>/dev/null || head -c 180 /tmp/espn-runner-probe.json 2>/dev/null || true)"
             echo "ESPN runner probe $query: HTTP $status $summary"
             echo "- ESPN runner probe `$query`: HTTP $status — `$summary`" >> "$GITHUB_STEP_SUMMARY"
           done
