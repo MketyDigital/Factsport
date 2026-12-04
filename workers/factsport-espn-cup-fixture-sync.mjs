@@ -41,11 +41,13 @@ function database(env) {
 async function fetchScoreboard(code, dates) {
   const url = new URL(`https://site.api.espn.com/apis/site/v2/sports/soccer/${code}/scoreboard`);
   url.searchParams.set('dates', dates);
-  const response = await fetch(url, {
-    headers: { Accept: 'application/json', 'Cache-Control': 'no-cache' },
-    signal: AbortSignal.timeout(18000),
-  });
-  if (!response.ok) throw new Error('espn_http_' + response.status);
+  const response = await fetch(url, { signal: AbortSignal.timeout(18000) });
+  if (!response.ok) {
+    const responseHint = (await response.text()).replace(/[\u0000-\u001f\u007f]+/gu, ' ').replace(/\s+/gu, ' ').trim().slice(0, 180);
+    const error = new Error('espn_http_' + response.status);
+    error.responseHint = responseHint;
+    throw error;
+  }
   const payload = await response.json();
   if (!Array.isArray(payload.events) || payload.events.length > 1000) throw new Error('invalid_scoreboard_payload');
   return payload.events;
@@ -108,9 +110,12 @@ async function handle(request, env) {
     const competitionEntries = Object.entries(FACTSPORT_ESPN_CUP_COMPETITIONS);
     const fetched = await mapLimit(competitionEntries, 3, async ([league, code]) => {
       try { return { league, code, events: await fetchScoreboard(code, dates), error: null }; }
-      catch (error) { return { league, code, events: [], error: error instanceof Error ? error.message : 'espn_fetch_failed' }; }
+      catch (error) {
+        return { league, code, events: [], error: error instanceof Error ? error.message : 'espn_fetch_failed',
+          responseHint: error && typeof error === 'object' && 'responseHint' in error ? error.responseHint : undefined };
+      }
     });
-    const providerErrors = fetched.filter(item => item.error).map(({ league, code, error }) => ({ league, code, error }));
+    const providerErrors = fetched.filter(item => item.error).map(({ league, code, error, responseHint }) => ({ league, code, error, responseHint }));
     let fixturesScanned = 0, plannedInserts = 0, insertsApplied = 0;
     let matchedExisting = 0, alreadyLinked = 0, ambiguous = 0, ignoredStatus = 0, ignoredFake = 0, ignoredOutsideWindow = 0;
     for (const result of fetched) {
