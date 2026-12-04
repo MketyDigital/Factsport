@@ -31,3 +31,9 @@ To stop **only** the new staging Cron, remove `triggers.crons` from `wrangler.fa
 ## Remaining production gates
 
 Live ESPN 3-second update parity, match ID reconciliation, end-to-end historical data, user auth migration, settlement idempotency, account privacy, private R2 media migration and supervised production cutover are still outstanding.
+
+## 2026-12-04 — coverage and Logic Apps design update
+
+The schedule normalizer and staging Worker now include the four international football-data.org competitions that the legacy score-sync route supported: Euros (`EC`), World Cup (`WC`), Copa America (`CLI`), and AFCON. The staged schedule job now targets ten codes total. The guarded backfill workflow can import the added schedule rows through the same column-restricted writer. This is source implementation only; no new backfill run or extra provider entitlements are claimed here.
+
+A disabled-by-default Logic Apps template now describes one minute-level ESPN refresh plus fixture refresh at 00:00 and 12:00 UTC. The deployed Cloudflare schedule Cron still exists and must be removed only as part of a verified scheduler handoff; the template remains disabled to prevent duplicate owners. The ten-competition fixture scope is not yet provider-runtime verified.
