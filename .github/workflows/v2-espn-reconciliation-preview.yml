@@ -6,6 +6,8 @@ on:
       - refactor/factsport-v2
     paths:
       - '.github/workflows/v2-espn-reconciliation-preview.yml'
+      - 'workers/factsport-espn-reconciliation-preview.mjs'
+      - 'lib/ingestion/factsport-espn-reconciliation.mjs'
 
 permissions:
   contents: read
