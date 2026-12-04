@@ -1,0 +1,220 @@
+/**
+ * Protected, on-demand ESPN fixture-link and live-score writer.
+ * Logic Apps is the only intended scheduler. This Worker has no Cron trigger.
+ */
+import postgres from 'postgres';
+import { normalizeEspnScoreboardEvent } from '../lib/ingestion/factsport-espn-reconciliation.mjs';
+import { planEspnFixtureLinks, decideEspnLiveUpdate } from '../lib/ingestion/factsport-espn-live-sync.mjs';
+import { normalizeLegacyEspnSummary } from '../lib/live/legacy-espn-summary.mjs';
+
+const COMPETITIONS = {
+  'Premier League': 'eng.1', 'La Liga': 'esp.1', 'Bundesliga': 'ger.1',
+  'Serie A': 'ita.1', 'Ligue 1': 'fra.1', 'Champions League': 'uefa.champions',
+  'Euros': 'uefa.euro', 'World Cup': 'fifa.world',
+  'Copa America': 'conmebol.america', 'AFCON': 'caf.nations',
+};
+const SCHEDULE_STATUSES = ['SCHEDULED', 'TBD', 'POSTPONED', 'SUSPENDED', 'PRE', 'PRE_MATCH', 'TIMED'];
+const ACTIVE_STATUSES = ['SCHEDULED', 'TBD', 'PRE', 'PRE_MATCH', 'TIMED', 'LIVE', 'HT', '1H', '2H', 'ET', 'P', 'FT', 'FINISHED', 'AET', 'PEN'];
+const FINAL = new Set(['FT', 'FINISHED', 'AET', 'PEN', 'AWARDED']);
+const LIVE = new Set(['LIVE', 'HT', '1H', '2H', 'ET', 'P']);
+
+async function tokenValid(expected, actual) {
+  if (!expected || !actual || expected.length > 4096 || actual.length > 4096) return false;
+  const enc = new TextEncoder();
+  const [a, b] = await Promise.all([
+    crypto.subtle.digest('SHA-256', enc.encode(expected)),
+    crypto.subtle.digest('SHA-256', enc.encode(actual)),
+  ]);
+  const x = new Uint8Array(a), y = new Uint8Array(b);
+  let diff = 0;
+  for (let i = 0; i < x.length; i++) diff |= x[i] ^ y[i];
+  return diff === 0;
+}
+
+function dayKey(value) {
+  const date = new Date(value);
+  return Number.isFinite(date.getTime()) ? date.toISOString().slice(0, 10).replaceAll('-', '') : null;
+}
+
+async function mapLimit(items, limit, fn) {
+  const out = new Array(items.length);
+  let next = 0;
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (true) {
+      const index = next++;
+      if (index >= items.length) return;
+      out[index] = await fn(items[index]);
+    }
+  }));
+  return out;
+}
+
+async function fetchScoreboard(group) {
+  const code = COMPETITIONS[group.league];
+  const url = new URL(`https://site.api.espn.com/apis/site/v2/sports/soccer/${code}/scoreboard`);
+  url.searchParams.set('dates', group.day);
+  url.searchParams.set('limit', '1000');
+  const response = await fetch(url, {
+    headers: { Accept: 'application/json', 'Cache-Control': 'no-cache' },
+    signal: AbortSignal.timeout(15000),
+  });
+  if (!response.ok) throw new Error('espn_http_' + response.status);
+  const body = await response.json();
+  if (!Array.isArray(body.events) || body.events.length > 1000) throw new Error('invalid_scoreboard_payload');
+  return body.events;
+}
+
+async function fetchSummary(espnId) {
+  const url = new URL('https://site.api.espn.com/apis/site/v2/sports/soccer/all/summary');
+  url.searchParams.set('event', espnId);
+  const response = await fetch(url, {
+    headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(12000),
+  });
+  if (!response.ok) return null;
+  const text = await response.text();
+  if (text.length > 1_250_000) return null;
+  try { return normalizeLegacyEspnSummary(JSON.parse(text), espnId); } catch { return null; }
+}
+
+function database(env) {
+  if (!env.FACTSPORT_HYPERDRIVE?.connectionString) throw new Error('hyperdrive_missing');
+  return postgres(env.FACTSPORT_HYPERDRIVE.connectionString, {
+    max: 1, fetch_types: false, prepare: true, connect_timeout: 10, idle_timeout: 5,
+  });
+}
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    if (request.method !== 'POST' || url.pathname !== '/__internal/espn-live-sync') return new Response('Not found', { status: 404 });
+    const auth = request.headers.get('Authorization') || '';
+    if (!(await tokenValid(env.FACTSPORT_ESPN_SYNC_TOKEN || '', auth.startsWith('Bearer ') ? auth.slice(7) : ''))) {
+      return new Response('Not found', { status: 404 });
+    }
+    const sql = database(env);
+    try {
+      const [identity] = await sql`SELECT current_database() AS database, current_user AS role`;
+      if (identity.database !== 'factsport_v2' || identity.role !== 'factsport_v2_espn_writer') {
+        return Response.json({ ok: false, error: 'unexpected_database_identity' }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
+      }
+      const fixtures = await sql`
+        SELECT id::text, espn_id, source, league, home_team, away_team,
+          match_date, home_score, away_score, status, points_distributed,
+          match_events, stats
+        FROM public.matches
+        WHERE league = ANY(${sql.array(Object.keys(COMPETITIONS))})
+          AND match_date >= now() - interval '1 day'
+          AND match_date < now() + interval '3 days'
+          AND status = ANY(${sql.array(ACTIVE_STATUSES)})
+          AND points_distributed = false
+        ORDER BY match_date ASC
+        LIMIT 1000
+      `;
+      const grouped = new Map();
+      for (const fixture of fixtures) {
+        const day = dayKey(fixture.match_date);
+        if (!day) continue;
+        const key = fixture.league + '|' + day;
+        if (!grouped.has(key)) grouped.set(key, { league: fixture.league, day, fixtures: [] });
+        grouped.get(key).fixtures.push(fixture);
+      }
+      const groups = [...grouped.values()];
+      const fetched = await mapLimit(groups, 3, async group => {
+        try { return { group, rawEvents: await fetchScoreboard(group), error: null }; }
+        catch (error) { return { group, rawEvents: [], error: error instanceof Error ? error.message : 'espn_fetch_failed' }; }
+      });
+      const providerErrors = fetched.filter(item => item.error).map(item => ({ league: item.group.league, date: item.group.day, error: item.error }));
+      const dryRun = env.FACTSPORT_ESPN_LIVE_SYNC_WRITES_ENABLED !== '1';
+      let proposedLinks = 0, linksApplied = 0, rowsUpdated = 0, scoreUpdates = 0, detailUpdates = 0;
+      let proposedScoreUpdates = 0, proposedDetailUpdates = 0, reviewCount = 0, ignoredCount = 0;
+      for (const result of fetched) {
+        if (result.error) continue;
+        const { group, rawEvents } = result;
+        const plan = planEspnFixtureLinks(group.fixtures, rawEvents, group.league);
+        const eventsById = new Map(plan.events.map(event => [event.espn_id, event]));
+        const linkedFixtures = new Map(group.fixtures.filter(f => f.espn_id).map(f => [String(f.espn_id), f]));
+        proposedLinks += plan.links.length;
+        for (const proposal of plan.links) {
+          const alreadyUsed = await sql`
+            SELECT id::text FROM public.matches
+            WHERE espn_id = ${proposal.event.espn_id} AND id <> ${proposal.fixture.id}
+            LIMIT 1
+          `;
+          if (alreadyUsed.length) { reviewCount++; continue; }
+          if (dryRun) continue;
+          const changed = await sql`
+            UPDATE public.matches SET espn_id = ${proposal.event.espn_id}, updated_at = now()
+            WHERE id = ${proposal.fixture.id} AND espn_id IS NULL
+              AND source = 'football-data' AND points_distributed = false
+              AND status = ANY(${sql.array(SCHEDULE_STATUSES)})
+            RETURNING id::text
+          `;
+          if (changed.length === 1) {
+            linksApplied++;
+            linkedFixtures.set(proposal.event.espn_id, { ...proposal.fixture, espn_id: proposal.event.espn_id });
+          }
+        }
+        for (const [espnId, match] of linkedFixtures) {
+          const event = eventsById.get(espnId);
+          if (!event) continue;
+          const decision = decideEspnLiveUpdate(match, event);
+          if (decision.action === 'review') { reviewCount++; continue; }
+          const changes = decision.action === 'apply' ? { ...decision.changes } : {};
+          if (decision.action === 'ignore' && decision.reason !== 'already-in-sync') ignoredCount++;
+          let summary = null;
+          if (['LIVE', 'HT'].includes(event.status)) summary = await fetchSummary(espnId);
+          if (summary && ['LIVE', 'HT'].includes(summary.status)) {
+            if (!FINAL.has(String(match.status || '').toUpperCase())) {
+              if (Number.isSafeInteger(summary.home_score) && Number.isSafeInteger(summary.away_score)) {
+                changes.home_score = summary.home_score;
+                changes.away_score = summary.away_score;
+              }
+              if (LIVE.has(String(summary.status).toUpperCase())) changes.status = summary.status;
+            }
+          }
+          const detailsChanged = summary && (
+            JSON.stringify(summary.match_events || []) !== JSON.stringify(match.match_events || []) ||
+            JSON.stringify(summary.stats || {}) !== JSON.stringify(match.stats || {})
+          );
+          if (detailsChanged) {
+            changes.match_events = summary.match_events || [];
+            changes.stats = summary.stats || {};
+          }
+          if (!Object.keys(changes).length) continue;
+          const hasScoreChange = Boolean(changes.status || changes.home_score !== undefined || changes.away_score !== undefined);
+          proposedScoreUpdates += Number(hasScoreChange);
+          proposedDetailUpdates += Number(Boolean(detailsChanged));
+          if (!dryRun) {
+            const saved = await sql`
+              UPDATE public.matches SET
+                status = COALESCE(${changes.status ?? null}, status),
+                home_score = COALESCE(${changes.home_score ?? null}, home_score),
+                away_score = COALESCE(${changes.away_score ?? null}, away_score),
+                match_events = COALESCE(${changes.match_events ? sql.json(changes.match_events) : null}, match_events),
+                stats = COALESCE(${changes.stats ? sql.json(changes.stats) : null}, stats),
+                source_updated_at = now(), updated_at = now(), version = version + 1
+              WHERE id = ${match.id} AND espn_id = ${espnId} AND points_distributed = false
+              RETURNING id::text
+            `;
+            if (saved.length) {
+              rowsUpdated += saved.length;
+              scoreUpdates += Number(hasScoreChange);
+              detailUpdates += Number(Boolean(detailsChanged));
+            }
+          }
+        }
+      }
+      return Response.json({ ok: providerErrors.length === 0,
+        dryRun, writesPerformed: dryRun ? 0 : linksApplied + rowsUpdated,
+        database: 'factsport_v2', role: 'factsport_v2_espn_writer',
+        competitionsChecked: groups.length, fixturesScanned: fixtures.length,
+        proposedLinks, linksApplied, scoreUpdates, detailUpdates,
+        proposedScoreUpdates, proposedDetailUpdates, reviewCount, ignoredCount,
+        providerErrors }, { status: providerErrors.length ? 503 : 200, headers: { 'Cache-Control': 'no-store' } });
+    } catch (error) {
+      const code = error && typeof error === 'object' && 'code' in error ? String(error.code) : '';
+      return Response.json({ ok: false, error: 'espn_live_sync_failed',
+        sqlState: /^[A-Z0-9]{5}$/.test(code) ? code : 'none' }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
+    } finally { await sql.end(); }
+  },
+};
