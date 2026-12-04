@@ -94,13 +94,28 @@ jobs:
           # AFCON currently returns provider HTTP 400 and is kept for ESPN coverage.
           # Intentionally separate requests and no ESPN/live updates.
           for competition in PD BL1 SA FL1 CL EC WC CLI; do
-            HTTP="$(curl -sS --max-time 120 -o /tmp/factsport-import-response.json \
-              -w '%{http_code}' -X POST \
-              -H "Authorization: Bearer $FACTSPORT_SYNC_TOKEN" \
-              "$BASE/schedule-sync?competition=$competition")"
-            if [ "$HTTP" = 200 ] &&
-               jq -e '.ok == true and .competition == "'$competition'" and .skipLiveAndFinished == true' \
-                 /tmp/factsport-import-response.json >/dev/null 2>&1; then
+            imported=false
+            for attempt in 1 2 3 4 5; do
+              HTTP="$(curl -sS --max-time 120 -o /tmp/factsport-import-response.json \
+                -w '%{http_code}' -X POST \
+                -H "Authorization: Bearer $FACTSPORT_SYNC_TOKEN" \
+                "$BASE/schedule-sync?competition=$competition")"
+              if [ "$HTTP" = 200 ] &&
+                 jq -e '.ok == true and .competition == "'$competition'" and .skipLiveAndFinished == true' \
+                   /tmp/factsport-import-response.json >/dev/null 2>&1; then
+                imported=true
+                break
+              fi
+              BODY="$(head -c 80 /tmp/factsport-import-response.json 2>/dev/null || true)"
+              if { [ "$HTTP" = 404 ] && [[ "$BODY" == *"error code: 1042"* ]]; } ||
+                 { [ "$HTTP" = 500 ] && [[ "$BODY" == *"error code: 1101"* ]]; }; then
+                echo "Transient Cloudflare Worker response for $competition (HTTP $HTTP); retry $attempt of 5."
+                sleep 5
+              else
+                break
+              fi
+            done
+            if [ "$imported" = true ]; then
               ELIGIBLE="$(jq -r '.eligible' /tmp/factsport-import-response.json)"
               APPLIED="$(jq -r '.applied' /tmp/factsport-import-response.json)"
               echo "$competition: $ELIGIBLE eligible, $APPLIED inserted/updated" | tee -a "$GITHUB_STEP_SUMMARY"

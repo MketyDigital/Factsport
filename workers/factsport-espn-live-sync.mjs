@@ -83,8 +83,7 @@ function database(env) {
   });
 }
 
-export default {
-  async fetch(request, env) {
+async function handleRequest(request, env) {
     const url = new URL(request.url);
     if (request.method !== 'POST' || url.pathname !== '/__internal/espn-live-sync') return new Response('Not found', { status: 404 });
     const auth = request.headers.get('Authorization') || '';
@@ -222,6 +221,20 @@ export default {
       if (sql) {
         try { await sql.end(); } catch { /* retain the handler result */ }
       }
+    }
+}
+
+export default {
+  async fetch(request, env) {
+    try {
+      return await handleRequest(request, env);
+    } catch (error) {
+      const name = error && typeof error === 'object' && 'name' in error ? String(error.name) : 'UnknownError';
+      const code = error && typeof error === 'object' && 'code' in error ? String(error.code) : '';
+      console.error('Factsport ESPN handler escaped guarded path', name,
+        /^[A-Z0-9]{5}$/.test(code) ? code : 'no_sqlstate');
+      return Response.json({ ok: false, error: 'espn_live_sync_unhandled' },
+        { status: 503, headers: { 'Cache-Control': 'no-store' } });
     }
   },
 };
