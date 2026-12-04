@@ -333,4 +333,7 @@ These are verified file reads but NOT yet a complete file-by-file code audit.
 
 ## M129 — Team-filtered match query diagnosis (2026-12-04)
 - Protected staging's read-only runtime probe isolated the `/matches?team=Arsenal` HTTP 500 to `team_matches_window_query`; the match-detail and general match-list probes passed. The error had no PostgreSQL SQLSTATE, and the earlier explicit `text[]` cast did not resolve it.
-- Replaced `ILIKE ANY` array binding with individually bound, validated alias predicates. The focused Media cutover tests and TypeScript check pass locally. Exact-head staging still needs to confirm the query and reach the existing mobile/desktop keyboard audit. No production service or route changed.
+- Replaced `ILIKE ANY` array binding with individually bound, validated alias predicates. Exact head `148fd2e85b42336cf0cadebf5574a2d197cbefde` passed isolated verification and native Cloudflare build. Protected staging confirmed the query and optional form read (10 matches, 0 form entries); `/matches?team=Arsenal` returned 200 and keyboard checks passed at 375px and 1440px. Its visual audit then found low contrast in the team date headers and an unnamed clear-filter icon link. No production service or route changed.
+
+## M130 — Team match filter accessibility findings (2026-12-04)
+- Increased team date header contrast and gave the clear-filter link an accessible name while hiding its decorative X from assistive technology. Added source regression assertions. Focused tests and TypeScript pass locally; exact-head staging must confirm zero serious findings and rerun the team-filter keyboard checks. No production change.

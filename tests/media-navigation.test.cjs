@@ -36,3 +36,9 @@ test('private Prediction hostname gets its own root and does not query Media hom
 test('match browser back control has an accessible name', () => {
   assert.match(matches, /<Link href="\/" aria-label="Back to FactSport home"[^>]*><ChevronLeft[^>]*aria-hidden="true"/);
 });
+
+test('team match filter clear control is named and date headers meet contrast threshold', () => {
+  const matchesClient = read('app/components/MatchesClientView.tsx');
+  assert.match(matchesClient, /href="\/matches" aria-label="Clear team filter"[^>]*><X[^>]*aria-hidden="true"/);
+  assert.match(matchesClient, /text-slate-600 uppercase tracking-widest">\{dateKey\}/);
+});
