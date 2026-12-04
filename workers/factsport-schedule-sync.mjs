@@ -41,7 +41,7 @@ const worker = {
     if (!env.FACTSPORT_SYNC_TOKEN || !env.FACTSPORT_FOOTBALL_DATA_KEY) {
       throw new Error('Factsport schedule Worker secrets missing');
     }
-    const competitions = ['PL', 'PD', 'BL1', 'SA', 'FL1', 'CL'];
+    const competitions = ['PL', 'PD', 'BL1', 'SA', 'FL1', 'CL', 'EC', 'WC', 'CLI', 'AFCON'];
     for (let i = 0; i < competitions.length; i++) {
       const code = competitions[i];
       const request = new Request(
