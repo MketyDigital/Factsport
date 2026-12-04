@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { env } from 'cloudflare:workers';
 import { getFactsportEditorialPostgresReadiness, withFactsportPostgres } from '@/lib/adapters/postgres-client';
-import { getPostgresMatchById, getPostgresMatchPlaybackById, getPostgresTeamForm } from '@/lib/adapters/postgres-matches';
+import { getPostgresMatchById, getPostgresMatchPlaybackById, getPostgresTeamForm, listPostgresMatchesWindow } from '@/lib/adapters/postgres-matches';
 import { getExternalData } from '@/app/lib/matchService';
 
 export const runtime = 'edge';
@@ -161,12 +161,50 @@ export async function GET() {
           : 'query_failed',
       };
     }
+    // Reproduce the exact team-filtered page read under the staging reader
+    // role. Return counts and sanitized failure classes only, never match rows.
+    let teamMatchesProbe: Record<string, unknown> = { ready: false };
+    try {
+      const from = new Date();
+      const to = new Date();
+      from.setMonth(from.getMonth() - 2);
+      to.setMonth(to.getMonth() + 2);
+      phase = 'team_matches_window_query';
+      const matches = await listPostgresMatchesWindow({
+        from: from.toISOString(), to: to.toISOString(), teamFilter: 'Arsenal',
+      });
+      phase = 'team_matches_form_query';
+      let formCount = 0;
+      try {
+        formCount = (await getPostgresTeamForm('Arsenal')).length;
+      } catch (cause: unknown) {
+        const rawCode = cause && typeof cause === 'object' && 'code' in cause
+          ? String((cause as { code?: unknown }).code || '') : '';
+        teamMatchesProbe = {
+          ready: false, phase,
+          matchCount: matches.length,
+          sqlState: /^[A-Z0-9]{5}$/.test(rawCode) ? rawCode : 'none',
+          errorClass: cause instanceof Error ? cause.name : 'Unknown',
+        };
+      }
+      if (!teamMatchesProbe.phase) {
+        teamMatchesProbe = { ready: true, matchCount: matches.length, formCount };
+      }
+    } catch (cause: unknown) {
+      const rawCode = cause && typeof cause === 'object' && 'code' in cause
+        ? String((cause as { code?: unknown }).code || '') : '';
+      teamMatchesProbe = {
+        ready: false, phase,
+        sqlState: /^[A-Z0-9]{5}$/.test(rawCode) ? rawCode : 'none',
+        errorClass: cause instanceof Error ? cause.name : 'Unknown',
+      };
+    }
     const editorialRuntime = await getFactsportEditorialPostgresReadiness();
     const ok = inventory.targetDatabaseMatches && inventory.tlsEnabled;
     const error = !ok
       ? inventory.targetDatabaseMatches ? 'tls_not_verified' : 'unexpected_database'
       : undefined;
-    return NextResponse.json({ ...inventory, matchDetailRuntimeProbe, editorialRuntime, ok, error }, {
+    return NextResponse.json({ ...inventory, matchDetailRuntimeProbe, teamMatchesProbe, editorialRuntime, ok, error }, {
       status: ok ? 200 : 503,
       headers: { 'Cache-Control': 'no-store' },
     });

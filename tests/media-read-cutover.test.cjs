@@ -72,12 +72,17 @@ test('protected staging preflight verifies every grant needed by PostgreSQL matc
   assert.match(preflight, /getPostgresMatchById/);
   assert.match(preflight, /getPostgresMatchPlaybackById/);
   assert.match(preflight, /getPostgresTeamForm/);
+  assert.match(preflight, /teamMatchesProbe/);
+  assert.match(preflight, /teamFilter: 'Arsenal'/);
+  assert.match(preflight, /matchCount: matches\.length/);
+  assert.match(preflight, /formCount/);
   assert.match(preflight, /getExternalData/);
   const workflow = read('.github/workflows/v2-app-staging.yml');
   assert.match(workflow, /\.matchDetailReader\.ready == true and \.matchDetailRuntimeProbe\.ready == true/);
   assert.match(workflow, /DB_PREFLIGHT_READY=false[\s\S]*for attempt in 1 2 3 4 5/);
   assert.match(workflow, /Authorized staging database preflight \$attempt/);
   assert.match(workflow, /DB_PREFLIGHT_READY/);
+  assert.match(workflow, /matchDetailRuntimeProbe,teamMatchesProbe,competitionReadModel/);
 });
 
 test('public Media match API strips Prediction output and bounds team-form reads to recent matches', () => {
