@@ -91,7 +91,23 @@ export async function GET() {
           min(match_date) AS earliest_match_date,
           max(match_date) AS latest_match_date,
           max(source_updated_at) AS latest_source_updated_at,
-          extract(epoch FROM (now() - max(source_updated_at)))::integer AS latest_source_age_seconds
+          extract(epoch FROM (now() - max(source_updated_at)))::integer AS latest_source_age_seconds,
+          (
+            SELECT coalesce(json_agg(json_build_object('status', status, 'matches', match_count) ORDER BY match_count DESC), '[]'::json)
+            FROM (
+              SELECT coalesce(nullif(btrim(status), ''), '(blank)') AS status, count(*)::integer AS match_count
+              FROM public.matches
+              GROUP BY 1
+            ) AS status_counts
+          ) AS status_counts,
+          (
+            SELECT coalesce(json_agg(json_build_object('competition', competition, 'matches', match_count) ORDER BY match_count DESC), '[]'::json)
+            FROM (
+              SELECT coalesce(nullif(btrim(league), ''), '(blank)') AS competition, count(*)::integer AS match_count
+              FROM public.matches
+              GROUP BY 1
+            ) AS competition_counts
+          ) AS competition_counts
         FROM public.matches
       `;
       phase = 'migration_tracking_inventory';
