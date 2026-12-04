@@ -78,12 +78,16 @@ test('ESPN worker has no Cron and fails closed to dry-run until an explicit writ
 test('Logic Apps sports sync is disabled by default and keeps bearer inputs and outputs secure', () => {
   const template = JSON.parse(readFileSync(new URL('../infra/azure/logic-app-media-sports-sync-staging.json', import.meta.url), 'utf8'));
   const workflow = template.resources[0].properties.definition;
-  const ifAction = workflow.actions.Schedule_refresh_due;
+  const actions = workflow.actions;
   assert.equal(template.parameters.enabled.defaultValue, false);
   assert.equal(workflow.triggers.EveryMinute.recurrence.interval, 1);
-  assert.match(ifAction.expression, /'00'/);
-  assert.equal(ifAction.actions.Refresh_FD_competitions.operationOptions, 'Sequential');
-  assert.equal(ifAction.actions.Refresh_FD_competitions.foreach.length, 10);
-  assert.deepEqual(ifAction.actions.Run_ESPN_live_sync_after_schedule.runtimeConfiguration.secureData.properties, ['inputs', 'outputs']);
-  assert.deepEqual(ifAction.else.actions.Run_ESPN_live_sync.runtimeConfiguration.secureData.properties, ['inputs', 'outputs']);
+  assert.match(actions.Schedule_refresh_due.expression, /'00'/);
+  assert.equal(actions.Schedule_refresh_due.actions.Refresh_FD_competitions.operationOptions, 'Sequential');
+  assert.equal(actions.Schedule_refresh_due.actions.Refresh_FD_competitions.foreach.length, 10);
+  assert.match(actions.Competition_snapshots_due.expression, /'04'/);
+  assert.match(actions.Competition_snapshots_due.expression, /'16'/);
+  assert.deepEqual(actions.Competition_snapshots_due.actions.Refresh_competition_snapshots.runtimeConfiguration.secureData.properties, ['inputs', 'outputs']);
+  assert.deepEqual(actions.Run_ESPN_live_sync.runtimeConfiguration.secureData.properties, ['inputs', 'outputs']);
+  assert.deepEqual(actions.Run_ESPN_live_sync.runAfter, { Competition_snapshots_due: ['Succeeded'] });
+  assert.equal(workflow.parameters.competitionSyncToken.type, 'SecureString');
 });
