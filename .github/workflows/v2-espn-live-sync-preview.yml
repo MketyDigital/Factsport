@@ -87,6 +87,12 @@ jobs:
           DOMAIN="$(jq -r '.result.subdomain // empty' /tmp/factsport-worker-domain.json)"
           [ -n "$DOMAIN" ] || { echo "::error::Workers subdomain is missing"; exit 1; }
           URL="https://factsport-v2-espn-live-sync.$DOMAIN.workers.dev/__internal/espn-live-sync"
+          npx --yes wrangler@4 tail factsport-v2-espn-live-sync --format json --status error \
+            > /tmp/factsport-espn-worker-tail.jsonl 2>&1 &
+          TAIL_PID=$!
+          trap 'kill "$TAIL_PID" 2>/dev/null || true; wait "$TAIL_PID" 2>/dev/null || true' EXIT
+          # Cloudflare may briefly return 1042 immediately after secret creation.
+          sleep 10
           READY=false
           for attempt in 1 2 3 4 5 6 7 8; do
             STATUS="$(curl -sS --max-time 120 -o /tmp/factsport-espn-live-preview.json -w '%{http_code}' \
@@ -105,6 +111,16 @@ jobs:
               }
             sleep 4
           done
+          node <<'NODE'
+          const fs = require('node:fs');
+          for (const line of fs.readFileSync('/tmp/factsport-espn-worker-tail.jsonl', 'utf8').split('\n')) {
+            try {
+              const row = JSON.parse(line);
+              const exceptions = (row.exceptions || []).map(({ name, message, stack }) => ({ name, message, stack }));
+              if (exceptions.length) console.log('ESPN Worker exception:', JSON.stringify(exceptions));
+            } catch { /* Wrangler tail status or non-JSON diagnostics. */ }
+          }
+          NODE
           [ "$READY" = true ] || { echo "::error::Protected dry-run ESPN sync did not pass"; exit 1; }
           jq -r '"Database: \(.database)/\(.role); competitions: \(.competitionsChecked); fixtures: \(.fixturesScanned); proposed links: \(.proposedLinks); proposed score/status updates: \(.proposedScoreUpdates); proposed detail updates: \(.proposedDetailUpdates); review: \(.reviewCount); writes: \(.writesPerformed)"' \
             /tmp/factsport-espn-live-preview.json | tee -a "$GITHUB_STEP_SUMMARY"
