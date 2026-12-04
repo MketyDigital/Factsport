@@ -48,14 +48,13 @@ async function fetchScoreboard(group) {
   const code = COMPETITIONS[group.league];
   const url = new URL(`https://site.api.espn.com/apis/site/v2/sports/soccer/${code}/scoreboard`);
   url.searchParams.set('dates', group.day);
-  url.searchParams.set('limit', '1000');
   const response = await fetch(url, {
     headers: { Accept: 'application/json', 'Cache-Control': 'no-cache' },
     signal: AbortSignal.timeout(15000),
   });
   if (!response.ok) throw new Error('espn_http_' + response.status);
   const body = await response.json();
-  if (!Array.isArray(body.events) || body.events.length > 1000) throw new Error('invalid_scoreboard_payload');
+  if (!Array.isArray(body.events)) throw new Error('invalid_scoreboard_payload');
   return body.events;
 }
 
