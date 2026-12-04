@@ -94,13 +94,19 @@ jobs:
             jq -r '.result.subdomain // empty')"
           [ -n "$DOMAIN" ] || { echo "::error::Workers subdomain is missing"; exit 1; }
           URL="https://factsport-v2-espn-cup-fixture-sync.$DOMAIN.workers.dev/__internal/espn-cup-fixtures"
+          YEAR="$(date -u +%Y)"
+          DATA="$(printf '{\"dryRun\":true,\"calendarYear\":%s}' "$YEAR")"
+          npx --yes wrangler@4 tail factsport-v2-espn-cup-fixture-sync --format json --status error \
+            > /tmp/factsport-espn-cup-worker-tail.jsonl 2>&1 &
+          TAIL_PID=$!
+          trap 'kill "$TAIL_PID" 2>/dev/null || true; wait "$TAIL_PID" 2>/dev/null || true' EXIT
           sleep 10
           READY=false
           for attempt in 1 2 3 4 5 6 7 8; do
             STATUS="$(curl -sS --max-time 180 -o /tmp/factsport-espn-cup-preview.json -w '%{http_code}' \
               -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
-              --data '{"dryRun":true}' "$URL" || true)"
-            if [ "$STATUS" = 200 ] && jq -e '.ok == true and .dryRun == true and .writesPerformed == 0' \
+              --data "$DATA" "$URL" || true)"
+            if [ "$STATUS" = 200 ] && jq -e '.ok == true and .dryRun == true and .writesPerformed == 0 and (.calendarYearsChecked | length) == 1' \
               /tmp/factsport-espn-cup-preview.json >/dev/null 2>&1; then READY=true; break; fi
             echo "ESPN cup fixture preview attempt $attempt: HTTP $STATUS"
             jq '{ok,error,database,role,dryRun,competitionsChecked,fixturesScanned,plannedInserts,matchedExisting,alreadyLinked,ambiguous,providerErrors}' \
@@ -109,8 +115,12 @@ jobs:
             if { [ "$STATUS" = 404 ] && [[ "$RESPONSE" == *"error code: 1042"* ]]; } ||
                { [ "$STATUS" = 500 ] && [[ "$RESPONSE" == *"error code: 1101"* ]]; }; then sleep 5; else break; fi
           done
+          if [ -s /tmp/factsport-espn-cup-worker-tail.jsonl ]; then
+            echo "Sanitized ESPN cup Worker error tail:"
+            grep -iE 'exception|error|stack|tail.*connected' /tmp/factsport-espn-cup-worker-tail.jsonl | head -n 20 | cut -c1-1200 || true
+          fi
           [ "$READY" = true ] || { echo "::error::ESPN cup fixture preview did not pass"; exit 1; }
-          jq -r '"Database: \(.database)/\(.role); competitions checked: \(.competitionsChecked); existing fixtures scanned: \(.fixturesScanned); unmatched scheduled ESPN rows proposed: \(.plannedInserts); matched to FD: \(.matchedExisting); ambiguous held: \(.ambiguous); writes: \(.writesPerformed)"' \
+          jq -r '"Database: \(.database)/\(.role); calendar years: \(.calendarYearsChecked|join(",")); competitions checked: \(.competitionsChecked); existing fixtures scanned: \(.fixturesScanned); unmatched scheduled ESPN rows proposed: \(.plannedInserts); matched to FD: \(.matchedExisting); ambiguous held: \(.ambiguous); writes: \(.writesPerformed)"' \
             /tmp/factsport-espn-cup-preview.json | tee -a "$GITHUB_STEP_SUMMARY"
           echo "Date window: UTC -3 to +35 days. Dry-run only; no matches were inserted or updated." >> "$GITHUB_STEP_SUMMARY"
       - name: Delete temporary ESPN cup fixture Worker
