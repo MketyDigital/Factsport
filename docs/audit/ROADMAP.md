@@ -337,3 +337,7 @@ These are verified file reads but NOT yet a complete file-by-file code audit.
 
 ## M130 — Team match filter accessibility findings (2026-12-04)
 - Increased team date header contrast and gave the clear-filter link an accessible name while hiding its decorative X from assistive technology. Added source regression assertions. Focused tests and TypeScript pass locally; exact-head staging must confirm zero serious findings and rerun the team-filter keyboard checks. No production change.
+
+## M131 — Wait for team tab hydration in staging audit (2026-12-04)
+- The M130 exact-head browser audit stopped at 375px because the team Fixtures/Results tablist was not yet present after a fixed 900ms delay. The 320px capture showed the controls, and earlier staging had passed the same 375px keyboard path, pointing to a client-hydration race in the audit.
+- The audit now waits up to five seconds for the named team tablist and scopes its keyboard controls to that list. This improves test reliability; the updated exact-head staging run must still verify the accessibility fixes and keyboard interaction. No production change.
