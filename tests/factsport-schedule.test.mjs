@@ -41,3 +41,10 @@ test('validates logo urls and preserves postponed schedule status', () => {
   assert.equal(x.status, 'POSTPONED');
   assert.equal(x.home_logo, null);
 });
+test('accepts the legacy international competitions in the bounded schedule feed', () => {
+  for (const league of ['Euros', 'World Cup', 'Copa America', 'AFCON']) {
+    const normalized = normalizeFactsportSchedule(base, league, now);
+    assert.equal(normalized.league, league);
+    assert.equal('home_score' in normalized, false);
+  }
+});
