@@ -59,6 +59,21 @@ jobs:
           npm ci --ignore-scripts --no-audit --no-fund
           node --test tests/factsport-espn-cup-fixtures.test.mjs tests/factsport-espn-live-sync.test.mjs
           node --check workers/factsport-espn-cup-fixture-sync.mjs
+      - name: Compare ESPN scoreboard requests from the GitHub runner
+        shell: bash
+        run: |
+          set -euo pipefail
+          today="$(date -u +%Y%m%d)"
+          tomorrow="$(date -u -d '+1 day' +%Y%m%d)"
+          range_start="$(date -u -d '-3 days' +%Y%m%d)"
+          range_end="$(date -u -d '+35 days' +%Y%m%d)"
+          for query in "dates=$today" "dates=$today-$tomorrow" "dates=$range_start-$range_end"; do
+            url="https://site.api.espn.com/apis/site/v2/sports/soccer/eng.fa/scoreboard?$query"
+            status="$(curl -sS --max-time 30 -o /tmp/espn-runner-probe.json -w '%{http_code}' "$url" || true)"
+            summary="$(jq -c '{events:(.events|length),code,message}' /tmp/espn-runner-probe.json 2>/dev/null || head -c 180 /tmp/espn-runner-probe.json 2>/dev/null || true)"
+            echo "ESPN runner probe $query: HTTP $status $summary"
+            echo "- ESPN runner probe `$query`: HTTP $status — `$summary`" >> "$GITHUB_STEP_SUMMARY"
+          done
       - name: Deploy temporary ESPN-only fixture Worker with writes disabled
         id: deploy
         run: npx --yes wrangler@4 deploy --config wrangler.factsport-espn-cup-fixture-sync.jsonc
