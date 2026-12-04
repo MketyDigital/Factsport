@@ -80,10 +80,11 @@ test('Logic Apps sports sync is disabled by default and keeps bearer inputs and 
   const workflow = template.resources[0].properties.definition;
   const actions = workflow.actions;
   assert.equal(template.parameters.enabled.defaultValue, false);
+  assert.match(template.parameters.enabled.metadata.description, /both Cloudflare schedule and competition snapshot Crons are retired/);
   assert.equal(workflow.triggers.EveryMinute.recurrence.interval, 1);
   assert.match(actions.Schedule_refresh_due.expression, /'00'/);
   assert.equal(actions.Schedule_refresh_due.actions.Refresh_FD_competitions.operationOptions, 'Sequential');
-  assert.equal(actions.Schedule_refresh_due.actions.Refresh_FD_competitions.foreach.length, 10);
+  assert.equal(actions.Schedule_refresh_due.actions.Refresh_FD_competitions.foreach.length, 9);
   assert.match(actions.Competition_snapshots_due.expression, /'04'/);
   assert.match(actions.Competition_snapshots_due.expression, /'16'/);
   assert.deepEqual(actions.Competition_snapshots_due.actions.Refresh_competition_snapshots.runtimeConfiguration.secureData.properties, ['inputs', 'outputs']);

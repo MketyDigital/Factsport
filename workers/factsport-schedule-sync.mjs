@@ -5,7 +5,7 @@
  */
 import postgres from 'postgres';
 import { normalizeFactsportSchedule, factsportDateWindow,
-  FACTSPORT_COMPETITIONS } from '../lib/ingestion/factsport-schedule.mjs';
+  FACTSPORT_COMPETITIONS, FACTSPORT_FD_SCHEDULE_CODES } from '../lib/ingestion/factsport-schedule.mjs';
 
 async function authorized(request, token) {
   const raw = request.headers.get('Authorization') || '';
@@ -41,7 +41,7 @@ const worker = {
     if (!env.FACTSPORT_SYNC_TOKEN || !env.FACTSPORT_FOOTBALL_DATA_KEY) {
       throw new Error('Factsport schedule Worker secrets missing');
     }
-    const competitions = ['PL', 'PD', 'BL1', 'SA', 'FL1', 'CL', 'EC', 'WC', 'CLI', 'AFCON'];
+    const competitions = FACTSPORT_FD_SCHEDULE_CODES;
     for (let i = 0; i < competitions.length; i++) {
       const code = competitions[i];
       const request = new Request(
@@ -108,7 +108,7 @@ const worker = {
         return new Response('Not found', { status: 404 });
       }
       const code = route.searchParams.get('competition');
-      if (!Object.hasOwn(FACTSPORT_COMPETITIONS, code || '')) {
+      if (!FACTSPORT_FD_SCHEDULE_CODES.includes(code || '')) {
         return Response.json({ ok: false, error: 'unsupported_competition' }, { status: 400 });
       }
       const league = FACTSPORT_COMPETITIONS[code];

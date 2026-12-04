@@ -1,8 +1,8 @@
 # ESPN live-score parity preview — read-only v2 step
 
-**Branch:** `refactor/factsport-v2` only. **Status:** read-only parity preview plus a separate writer implementation; preview Worker is not deployed, and writer changes remain dry-run by default.
+**Branch:** `refactor/factsport-v2` only. **Status:** read-only parity preview plus a separate writer implementation; the writer was deployed temporarily with writes disabled, but its protected preview failed with Cloudflare 1101 and remains unaccepted.
 
-**2026-12-04 update:** `workers/factsport-espn-live-sync.mjs` now reads linked fixtures through the dedicated ESPN writer Hyperdrive, applies ESPN status/score updates only for exact linked event IDs, and records rich ESPN match events and stats when available. Final-score disagreements are held for review; missing scores stay null; final states cannot regress. The Worker has no Cron, and its write gate is off unless `FACTSPORT_ESPN_LIVE_SYNC_WRITES_ENABLED=1` is explicitly provisioned. An ephemeral CI preview workflow is prepared to deploy it with writes disabled. It has not yet been deployed or run against staging.
+**2026-12-04 update:** `workers/factsport-espn-live-sync.mjs` now reads linked fixtures through the dedicated ESPN writer Hyperdrive, applies ESPN status/score updates only for exact linked event IDs, and records rich ESPN match events and stats when available. Final-score disagreements are held for review; missing scores stay null; final states cannot regress. The Worker has no Cron, and its write gate is off unless `FACTSPORT_ESPN_LIVE_SYNC_WRITES_ENABLED=1` is explicitly provisioned. An ephemeral CI preview deployed it with writes disabled; its first protected request failed with Cloudflare 1101 after two transient 1042 propagation responses. No database writes occurred; see M136 for the repair and rerun.
 
 ## Scope
 

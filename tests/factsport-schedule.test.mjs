@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { normalizeFactsportSchedule, factsportDateWindow } from '../lib/ingestion/factsport-schedule.mjs';
+import { normalizeFactsportSchedule, factsportDateWindow,
+  FACTSPORT_FD_SCHEDULE_CODES } from '../lib/ingestion/factsport-schedule.mjs';
 
 const now = new Date('2026-11-03T00:00:00Z');
 const base = {
@@ -47,4 +48,9 @@ test('accepts the legacy international competitions in the bounded schedule feed
     assert.equal(normalized.league, league);
     assert.equal('home_score' in normalized, false);
   }
+});
+test('keeps AFCON available for ESPN mapping but out of rejected football-data requests', () => {
+  assert.equal(FACTSPORT_FD_SCHEDULE_CODES.includes('AFCON'), false);
+  assert.equal(FACTSPORT_FD_SCHEDULE_CODES.length, 9);
+  assert.equal(normalizeFactsportSchedule(base, 'AFCON', now).league, 'AFCON');
 });

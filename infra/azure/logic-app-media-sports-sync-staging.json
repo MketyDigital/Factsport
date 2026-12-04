@@ -10,7 +10,7 @@
     "scheduleToken": { "type": "secureString", "metadata": { "description": "FACTSPORT_SYNC_TOKEN for the schedule worker. Keep it out of source control." } },
     "espnSyncToken": { "type": "secureString", "metadata": { "description": "FACTSPORT_ESPN_SYNC_TOKEN for the ESPN writer. Keep it out of source control." } },
     "competitionSyncToken": { "type": "secureString", "metadata": { "description": "FACTSPORT_COMPETITION_SYNC_TOKEN for the competition snapshot worker. Keep it out of source control." } },
-    "enabled": { "type": "bool", "defaultValue": false, "metadata": { "description": "Remain false until staging data and each writer are accepted and the Cloudflare schedule Cron is retired." } }
+    "enabled": { "type": "bool", "defaultValue": false, "metadata": { "description": "Remain false until staging data and every writer are accepted and both Cloudflare schedule and competition snapshot Crons are retired." } }
   },
   "resources": [
     {
@@ -51,7 +51,7 @@
               "actions": {
                 "Refresh_FD_competitions": {
                   "type": "Foreach",
-                  "foreach": ["PL", "PD", "BL1", "SA", "FL1", "CL", "EC", "WC", "CLI", "AFCON"],
+                  "foreach": ["PL", "PD", "BL1", "SA", "FL1", "CL", "EC", "WC", "CLI"],
                   "operationOptions": "Sequential",
                   "actions": {
                     "Import_schedule": {

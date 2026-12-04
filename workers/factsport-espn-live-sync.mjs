@@ -91,8 +91,9 @@ export default {
     if (!(await tokenValid(env.FACTSPORT_ESPN_SYNC_TOKEN || '', auth.startsWith('Bearer ') ? auth.slice(7) : ''))) {
       return new Response('Not found', { status: 404 });
     }
-    const sql = database(env);
+    let sql;
     try {
+      sql = database(env);
       const [identity] = await sql`SELECT current_database() AS database, current_user AS role`;
       if (identity.database !== 'factsport_v2' || identity.role !== 'factsport_v2_espn_writer') {
         return Response.json({ ok: false, error: 'unexpected_database_identity' }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
@@ -215,6 +216,12 @@ export default {
       const code = error && typeof error === 'object' && 'code' in error ? String(error.code) : '';
       return Response.json({ ok: false, error: 'espn_live_sync_failed',
         sqlState: /^[A-Z0-9]{5}$/.test(code) ? code : 'none' }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
-    } finally { await sql.end(); }
+    } finally {
+      // A close error must not replace the sanitized handler response with a
+      // Cloudflare 1101 runtime exception.
+      if (sql) {
+        try { await sql.end(); } catch { /* retain the handler result */ }
+      }
+    }
   },
 };

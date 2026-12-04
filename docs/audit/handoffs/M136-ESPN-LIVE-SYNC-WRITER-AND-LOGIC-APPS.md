@@ -2,7 +2,7 @@
 
 Date: 2026-12-04  
 Branch: `refactor/factsport-v2`  
-Status: source implementation and local verification complete; staging Worker preview, score writes, and Logic App deployment are pending.
+Status: source and local checks complete; staging schedule import has been exercised; ESPN writer dry-run still fails and no ESPN database writes or Logic App deployment have occurred.
 
 ## Implemented
 
@@ -10,8 +10,8 @@ Status: source implementation and local verification complete; staging Worker pr
 - The writer has no Cloudflare Cron. It is POST-only and requires a bearer token. It defaults to `dryRun=true`; SQL writes occur only when the Cloudflare secret `FACTSPORT_ESPN_LIVE_SYNC_WRITES_ENABLED` is explicitly set to `1`.
 - Match links are proposed only for the same competition, exact normalized home/away order and a kickoff within three hours. The worker excludes ambiguous or cross-reused event IDs and uses conditional updates that leave the canonical V2 match ID and prediction references intact.
 - Linked ESPN events provide preferred status and score values, plus parsed match events and stats. Missing scores remain unknown. A finished event without a complete score is ignored; a conflicting score on an already-final match is reported for review; a final match cannot regress to live or pre-match.
-- Added a disabled Logic Apps Consumption template with sequential football-data.org schedule imports at 00:00 and 12:00 UTC and ESPN sync every minute. Secure bearer tokens are in headers and HTTP action inputs/outputs are marked secure. The existing Cloudflare schedule Cron is intentionally not removed while this workflow remains disabled.
-- Expanded the football-data.org schedule configuration from six to ten competitions, including Euros, World Cup, Copa America and AFCON. ESPN live reconciliation and the read-only previews now include those same international competitions.
+- Added a disabled Logic Apps Consumption template with sequential football-data.org schedule imports at 00:00 and 12:00 UTC, standings/scorers snapshots at 04:00 and 16:00 UTC, and ESPN sync every minute. Secure bearer tokens are in headers and HTTP action inputs/outputs are marked secure. It must remain disabled until both existing Cloudflare schedule and competition snapshot Crons are retired.
+- ESPN reconciliation and read-only previews include Euros, World Cup, Copa America and AFCON. The football-data.org staging import successfully reached its nine requested codes after the schedule deployment and backfill were serialized around their shared rotating bearer secret: PD 30 fixtures, BL1 26, SA 29, FL1 17, CL 18, EC/WC/CLI zero eligible fixtures in the 21-day window. AFCON returned provider HTTP 400 and has been removed from football-data.org requests pending code/entitlement confirmation; ESPN-only fixture insertion is still missing.
 - Added an ephemeral CI preview workflow that deploys the ESPN Worker with writes disabled, runs it against staging, checks its aggregate response and deletes the Worker. It does not link the 20 previously reported sample candidates.
 
 ## Verification performed locally
@@ -24,8 +24,8 @@ Status: source implementation and local verification complete; staging Worker pr
 
 ## Not yet verified
 
-- The writer has not been deployed or executed against staging in either dry-run or write mode. No ESPN candidate IDs, scores or events have been saved by this implementation.
-- The expanded ten-competition football-data.org import has not yet been run; provider-tier access may differ by competition.
+- The temporary writer deployed with writes disabled, but its first protected dry run failed. The response showed two early Cloudflare 404/1042 deployment-propagation responses followed by HTTP 500/1101 Worker exceptions. Cleanup succeeded. The handler now catches client setup and close failures; rerun and inspect Worker exception logs before marking this gate passed. No ESPN candidate IDs, scores or events have been saved by this implementation.
+- The latest staging backfill reached nine football-data.org codes. Its former successful-but-partial result was fixed so unavailable imports fail the workflow. AFCON is treated as ESPN coverage until the provider endpoint is confirmed.
 - ESPN-only competitions outside the football-data.org coverage list still need their own protected fixture importer and insertion-only role.
 - Football-data.org live fallback for unmatched fixtures, final-score discrepancy receipts and standings refresh are not yet connected to Logic Apps.
 - The Logic App has not been deployed. The current Cloudflare twice-daily fixture Cron remains active; it must be retired before enabling Logic Apps as fixture scheduler to avoid duplicate runs.
@@ -34,8 +34,8 @@ Status: source implementation and local verification complete; staging Worker pr
 
 1. Run the ephemeral dry-run preview and verify exact database identity, provider coverage and aggregate proposals while confirming `writesPerformed=0`.
 2. Implement and test ESPN-only competition fixture import with an insertion-only role that cannot alter scores, settlements or existing schedule identity.
-3. Implement football-data.org unmatched live fallback, finished-score verification and safe discrepancy receipts; add validated standings refresh with atomic snapshot replacement.
-4. Exercise the disabled Logic Apps workflow in staging, then remove the Cloudflare fixture Cron and test a single Logic Apps scheduler owner.
+3. Implement ESPN-only competition fixture insertion under a dedicated insert-only role, plus football-data.org unmatched live fallback and finished-score verification with safe discrepancy receipts. Standings/scorers snapshot code already exists and is included in the disabled Logic App schedule.
+4. Exercise the disabled Logic Apps workflow in staging, then remove both Cloudflare fixture and competition snapshot Crons and test one Logic Apps scheduler owner.
 5. Complete provider parity on representative upcoming/live/finished fixtures before continuing Media route, browser, rights, editor identity, recovery and rollback acceptance.
 
 No production database, route, DNS, legacy service, schedule, Azure workflow or external publication was changed by this source implementation.

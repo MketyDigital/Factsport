@@ -90,9 +90,10 @@ jobs:
           echo "## Factsport v2 staged fixture import" >> "$GITHUB_STEP_SUMMARY"
           total=0
           failed=0
-          # The remaining domestic and international competitions supported by the legacy free-tier feed.
+          # The remaining football-data.org codes supported by the staging endpoint.
+          # AFCON currently returns provider HTTP 400 and is kept for ESPN coverage.
           # Intentionally separate requests and no ESPN/live updates.
-          for competition in PD BL1 SA FL1 CL EC WC CLI AFCON; do
+          for competition in PD BL1 SA FL1 CL EC WC CLI; do
             HTTP="$(curl -sS --max-time 120 -o /tmp/factsport-import-response.json \
               -w '%{http_code}' -X POST \
               -H "Authorization: Bearer $FACTSPORT_SYNC_TOKEN" \
