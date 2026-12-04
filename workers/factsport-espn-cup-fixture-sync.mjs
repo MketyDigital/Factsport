@@ -3,7 +3,7 @@
  * intended scheduler. Defaults to a read-only preview until the write gate is set.
  */
 import postgres from 'postgres';
-import { FACTSPORT_ESPN_SOCCER_COMPETITIONS } from '../lib/ingestion/factsport-espn-reconciliation.mjs';
+import { FACTSPORT_ESPN_CUP_COMPETITIONS } from '../lib/ingestion/factsport-espn-reconciliation.mjs';
 import { planEspnCupFixtureImports } from '../lib/ingestion/factsport-espn-cup-fixtures.mjs';
 
 const SCHEDULE_STATUSES = ['SCHEDULED', 'TBD', 'POSTPONED', 'SUSPENDED', 'PRE', 'PRE_MATCH', 'TIMED'];
@@ -41,7 +41,6 @@ function database(env) {
 async function fetchScoreboard(code, dates) {
   const url = new URL(`https://site.api.espn.com/apis/site/v2/sports/soccer/${code}/scoreboard`);
   url.searchParams.set('dates', dates);
-  url.searchParams.set('limit', '1000');
   const response = await fetch(url, {
     headers: { Accept: 'application/json', 'Cache-Control': 'no-cache' },
     signal: AbortSignal.timeout(18000),
@@ -106,7 +105,7 @@ async function handle(request, env) {
       return Response.json({ ok: false, error: 'unsafe_espn_cup_writer_privileges' },
         { status: 503, headers: { 'Cache-Control': 'no-store' } });
     }
-    const competitionEntries = Object.entries(FACTSPORT_ESPN_SOCCER_COMPETITIONS);
+    const competitionEntries = Object.entries(FACTSPORT_ESPN_CUP_COMPETITIONS);
     const fetched = await mapLimit(competitionEntries, 3, async ([league, code]) => {
       try { return { league, code, events: await fetchScoreboard(code, dates), error: null }; }
       catch (error) { return { league, code, events: [], error: error instanceof Error ? error.message : 'espn_fetch_failed' }; }
