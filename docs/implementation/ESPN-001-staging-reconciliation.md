@@ -1,6 +1,8 @@
 # ESPN fixture reconciliation — safe v2 groundwork
 
-**Branch:** `refactor/factsport-v2` only. **Status:** candidate-generation primitives implemented; no live-score worker, database write, production route, or Cron change.
+**Branch:** `refactor/factsport-v2` only. **Status:** conservative match-candidate generation and a protected writer implementation exist; no live-sync worker deployment or staging data write has been performed.
+
+**2026-12-04 update:** A separate `factsport_v2_espn_writer` Worker implementation now exists at `workers/factsport-espn-live-sync.mjs`. It defaults to dry-run unless `FACTSPORT_ESPN_LIVE_SYNC_WRITES_ENABLED=1`; it has no Cron binding. It automatically proposes only exact, same-order, one-to-one team/competition links within the three-hour kickoff window and checks that an ESPN event ID is not already used. No writer deployment or link write has been performed by this update.
 
 ## Existing behavior audited
 
