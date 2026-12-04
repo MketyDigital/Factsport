@@ -115,6 +115,6 @@ jobs:
           echo "## Factsport v2 staging fixture Cron" >> "$GITHUB_STEP_SUMMARY"
           echo "Verified Cron: 03:15 and 15:15 UTC daily (twice daily)." >> "$GITHUB_STEP_SUMMARY"
           echo "Writer: factsport_v2_schedule_writer, Hyperdrive factsport-v2-schedule-postgres." >> "$GITHUB_STEP_SUMMARY"
-          echo "Competitions: PL, PD, BL1, SA, FL1, CL. Only scheduled fixtures, not live scores." >> "$GITHUB_STEP_SUMMARY"
+          echo "Competitions: PL, PD, BL1, SA, FL1, CL, EC, WC, CLI, AFCON. Only scheduled fixtures, not live scores." >> "$GITHUB_STEP_SUMMARY"
           echo "Private check passed, unauthenticated check rejected, PL rows present." >> "$GITHUB_STEP_SUMMARY"
           echo "No production route, ESPN handler or Azure Logic App modified." >> "$GITHUB_STEP_SUMMARY"
