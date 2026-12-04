@@ -1,0 +1,89 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { decideEspnLiveUpdate, planEspnFixtureLinks } from '../lib/ingestion/factsport-espn-live-sync.mjs';
+
+const kickoff = '2026-12-05T12:30:00.000Z';
+function fixture(overrides = {}) {
+  return { id: 'fixture-a', espn_id: null, source: 'football-data', league: 'Premier League',
+    home_team: 'Arsenal FC', away_team: 'Chelsea', match_date: kickoff,
+    status: 'SCHEDULED', points_distributed: false, home_score: null, away_score: null, ...overrides };
+}
+function event(overrides = {}) {
+  return { id: '123456', date: kickoff, status: { type: { state: 'in', displayClock: '24:10' } },
+    competitions: [{ competitors: [
+      { homeAway: 'home', team: { displayName: 'Arsenal' }, score: '1' },
+      { homeAway: 'away', team: { displayName: 'Chelsea' }, score: '0' },
+    ] }], ...overrides };
+}
+
+test('links one exact fixture and event conservatively', () => {
+  const plan = planEspnFixtureLinks([fixture()], [event()], 'Premier League');
+  assert.equal(plan.links.length, 1);
+  assert.equal(plan.links[0].fixture.id, 'fixture-a');
+  assert.equal(plan.links[0].event.espn_id, '123456');
+  assert.equal(plan.ambiguous, 0);
+});
+
+test('does not link when two fixtures match the same event', () => {
+  const plan = planEspnFixtureLinks([fixture(), fixture({ id: 'fixture-b' })], [event()], 'Premier League');
+  assert.equal(plan.links.length, 0);
+  assert.equal(plan.ambiguous, 1);
+});
+
+test('does not reuse an ESPN event already linked in the same group', () => {
+  const plan = planEspnFixtureLinks([fixture({ id: 'linked', espn_id: '123456' }), fixture({ id: 'open' })], [event()], 'Premier League');
+  assert.equal(plan.links.length, 0);
+});
+
+test('applies live score and status only for the linked ESPN identity', () => {
+  const decision = decideEspnLiveUpdate({ espn_id: '123456', status: 'SCHEDULED', home_score: null, away_score: null },
+    { espn_id: '123456', status: 'LIVE', home_score: 1, away_score: 0 });
+  assert.deepEqual(decision, { action: 'apply', changes: { status: 'LIVE', home_score: 1, away_score: 0 } });
+});
+
+test('keeps unknown live scores unknown while accepting the live status', () => {
+  const decision = decideEspnLiveUpdate({ espn_id: '123456', status: 'SCHEDULED', home_score: null, away_score: null },
+    { espn_id: '123456', status: 'LIVE', home_score: null, away_score: null });
+  assert.deepEqual(decision, { action: 'apply', changes: { status: 'LIVE' } });
+});
+
+test('rejects a finished event with missing score values', () => {
+  assert.deepEqual(decideEspnLiveUpdate({ espn_id: '123456', status: 'LIVE', home_score: 1, away_score: 0 },
+    { espn_id: '123456', status: 'FT', home_score: null, away_score: 0 }),
+  { action: 'ignore', reason: 'finished-without-complete-score' });
+});
+
+test('sends a disagreement with an already final score to review', () => {
+  assert.deepEqual(decideEspnLiveUpdate({ espn_id: '123456', status: 'FT', home_score: 1, away_score: 0 },
+    { espn_id: '123456', status: 'FT', home_score: 2, away_score: 0 }),
+  { action: 'review', reason: 'final-score-disagreement' });
+});
+
+test('does not roll a final match back to a live provider status', () => {
+  assert.deepEqual(decideEspnLiveUpdate({ espn_id: '123456', status: 'FT', home_score: 1, away_score: 0 },
+    { espn_id: '123456', status: 'LIVE', home_score: 1, away_score: 0 }),
+  { action: 'ignore', reason: 'terminal-status-regression' });
+});
+
+test('ESPN worker has no Cron and fails closed to dry-run until an explicit write flag is set', () => {
+  const worker = readFileSync(new URL('../workers/factsport-espn-live-sync.mjs', import.meta.url), 'utf8');
+  const config = JSON.parse(readFileSync(new URL('../wrangler.factsport-espn-live-sync.jsonc', import.meta.url), 'utf8'));
+  assert.equal(Object.hasOwn(config, 'triggers'), false);
+  assert.match(worker, /FACTSPORT_ESPN_LIVE_SYNC_WRITES_ENABLED !== '1'/);
+  assert.match(worker, /writesPerformed: dryRun \? 0/);
+  assert.match(worker, /current_user AS role/);
+});
+
+test('Logic Apps sports sync is disabled by default and keeps bearer inputs and outputs secure', () => {
+  const template = JSON.parse(readFileSync(new URL('../infra/azure/logic-app-media-sports-sync-staging.json', import.meta.url), 'utf8'));
+  const workflow = template.resources[0].properties.definition;
+  const ifAction = workflow.actions.Schedule_refresh_due;
+  assert.equal(template.parameters.enabled.defaultValue, false);
+  assert.equal(workflow.triggers.EveryMinute.recurrence.interval, 1);
+  assert.match(ifAction.expression, /'00'/);
+  assert.equal(ifAction.actions.Refresh_FD_competitions.operationOptions, 'Sequential');
+  assert.equal(ifAction.actions.Refresh_FD_competitions.foreach.length, 10);
+  assert.deepEqual(ifAction.actions.Run_ESPN_live_sync_after_schedule.runtimeConfiguration.secureData.properties, ['inputs', 'outputs']);
+  assert.deepEqual(ifAction.else.actions.Run_ESPN_live_sync.runtimeConfiguration.secureData.properties, ['inputs', 'outputs']);
+});
