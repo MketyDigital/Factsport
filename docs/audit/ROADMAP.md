@@ -1,6 +1,3 @@
-Warning: truncated output (original token count: 13155)
-Total output lines: 352
-
 Warning: truncated output (original token count: 12118)
 Total output lines: 334
 
@@ -197,7 +194,40 @@ These are verified file reads but NOT yet a complete file-by-file code audit.
 ## Provider refinement — 2026-10-31
 - Facebook and Telegram MUST remain direct API integrations. Third-party marketing …8620 tokens truncated…gs, Leagues, News and Highlights. The private Prediction hostname now selects a separate noindex `/` entry page before any Media homepage data query; its route links go to free fixtures as well as the existing private login/register pages. Regression coverage asserts these boundaries.
 - **Final local checks:** `npm run test:engine` passed 295/295, `npm run typecheck` passed and `npm run build:vinext` passed. Exact-head GitHub or protected-staging acceptance and real mobile/desktop screenshot review remain open.
-- Correction required by owner (2026-11-23): free anonymous Prediction is still required, hosted on `predict.factsport.com` with the central Predict account; do not remove AUTH-005 or its anonymous cookie/email/consent rules. M84 remains the guard that keeps prediction entry and API off the AdSense Media host. The TV deferral/order is superseded: buil…1155 tokens truncated…ct head `a546f0be2f1be8ad6639931ddbe934fe1d5780ee` passed isolated verification `46397217208`, native Worker build `46397217156`, and protected staging deploy/deny-by-default `46397217247`. Follow-up head `9a09df4806011cb51199bfd200077faeecabd0e1` returned a rendered result page for `/search?q=football` in protected staging (`46398889171`). No search index was added. Query relevance/latency measurement and browser/accessibility acceptance remain open.
+- Correction required by owner (2026-11-23): free anonymous Prediction is still required, hosted on `predict.factsport.com` with the central Predict account; do not remove AUTH-005 or its anonymous cookie/email/consent rules. M84 remains the guard that keeps prediction entry and API off the AdSense Media host. The TV deferral/order is superseded: build and track TV alongside Media and Prediction, including the human-reviewed YouTube/social publishing pipeline.
+- Next: continue M74 frontend repositioning and provider/rights/restore gates; implement AUTH-005 free play on `predict.factsport.com`; start TV's offline Match Story and video distribution workflow in parallel. Preserve staged/go-no-go boundaries: the master V2 cutover stays blocked until Media, Predict and TV are all complete.
+- No production Worker, DNS, database, Microsoft tenant, legacy service, schedule, AdSense or TV resource was changed…118 tokens truncated…-level SEO/security correction. Exact-head type/build, structured-data validator, crawler and staging acceptance remain open; no production change occurred.
+
+
+## M109 — Media invitation to the free-play experience (2026-11-30)
+
+- Added a free-only invitation on `/matches`, gated to the exact production Media host and exact configured Predict host. The route is already excluded from AdSense eligibility; homepage and news/article routes that may carry ads do not receive the invitation.
+- Added a private-host-only, noindex free-play landing, rules and privacy pages. Submission consent now points to these notices and stores a new rules version. The private Predict homepage shortcut routes through the free-play explanation.
+- Google publisher rules include links as page content, so `nofollow` and a separate host do not guarantee AdSense eligibility. This is a scoped product entry point, not an approval claim. No ads were enabled.
+- Anonymous submission API/database feature flag, migration/runtime acceptance, precise published privacy contact/retention details, and publisher/legal review remain gates. No production operation occurred.
+- Exact M109 head passed isolated verification run `46386633144`; the following M110 head passed regression/TypeScript, native Worker build and protected staging deploy/deny-by-default runs `46387194290`, `46387194429`, and `46387194454`. These do not complete browser free-play acceptance or publisher approval. Source and rollback details are recorded in `docs/audit/handoffs/M109-MEDIA-TO-FREE-PLAY-INVITATION.md`.
+
+
+## M110 — Match browser uses the canonical V2 live reader (2026-11-30)
+
+- Removed the last known direct `live-api.factsport.com` polling call from the V2 public match browser. It now uses the same-origin canonical match endpoint through the shared deduplicating fetcher, with stale DB fallback protection.
+- Preserved the 8-second refresh cadence and current UI state handling. The V2 fast-live feature flag remains explicit; if disabled or unavailable, the page retains its initial snapshot instead of falling back to the legacy cross-origin Worker.
+- Exact binding/flag agreement, live fixture accuracy, CDN cache behavior, request load and browser runtime remain unverified. No legacy Worker, D1, DB, DNS or production deployment was changed.
+- Exact head `f0908a47fa5bfe8b0d1085d45d299295b52b1632` passed regression/TypeScript, native Worker build and protected staging deploy/deny-by-default runs `46387194290`, `46387194429`, and `46387194454`. Real live-match browser freshness, CDN cache/load behavior and all-pages visual review remain open. Source details are recorded in `docs/audit/handoffs/M110-MATCH-BROWSER-CANONICAL-LIVE-READ.md`.
+
+
+## M111 — Match-center share control (2026-11-30)
+
+- Added a reusable, accessible share action to match details, using their canonical URL and existing result/lineup/versus Open Graph preview. Hardened the same action used by news articles with a clipboard fallback and status feedback.
+- Existing M83 image generation remains the social preview mechanism; this adds the missing in-product match sharing affordance without fabricating match imagery or changing provider data.
+- Exact source head `f785e62c14647285af5416b7150bb0be40a84db8` passed isolated verification `46396366504`, native Worker build `46396366443` and protected staging deploy/deny-by-default `46396366553`. Real mobile/desktop share, screen-reader, crawler and screenshot review remain pending. Source handoff: `docs/audit/handoffs/M111-MATCH-CENTRE-SHARE-UX.md`.
+
+
+## M112 — Public newsroom search (2026-11-30)
+
+- Implemented a public GET search flow over published newsroom items, with bounded pagination and no autocomplete request load. Added a visible Search item in Media navigation.
+- The server-only adapter searches the published PostgreSQL editorial view for title, summary, category and tags; it does not query drafts, private records or the legacy DB in production. Search results are noindex and outside the ad inventory.
+- Exact head `a546f0be2f1be8ad6639931ddbe934fe1d5780ee` passed isolated verification `46397217208`, native Worker build `46397217156`, and protected staging deploy/deny-by-default `46397217247`. Follow-up head `9a09df4806011cb51199bfd200077faeecabd0e1` returned a rendered result page for `/search?q=football` in protected staging (`46398889171`). No search index was added. Query relevance/latency measurement and browser/accessibility acceptance remain open.
 - Source handoff: `docs/audit/handoffs/M112-PUBLIC-NEWS-SEARCH.md`.
 
 
@@ -320,3 +350,17 @@ These are verified file reads but NOT yet a complete file-by-file code audit.
 - Extend the protected aggregate-only probe with grouped status and competition counts. Do not return match rows or change provider data while diagnosing.
 - Use the exact-head staging result to trace the stored status values and the single active provider against the existing schedule/ESPN ingestion paths. Decide the smallest safe, staging-only reconciliation needed to prove fixtures, live updates and final scores; keep production writers and schedules untouched.
 - Exit evidence: representative competitions, valid scheduled/live/finished lifecycle coverage, current provider timestamps, and a repeatable ingest-to-read path. Current sample fails this gate.
+
+## M134 — ESPN candidate preview and provider-scope clarification (2026-12-04)
+- A read-only preview scanned 48 near-term staging fixtures and 48 ESPN events, returning 20 unique candidates, no ambiguous candidates and 28 events without a candidate. No IDs were written. The user clarified that this small staging sample is diagnostic only; the product target remains automated fetching from both sources, conservative matching and correctly synchronized live data through Logic Apps where appropriate.
+- The candidate report is not an ingestion acceptance result. See `docs/audit/handoffs/M134-ESPN-RECONCILIATION-CANDIDATES.md` and the legacy source comparison in M135.
+
+## M135 — Audit actual legacy `main` dual-source behavior (2026-12-04)
+- Read the actual `main` scripts, workflows, matchmaker, FD verification, ESPN live updater, fast browser reader and match-detail merger. Documented fixture/source precedence, legacy live polling, final verification and hazards in `docs/audit/handoffs/M135-LEGACY-MAIN-DUAL-SOURCE-PARITY.md`.
+- The V2 fast reader retains the 3-second live, 60-second scheduled and 1-hour finished cache behavior. V2 staging still lacked a live writer and the Logic App was design-only.
+
+## M136 — Protected ESPN writer and Logic Apps orchestration source (2026-12-04)
+- Added a separate no-Cron ESPN writer with exact-match one-to-one linking, linked score/status/detail updates, final-score review behavior and a dry-run default. Added an ephemeral protected CI preview workflow; the writer has not yet been deployed or run against staging.
+- Extended the football-data.org schedule map from six competitions to ten, covering the legacy Euros, World Cup, Copa America and AFCON codes; updated reconciliation previews and the disabled Logic Apps workflow.
+- Added a Logic Apps Consumption template for minute-level ESPN sync and twice-daily schedule refresh with secure bearer headers. It remains disabled while the existing Cloudflare schedule Cron is active.
+- Local regression suite passed 336/336; worker syntax checks and Logic Apps JSON validation passed. Provider execution, score writes, ESPN-only tournament imports, FD live fallback/final verification, standings refresh, single-owner scheduler transition and full Media release acceptance remain open. See `docs/audit/handoffs/M136-ESPN-LIVE-SYNC-WRITER-AND-LOGIC-APPS.md`.
