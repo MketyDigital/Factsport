@@ -6,8 +6,10 @@
     "location": { "type": "string", "defaultValue": "[resourceGroup().location]" },
     "scheduleWorkerUrl": { "type": "string", "metadata": { "description": "HTTPS workers.dev origin for the staging schedule importer; no path or query string." } },
     "espnWriterUrl": { "type": "string", "metadata": { "description": "HTTPS workers.dev origin for the protected staging ESPN writer; no path or query string." } },
+    "competitionWorkerUrl": { "type": "string", "metadata": { "description": "HTTPS workers.dev origin for the protected staging competition snapshot worker; no path or query string." } },
     "scheduleToken": { "type": "secureString", "metadata": { "description": "FACTSPORT_SYNC_TOKEN for the schedule worker. Keep it out of source control." } },
     "espnSyncToken": { "type": "secureString", "metadata": { "description": "FACTSPORT_ESPN_SYNC_TOKEN for the ESPN writer. Keep it out of source control." } },
+    "competitionSyncToken": { "type": "secureString", "metadata": { "description": "FACTSPORT_COMPETITION_SYNC_TOKEN for the competition snapshot worker. Keep it out of source control." } },
     "enabled": { "type": "bool", "defaultValue": false, "metadata": { "description": "Remain false until staging data and each writer are accepted and the Cloudflare schedule Cron is retired." } }
   },
   "resources": [
@@ -30,8 +32,10 @@
           "parameters": {
             "scheduleWorkerUrl": { "type": "String" },
             "espnWriterUrl": { "type": "String" },
+            "competitionWorkerUrl": { "type": "String" },
             "scheduleToken": { "type": "SecureString" },
-            "espnSyncToken": { "type": "SecureString" }
+            "espnSyncToken": { "type": "SecureString" },
+            "competitionSyncToken": { "type": "SecureString" }
           },
           "triggers": {
             "EveryMinute": {
@@ -79,24 +83,42 @@
                   "runtimeConfiguration": { "secureData": { "properties": ["inputs", "outputs"] } }
                 }
               },
-              "else": {
-                "actions": {
-                  "Run_ESPN_live_sync": {
-                    "type": "Http",
-                    "inputs": {
-                      "method": "POST",
-                      "uri": "@{concat(parameters('espnWriterUrl'), '/__internal/espn-live-sync')}",
-                      "headers": {
-                        "Authorization": "@{concat('Bearer ', parameters('espnSyncToken'))}",
-                        "Content-Type": "application/json"
-                      },
-                      "body": { "source": "logic-app-media-sports-sync-staging" }
+              "runAfter": {}
+            },
+            "Competition_snapshots_due": {
+              "type": "If",
+              "expression": "@and(equals(formatDateTime(utcNow(),'mm'),'00'),or(equals(formatDateTime(utcNow(),'HH'),'04'),equals(formatDateTime(utcNow(),'HH'),'16'))) ",
+              "actions": {
+                "Refresh_competition_snapshots": {
+                  "type": "Http",
+                  "inputs": {
+                    "method": "POST",
+                    "uri": "@{concat(parameters('competitionWorkerUrl'), '/__internal/competition-sync')}",
+                    "headers": {
+                      "Authorization": "@{concat('Bearer ', parameters('competitionSyncToken'))}",
+                      "Content-Type": "application/json"
                     },
-                    "runtimeConfiguration": { "secureData": { "properties": ["inputs", "outputs"] } }
-                  }
+                    "body": { "competition": "all", "dryRun": false }
+                  },
+                  "runtimeConfiguration": { "secureData": { "properties": ["inputs", "outputs"] } }
                 }
               },
-              "runAfter": {}
+              "else": { "actions": {} },
+              "runAfter": { "Schedule_refresh_due": ["Succeeded"] }
+            },
+            "Run_ESPN_live_sync": {
+              "type": "Http",
+              "runAfter": { "Competition_snapshots_due": ["Succeeded"] },
+              "inputs": {
+                "method": "POST",
+                "uri": "@{concat(parameters('espnWriterUrl'), '/__internal/espn-live-sync')}",
+                "headers": {
+                  "Authorization": "@{concat('Bearer ', parameters('espnSyncToken'))}",
+                  "Content-Type": "application/json"
+                },
+                "body": { "source": "logic-app-media-sports-sync-staging" }
+              },
+              "runtimeConfiguration": { "secureData": { "properties": ["inputs", "outputs"] } }
             }
           },
           "outputs": {}
@@ -104,8 +126,10 @@
         "parameters": {
           "scheduleWorkerUrl": { "value": "[parameters('scheduleWorkerUrl')]" },
           "espnWriterUrl": { "value": "[parameters('espnWriterUrl')]" },
+          "competitionWorkerUrl": { "value": "[parameters('competitionWorkerUrl')]" },
           "scheduleToken": { "value": "[parameters('scheduleToken')]" },
-          "espnSyncToken": { "value": "[parameters('espnSyncToken')]" }
+          "espnSyncToken": { "value": "[parameters('espnSyncToken')]" },
+          "competitionSyncToken": { "value": "[parameters('competitionSyncToken')]" }
         }
       }
     }
