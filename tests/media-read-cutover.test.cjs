@@ -72,12 +72,17 @@ test('protected staging preflight verifies every grant needed by PostgreSQL matc
   assert.match(preflight, /getPostgresMatchById/);
   assert.match(preflight, /getPostgresMatchPlaybackById/);
   assert.match(preflight, /getPostgresTeamForm/);
+  assert.match(preflight, /teamMatchesProbe/);
+  assert.match(preflight, /teamFilter: 'Arsenal'/);
+  assert.match(preflight, /matchCount: matches\.length/);
+  assert.match(preflight, /formCount/);
   assert.match(preflight, /getExternalData/);
   const workflow = read('.github/workflows/v2-app-staging.yml');
   assert.match(workflow, /\.matchDetailReader\.ready == true and \.matchDetailRuntimeProbe\.ready == true/);
   assert.match(workflow, /DB_PREFLIGHT_READY=false[\s\S]*for attempt in 1 2 3 4 5/);
   assert.match(workflow, /Authorized staging database preflight \$attempt/);
   assert.match(workflow, /DB_PREFLIGHT_READY/);
+  assert.match(workflow, /matchDetailRuntimeProbe,teamMatchesProbe,competitionReadModel/);
 });
 
 test('public Media match API strips Prediction output and bounds team-form reads to recent matches', () => {
@@ -89,6 +94,9 @@ test('public Media match API strips Prediction output and bounds team-form reads
   assert.match(matches, /home_team = \$\{canonicalTeamName\}/);
   assert.match(matches, /away_team = \$\{canonicalTeamName\}/);
   assert.match(matches, /ORDER BY match_date DESC LIMIT 30/);
+  assert.match(matches, /const teamPredicate = otherPatterns\.reduce\([\s\S]*?home_team ILIKE \$\{pattern\} OR away_team ILIKE \$\{pattern\}/);
+  assert.match(matches, /AND \(\$\{teamPredicate\}\)/);
+  assert.doesNotMatch(matches, /ILIKE ANY\(\$\{sql\.array\(patterns\)/);
   const matchesPage = read('app/matches/page.tsx');
   assert.match(matchesPage, /teamFormArray = await getPostgresTeamForm\(teamFilter\);[\s\S]*?catch \(error\)/);
   assert.match(matchesPage, /Team form is supplementary; keep the primary fixture\/result list/);
@@ -104,6 +112,12 @@ test('successful Hyperdrive reads survive client cleanup errors', () => {
 
 test('staging preflight inventories competition grants and freshness without returning rows', () => {
   const preflight = read('app/api/v2/staging/db-preflight/route.ts');
+  assert.match(preflight, /phase = 'sports_data_coverage_inventory'/);
+  assert.match(preflight, /count\(DISTINCT nullif\(btrim\(league\), ''\)\)::integer AS competitions_total/);
+  assert.match(preflight, /source_updated_within_6h/);
+  assert.match(preflight, /overdue_scheduled_matches/);
+  assert.match(preflight, /latest_source_age_seconds/);
+  assert.match(preflight, /sportsDataProbe,/);
   assert.match(preflight, /competitionReadModel/);
   assert.match(preflight, /public\.public_competition_standings/);
   assert.match(preflight, /public\.public_competition_player_stats/);
@@ -111,5 +125,7 @@ test('staging preflight inventories competition grants and freshness without ret
   assert.match(preflight, /current_player_stats_rows/);
   assert.match(preflight, /standings_updated_at/);
   assert.match(preflight, /player_stats_updated_at/);
-  assert.match(read('.github/workflows/v2-app-staging.yml'), /\.competitionReadModel\.ready == true/);
+  const workflow = read('.github/workflows/v2-app-staging.yml');
+  assert.match(workflow, /\.competitionReadModel\.ready == true/);
+  assert.match(workflow, /competitionReadModel,sportsDataProbe/);
 });

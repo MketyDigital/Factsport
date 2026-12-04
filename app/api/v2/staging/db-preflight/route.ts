@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { env } from 'cloudflare:workers';
 import { getFactsportEditorialPostgresReadiness, withFactsportPostgres } from '@/lib/adapters/postgres-client';
-import { getPostgresMatchById, getPostgresMatchPlaybackById, getPostgresTeamForm } from '@/lib/adapters/postgres-matches';
+import { getPostgresMatchById, getPostgresMatchPlaybackById, getPostgresTeamForm, listPostgresMatchesWindow } from '@/lib/adapters/postgres-matches';
 import { getExternalData } from '@/app/lib/matchService';
 
 export const runtime = 'edge';
@@ -73,6 +73,43 @@ export async function GET() {
           (SELECT max(source_updated_at) FROM public.public_competition_standings) AS standings_updated_at,
           (SELECT max(source_updated_at) FROM public.public_competition_player_stats) AS player_stats_updated_at
       `;
+      phase = 'sports_data_coverage_inventory';
+      const [sportsDataProbe] = await sql`
+        SELECT
+          count(*)::integer AS matches_total,
+          count(DISTINCT nullif(btrim(league), ''))::integer AS competitions_total,
+          count(DISTINCT nullif(btrim(source), ''))::integer AS providers_total,
+          count(*) FILTER (WHERE upper(status) IN ('LIVE', 'IN_PLAY', 'INPLAY', '1H', '2H', 'HT', 'ET', 'BREAK'))::integer AS live_matches,
+          count(*) FILTER (WHERE upper(status) IN ('FT', 'FINISHED', 'POST', 'ENDED', 'FULL TIME', 'AET', 'PEN', 'AWARDED', 'ABD'))::integer AS finished_matches,
+          count(*) FILTER (WHERE source_updated_at >= now() - interval '6 hours')::integer AS source_updated_within_6h,
+          count(*) FILTER (WHERE source_updated_at IS NULL)::integer AS source_update_missing,
+          count(*) FILTER (WHERE source_updated_at < now() - interval '24 hours')::integer AS source_update_older_24h,
+          count(*) FILTER (
+            WHERE upper(status) IN ('PRE_MATCH', 'SCHEDULED', 'PRE', 'NS', 'UPCOMING', 'TBD', 'TIMED', 'DELAYED')
+              AND match_date < now() - interval '6 hours'
+          )::integer AS overdue_scheduled_matches,
+          min(match_date) AS earliest_match_date,
+          max(match_date) AS latest_match_date,
+          max(source_updated_at) AS latest_source_updated_at,
+          extract(epoch FROM (now() - max(source_updated_at)))::integer AS latest_source_age_seconds,
+          (
+            SELECT coalesce(json_agg(json_build_object('status', status, 'matches', match_count) ORDER BY match_count DESC), '[]'::json)
+            FROM (
+              SELECT coalesce(nullif(btrim(status), ''), '(blank)') AS status, count(*)::integer AS match_count
+              FROM public.matches
+              GROUP BY 1
+            ) AS status_counts
+          ) AS status_counts,
+          (
+            SELECT coalesce(json_agg(json_build_object('competition', competition, 'matches', match_count) ORDER BY match_count DESC), '[]'::json)
+            FROM (
+              SELECT coalesce(nullif(btrim(league), ''), '(blank)') AS competition, count(*)::integer AS match_count
+              FROM public.matches
+              GROUP BY 1
+            ) AS competition_counts
+          ) AS competition_counts
+        FROM public.matches
+      `;
       phase = 'migration_tracking_inventory';
       const migrationTables = await sql`
         SELECT table_schema, table_name
@@ -104,6 +141,7 @@ export async function GET() {
           ready: competitionReadModel?.standings_view_readable === true &&
             competitionReadModel?.player_stats_view_readable === true,
         },
+        sportsDataProbe,
         roleInventory: rolesToCheck.map(name => {
           const role = roles.find(item => item.rolname === name);
           return role ? {
@@ -161,12 +199,50 @@ export async function GET() {
           : 'query_failed',
       };
     }
+    // Reproduce the exact team-filtered page read under the staging reader
+    // role. Return counts and sanitized failure classes only, never match rows.
+    let teamMatchesProbe: Record<string, unknown> = { ready: false };
+    try {
+      const from = new Date();
+      const to = new Date();
+      from.setMonth(from.getMonth() - 2);
+      to.setMonth(to.getMonth() + 2);
+      phase = 'team_matches_window_query';
+      const matches = await listPostgresMatchesWindow({
+        from: from.toISOString(), to: to.toISOString(), teamFilter: 'Arsenal',
+      });
+      phase = 'team_matches_form_query';
+      let formCount = 0;
+      try {
+        formCount = (await getPostgresTeamForm('Arsenal')).length;
+      } catch (cause: unknown) {
+        const rawCode = cause && typeof cause === 'object' && 'code' in cause
+          ? String((cause as { code?: unknown }).code || '') : '';
+        teamMatchesProbe = {
+          ready: false, phase,
+          matchCount: matches.length,
+          sqlState: /^[A-Z0-9]{5}$/.test(rawCode) ? rawCode : 'none',
+          errorClass: cause instanceof Error ? cause.name : 'Unknown',
+        };
+      }
+      if (!teamMatchesProbe.phase) {
+        teamMatchesProbe = { ready: true, matchCount: matches.length, formCount };
+      }
+    } catch (cause: unknown) {
+      const rawCode = cause && typeof cause === 'object' && 'code' in cause
+        ? String((cause as { code?: unknown }).code || '') : '';
+      teamMatchesProbe = {
+        ready: false, phase,
+        sqlState: /^[A-Z0-9]{5}$/.test(rawCode) ? rawCode : 'none',
+        errorClass: cause instanceof Error ? cause.name : 'Unknown',
+      };
+    }
     const editorialRuntime = await getFactsportEditorialPostgresReadiness();
     const ok = inventory.targetDatabaseMatches && inventory.tlsEnabled;
     const error = !ok
       ? inventory.targetDatabaseMatches ? 'tls_not_verified' : 'unexpected_database'
       : undefined;
-    return NextResponse.json({ ...inventory, matchDetailRuntimeProbe, editorialRuntime, ok, error }, {
+    return NextResponse.json({ ...inventory, matchDetailRuntimeProbe, teamMatchesProbe, editorialRuntime, ok, error }, {
       status: ok ? 200 : 503,
       headers: { 'Cache-Control': 'no-store' },
     });

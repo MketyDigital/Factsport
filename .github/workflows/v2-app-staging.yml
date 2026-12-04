@@ -242,7 +242,7 @@ jobs:
             sleep 4
           done
           if [ "$DB_PREFLIGHT_READY" != "true" ]; then
-            DB_DIAGNOSTICS="$(jq -c '{ok,error,phase,sqlState,errorClass,errorHint,targetDatabaseMatches,tlsEnabled,editorialRuntime,matchDetailReader,matchDetailRuntimeProbe,competitionReadModel}' \
+            DB_DIAGNOSTICS="$(jq -c '{ok,error,phase,sqlState,errorClass,errorHint,targetDatabaseMatches,tlsEnabled,editorialRuntime,matchDetailReader,matchDetailRuntimeProbe,teamMatchesProbe,competitionReadModel,sportsDataProbe}' \
               /tmp/factsport-staging-db-preflight.json 2>/dev/null || echo '{}')"
             echo "::error::Read-only database preflight failed through staging Hyperdrive (HTTP $DB_PREFLIGHT_STATUS; $DB_DIAGNOSTICS)."
             exit 1
