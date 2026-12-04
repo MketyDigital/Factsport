@@ -1,0 +1,114 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "contentVersion": "1.0.0.0",
+  "parameters": {
+    "workflowName": { "type": "string", "defaultValue": "la-factsport-media-sports-sync-staging" },
+    "location": { "type": "string", "defaultValue": "[resourceGroup().location]" },
+    "scheduleWorkerUrl": { "type": "string", "metadata": { "description": "HTTPS workers.dev origin for the staging schedule importer; no path or query string." } },
+    "espnWriterUrl": { "type": "string", "metadata": { "description": "HTTPS workers.dev origin for the protected staging ESPN writer; no path or query string." } },
+    "scheduleToken": { "type": "secureString", "metadata": { "description": "FACTSPORT_SYNC_TOKEN for the schedule worker. Keep it out of source control." } },
+    "espnSyncToken": { "type": "secureString", "metadata": { "description": "FACTSPORT_ESPN_SYNC_TOKEN for the ESPN writer. Keep it out of source control." } },
+    "enabled": { "type": "bool", "defaultValue": false, "metadata": { "description": "Remain false until staging data and each writer are accepted and the Cloudflare schedule Cron is retired." } }
+  },
+  "resources": [
+    {
+      "type": "Microsoft.Logic/workflows",
+      "apiVersion": "2019-05-01",
+      "name": "[parameters('workflowName')]",
+      "location": "[parameters('location')]",
+      "tags": {
+        "app": "Factsport",
+        "environment": "staging",
+        "managedBy": "factsport-v2",
+        "doNotEnableWithoutApproval": "true"
+      },
+      "properties": {
+        "state": "[if(parameters('enabled'), 'Enabled', 'Disabled')]",
+        "definition": {
+          "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+          "contentVersion": "1.0.0.0",
+          "parameters": {
+            "scheduleWorkerUrl": { "type": "String" },
+            "espnWriterUrl": { "type": "String" },
+            "scheduleToken": { "type": "SecureString" },
+            "espnSyncToken": { "type": "SecureString" }
+          },
+          "triggers": {
+            "EveryMinute": {
+              "type": "Recurrence",
+              "recurrence": { "frequency": "Minute", "interval": 1, "timeZone": "UTC" },
+              "runtimeConfiguration": { "concurrency": { "runs": 1 } }
+            }
+          },
+          "actions": {
+            "Schedule_refresh_due": {
+              "type": "If",
+              "expression": "@and(equals(formatDateTime(utcNow(),'mm'),'00'),or(equals(formatDateTime(utcNow(),'HH'),'00'),equals(formatDateTime(utcNow(),'HH'),'12')))",
+              "actions": {
+                "Refresh_FD_competitions": {
+                  "type": "Foreach",
+                  "foreach": ["PL", "PD", "BL1", "SA", "FL1", "CL", "EC", "WC", "CLI", "AFCON"],
+                  "operationOptions": "Sequential",
+                  "actions": {
+                    "Import_schedule": {
+                      "type": "Http",
+                      "inputs": {
+                        "method": "POST",
+                        "uri": "@{concat(parameters('scheduleWorkerUrl'), '/__internal/schedule-sync?competition=', items('Refresh_FD_competitions'))}",
+                        "headers": {
+                          "Authorization": "@{concat('Bearer ', parameters('scheduleToken'))}",
+                          "Content-Type": "application/json"
+                        }
+                      },
+                      "runtimeConfiguration": { "secureData": { "properties": ["inputs", "outputs"] } }
+                    }
+                  }
+                },
+                "Run_ESPN_live_sync_after_schedule": {
+                  "type": "Http",
+                  "runAfter": { "Refresh_FD_competitions": ["Succeeded"] },
+                  "inputs": {
+                    "method": "POST",
+                    "uri": "@{concat(parameters('espnWriterUrl'), '/__internal/espn-live-sync')}",
+                    "headers": {
+                      "Authorization": "@{concat('Bearer ', parameters('espnSyncToken'))}",
+                      "Content-Type": "application/json"
+                    },
+                    "body": { "source": "logic-app-media-sports-sync-staging" }
+                  },
+                  "runtimeConfiguration": { "secureData": { "properties": ["inputs", "outputs"] } }
+                }
+              },
+              "else": {
+                "actions": {
+                  "Run_ESPN_live_sync": {
+                    "type": "Http",
+                    "inputs": {
+                      "method": "POST",
+                      "uri": "@{concat(parameters('espnWriterUrl'), '/__internal/espn-live-sync')}",
+                      "headers": {
+                        "Authorization": "@{concat('Bearer ', parameters('espnSyncToken'))}",
+                        "Content-Type": "application/json"
+                      },
+                      "body": { "source": "logic-app-media-sports-sync-staging" }
+                    },
+                    "runtimeConfiguration": { "secureData": { "properties": ["inputs", "outputs"] } }
+                  }
+                }
+              },
+              "runAfter": {}
+            }
+          },
+          "outputs": {}
+        },
+        "parameters": {
+          "scheduleWorkerUrl": { "value": "[parameters('scheduleWorkerUrl')]" },
+          "espnWriterUrl": { "value": "[parameters('espnWriterUrl')]" },
+          "scheduleToken": { "value": "[parameters('scheduleToken')]" },
+          "espnSyncToken": { "value": "[parameters('espnSyncToken')]" }
+        }
+      }
+    }
+  ],
+  "outputs": { "state": { "type": "string", "value": "[if(parameters('enabled'), 'Enabled', 'Disabled')]" } }
+}
