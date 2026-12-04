@@ -14,7 +14,9 @@ permissions:
   contents: read
 
 concurrency:
-  group: factsport-v2-staging-schedule-cron
+  # Shared with the schedule backfill workflow because both rotate the same
+  # Cloudflare bearer secret while validating/importing against the Worker.
+  group: factsport-v2-staging-schedule-writer
   cancel-in-progress: false
 
 jobs:
