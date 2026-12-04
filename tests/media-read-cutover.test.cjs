@@ -112,6 +112,12 @@ test('successful Hyperdrive reads survive client cleanup errors', () => {
 
 test('staging preflight inventories competition grants and freshness without returning rows', () => {
   const preflight = read('app/api/v2/staging/db-preflight/route.ts');
+  assert.match(preflight, /phase = 'sports_data_coverage_inventory'/);
+  assert.match(preflight, /count\(DISTINCT nullif\(btrim\(league\), ''\)\)::integer AS competitions_total/);
+  assert.match(preflight, /source_updated_within_6h/);
+  assert.match(preflight, /overdue_scheduled_matches/);
+  assert.match(preflight, /latest_source_age_seconds/);
+  assert.match(preflight, /sportsDataProbe,/);
   assert.match(preflight, /competitionReadModel/);
   assert.match(preflight, /public\.public_competition_standings/);
   assert.match(preflight, /public\.public_competition_player_stats/);
@@ -119,5 +125,7 @@ test('staging preflight inventories competition grants and freshness without ret
   assert.match(preflight, /current_player_stats_rows/);
   assert.match(preflight, /standings_updated_at/);
   assert.match(preflight, /player_stats_updated_at/);
-  assert.match(read('.github/workflows/v2-app-staging.yml'), /\.competitionReadModel\.ready == true/);
+  const workflow = read('.github/workflows/v2-app-staging.yml');
+  assert.match(workflow, /\.competitionReadModel\.ready == true/);
+  assert.match(workflow, /competitionReadModel,sportsDataProbe/);
 });

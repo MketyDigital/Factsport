@@ -341,3 +341,7 @@ These are verified file reads but NOT yet a complete file-by-file code audit.
 ## M131 — Wait for team tab hydration in staging audit (2026-12-04)
 - The M130 exact-head browser audit stopped at 375px because the team Fixtures/Results tablist was not yet present after a fixed 900ms delay. The 320px capture showed the controls, and earlier staging had passed the same 375px keyboard path, pointing to a client-hydration race in the audit.
 - The audit now waits up to five seconds for the named team tablist and scopes its keyboard controls to that list. Exact head `59dd23944ea041f3faeb969e0516720c2090a349` passed isolated verification, native Cloudflare build and protected staging `47368028368`. The audit captured 40 page/viewport states with zero serious axe findings; team-filter and match-detail keyboard checks passed at 375px and 1440px. Team-filtered staging query returned 10 matches; form data was empty. No production change.
+
+## M132 — Protected sports data freshness inventory (2026-12-04)
+- Added a read-only, aggregate-only staging probe for total matches, distinct competitions/providers, live/finished counts, source update recency, overdue scheduled fixtures and match-date bounds. It returns no match rows and is included in sanitized staging diagnostics.
+- Focused regression coverage is added. Exact-head protected staging must verify the query and report the current sample coverage before any data-freshness conclusions are drawn. No data or production configuration changed.

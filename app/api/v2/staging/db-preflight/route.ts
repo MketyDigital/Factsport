@@ -73,6 +73,27 @@ export async function GET() {
           (SELECT max(source_updated_at) FROM public.public_competition_standings) AS standings_updated_at,
           (SELECT max(source_updated_at) FROM public.public_competition_player_stats) AS player_stats_updated_at
       `;
+      phase = 'sports_data_coverage_inventory';
+      const [sportsDataProbe] = await sql`
+        SELECT
+          count(*)::integer AS matches_total,
+          count(DISTINCT nullif(btrim(league), ''))::integer AS competitions_total,
+          count(DISTINCT nullif(btrim(source), ''))::integer AS providers_total,
+          count(*) FILTER (WHERE upper(status) IN ('LIVE', 'IN_PLAY', 'INPLAY', '1H', '2H', 'HT', 'ET', 'BREAK'))::integer AS live_matches,
+          count(*) FILTER (WHERE upper(status) IN ('FT', 'FINISHED', 'POST', 'ENDED', 'FULL TIME', 'AET', 'PEN', 'AWARDED', 'ABD'))::integer AS finished_matches,
+          count(*) FILTER (WHERE source_updated_at >= now() - interval '6 hours')::integer AS source_updated_within_6h,
+          count(*) FILTER (WHERE source_updated_at IS NULL)::integer AS source_update_missing,
+          count(*) FILTER (WHERE source_updated_at < now() - interval '24 hours')::integer AS source_update_older_24h,
+          count(*) FILTER (
+            WHERE upper(status) IN ('PRE_MATCH', 'SCHEDULED', 'PRE', 'NS', 'UPCOMING', 'TBD', 'TIMED', 'DELAYED')
+              AND match_date < now() - interval '6 hours'
+          )::integer AS overdue_scheduled_matches,
+          min(match_date) AS earliest_match_date,
+          max(match_date) AS latest_match_date,
+          max(source_updated_at) AS latest_source_updated_at,
+          extract(epoch FROM (now() - max(source_updated_at)))::integer AS latest_source_age_seconds
+        FROM public.matches
+      `;
       phase = 'migration_tracking_inventory';
       const migrationTables = await sql`
         SELECT table_schema, table_name
@@ -104,6 +125,7 @@ export async function GET() {
           ready: competitionReadModel?.standings_view_readable === true &&
             competitionReadModel?.player_stats_view_readable === true,
         },
+        sportsDataProbe,
         roleInventory: rolesToCheck.map(name => {
           const role = roles.find(item => item.rolname === name);
           return role ? {
