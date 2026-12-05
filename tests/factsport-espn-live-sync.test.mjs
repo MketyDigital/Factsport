@@ -88,15 +88,21 @@ test('Logic Apps sports sync is disabled by default and keeps bearer inputs and 
   assert.equal(actions.Schedule_refresh_due.actions.Refresh_FD_competitions.foreach.length, 9);
   const scheduleActions = actions.Schedule_refresh_due.actions;
   assert.equal(scheduleActions.Refresh_FD_competitions.actions.Wait_between_provider_calls.inputs.interval.count, 7);
-  assert.deepEqual(scheduleActions.Import_ESPN_only_cup_fixtures.runtimeConfiguration.secureData.properties, ['inputs', 'outputs']);
-  assert.deepEqual(scheduleActions.Import_ESPN_only_cup_fixtures.runAfter, { Refresh_FD_competitions: ['Succeeded'] });
-  assert.equal(scheduleActions.Import_ESPN_only_cup_fixtures.inputs.body.dryRun, false);
+  const cupImports = scheduleActions.Import_ESPN_only_cup_fixtures;
+  assert.equal(cupImports.type, 'Foreach');
+  assert.equal(cupImports.operationOptions, 'Sequential');
+  assert.equal(cupImports.foreach.length, 18);
+  assert.deepEqual(cupImports.runAfter, { Refresh_FD_competitions: ['Succeeded'] });
+  assert.deepEqual(cupImports.actions.Import_ESPN_cup_competition.runtimeConfiguration.secureData.properties, ['inputs', 'outputs']);
+  assert.equal(cupImports.actions.Import_ESPN_cup_competition.inputs.body.dryRun, false);
+  assert.equal(cupImports.actions.Import_ESPN_cup_competition.inputs.body.competition, "@{items('Import_ESPN_only_cup_fixtures')}");
   assert.match(actions.Competition_snapshots_due.expression, /'04'/);
   assert.match(actions.Competition_snapshots_due.expression, /'16'/);
   assert.deepEqual(actions.Competition_snapshots_due.actions.Refresh_competition_snapshots.runtimeConfiguration.secureData.properties, ['inputs', 'outputs']);
   assert.deepEqual(actions.Run_ESPN_live_sync.runtimeConfiguration.secureData.properties, ['inputs', 'outputs']);
   assert.deepEqual(actions.Run_ESPN_live_sync.runAfter, {
-    Schedule_refresh_due: ['Succeeded'], Competition_snapshots_due: ['Succeeded'],
+    Schedule_refresh_due: ['Succeeded', 'Failed', 'Skipped', 'TimedOut'],
+    Competition_snapshots_due: ['Succeeded', 'Failed', 'Skipped', 'TimedOut'],
   });
   assert.equal(workflow.parameters.competitionSyncToken.type, 'SecureString');
   assert.equal(workflow.parameters.espnCupSyncToken.type, 'SecureString');
