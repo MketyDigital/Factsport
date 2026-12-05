@@ -118,6 +118,7 @@ async function handleRequest(request, env) {
       const providerErrors = fetched.filter(item => item.error).map(item => ({ league: item.group.league, date: item.group.day, error: item.error }));
       const dryRun = env.FACTSPORT_ESPN_LIVE_SYNC_WRITES_ENABLED !== '1';
       let proposedLinks = 0, linksApplied = 0, rowsUpdated = 0, scoreUpdates = 0, detailUpdates = 0;
+      const linkCandidates = [];
       let proposedScoreUpdates = 0, proposedDetailUpdates = 0, reviewCount = 0, ignoredCount = 0;
       for (const result of fetched) {
         if (result.error) continue;
@@ -127,6 +128,19 @@ async function handleRequest(request, env) {
         const linkedFixtures = new Map(group.fixtures.filter(f => f.espn_id).map(f => [String(f.espn_id), f]));
         proposedLinks += plan.links.length;
         for (const proposal of plan.links) {
+          const fixtureKickoff = new Date(proposal.fixture.match_date);
+          const eventKickoff = new Date(proposal.event.kickoff_ms);
+          linkCandidates.push({
+            fixtureId: String(proposal.fixture.id),
+            espnId: proposal.event.espn_id,
+            league: proposal.event.league,
+            homeTeam: proposal.event.home_team,
+            awayTeam: proposal.event.away_team,
+            fixtureKickoff: Number.isFinite(fixtureKickoff.getTime()) ? fixtureKickoff.toISOString() : null,
+            espnKickoff: Number.isFinite(eventKickoff.getTime()) ? eventKickoff.toISOString() : null,
+            kickoffDeltaMinutes: Number.isFinite(fixtureKickoff.getTime()) && Number.isFinite(eventKickoff.getTime())
+              ? Math.round(Math.abs(fixtureKickoff.getTime() - eventKickoff.getTime()) / 60000) : null,
+          });
           const alreadyUsed = await sql`
             SELECT id::text FROM public.matches
             WHERE espn_id = ${proposal.event.espn_id} AND id <> ${proposal.fixture.id}
@@ -201,6 +215,7 @@ async function handleRequest(request, env) {
         database: 'factsport_v2', role: 'factsport_v2_espn_writer',
         competitionsChecked: groups.length, fixturesScanned: fixtures.length,
         proposedLinks, linksApplied, scoreUpdates, detailUpdates,
+        linkCandidates,
         proposedScoreUpdates, proposedDetailUpdates, reviewCount, ignoredCount,
         providerErrors }, { status: providerErrors.length ? 503 : 200, headers: { 'Cache-Control': 'no-store' } });
     } catch (error) {
