@@ -94,7 +94,7 @@ async function handleRequest(request, env) {
           match_date, home_score, away_score, status, points_distributed,
           match_events, stats
         FROM public.matches
-        WHERE league = ANY(${sql.array(Object.keys(COMPETITIONS))})
+        WHERE league IN ('Premier League', 'La Liga', 'Bundesliga', 'Serie A', 'Ligue 1', 'Champions League', 'Europa League', 'Europa Conference League', 'FA Cup', 'Carabao Cup', 'Copa del Rey', 'Coppa Italia', 'Coupe de France', 'DFB-Pokal', 'Euros', 'World Cup', 'Copa America', 'AFCON', 'International Friendlies', 'UEFA Nations League', 'CONCACAF Nations League', 'World Cup Qualifiers (CONMEBOL)', 'World Cup Qualifiers (UEFA)', 'World Cup Qualifiers (AFC)', 'World Cup Qualifiers (CONCACAF)', 'AFCON Qualifiers')
           AND match_date >= now() - interval '1 day'
           AND match_date < now() + interval '3 days'
           AND status IN ('SCHEDULED', 'TBD', 'PRE', 'PRE_MATCH', 'TIMED', 'LIVE', 'HT', '1H', '2H', 'ET', 'P', 'FT', 'FINISHED', 'AET', 'PEN')
