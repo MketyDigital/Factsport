@@ -1,18 +1,6 @@
 name: Factsport v2 ESPN-only cup fixture preview
 
 on:
-  push:
-    branches:
-      - refactor/factsport-v2
-    paths:
-      - '.github/workflows/v2-espn-cup-fixture-preview.yml'
-      - 'workers/factsport-espn-cup-fixture-sync.mjs'
-      - 'infra/azure/logic-app-media-sports-sync-staging.json'
-      - 'lib/ingestion/factsport-espn-cup-fixtures.mjs'
-      - 'lib/ingestion/factsport-espn-reconciliation.mjs'
-      - 'tests/factsport-espn-cup-fixtures.test.mjs'
-      - 'tests/factsport-espn-live-sync.test.mjs'
-      - 'wrangler.factsport-espn-cup-fixture-sync.jsonc'
   workflow_dispatch:
 
 permissions:
@@ -113,7 +101,7 @@ jobs:
           end_year="$(date -u -d '+35 days' +%Y)"
           CALENDAR_YEARS=("$current_year")
           if [ "$end_year" != "$current_year" ]; then CALENDAR_YEARS+=("$end_year"); fi
-          for STAGE in database provider fixtures; do
+          for STAGE in database provider fixtures-table fixtures-league fixtures-window fixtures-status fixtures; do
             DATA="$(jq -cn --arg stage "$STAGE" --arg competition "${COMPETITIONS[0]}" --argjson year "$current_year" \
               '{dryRun:true,diagnostic:true,diagnosticStage:$stage,competition:$competition,calendarYear:$year}')"
             STATUS="$(curl -sS --max-time 60 -o /tmp/factsport-espn-cup-diagnostic.json -w '%{http_code}' \
