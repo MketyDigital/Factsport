@@ -129,7 +129,7 @@ jobs:
             echo "Wrangler tail returned no diagnostic records."
           fi
           [ "$READY" = true ] || { echo "::error::Protected dry-run ESPN sync did not pass"; exit 1; }
-          jq -r '"Database: \(.database)/\(.role); competitions: \(.competitionsChecked); fixtures: \(.fixturesScanned); proposed links: \(.proposedLinks); proposed score/status updates: \(.proposedScoreUpdates); proposed detail updates: \(.proposedDetailUpdates); review: \(.reviewCount); writes: \(.writesPerformed)"' \
+          jq -r '"Database: \(.database)/\(.role); competitions: \(.competitionsChecked); fixtures: \(.fixturesScanned); proposed links: \(.proposedLinks); proposed status updates: \(.proposedStatusUpdates); proposed score-value updates: \(.proposedScoreUpdates); proposed detail updates: \(.proposedDetailUpdates); review: \(.reviewCount); writes: \(.writesPerformed)"' \
             /tmp/factsport-espn-live-preview.json | tee -a "$GITHUB_STEP_SUMMARY"
           echo '' >> "$GITHUB_STEP_SUMMARY"
           echo '### Proposed unique ESPN fixture links (read-only)' >> "$GITHUB_STEP_SUMMARY"
