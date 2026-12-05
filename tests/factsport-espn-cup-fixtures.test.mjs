@@ -73,6 +73,9 @@ test('cup writer has no Cron, gates writes, and inserts no score or settlement f
   assert.match(worker, /calendar_year_outside_import_window/);
   assert.match(worker, /calendarYearsChecked: years/);
   assert.match(worker, /responseHint/);
+  assert.match(worker, /diagnosticStage === 'provider'/);
+  assert.match(worker, /diagnosticStage === 'database'/);
+  assert.match(worker, /diagnosticStage === 'fixtures'/);
   assert.doesNotMatch(worker, /Cache-Control: 'no-cache'/);
   assert.doesNotMatch(worker.match(/INSERT INTO public\.matches \([\s\S]*?\) VALUES/)?.[0] || '', /home_score|away_score|points_distributed/);
 });
