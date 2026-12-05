@@ -90,27 +90,35 @@
                   "operationOptions": "Sequential",
                   "runAfter": { "Refresh_FD_competitions": ["Succeeded"] },
                   "actions": {
-                    "Import_ESPN_cup_competition": {
-                      "type": "Http",
-                      "inputs": {
-                        "method": "POST",
-                        "uri": "@{concat(parameters('espnCupFixtureWorkerUrl'), '/__internal/espn-cup-fixtures')}",
-                        "headers": {
-                          "Authorization": "@{concat('Bearer ', parameters('espnCupSyncToken'))}",
-                          "Content-Type": "application/json"
+                    "Import_ESPN_cup_year": {
+                      "type": "Foreach",
+                      "foreach": "@union(createArray(formatDateTime(addDays(utcNow(),-3),'yyyy')),createArray(formatDateTime(addDays(utcNow(),35),'yyyy')))",
+                      "operationOptions": "Sequential",
+                      "actions": {
+                        "Import_ESPN_cup_competition": {
+                          "type": "Http",
+                          "inputs": {
+                            "method": "POST",
+                            "uri": "@{concat(parameters('espnCupFixtureWorkerUrl'), '/__internal/espn-cup-fixtures')}",
+                            "headers": {
+                              "Authorization": "@{concat('Bearer ', parameters('espnCupSyncToken'))}",
+                              "Content-Type": "application/json"
+                            },
+                            "body": {
+                              "dryRun": false,
+                              "competition": "@{items('Import_ESPN_only_cup_fixtures')}",
+                              "calendarYear": "@{items('Import_ESPN_cup_year')}",
+                              "source": "logic-app-media-sports-sync-staging"
+                            }
+                          },
+                          "runtimeConfiguration": { "secureData": { "properties": ["inputs", "outputs"] } }
                         },
-                        "body": {
-                          "dryRun": false,
-                          "competition": "@{items('Import_ESPN_only_cup_fixtures')}",
-                          "source": "logic-app-media-sports-sync-staging"
+                        "Wait_between_ESPN_cup_years": {
+                          "type": "Wait",
+                          "runAfter": { "Import_ESPN_cup_competition": ["Succeeded"] },
+                          "inputs": { "interval": { "count": 2, "unit": "Second" } }
                         }
-                      },
-                      "runtimeConfiguration": { "secureData": { "properties": ["inputs", "outputs"] } }
-                    },
-                    "Wait_between_ESPN_cup_competitions": {
-                      "type": "Wait",
-                      "runAfter": { "Import_ESPN_cup_competition": ["Succeeded"] },
-                      "inputs": { "interval": { "count": 2, "unit": "Second" } }
+                      }
                     }
                   }
                 }
