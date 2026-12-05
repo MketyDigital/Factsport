@@ -87,7 +87,7 @@ jobs:
           DOMAIN="$(jq -r '.result.subdomain // empty' /tmp/factsport-worker-domain.json)"
           [ -n "$DOMAIN" ] || { echo "::error::Workers subdomain is missing"; exit 1; }
           URL="https://factsport-v2-espn-live-sync.$DOMAIN.workers.dev/__internal/espn-live-sync"
-          printf 'FACTSPORT_ESPN_SYNC_URL=%s\\n' "$URL" >> "$GITHUB_ENV"
+          printf 'FACTSPORT_ESPN_SYNC_URL=%s\n' "$URL" >> "$GITHUB_ENV"
           npx --yes wrangler@4 tail factsport-v2-espn-live-sync --format json --status error \
             > /tmp/factsport-espn-worker-tail.jsonl 2>&1 &
           TAIL_PID=$!
