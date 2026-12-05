@@ -71,6 +71,7 @@ test('ESPN worker has no Cron and fails closed to dry-run until an explicit writ
   const config = JSON.parse(readFileSync(new URL('../wrangler.factsport-espn-live-sync.jsonc', import.meta.url), 'utf8'));
   assert.equal(Object.hasOwn(config, 'triggers'), false);
   assert.match(worker, /FACTSPORT_ESPN_LIVE_SYNC_WRITES_ENABLED !== '1'/);
+  assert.match(worker, /body\.dryRun !== false/);
   assert.match(worker, /writesPerformed: dryRun \? 0/);
   assert.match(worker, /current_user AS role/);
   assert.doesNotMatch(worker, /url\.searchParams\.set\('limit'/);
@@ -113,6 +114,7 @@ test('Logic Apps sports sync is disabled by default and keeps bearer inputs and 
   assert.match(actions.Competition_snapshots_due.expression, /'16'/);
   assert.deepEqual(actions.Competition_snapshots_due.actions.Refresh_competition_snapshots.runtimeConfiguration.secureData.properties, ['inputs', 'outputs']);
   assert.deepEqual(actions.Run_ESPN_live_sync.runtimeConfiguration.secureData.properties, ['inputs', 'outputs']);
+  assert.equal(actions.Run_ESPN_live_sync.inputs.body.dryRun, false);
   assert.deepEqual(actions.Run_ESPN_live_sync.runAfter, {
     Schedule_refresh_due: ['Succeeded', 'Failed', 'Skipped', 'TimedOut'],
     Competition_snapshots_due: ['Succeeded', 'Failed', 'Skipped', 'TimedOut'],
