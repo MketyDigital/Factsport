@@ -144,6 +144,9 @@ async function handleRequest(request, env) {
             league: proposal.event.league,
             homeTeam: proposal.event.home_team,
             awayTeam: proposal.event.away_team,
+            fixtureStatus: proposal.fixture.status || null,
+            fixtureHomeScore: proposal.fixture.home_score,
+            fixtureAwayScore: proposal.fixture.away_score,
             fixtureKickoff: Number.isFinite(fixtureKickoff.getTime()) ? fixtureKickoff.toISOString() : null,
             espnKickoff: Number.isFinite(eventKickoff.getTime()) ? eventKickoff.toISOString() : null,
             kickoffDeltaMinutes: Number.isFinite(fixtureKickoff.getTime()) && Number.isFinite(eventKickoff.getTime())
