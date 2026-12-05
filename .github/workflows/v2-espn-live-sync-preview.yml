@@ -131,6 +131,10 @@ jobs:
           [ "$READY" = true ] || { echo "::error::Protected dry-run ESPN sync did not pass"; exit 1; }
           jq -r '"Database: \(.database)/\(.role); competitions: \(.competitionsChecked); fixtures: \(.fixturesScanned); proposed links: \(.proposedLinks); proposed score/status updates: \(.proposedScoreUpdates); proposed detail updates: \(.proposedDetailUpdates); review: \(.reviewCount); writes: \(.writesPerformed)"' \
             /tmp/factsport-espn-live-preview.json | tee -a "$GITHUB_STEP_SUMMARY"
+          echo '' >> "$GITHUB_STEP_SUMMARY"
+          echo '### Proposed unique ESPN fixture links (read-only)' >> "$GITHUB_STEP_SUMMARY"
+          jq -r '.linkCandidates[] | "- \\(.league): \\(.homeTeam) vs \\(.awayTeam); fixture \\(.fixtureId); ESPN \\(.espnId); kickoff delta \\(.kickoffDeltaMinutes) min"' \\
+            /tmp/factsport-espn-live-preview.json >> "$GITHUB_STEP_SUMMARY"
           UNAUTH="$(curl -sS -o /tmp/factsport-espn-live-unauth -w '%{http_code}' -X POST "$URL")"
           [ "$UNAUTH" = 404 ] || { echo "::error::Unauthenticated preview request was not rejected"; exit 1; }
           echo "Worker writes are disabled by default; this run is a read-only provider and matching preview." >> "$GITHUB_STEP_SUMMARY"
