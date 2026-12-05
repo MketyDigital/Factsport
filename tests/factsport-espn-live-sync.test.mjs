@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { decideEspnLiveUpdate, planEspnFixtureLinks } from '../lib/ingestion/factsport-espn-live-sync.mjs';
+import { canonicalJson, decideEspnLiveUpdate, planEspnFixtureLinks } from '../lib/ingestion/factsport-espn-live-sync.mjs';
 
 const kickoff = '2026-12-05T12:30:00.000Z';
 function fixture(overrides = {}) {
@@ -16,6 +16,11 @@ function event(overrides = {}) {
       { homeAway: 'away', team: { displayName: 'Chelsea' }, score: '0' },
     ] }], ...overrides };
 }
+
+test('canonical JSON compares PostgreSQL JSONB values independent of object key order', () => {
+  assert.equal(canonicalJson({ b: 2, a: { y: 4, x: 3 } }), canonicalJson({ a: { x: 3, y: 4 }, b: 2 }));
+  assert.notEqual(canonicalJson([1, 2]), canonicalJson([2, 1]));
+});
 
 test('links one exact fixture and event conservatively', () => {
   const plan = planEspnFixtureLinks([fixture()], [event()], 'Premier League');
