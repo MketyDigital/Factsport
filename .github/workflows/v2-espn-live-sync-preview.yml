@@ -137,51 +137,6 @@ jobs:
           UNAUTH="$(curl -sS -o /tmp/factsport-espn-live-unauth -w '%{http_code}' -X POST "$URL")"
           [ "$UNAUTH" = 404 ] || { echo "::error::Unauthenticated preview request was not rejected"; exit 1; }
           echo "Worker writes are disabled by default; this run is a read-only provider and matching preview." >> "$GITHUB_STEP_SUMMARY"
-      - name: Apply the verified ESPN links to staging once
-        shell: bash
-        run: |
-          set -euo pipefail
-          jq -e '.ok == true and .dryRun == true and .writesPerformed == 0 and
-            .proposedLinks == 21 and .reviewCount == 0 and
-            (.providerErrors | length) == 0 and
-            all(.linkCandidates[]; .kickoffDeltaMinutes == 0)' \
-            /tmp/factsport-espn-live-preview.json >/dev/null || {
-              echo "::error::Staging link set changed or is not a clean one-to-one preview"; exit 1;
-            }
-          printf '1' | npx --yes wrangler@4 secret put FACTSPORT_ESPN_LIVE_SYNC_WRITES_ENABLED \
-            --config wrangler.factsport-espn-live-sync.jsonc
-          DOMAIN="$(curl -sS --fail-with-body \
-            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
-            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain" |
-            jq -r '.result.subdomain // empty')"
-          [ -n "$DOMAIN" ] || { echo "::error::Workers subdomain is missing"; exit 1; }
-          URL="https://factsport-v2-espn-live-sync.$DOMAIN.workers.dev/__internal/espn-live-sync"
-          STATUS="$(curl -sS --max-time 120 -o /tmp/factsport-espn-live-write.json -w '%{http_code}' \
-            -X POST -H "Authorization: Bearer $FACTSPORT_ESPN_SYNC_TOKEN" \
-            -H 'Content-Type: application/json' --data '{"dryRun":false}' "$URL" || true)"
-          jq '{ok,error,dryRun,writesPerformed,proposedLinks,linksApplied,scoreUpdates,detailUpdates,proposedScoreUpdates,proposedDetailUpdates,reviewCount,providerErrors}' \
-            /tmp/factsport-espn-live-write.json 2>/dev/null || true
-          [ "$STATUS" = 200 ] && jq -e '.ok == true and .dryRun == false and
-            .linksApplied == 21 and .writesPerformed >= 21 and
-            .reviewCount == 0 and (.providerErrors | length) == 0' \
-            /tmp/factsport-espn-live-write.json >/dev/null || {
-              echo "::error::The expected staging ESPN link write did not complete"; exit 1;
-            }
-          jq -r '"Staging write: links \(.linksApplied); rows \(.writesPerformed); score updates \(.scoreUpdates); detail updates \(.detailUpdates); review \(.reviewCount); writes \(.writesPerformed)"' \
-            /tmp/factsport-espn-live-write.json | tee -a "$GITHUB_STEP_SUMMARY"
-          STATUS="$(curl -sS --max-time 120 -o /tmp/factsport-espn-live-idempotency.json -w '%{http_code}' \
-            -X POST -H "Authorization: Bearer $FACTSPORT_ESPN_SYNC_TOKEN" \
-            -H 'Content-Type: application/json' --data '{"dryRun":true}' "$URL" || true)"
-          jq '{ok,error,dryRun,writesPerformed,proposedLinks,proposedScoreUpdates,proposedDetailUpdates,reviewCount,providerErrors}' \
-            /tmp/factsport-espn-live-idempotency.json 2>/dev/null || true
-          [ "$STATUS" = 200 ] && jq -e '.ok == true and .dryRun == true and
-            .writesPerformed == 0 and .proposedLinks == 0 and
-            .proposedScoreUpdates == 0 and .proposedDetailUpdates == 0 and
-            .reviewCount == 0 and (.providerErrors | length) == 0' \
-            /tmp/factsport-espn-live-idempotency.json >/dev/null || {
-              echo "::error::Staging ESPN write was not idempotent on read-only replay"; exit 1;
-            }
-          echo "Read-only replay confirmed no remaining ESPN link, score or detail changes." >> "$GITHUB_STEP_SUMMARY"
       - name: Delete temporary ESPN live-sync Worker
         if: always() && steps.deploy.outcome == 'success'
         shell: bash
