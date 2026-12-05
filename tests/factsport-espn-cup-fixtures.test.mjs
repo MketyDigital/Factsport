@@ -76,6 +76,8 @@ test('cup writer has no Cron, gates writes, and inserts no score or settlement f
   assert.match(worker, /diagnosticStage === 'provider'/);
   assert.match(worker, /diagnosticStage === 'database'/);
   assert.match(worker, /diagnosticStage === 'fixtures'/);
+  assert.match(worker, /status IN \('SCHEDULED', 'TBD', 'POSTPONED', 'SUSPENDED', 'PRE', 'PRE_MATCH', 'TIMED'\)/);
+  assert.doesNotMatch(worker, /status = ANY\(\$\{sql\.array/);
   assert.doesNotMatch(worker, /Cache-Control: 'no-cache'/);
   assert.doesNotMatch(worker.match(/INSERT INTO public\.matches \([\s\S]*?\) VALUES/)?.[0] || '', /home_score|away_score|points_distributed/);
 });
