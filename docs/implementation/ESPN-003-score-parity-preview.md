@@ -35,3 +35,12 @@ The score-parity preview worker now verifies `factsport_v2_reader` and is config
 The separate writer at `workers/factsport-espn-live-sync.mjs` now uses fixed allowlists for status and competition filters; parameterized SQL array filters caused Cloudflare 1101 in this Worker. The protected preview passed on branch commit `8554bbbfac6058ed08b6205bb3f66120f5e5a5a6`: exact staging identity `factsport_v2/factsport_v2_espn_writer`, 48 eligible fixtures across 16 competitions, 21 proposed unique fixture links, zero score/status or detail changes, zero review cases, and zero writes. GitHub Actions run [47487851107](https://github.com/MketyDigital/Factsport/actions/runs/47487851107) deleted the temporary Worker after the preview.
 
 This proves staging query, provider-fetch and conservative candidate-planning paths for the sampled fixtures. It does not prove live score propagation because no linked live ESPN event appeared in the sampled window. The 21 proposed links remain unapplied; no live values were saved. Next: review and separately stage those links, then exercise representative LIVE/HT/FT updates, corrections, final-score disagreements and idempotent replays before enabling the Logic App.
+
+
+## Staging link write and replay update — 2026-12-05
+
+The separate protected live-sync writer subsequently passed its preflight and applied 21 one-to-one ESPN fixture links in staging. It updated 21 match rows (42 SQL write operations in the response) and one existing finished-match detail payload. The write run's `scoreUpdates` counter combined status and numeric score changes at that time; it should not be read as 21 numeric score changes. The preview workflow and Worker now expose distinct status-transition and score-value counters.
+
+The worker was returned to read-only mode. A protected replay reported zero proposed links, status changes, score-value changes, detail changes, review cases, or writes. The first replay had reported a false detail difference due to JSONB key ordering; canonical JSON comparison fixed it. The 21 link mappings and detail update therefore replay cleanly for the sampled staging rows.
+
+The run had no changing linked LIVE/HT fixture, so score progression, halftime transitions, corrections and finished-score disagreement receipts still need a representative fixture. The 129 ESPN-only cup rows remain uninserted. Logic Apps remains disabled and no production cutover has occurred.
