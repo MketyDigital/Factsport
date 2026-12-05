@@ -1,16 +1,6 @@
 name: Factsport v2 ESPN-only cup fixture preview
 
 on:
-  push:
-    branches:
-      - refactor/factsport-v2
-    paths:
-      - '.github/workflows/v2-espn-cup-fixture-preview.yml'
-      - 'workers/factsport-espn-cup-fixture-sync.mjs'
-      - 'lib/ingestion/factsport-espn-cup-fixtures.mjs'
-      - 'lib/ingestion/factsport-espn-reconciliation.mjs'
-      - 'tests/factsport-espn-cup-fixtures.test.mjs'
-      - 'wrangler.factsport-espn-cup-fixture-sync.jsonc'
   workflow_dispatch:
 
 permissions:
@@ -102,30 +92,38 @@ jobs:
             "World Cup Qualifiers (UEFA)" "World Cup Qualifiers (AFC)"
             "World Cup Qualifiers (CONCACAF)" "AFCON Qualifiers"
           )
-          npx --yes wrangler@4 tail factsport-v2-espn-cup-fixture-sync --format json --status error \
+          npx --yes wrangler@4 tail factsport-v2-espn-cup-fixture-sync --format json \
             > /tmp/factsport-espn-cup-worker-tail.jsonl 2>&1 &
           TAIL_PID=$!
           trap 'kill "$TAIL_PID" 2>/dev/null || true; wait "$TAIL_PID" 2>/dev/null || true' EXIT
           sleep 10
+          current_year="$(date -u +%Y)"
+          end_year="$(date -u -d '+35 days' +%Y)"
+          CALENDAR_YEARS=("$current_year")
+          if [ "$end_year" != "$current_year" ]; then CALENDAR_YEARS+=("$end_year"); fi
           for COMPETITION in "${COMPETITIONS[@]}"; do
-            DATA="$(jq -cn --arg competition "$COMPETITION" '{dryRun:true,diagnostic:true,competition:$competition}')"
+            for YEAR in "${CALENDAR_YEARS[@]}"; do
+            DATA="$(jq -cn --arg competition "$COMPETITION" --argjson year "$YEAR" '{dryRun:true,diagnostic:true,competition:$competition,calendarYear:$year}')"
             READY=false
             for attempt in 1 2 3 4; do
               STATUS="$(curl -sS --max-time 60 -o /tmp/factsport-espn-cup-preview.json -w '%{http_code}' \
                 -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
                 --data "$DATA" "$URL" || true)"
-              if [ "$STATUS" = 200 ] && jq -e '.ok == true and .dryRun == true and .writesPerformed == 0 and .competitionsChecked == 1' \
+              if [ "$STATUS" = 200 ] && jq -e --argjson year "$YEAR" '.ok == true and .dryRun == true and .writesPerformed == 0 and .competitionsChecked == 1 and .calendarYearsChecked == [$year]' \
                 /tmp/factsport-espn-cup-preview.json >/dev/null 2>&1; then READY=true; break; fi
-              echo "ESPN cup fixture preview for $COMPETITION attempt $attempt: HTTP $STATUS"
+              echo "ESPN cup fixture preview for $COMPETITION, year $YEAR, attempt $attempt: HTTP $STATUS"
               jq '{ok,error,database,role,dryRun,competitionsChecked,calendarYearsChecked,fixturesScanned,plannedInserts,matchedExisting,alreadyLinked,ambiguous,providerErrors}' \
                 /tmp/factsport-espn-cup-preview.json 2>/dev/null || true
+              echo "Preview response hint: $(head -c 320 /tmp/factsport-espn-cup-preview.json 2>/dev/null | tr '\n' ' ')"
               RESPONSE="$(head -c 80 /tmp/factsport-espn-cup-preview.json 2>/dev/null || true)"
               if { [ "$STATUS" = 404 ] && [[ "$RESPONSE" == *"error code: 1042"* ]]; } ||
                  { [ "$STATUS" = 500 ] && [[ "$RESPONSE" == *"error code: 1101"* ]]; }; then sleep 5; else break; fi
             done
-            [ "$READY" = true ] || { echo "::error::ESPN cup fixture preview did not pass for $COMPETITION"; exit 1; }
-            jq -r --arg competition "$COMPETITION" '"\($competition): years \(.calendarYearsChecked|join(",")); scanned \(.fixturesScanned); planned \(.plannedInserts); matched \(.matchedExisting); writes \(.writesPerformed)"' \
+            [ "$READY" = true ] || { echo "::error::ESPN cup fixture preview did not pass for $COMPETITION, year $YEAR"; exit 1; }
+            jq -r --arg competition "$COMPETITION" '"\($competition), year \(.calendarYearsChecked[0]): scanned \(.fixturesScanned); planned \(.plannedInserts); matched \(.matchedExisting); writes \(.writesPerformed)"' \
               /tmp/factsport-espn-cup-preview.json | tee -a "$GITHUB_STEP_SUMMARY"
+            sleep 2
+            done
           done
           if [ -s /tmp/factsport-espn-cup-worker-tail.jsonl ]; then
             echo "Sanitized ESPN cup Worker error tail:"
