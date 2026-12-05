@@ -12,6 +12,9 @@ on:
       - 'lib/ingestion/factsport-espn-reconciliation.mjs'
       - 'tests/factsport-espn-cup-fixtures.test.mjs'
       - 'tests/factsport-espn-live-sync.test.mjs'
+      - 'workers/factsport-espn-live-sync.mjs'
+      - 'lib/ingestion/factsport-espn-live-sync.mjs'
+      - 'wrangler.factsport-espn-live-sync.jsonc'
       - 'wrangler.factsport-espn-cup-fixture-sync.jsonc'
   workflow_dispatch:
 
@@ -200,3 +203,87 @@ jobs:
             echo "::error::Temporary ESPN cup fixture Worker cleanup failed"; exit 1;
           }
           echo "Temporary ESPN cup fixture Worker removed."
+preview_live_sync:
+    name: Protected ESPN live-sync dry run
+    needs: preview
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      CLOUDFLARE_ACCOUNT_ID: \${{ secrets.CLOUDFLARE_ID }}
+      CLOUDFLARE_API_TOKEN: \${{ secrets.CLOUDFLARE_KEY }}
+      ESPN_WRITER_HYPERDRIVE_ID: c5166b8496624a80a0a77c750585c271
+    steps:
+      - name: Verify the exact ESPN-only writer Hyperdrive
+        shell: bash
+        run: |
+          set -euo pipefail
+          [ -n "$CLOUDFLARE_ACCOUNT_ID" ] && [ -n "$CLOUDFLARE_API_TOKEN" ] || {
+            echo "::error::Cloudflare staging credentials are unavailable"; exit 1;
+          }
+          STATUS="$(curl -sS -o /tmp/factsport-espn-writer-hd.json -w '%{http_code}' \
+            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/hyperdrive/configs/$ESPN_WRITER_HYPERDRIVE_ID")"
+          [ "$STATUS" = 200 ] && jq -e '.success == true and
+            .result.name == "factsport-v2-espn-postgres" and
+            .result.origin.database == "factsport_v2" and
+            .result.origin.user == "factsport_v2_espn_writer"' /tmp/factsport-espn-writer-hd.json >/dev/null || {
+              echo "::error::Refusing to deploy against an unexpected ESPN writer database"; exit 1;
+            }
+      - name: Check live-sync worker syntax
+        run: node --check workers/factsport-espn-live-sync.mjs
+      - name: Deploy temporary ESPN writer with writes disabled
+        id: deploy_live
+        run: npx --yes wrangler@4 deploy --config wrangler.factsport-espn-live-sync.jsonc
+      - name: Install an ephemeral preview token
+        shell: bash
+        run: |
+          set -euo pipefail
+          TOKEN="$(openssl rand -hex 32)"
+          echo "::add-mask::$TOKEN"
+          printf '%s' "$TOKEN" | npx --yes wrangler@4 secret put FACTSPORT_ESPN_SYNC_TOKEN \
+            --config wrangler.factsport-espn-live-sync.jsonc
+          printf 'FACTSPORT_ESPN_SYNC_TOKEN=%s\n' "$TOKEN" >> "$GITHUB_ENV"
+      - name: Execute protected read-only live-sync preview
+        shell: bash
+        run: |
+          set -euo pipefail
+          STATUS="$(curl -sS -o /tmp/factsport-worker-domain.json -w '%{http_code}' \
+            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain")"
+          [ "$STATUS" = 200 ] || { echo "::error::Unable to read Cloudflare Workers subdomain"; exit 1; }
+          DOMAIN="$(jq -r '.result.subdomain // empty' /tmp/factsport-worker-domain.json)"
+          [ -n "$DOMAIN" ] || { echo "::error::Workers subdomain is missing"; exit 1; }
+          URL="https://factsport-v2-espn-live-sync.$DOMAIN.workers.dev/__internal/espn-live-sync"
+          sleep 10
+          READY=false
+          for attempt in 1 2 3 4 5 6 7 8; do
+            STATUS="$(curl -sS --max-time 120 -o /tmp/factsport-espn-live-preview.json -w '%{http_code}' \
+              -X POST -H "Authorization: Bearer $FACTSPORT_ESPN_SYNC_TOKEN" \
+              -H 'Content-Type: application/json' --data '{}' "$URL" || true)"
+            if [ "$STATUS" = 200 ] && jq -e '.ok == true and .dryRun == true and .writesPerformed == 0' \
+              /tmp/factsport-espn-live-preview.json >/dev/null 2>&1; then READY=true; break; fi
+            echo "Protected ESPN live-sync attempt $attempt: HTTP $STATUS"
+            jq '{ok,error,database,role,dryRun,writesPerformed,competitionsChecked,fixturesScanned,proposedLinks,proposedScoreUpdates,proposedDetailUpdates,reviewCount,ignoredCount,providerErrors}' \
+              /tmp/factsport-espn-live-preview.json 2>/dev/null || head -c 320 /tmp/factsport-espn-live-preview.json 2>/dev/null || true
+            sleep 4
+          done
+          [ "$READY" = true ] || { echo "::error::Protected ESPN live-sync dry run did not pass"; exit 1; }
+          jq -r '"Database: \(.database)/\(.role); competitions: \(.competitionsChecked); fixtures: \(.fixturesScanned); proposed links: \(.proposedLinks); score/status updates: \(.proposedScoreUpdates); detail updates: \(.proposedDetailUpdates); review: \(.reviewCount); writes: \(.writesPerformed)"' \
+            /tmp/factsport-espn-live-preview.json | tee -a "$GITHUB_STEP_SUMMARY"
+          UNAUTH="$(curl -sS -o /tmp/factsport-espn-live-unauth -w '%{http_code}' -X POST "$URL")"
+          [ "$UNAUTH" = 404 ] || { echo "::error::Unauthenticated live-sync request was not rejected"; exit 1; }
+          echo "The live-sync Worker remained read-only; no database changes were made." >> "$GITHUB_STEP_SUMMARY"
+      - name: Delete temporary ESPN live-sync Worker
+        if: always() && steps.deploy_live.outcome == 'success'
+        shell: bash
+        run: |
+          set -euo pipefail
+          STATUS="$(curl -sS -o /tmp/factsport-espn-live-delete.json -w '%{http_code}' \
+            -X DELETE -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/factsport-v2-espn-live-sync")"
+          if [ "$STATUS" = 200 ] && jq -e '.success == true' /tmp/factsport-espn-live-delete.json >/dev/null 2>&1; then
+            echo "Temporary ESPN live-sync Worker removed."
+            exit 0
+          fi
+          if [ "$STATUS" = 404 ]; then exit 0; fi
+          echo "::error::Temporary ESPN live-sync Worker cleanup failed"; exit 1
