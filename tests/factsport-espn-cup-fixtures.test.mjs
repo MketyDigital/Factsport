@@ -20,7 +20,9 @@ test('preserves the full legacy ESPN cup and tournament mapping', () => {
   assert.equal(Object.keys(FACTSPORT_ESPN_SOCCER_COMPETITIONS).length, 26);
   assert.equal(Object.keys(FACTSPORT_ESPN_CUP_COMPETITIONS).length, 18);
   assert.equal(FACTSPORT_ESPN_CUP_COMPETITIONS['AFCON'], 'caf.nations');
-  assert.equal(FACTSPORT_ESPN_CUP_COMPETITIONS['Europa Conference League'], 'uefa.conference');
+  assert.equal(FACTSPORT_ESPN_CUP_COMPETITIONS['Europa Conference League'], 'uefa.europa.conf');
+  assert.equal(FACTSPORT_ESPN_CUP_COMPETITIONS['Coppa Italia'], 'ita.coppa_italia');
+  assert.equal(FACTSPORT_ESPN_CUP_COMPETITIONS['CONCACAF Nations League'], 'concacaf.nations.league');
   assert.equal(Object.hasOwn(FACTSPORT_ESPN_CUP_COMPETITIONS, 'Premier League'), false);
 });
 
