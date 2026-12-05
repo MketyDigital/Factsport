@@ -148,19 +148,40 @@ async function handle(request, env) {
       return Response.json({ ok: false, error: 'unknown_espn_cup_competition' },
         { status: 400, headers: { 'Cache-Control': 'no-store' } });
     }
-    if (diagnosticStage === 'fixtures') {
-      const fixtures = await sql`
-        SELECT id::text, espn_id, source, league, home_team, away_team,
-          match_date, status, points_distributed
-        FROM public.matches
-        WHERE league = ${competitionEntries[0][0]}
-          AND match_date >= ${from.toISOString()} AND match_date <= ${to.toISOString()}
-          AND status = ANY(${sql.array(SCHEDULE_STATUSES)})
-          AND points_distributed = false
-        ORDER BY match_date ASC
-        LIMIT 1000
-      `;
-      return Response.json({ ok: true, stage: 'fixtures', competition: competitionEntries[0][0], fixtureCount: fixtures.length },
+    if (diagnosticStage?.startsWith('fixtures-') || diagnosticStage === 'fixtures') {
+      const league = competitionEntries[0][0];
+      let fixtures;
+      if (diagnosticStage === 'fixtures-table') {
+        fixtures = await sql`SELECT id::text FROM public.matches LIMIT 1`;
+      } else if (diagnosticStage === 'fixtures-league') {
+        fixtures = await sql`SELECT id::text FROM public.matches WHERE league = ${league} LIMIT 1`;
+      } else if (diagnosticStage === 'fixtures-window') {
+        fixtures = await sql`
+          SELECT id::text FROM public.matches
+          WHERE league = ${league} AND match_date >= ${from.toISOString()} AND match_date <= ${to.toISOString()}
+          ORDER BY match_date ASC LIMIT 1
+        `;
+      } else if (diagnosticStage === 'fixtures-status') {
+        fixtures = await sql`
+          SELECT id::text FROM public.matches
+          WHERE league = ${league} AND match_date >= ${from.toISOString()} AND match_date <= ${to.toISOString()}
+            AND status = ANY(${sql.array(SCHEDULE_STATUSES)}) AND points_distributed = false
+          ORDER BY match_date ASC LIMIT 1
+        `;
+      } else {
+        fixtures = await sql`
+          SELECT id::text, espn_id, source, league, home_team, away_team,
+            match_date, status, points_distributed
+          FROM public.matches
+          WHERE league = ${league}
+            AND match_date >= ${from.toISOString()} AND match_date <= ${to.toISOString()}
+            AND status = ANY(${sql.array(SCHEDULE_STATUSES)})
+            AND points_distributed = false
+          ORDER BY match_date ASC
+          LIMIT 1000
+        `;
+      }
+      return Response.json({ ok: true, stage: diagnosticStage, competition: league, fixtureCount: fixtures.length },
         { headers: { 'Cache-Control': 'no-store' } });
     }
     const requests = competitionEntries.flatMap(([league, code]) => years.map(year => ({ league, code, year })));
