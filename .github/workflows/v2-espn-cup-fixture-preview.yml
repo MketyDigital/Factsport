@@ -76,7 +76,7 @@ jobs:
             status="$(curl --compressed -sS --max-time 30 -o /tmp/espn-runner-probe.json -w '%{http_code}' "$url" || true)"
             summary="$(jq -c '{events:(.events|length),first:.events[0].date,last:.events[-1].date,code,message}' /tmp/espn-runner-probe.json 2>/dev/null || head -c 180 /tmp/espn-runner-probe.json 2>/dev/null || true)"
             echo "ESPN runner probe $query: HTTP $status $summary"
-            echo "- ESPN runner probe `$query`: HTTP $status — `$summary`" >> "$GITHUB_STEP_SUMMARY"
+            echo "- ESPN runner probe ${query}: HTTP ${status} -- ${summary}" >> "$GITHUB_STEP_SUMMARY"
           done
       - name: Deploy temporary ESPN-only fixture Worker with writes disabled
         id: deploy
@@ -103,7 +103,7 @@ jobs:
             "World Cup Qualifiers (UEFA)" "World Cup Qualifiers (AFC)"
             "World Cup Qualifiers (CONCACAF)" "AFCON Qualifiers"
           )
-          npx --yes wrangler@4 tail factsport-v2-espn-cup-fixture-sync --format json --status error \
+          npx --yes wrangler@4 tail factsport-v2-espn-cup-fixture-sync --format json \
             > /tmp/factsport-espn-cup-worker-tail.jsonl 2>&1 &
           TAIL_PID=$!
           trap 'kill "$TAIL_PID" 2>/dev/null || true; wait "$TAIL_PID" 2>/dev/null || true' EXIT
@@ -120,6 +120,7 @@ jobs:
               echo "ESPN cup fixture preview for $COMPETITION attempt $attempt: HTTP $STATUS"
               jq '{ok,error,database,role,dryRun,competitionsChecked,calendarYearsChecked,fixturesScanned,plannedInserts,matchedExisting,alreadyLinked,ambiguous,providerErrors}' \
                 /tmp/factsport-espn-cup-preview.json 2>/dev/null || true
+              echo "Preview response hint: $(head -c 320 /tmp/factsport-espn-cup-preview.json 2>/dev/null | tr '\\n' ' ')"
               RESPONSE="$(head -c 80 /tmp/factsport-espn-cup-preview.json 2>/dev/null || true)"
               if { [ "$STATUS" = 404 ] && [[ "$RESPONSE" == *"error code: 1042"* ]]; } ||
                  { [ "$STATUS" = 500 ] && [[ "$RESPONSE" == *"error code: 1101"* ]]; }; then sleep 5; else break; fi
