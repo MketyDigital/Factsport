@@ -151,6 +151,8 @@ jobs:
             }
           printf '1' | npx --yes wrangler@4 secret put FACTSPORT_ESPN_LIVE_SYNC_WRITES_ENABLED \
             --config wrangler.factsport-espn-live-sync.jsonc
+          # Allow the newly installed write gate to propagate to the temporary Worker.
+          sleep 10
           STATUS="$(curl -sS --max-time 120 -o /tmp/factsport-espn-live-write.json -w '%{http_code}' \
             -X POST -H "Authorization: Bearer $FACTSPORT_ESPN_SYNC_TOKEN" \
             -H 'Content-Type: application/json' --data '{"dryRun":false,"source":"guarded-staging-smoke"}' \
@@ -158,6 +160,8 @@ jobs:
           [ "$STATUS" = 200 ] && jq -e '.ok == true and .dryRun == false and
             .writesPerformed > 0 and .reviewCount == 0 and (.providerErrors | length) == 0' \
             /tmp/factsport-espn-live-write.json >/dev/null || {
+              jq '{ok,error,dryRun,writesPerformed,linksApplied,rowsUpdated,statusUpdates,scoreUpdates,detailUpdates,proposedLinks,proposedStatusUpdates,proposedScoreUpdates,proposedDetailUpdates,reviewCount,providerErrors}' \
+                /tmp/factsport-espn-live-write.json 2>/dev/null || true
               echo "::error::Guarded staging write failed its response checks"; exit 1;
             }
           STATUS="$(curl -sS --max-time 120 -o /tmp/factsport-espn-live-replay.json -w '%{http_code}' \
