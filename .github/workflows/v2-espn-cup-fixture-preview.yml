@@ -1,18 +1,6 @@
 name: Factsport v2 ESPN-only cup fixture preview
 
 on:
-  push:
-    branches:
-      - refactor/factsport-v2
-    paths:
-      - '.github/workflows/v2-espn-cup-fixture-preview.yml'
-      - 'workers/factsport-espn-cup-fixture-sync.mjs'
-      - 'infra/azure/logic-app-media-sports-sync-staging.json'
-      - 'lib/ingestion/factsport-espn-cup-fixtures.mjs'
-      - 'lib/ingestion/factsport-espn-reconciliation.mjs'
-      - 'tests/factsport-espn-cup-fixtures.test.mjs'
-      - 'tests/factsport-espn-live-sync.test.mjs'
-      - 'wrangler.factsport-espn-cup-fixture-sync.jsonc'
   workflow_dispatch:
 
 permissions:
@@ -77,8 +65,31 @@ jobs:
             status="$(curl --compressed -sS --max-time 30 -o /tmp/espn-runner-probe.json -w '%{http_code}' "$url" || true)"
             summary="$(jq -c '{events:(.events|length),first:.events[0].date,last:.events[-1].date,code,message}' /tmp/espn-runner-probe.json 2>/dev/null || head -c 180 /tmp/espn-runner-probe.json 2>/dev/null || true)"
             echo "ESPN runner probe $query: HTTP $status $summary"
-            echo "- ESPN runner probe `$query`: HTTP $status — `$summary`" >> "$GITHUB_STEP_SUMMARY"
+            echo "- ESPN runner probe ${query}: HTTP ${status} -- ${summary}" >> "$GITHUB_STEP_SUMMARY"
           done
+          node --input-type=module <<'NODE'
+          import { FACTSPORT_ESPN_CUP_COMPETITIONS } from './lib/ingestion/factsport-espn-reconciliation.mjs';
+          const currentYear = new Date().getUTCFullYear();
+          const years = [...new Set([currentYear, new Date(Date.now() + 35 * 86400000).getUTCFullYear()])];
+          const slugs = new Map(Object.entries(FACTSPORT_ESPN_CUP_COMPETITIONS).map(([name, code]) => [code, name]));
+          for (const candidate of ['uefa.europa.conference', 'uefa.europa.conf', 'uefa.conference.league']) {
+            if (!slugs.has(candidate)) slugs.set(candidate, 'candidate');
+          }
+          for (const [code, name] of slugs) for (const year of years) {
+            const url = new URL(`https://site.api.espn.com/apis/site/v2/sports/soccer/${code}/scoreboard`);
+            url.searchParams.set('dates', String(year));
+            url.searchParams.set('limit', '1000');
+            try {
+              const response = await fetch(url, { signal: AbortSignal.timeout(15000) });
+              const payload = await response.json().catch(() => ({}));
+              const result = `ESPN cup slug ${code} (${name}), ${year}: HTTP ${response.status}, events ${Array.isArray(payload.events) ? payload.events.length : 0}, error ${payload.message || 'none'}`;
+              console.log(result);
+              await import('node:fs/promises').then(({ appendFile }) => appendFile(process.env.GITHUB_STEP_SUMMARY, `- ${result}\n`));
+            } catch (error) {
+              console.log(`ESPN cup slug ${code} (${name}), ${year}: fetch failed ${error.name}`);
+            }
+          }
+          NODE
       - name: Deploy temporary ESPN-only fixture Worker with writes disabled
         id: deploy
         run: npx --yes wrangler@4 deploy --config wrangler.factsport-espn-cup-fixture-sync.jsonc
