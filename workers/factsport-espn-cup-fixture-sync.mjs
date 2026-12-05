@@ -113,7 +113,14 @@ async function handle(request, env) {
       return Response.json({ ok: false, error: 'unsafe_espn_cup_writer_privileges' },
         { status: 503, headers: { 'Cache-Control': 'no-store' } });
     }
-    const competitionEntries = Object.entries(FACTSPORT_ESPN_CUP_COMPETITIONS);
+    const allCompetitionEntries = Object.entries(FACTSPORT_ESPN_CUP_COMPETITIONS);
+    const competitionEntries = body.competition === undefined
+      ? allCompetitionEntries
+      : allCompetitionEntries.filter(([league]) => league === body.competition);
+    if (body.competition !== undefined && competitionEntries.length !== 1) {
+      return Response.json({ ok: false, error: 'unknown_espn_cup_competition' },
+        { status: 400, headers: { 'Cache-Control': 'no-store' } });
+    }
     const requests = competitionEntries.flatMap(([league, code]) => years.map(year => ({ league, code, year })));
     const fetchedByYear = await mapLimit(requests, 6, async ({ league, code, year }) => {
       try { return { league, code, year, events: await fetchScoreboard(code, year), error: null }; }
