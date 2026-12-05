@@ -4,7 +4,7 @@
  */
 import postgres from 'postgres';
 import { normalizeEspnScoreboardEvent, FACTSPORT_ESPN_SOCCER_COMPETITIONS } from '../lib/ingestion/factsport-espn-reconciliation.mjs';
-import { planEspnFixtureLinks, decideEspnLiveUpdate } from '../lib/ingestion/factsport-espn-live-sync.mjs';
+import { planEspnFixtureLinks, decideEspnLiveUpdate, canonicalJson } from '../lib/ingestion/factsport-espn-live-sync.mjs';
 import { normalizeLegacyEspnSummary } from '../lib/live/legacy-espn-summary.mjs';
 
 const COMPETITIONS = FACTSPORT_ESPN_SOCCER_COMPETITIONS;
@@ -190,8 +190,8 @@ async function handleRequest(request, env) {
             }
           }
           const detailsChanged = summary && (
-            JSON.stringify(summary.match_events || []) !== JSON.stringify(match.match_events || []) ||
-            JSON.stringify(summary.stats || {}) !== JSON.stringify(match.stats || {})
+            canonicalJson(summary.match_events || []) !== canonicalJson(match.match_events || []) ||
+            canonicalJson(summary.stats || {}) !== canonicalJson(match.stats || {})
           );
           if (detailsChanged) {
             changes.match_events = summary.match_events || [];
