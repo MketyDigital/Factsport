@@ -82,6 +82,14 @@ async function handleRequest(request, env) {
     if (!(await tokenValid(env.FACTSPORT_ESPN_SYNC_TOKEN || '', auth.startsWith('Bearer ') ? auth.slice(7) : ''))) {
       return new Response('Not found', { status: 404 });
     }
+    let body = {};
+    try { body = await request.json(); } catch {
+      return Response.json({ ok: false, error: 'invalid_json' }, { status: 400, headers: { 'Cache-Control': 'no-store' } });
+    }
+    if (!body || typeof body !== 'object' || Array.isArray(body) ||
+        (body.dryRun !== undefined && typeof body.dryRun !== 'boolean')) {
+      return Response.json({ ok: false, error: 'invalid_request' }, { status: 400, headers: { 'Cache-Control': 'no-store' } });
+    }
     let sql;
     try {
       sql = database(env);
@@ -116,7 +124,7 @@ async function handleRequest(request, env) {
         catch (error) { return { group, rawEvents: [], error: error instanceof Error ? error.message : 'espn_fetch_failed' }; }
       });
       const providerErrors = fetched.filter(item => item.error).map(item => ({ league: item.group.league, date: item.group.day, error: item.error }));
-      const dryRun = env.FACTSPORT_ESPN_LIVE_SYNC_WRITES_ENABLED !== '1';
+      const dryRun = env.FACTSPORT_ESPN_LIVE_SYNC_WRITES_ENABLED !== '1' || body.dryRun !== false;
       let proposedLinks = 0, linksApplied = 0, rowsUpdated = 0, scoreUpdates = 0, detailUpdates = 0;
       const linkCandidates = [];
       let proposedScoreUpdates = 0, proposedDetailUpdates = 0, reviewCount = 0, ignoredCount = 0;
