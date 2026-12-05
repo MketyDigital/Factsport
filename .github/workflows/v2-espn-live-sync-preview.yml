@@ -87,7 +87,6 @@ jobs:
           DOMAIN="$(jq -r '.result.subdomain // empty' /tmp/factsport-worker-domain.json)"
           [ -n "$DOMAIN" ] || { echo "::error::Workers subdomain is missing"; exit 1; }
           URL="https://factsport-v2-espn-live-sync.$DOMAIN.workers.dev/__internal/espn-live-sync"
-          printf 'FACTSPORT_ESPN_SYNC_URL=%s\n' "$URL" >> "$GITHUB_ENV"
           npx --yes wrangler@4 tail factsport-v2-espn-live-sync --format json --status error \
             > /tmp/factsport-espn-worker-tail.jsonl 2>&1 &
           TAIL_PID=$!
@@ -138,47 +137,6 @@ jobs:
           UNAUTH="$(curl -sS -o /tmp/factsport-espn-live-unauth -w '%{http_code}' -X POST "$URL")"
           [ "$UNAUTH" = 404 ] || { echo "::error::Unauthenticated preview request was not rejected"; exit 1; }
           echo "Worker writes are disabled by default; this run is a read-only provider and matching preview." >> "$GITHUB_STEP_SUMMARY"
-      - name: Apply guarded one-time staging sync and verify replay
-        if: github.event_name == 'push' && contains(github.event.head_commit.message, '[STAGING_SYNC_WRITE]')
-        shell: bash
-        run: |
-          set -euo pipefail
-          jq -e '.ok == true and .dryRun == true and .writesPerformed == 0 and
-            .reviewCount == 0 and (.providerErrors | length) == 0 and
-            (.proposedLinks + .proposedStatusUpdates + .proposedScoreUpdates + .proposedDetailUpdates) > 0 and
-            all(.linkCandidates[]; .kickoffDeltaMinutes == 0)' /tmp/factsport-espn-live-preview.json >/dev/null || {
-              echo "::error::Staging sync preflight failed; no write secret will be installed"; exit 1;
-            }
-          printf '1' | npx --yes wrangler@4 secret put FACTSPORT_ESPN_LIVE_SYNC_WRITES_ENABLED \
-            --config wrangler.factsport-espn-live-sync.jsonc
-          # Allow the newly installed write gate to propagate to the temporary Worker.
-          sleep 10
-          STATUS="$(curl -sS --max-time 120 -o /tmp/factsport-espn-live-write.json -w '%{http_code}' \
-            -X POST -H "Authorization: Bearer $FACTSPORT_ESPN_SYNC_TOKEN" \
-            -H 'Content-Type: application/json' --data '{"dryRun":false,"source":"guarded-staging-smoke"}' \
-            "$FACTSPORT_ESPN_SYNC_URL" || true)"
-          [ "$STATUS" = 200 ] && jq -e '.ok == true and .dryRun == false and
-            .writesPerformed > 0 and .reviewCount == 0 and (.providerErrors | length) == 0' \
-            /tmp/factsport-espn-live-write.json >/dev/null || {
-              jq '{ok,error,dryRun,writesPerformed,linksApplied,rowsUpdated,statusUpdates,scoreUpdates,detailUpdates,proposedLinks,proposedStatusUpdates,proposedScoreUpdates,proposedDetailUpdates,reviewCount,providerErrors}' \
-                /tmp/factsport-espn-live-write.json 2>/dev/null || true
-              echo "::error::Guarded staging write failed its response checks"; exit 1;
-            }
-          STATUS="$(curl -sS --max-time 120 -o /tmp/factsport-espn-live-replay.json -w '%{http_code}' \
-            -X POST -H "Authorization: Bearer $FACTSPORT_ESPN_SYNC_TOKEN" \
-            -H 'Content-Type: application/json' --data '{"dryRun":true}' \
-            "$FACTSPORT_ESPN_SYNC_URL" || true)"
-          [ "$STATUS" = 200 ] && jq -e '.ok == true and .dryRun == true and .writesPerformed == 0 and
-            .proposedLinks == 0 and .proposedStatusUpdates == 0 and .proposedScoreUpdates == 0 and
-            .proposedDetailUpdates == 0 and .reviewCount == 0 and (.providerErrors | length) == 0' \
-            /tmp/factsport-espn-live-replay.json >/dev/null || {
-              jq '{ok,dryRun,writesPerformed,proposedLinks,proposedStatusUpdates,proposedScoreUpdates,proposedDetailUpdates,reviewCount,providerErrors}' \
-                /tmp/factsport-espn-live-replay.json 2>/dev/null || true
-              echo "::error::Staging replay did not return an idempotent zero-diff result"; exit 1;
-            }
-          jq -r '"Applied staging sync: links \(.linksApplied); rows \(.rowsUpdated); statuses \(.statusUpdates); score-value changes \(.scoreUpdates); details \(.detailUpdates); writes \(.writesPerformed)"' \
-            /tmp/factsport-espn-live-write.json | tee -a "$GITHUB_STEP_SUMMARY"
-          echo "Immediate read-only replay: zero proposed changes, reviews, or writes." >> "$GITHUB_STEP_SUMMARY"
       - name: Delete temporary ESPN live-sync Worker
         if: always() && steps.deploy.outcome == 'success'
         shell: bash
