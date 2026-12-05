@@ -1,17 +1,6 @@
 name: Factsport v2 ESPN-only cup fixture preview
 
 on:
-  push:
-    branches:
-      - refactor/factsport-v2
-    paths:
-      - '.github/workflows/v2-espn-cup-fixture-preview.yml'
-      - 'workers/factsport-espn-cup-fixture-sync.mjs'
-      - 'lib/ingestion/factsport-espn-cup-fixtures.mjs'
-      - 'lib/ingestion/factsport-espn-cup-fixture-reconciliation.mjs'
-      - 'lib/ingestion/factsport-espn-reconciliation.mjs'
-      - 'tests/factsport-espn-cup-fixtures.test.mjs'
-      - 'wrangler.factsport-espn-cup-fixture-sync.jsonc'
   workflow_dispatch:
 
 permissions:
@@ -76,7 +65,7 @@ jobs:
             status="$(curl --compressed -sS --max-time 30 -o /tmp/espn-runner-probe.json -w '%{http_code}' "$url" || true)"
             summary="$(jq -c '{events:(.events|length),first:.events[0].date,last:.events[-1].date,code,message}' /tmp/espn-runner-probe.json 2>/dev/null || head -c 180 /tmp/espn-runner-probe.json 2>/dev/null || true)"
             echo "ESPN runner probe $query: HTTP $status $summary"
-            echo "- ESPN runner probe ${query}: HTTP ${status} -- ${summary}" >> "$GITHUB_STEP_SUMMARY"
+            echo "- ESPN runner probe `$query`: HTTP $status — `$summary`" >> "$GITHUB_STEP_SUMMARY"
           done
       - name: Deploy temporary ESPN-only fixture Worker with writes disabled
         id: deploy
@@ -103,13 +92,13 @@ jobs:
             "World Cup Qualifiers (UEFA)" "World Cup Qualifiers (AFC)"
             "World Cup Qualifiers (CONCACAF)" "AFCON Qualifiers"
           )
-          npx --yes wrangler@4 tail factsport-v2-espn-cup-fixture-sync --format json \
+          npx --yes wrangler@4 tail factsport-v2-espn-cup-fixture-sync --format json --status error \
             > /tmp/factsport-espn-cup-worker-tail.jsonl 2>&1 &
           TAIL_PID=$!
           trap 'kill "$TAIL_PID" 2>/dev/null || true; wait "$TAIL_PID" 2>/dev/null || true' EXIT
           sleep 10
           for COMPETITION in "${COMPETITIONS[@]}"; do
-            DATA="$(jq -cn --arg competition "$COMPETITION" '{dryRun:true,competition:$competition}')"
+            DATA="$(jq -cn --arg competition "$COMPETITION" '{dryRun:true,diagnostic:true,competition:$competition}')"
             READY=false
             for attempt in 1 2 3 4; do
               STATUS="$(curl -sS --max-time 60 -o /tmp/factsport-espn-cup-preview.json -w '%{http_code}' \
@@ -120,7 +109,6 @@ jobs:
               echo "ESPN cup fixture preview for $COMPETITION attempt $attempt: HTTP $STATUS"
               jq '{ok,error,database,role,dryRun,competitionsChecked,calendarYearsChecked,fixturesScanned,plannedInserts,matchedExisting,alreadyLinked,ambiguous,providerErrors}' \
                 /tmp/factsport-espn-cup-preview.json 2>/dev/null || true
-              echo "Preview response hint: $(head -c 320 /tmp/factsport-espn-cup-preview.json 2>/dev/null | tr '\\n' ' ')"
               RESPONSE="$(head -c 80 /tmp/factsport-espn-cup-preview.json 2>/dev/null || true)"
               if { [ "$STATUS" = 404 ] && [[ "$RESPONSE" == *"error code: 1042"* ]]; } ||
                  { [ "$STATUS" = 500 ] && [[ "$RESPONSE" == *"error code: 1101"* ]]; }; then sleep 5; else break; fi
@@ -131,7 +119,9 @@ jobs:
           done
           if [ -s /tmp/factsport-espn-cup-worker-tail.jsonl ]; then
             echo "Sanitized ESPN cup Worker error tail:"
-            grep -iE 'exception|error|stack|tail.*connected' /tmp/factsport-espn-cup-worker-tail.jsonl | head -n 20 | cut -c1-1200 || true
+            grep -iE 'exception|error|stack|tail.*connected|espn_cup_import_stage' /tmp/factsport-espn-cup-worker-tail.jsonl | head -n 40 | cut -c1-1200 || true
+          else
+            echo "Wrangler tail returned no diagnostic records."
           fi
           echo "Database: factsport_v2/factsport_v2_schedule_writer. Date window: UTC -3 to +35 days. All 18 legacy cup feeds were checked one at a time in dry-run mode; no matches were inserted or updated." >> "$GITHUB_STEP_SUMMARY"
       - name: Delete temporary ESPN cup fixture Worker
