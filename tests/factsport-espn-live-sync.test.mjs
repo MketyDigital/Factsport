@@ -74,6 +74,8 @@ test('ESPN worker has no Cron and fails closed to dry-run until an explicit writ
   assert.match(worker, /writesPerformed: dryRun \? 0/);
   assert.match(worker, /current_user AS role/);
   assert.doesNotMatch(worker, /url\.searchParams\.set\('limit'/);
+  assert.doesNotMatch(worker, /status\s*=\s*ANY\(\$\{sql\.array\(/);
+  assert.match(worker, /status IN \('SCHEDULED', 'TBD', 'PRE', 'PRE_MATCH', 'TIMED', 'LIVE'/);
 });
 
 test('Logic Apps sports sync is disabled by default and keeps bearer inputs and outputs secure', () => {
