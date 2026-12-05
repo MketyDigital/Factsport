@@ -168,7 +168,7 @@ async function handleRequest(request, env) {
           const changes = decision.action === 'apply' ? { ...decision.changes } : {};
           if (decision.action === 'ignore' && decision.reason !== 'already-in-sync') ignoredCount++;
           let summary = null;
-          if (['LIVE', 'HT'].includes(event.status)) summary = await fetchSummary(espnId);
+          if (['LIVE', 'HT', 'FT'].includes(event.status)) summary = await fetchSummary(espnId);
           if (summary && ['LIVE', 'HT'].includes(summary.status)) {
             if (!FINAL.has(String(match.status || '').toUpperCase())) {
               if (Number.isSafeInteger(summary.home_score) && Number.isSafeInteger(summary.away_score)) {
