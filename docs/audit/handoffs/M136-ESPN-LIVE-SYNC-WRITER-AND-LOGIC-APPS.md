@@ -2,7 +2,7 @@
 
 Date: 2026-12-04  
 Branch: `refactor/factsport-v2`  
-Status: source and protected read-only staging previews pass; no ESPN rows or live values have been written, and the Logic App remains disabled.
+Status: source checks and protected staging previews pass; 21 ESPN links and their first live/detail payload were written to staging, and the read-only replay is idempotent. The Logic App remains disabled and production cutover is gated.
 
 ## Implemented
 
@@ -46,7 +46,7 @@ No production database, route, DNS, legacy service, production schedule, Azure w
 - The ESPN-only cup preview completed across all 18 legacy cup/tournament feeds using the corrected provider slugs and year-scoped requests. It planned 129 unmatched scheduled cup rows across eight active competitions, found no existing cup rows to match in this staging sample, and wrote zero rows. The exact database was `factsport_v2/factsport_v2_schedule_writer`; the temporary Worker was removed.
 - The protected live-sync preview completed against `factsport_v2/factsport_v2_espn_writer`. It scanned 48 eligible fixtures across 16 competitions and proposed 21 unique one-to-one ESPN links. It proposed zero score/status/detail updates and zero review cases for this sample. `writesPerformed=0`; the temporary Worker was removed.
 - The first live-sync attempts returned Cloudflare 1101. Fixed status-array filters alone did not resolve it; replacing the remaining dynamic league array filter with a fixed 26-competition allowlist resolved the runtime hang. Regression coverage now rejects dynamic SQL array filters in this Worker. Exact-head isolated verification passed on `8554bbbfac6058ed08b6205bb3f66120f5e5a5a6`; the protected live preview passed at the same head in run [47487851107](https://github.com/MketyDigital/Factsport/actions/runs/47487851107).
-- The 21 candidate links have not been saved. The current staging window included no linked live ESPN events, so this run does not yet prove live score/status/detail propagation or final-score review against an active event. The 129 cup rows are also only proposals; the narrow insert privilege and write-enabled dry-run remain unexercised.
+- This earlier preview did not include a linked live ESPN event. A later separately gated staging write linked the 21 reviewed fixtures. The currently documented run still does not prove propagation from an actively changing LIVE/HT/FT event or final-score disagreement review. The 129 cup rows remain proposals; the narrow insert privilege and write-enabled import remain unexercised.
 
 ## Remaining Media data and cutover gates
 
@@ -57,3 +57,11 @@ No production database, route, DNS, legacy service, production schedule, Azure w
 5. Exercise the Logic App in staging, retire both existing Cloudflare schedule and competition snapshot Crons, and prove one scheduler owner before enabling the Logic App.
 6. Complete remaining Media route, rights, editor identity, accessibility/performance, AdSense/legal/consent, recovery and rollback acceptance before any production cutover.
 
+
+## Staging link write and idempotent replay — 2026-12-05
+
+- After the 21 exact one-to-one candidates passed a separate preflight (zero ambiguous reviews, exact kickoff matches, and no provider errors), a one-time staging-only write applied all 21 ESPN links. The writer updated 21 fixture rows; the response counted 42 database write operations, reported no review cases or provider errors, and updated one existing finished-match detail payload. The then-current `scoreUpdates` field combined status and score changes, so it is not evidence that 21 numeric score values changed.
+- The workflow was returned to read-only mode immediately after that run. A later protected replay against staging reported zero proposed links, zero status/score/detail changes, zero reviews, and zero writes. This confirms linked-row matching and the JSONB detail comparison are idempotent for this sample. A JSONB object-key ordering difference was found on the first replay and fixed with canonical JSON comparison.
+- Worker counters now report status transitions separately from score-value changes. The workflow summary labels those metrics separately. A fresh exact-head preview should be used to confirm the revised labels and zero-change replay.
+- ESPN-only cup coverage remains preview-only: 129 rows across eight competitions are planned, with no inserts. No live/halftime transition sample has yet been observed on a linked fixture, so runtime parity for changing live scores and final-score discrepancy receipts remains open.
+- Logic Apps remains disabled. Neither production schedule nor routes, DNS, legacy service, or production database was changed. Do not cut over until the remaining data, scheduler ownership, app acceptance, rights, accessibility/performance, ads/legal/consent, recovery, and rollback gates below are closed.
