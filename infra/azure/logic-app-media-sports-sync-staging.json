@@ -159,7 +159,7 @@
                   "Authorization": "@{concat('Bearer ', parameters('espnSyncToken'))}",
                   "Content-Type": "application/json"
                 },
-                "body": { "source": "logic-app-media-sports-sync-staging" }
+                "body": { "dryRun": false, "source": "logic-app-media-sports-sync-staging" }
               },
               "runtimeConfiguration": { "secureData": { "properties": ["inputs", "outputs"] } }
             }
