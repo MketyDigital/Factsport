@@ -1,6 +1,16 @@
 name: Factsport v2 ESPN-only cup fixture preview
 
 on:
+  push:
+    branches:
+      - refactor/factsport-v2
+    paths:
+      - '.github/workflows/v2-espn-cup-fixture-preview.yml'
+      - 'workers/factsport-espn-cup-fixture-sync.mjs'
+      - 'lib/ingestion/factsport-espn-cup-fixtures.mjs'
+      - 'lib/ingestion/factsport-espn-reconciliation.mjs'
+      - 'tests/factsport-espn-cup-fixtures.test.mjs'
+      - 'wrangler.factsport-espn-cup-fixture-sync.jsonc'
   workflow_dispatch:
 
 permissions:
