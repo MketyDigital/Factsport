@@ -78,6 +78,7 @@ test('ESPN worker has no Cron and fails closed to dry-run until an explicit writ
   assert.match(worker, /status IN \('SCHEDULED', 'TBD', 'PRE', 'PRE_MATCH', 'TIMED', 'LIVE'/);
   assert.match(worker, /linkCandidates/);
   assert.match(worker, /kickoffDeltaMinutes/);
+  assert.match(worker, /\['LIVE', 'HT', 'FT'\]\.includes\(event\.status\)/);
 });
 
 test('Logic Apps sports sync is disabled by default and keeps bearer inputs and outputs secure', () => {
