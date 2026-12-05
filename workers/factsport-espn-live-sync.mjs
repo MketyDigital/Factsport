@@ -8,8 +8,6 @@ import { planEspnFixtureLinks, decideEspnLiveUpdate } from '../lib/ingestion/fac
 import { normalizeLegacyEspnSummary } from '../lib/live/legacy-espn-summary.mjs';
 
 const COMPETITIONS = FACTSPORT_ESPN_SOCCER_COMPETITIONS;
-const SCHEDULE_STATUSES = ['SCHEDULED', 'TBD', 'POSTPONED', 'SUSPENDED', 'PRE', 'PRE_MATCH', 'TIMED'];
-const ACTIVE_STATUSES = ['SCHEDULED', 'TBD', 'PRE', 'PRE_MATCH', 'TIMED', 'LIVE', 'HT', '1H', '2H', 'ET', 'P', 'FT', 'FINISHED', 'AET', 'PEN'];
 const FINAL = new Set(['FT', 'FINISHED', 'AET', 'PEN', 'AWARDED']);
 const LIVE = new Set(['LIVE', 'HT', '1H', '2H', 'ET', 'P']);
 
@@ -99,7 +97,7 @@ async function handleRequest(request, env) {
         WHERE league = ANY(${sql.array(Object.keys(COMPETITIONS))})
           AND match_date >= now() - interval '1 day'
           AND match_date < now() + interval '3 days'
-          AND status = ANY(${sql.array(ACTIVE_STATUSES)})
+          AND status IN ('SCHEDULED', 'TBD', 'PRE', 'PRE_MATCH', 'TIMED', 'LIVE', 'HT', '1H', '2H', 'ET', 'P', 'FT', 'FINISHED', 'AET', 'PEN')
           AND points_distributed = false
         ORDER BY match_date ASC
         LIMIT 1000
@@ -140,7 +138,7 @@ async function handleRequest(request, env) {
             UPDATE public.matches SET espn_id = ${proposal.event.espn_id}, updated_at = now()
             WHERE id = ${proposal.fixture.id} AND espn_id IS NULL
               AND source = 'football-data' AND points_distributed = false
-              AND status = ANY(${sql.array(SCHEDULE_STATUSES)})
+              AND status IN ('SCHEDULED', 'TBD', 'POSTPONED', 'SUSPENDED', 'PRE', 'PRE_MATCH', 'TIMED')
             RETURNING id::text
           `;
           if (changed.length === 1) {
