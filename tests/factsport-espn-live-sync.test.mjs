@@ -79,6 +79,8 @@ test('ESPN worker has no Cron and fails closed to dry-run until an explicit writ
   assert.match(worker, /status IN \('SCHEDULED', 'TBD', 'PRE', 'PRE_MATCH', 'TIMED', 'LIVE'/);
   assert.match(worker, /linkCandidates/);
   assert.match(worker, /kickoffDeltaMinutes/);
+  assert.match(worker, /fixtureHomeScore/);
+  assert.match(worker, /fixtureAwayScore/);
   assert.match(worker, /\['LIVE', 'HT', 'FT'\]\.includes\(event\.status\)/);
 });
 
