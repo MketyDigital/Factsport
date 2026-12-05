@@ -80,17 +80,23 @@ async function handle(request, env) {
   }
   const now = new Date();
   const from = shiftDays(now, -DAYS_BEFORE), to = shiftDays(now, DAYS_AFTER);
-    const availableYears = Array.from({ length: to.getUTCFullYear() - from.getUTCFullYear() + 1 },
+  const availableYears = Array.from({ length: to.getUTCFullYear() - from.getUTCFullYear() + 1 },
     (_, index) => from.getUTCFullYear() + index);
-    const requestedYear = body.calendarYear === undefined ? null : Number(body.calendarYear);
-    if (requestedYear !== null && (!Number.isInteger(requestedYear) || !availableYears.includes(requestedYear))) {
-      return Response.json({ ok: false, error: 'calendar_year_outside_import_window', availableYears },
-        { status: 400, headers: { 'Cache-Control': 'no-store' } });
-    }
-    const years = requestedYear === null ? availableYears : [requestedYear];
+  const requestedYear = body.calendarYear === undefined ? null : Number(body.calendarYear);
+  if (requestedYear !== null && (!Number.isInteger(requestedYear) || !availableYears.includes(requestedYear))) {
+    return Response.json({ ok: false, error: 'calendar_year_outside_import_window', availableYears },
+      { status: 400, headers: { 'Cache-Control': 'no-store' } });
+  }
+  const years = requestedYear === null ? availableYears : [requestedYear];
+  const diagnostic = body.diagnostic === true;
+  const logStage = (stage, values = {}) => {
+    if (diagnostic) console.log('espn_cup_import_stage', JSON.stringify({ stage, ...values }));
+  };
+  logStage('request_validated', { competition: body.competition || 'all', years });
   const dryRun = env.FACTSPORT_ESPN_CUP_FIXTURES_WRITES_ENABLED !== '1' || body.dryRun !== false;
   let sql;
   try {
+    logStage('database_connect_start');
     sql = database(env);
     const [identity] = await sql`
       SELECT current_database() AS database, current_user AS role,
@@ -103,6 +109,7 @@ async function handle(request, env) {
         has_column_privilege(current_user,'public.matches','points_distributed','UPDATE') AS can_update_settlement,
         has_table_privilege(current_user,'public.matches','DELETE') AS can_delete_matches
     `;
+    logStage('database_identity_complete', { database: identity.database, role: identity.role });
     if (identity.database !== 'factsport_v2' || identity.role !== 'factsport_v2_schedule_writer') {
       return Response.json({ ok: false, error: 'unexpected_database_identity' }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
     }
@@ -122,12 +129,18 @@ async function handle(request, env) {
         { status: 400, headers: { 'Cache-Control': 'no-store' } });
     }
     const requests = competitionEntries.flatMap(([league, code]) => years.map(year => ({ league, code, year })));
+    logStage('scoreboard_fetch_start', { requestCount: requests.length });
     const fetchedByYear = await mapLimit(requests, 6, async ({ league, code, year }) => {
       try { return { league, code, year, events: await fetchScoreboard(code, year), error: null }; }
       catch (error) {
         return { league, code, year, events: [], error: error instanceof Error ? error.message : 'espn_fetch_failed',
           responseHint: error && typeof error === 'object' && 'responseHint' in error ? error.responseHint : undefined };
       }
+    });
+    logStage('scoreboard_fetch_complete', {
+      requestCount: requests.length,
+      eventCount: fetchedByYear.reduce((total, result) => total + result.events.length, 0),
+      errorCount: fetchedByYear.filter(result => result.error).length,
     });
     const providerErrors = fetchedByYear.filter(item => item.error)
       .map(({ league, code, year, error, responseHint }) => ({ league, code, year, error, responseHint }));
@@ -152,8 +165,10 @@ async function handle(request, env) {
         ORDER BY match_date ASC
         LIMIT 1000
       `;
+      logStage('fixtures_query_complete', { competition: result.league, fixtureCount: fixtures.length });
       fixturesScanned += fixtures.length;
       const plan = planEspnCupFixtureImports(fixtures, result.events, result.league, from.getTime(), to.getTime());
+      logStage('fixtures_planned', { competition: result.league, eventCount: result.events.length, insertCount: plan.imports.length });
       matchedExisting += plan.matchedExistingCount;
       alreadyLinked += plan.alreadyLinkedCount;
       ambiguous += plan.ambiguousCount;
