@@ -127,7 +127,8 @@ async function handleRequest(request, env) {
       const dryRun = env.FACTSPORT_ESPN_LIVE_SYNC_WRITES_ENABLED !== '1' || body.dryRun !== false;
       let proposedLinks = 0, linksApplied = 0, rowsUpdated = 0, scoreUpdates = 0, detailUpdates = 0;
       const linkCandidates = [];
-      let proposedScoreUpdates = 0, proposedDetailUpdates = 0, reviewCount = 0, ignoredCount = 0;
+      let proposedStatusUpdates = 0, proposedScoreUpdates = 0, proposedDetailUpdates = 0, reviewCount = 0, ignoredCount = 0;
+      let statusUpdates = 0;
       for (const result of fetched) {
         if (result.error) continue;
         const { group, rawEvents } = result;
@@ -183,10 +184,13 @@ async function handleRequest(request, env) {
           if (summary && ['LIVE', 'HT'].includes(summary.status)) {
             if (!FINAL.has(String(match.status || '').toUpperCase())) {
               if (Number.isSafeInteger(summary.home_score) && Number.isSafeInteger(summary.away_score)) {
-                changes.home_score = summary.home_score;
-                changes.away_score = summary.away_score;
+                if (summary.home_score !== match.home_score) changes.home_score = summary.home_score;
+                if (summary.away_score !== match.away_score) changes.away_score = summary.away_score;
               }
-              if (LIVE.has(String(summary.status).toUpperCase())) changes.status = summary.status;
+              if (LIVE.has(String(summary.status).toUpperCase()) &&
+                  String(summary.status).toUpperCase() !== String(match.status || '').toUpperCase()) {
+                changes.status = summary.status;
+              }
             }
           }
           const detailsChanged = summary && (
@@ -198,8 +202,10 @@ async function handleRequest(request, env) {
             changes.stats = summary.stats || {};
           }
           if (!Object.keys(changes).length) continue;
-          const hasScoreChange = Boolean(changes.status || changes.home_score !== undefined || changes.away_score !== undefined);
-          proposedScoreUpdates += Number(hasScoreChange);
+          const hasStatusChange = changes.status !== undefined;
+          const hasScoreValueChange = changes.home_score !== undefined || changes.away_score !== undefined;
+          proposedStatusUpdates += Number(hasStatusChange);
+          proposedScoreUpdates += Number(hasScoreValueChange);
           proposedDetailUpdates += Number(Boolean(detailsChanged));
           if (!dryRun) {
             const saved = await sql`
@@ -215,7 +221,8 @@ async function handleRequest(request, env) {
             `;
             if (saved.length) {
               rowsUpdated += saved.length;
-              scoreUpdates += Number(hasScoreChange);
+              statusUpdates += Number(hasStatusChange);
+              scoreUpdates += Number(hasScoreValueChange);
               detailUpdates += Number(Boolean(detailsChanged));
             }
           }
@@ -227,7 +234,7 @@ async function handleRequest(request, env) {
         competitionsChecked: groups.length, fixturesScanned: fixtures.length,
         proposedLinks, linksApplied, scoreUpdates, detailUpdates,
         linkCandidates,
-        proposedScoreUpdates, proposedDetailUpdates, reviewCount, ignoredCount,
+        proposedStatusUpdates, proposedScoreUpdates, proposedDetailUpdates, statusUpdates, reviewCount, ignoredCount,
         providerErrors }, { status: providerErrors.length ? 503 : 200, headers: { 'Cache-Control': 'no-store' } });
     } catch (error) {
       const code = error && typeof error === 'object' && 'code' in error ? String(error.code) : '';
