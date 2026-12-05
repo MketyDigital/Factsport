@@ -2,7 +2,7 @@
 
 Date: 2026-12-04  
 Branch: `refactor/factsport-v2`  
-Status: source and local checks complete; football-data staging imports have been exercised; ESPN live-sync dry-run still fails and no ESPN live-data writes or Logic App deployment have occurred.
+Status: source and protected read-only staging previews pass; no ESPN rows or live values have been written, and the Logic App remains disabled.
 
 ## Implemented
 
@@ -13,7 +13,7 @@ Status: source and local checks complete; football-data staging imports have bee
 - Added a disabled Logic Apps Consumption template with sequential football-data.org schedule imports at 00:00 and 12:00 UTC, ESPN-only cup fixture imports after those calls, standings/scorers snapshots at 04:00 and 16:00 UTC, and one ESPN sync every minute. It spaces football-data.org requests by seven seconds. Secure bearer tokens and HTTP action inputs/outputs are secured. It must remain disabled until both existing Cloudflare schedule and competition snapshot Crons are retired.
 - ESPN reconciliation uses the full 26-competition map read from legacy `main`, including the 18 cup/tournament feeds. A new protected importer fetches the legacy -3/+35 day range and plans only unmatched, unambiguous scheduled rows with `api_id=NULL`, `source='espn'`, and no scores. The importer defaults to dry-run; writes require a Worker secret and explicit `dryRun:false` request. A temporary guarded workflow grants only `INSERT(espn_id)` to the existing schedule writer and checks that score, status, settlement and delete privileges remain absent.
 - The football-data.org staging import reached its nine requested codes after the deployment/backfill workflows were serialized around their rotating bearer secret: PD 30 fixtures, BL1 26, SA 29, FL1 17, CL 18, EC/WC/CLI zero eligible fixtures in the 21-day window. AFCON returned provider HTTP 400 and has been removed from FD requests pending provider code/entitlement confirmation; it remains in the ESPN map.
-- Added an ephemeral CI preview workflow that deploys the ESPN Worker with writes disabled, runs it against staging, checks its aggregate response and deletes the Worker. It does not link the 20 previously reported sample candidates.
+- Added an ephemeral CI preview workflow that deploys the ESPN Worker with writes disabled, runs it against staging, checks its aggregate response and deletes the Worker. The workflow YAML had an appended roadmap fragment that prevented job creation; the clean workflow is restored and now runs.
 
 ## Verification performed locally
 
@@ -40,3 +40,20 @@ Status: source and local checks complete; football-data staging imports have bee
 5. Complete provider parity on representative upcoming/live/finished fixtures before continuing Media route, browser, rights, editor identity, recovery and rollback acceptance.
 
 No production database, route, DNS, legacy service, production schedule, Azure workflow or external publication was changed by this source implementation. Staging football-data fixtures were imported; ESPN fixture and live writes remain gated.
+
+## Protected staging verification — 2026-12-05
+
+- The ESPN-only cup preview completed across all 18 legacy cup/tournament feeds using the corrected provider slugs and year-scoped requests. It planned 129 unmatched scheduled cup rows across eight active competitions, found no existing cup rows to match in this staging sample, and wrote zero rows. The exact database was `factsport_v2/factsport_v2_schedule_writer`; the temporary Worker was removed.
+- The protected live-sync preview completed against `factsport_v2/factsport_v2_espn_writer`. It scanned 48 eligible fixtures across 16 competitions and proposed 21 unique one-to-one ESPN links. It proposed zero score/status/detail updates and zero review cases for this sample. `writesPerformed=0`; the temporary Worker was removed.
+- The first live-sync attempts returned Cloudflare 1101. Fixed status-array filters alone did not resolve it; replacing the remaining dynamic league array filter with a fixed 26-competition allowlist resolved the runtime hang. Regression coverage now rejects dynamic SQL array filters in this Worker. Exact-head isolated verification passed on `8554bbbfac6058ed08b6205bb3f66120f5e5a5a6`; the protected live preview passed at the same head in run [47487851107](https://github.com/MketyDigital/Factsport/actions/runs/47487851107).
+- The 21 candidate links have not been saved. The current staging window included no linked live ESPN events, so this run does not yet prove live score/status/detail propagation or final-score review against an active event. The 129 cup rows are also only proposals; the narrow insert privilege and write-enabled dry-run remain unexercised.
+
+## Remaining Media data and cutover gates
+
+1. Review the 21 exact link proposals, then run a separately gated staging linking operation and verify stable match IDs and duplicate-ID protection.
+2. Verify a representative live, halftime and finished ESPN event on a linked row, including match events/stats, score corrections, final-score disagreement review and idempotent replays.
+3. Complete the narrow staging role-grant check and the explicitly write-enabled ESPN cup import in staging, then verify zero schedule/score/settlement privilege expansion.
+4. Implement football-data.org live fallback for unmatched fixtures and finished-score verification receipts; standings/scorers snapshot code is already included in the disabled Logic App schedule.
+5. Exercise the Logic App in staging, retire both existing Cloudflare schedule and competition snapshot Crons, and prove one scheduler owner before enabling the Logic App.
+6. Complete remaining Media route, rights, editor identity, accessibility/performance, AdSense/legal/consent, recovery and rollback acceptance before any production cutover.
+
