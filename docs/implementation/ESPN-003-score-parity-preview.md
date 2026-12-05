@@ -1,6 +1,6 @@
 # ESPN live-score parity preview — read-only v2 step
 
-**Branch:** `refactor/factsport-v2` only. **Status:** read-only parity preview plus a separate writer implementation; the writer was deployed temporarily with writes disabled, but its protected preview failed with Cloudflare 1101 and remains unaccepted.
+**Branch:** `refactor/factsport-v2` only. **Status:** legacy read-only parity preview remains separate; the dedicated live-sync writer's protected staging dry run now passes with writes disabled. Active live-score, detail and final-state parity still require representative live fixtures.
 
 **2026-12-04 update:** `workers/factsport-espn-live-sync.mjs` now reads linked fixtures through the dedicated ESPN writer Hyperdrive, applies ESPN status/score updates only for exact linked event IDs, and records rich ESPN match events and stats when available. Final-score disagreements are held for review; missing scores stay null; final states cannot regress. The Worker has no Cron, and its write gate is off unless `FACTSPORT_ESPN_LIVE_SYNC_WRITES_ENABLED=1` is explicitly provisioned. Staging deployment succeeded with writes disabled, but protected requests returned Cloudflare 1101 after earlier 1042 propagation responses; no database writes occurred. A guarded outer handler and runtime tail diagnostics are in the current rerun.
 
@@ -29,3 +29,9 @@ The v2 native vinext CI now runs the score parity helper tests and validates the
 ## 2026-11-06 least-privilege correction
 
 The score-parity preview worker now verifies `factsport_v2_reader` and is configured to use the read-only runtime Hyperdrive (`895cca...`). It no longer connects through the ESPN writer identity. The dedicated ESPN writer remains reserved for a separate score-writing worker after its transaction, idempotency and parity gates pass.
+
+## Protected live-sync writer preview — 2026-12-05
+
+The separate writer at `workers/factsport-espn-live-sync.mjs` now uses fixed allowlists for status and competition filters; parameterized SQL array filters caused Cloudflare 1101 in this Worker. The protected preview passed on branch commit `8554bbbfac6058ed08b6205bb3f66120f5e5a5a6`: exact staging identity `factsport_v2/factsport_v2_espn_writer`, 48 eligible fixtures across 16 competitions, 21 proposed unique fixture links, zero score/status or detail changes, zero review cases, and zero writes. GitHub Actions run [47487851107](https://github.com/MketyDigital/Factsport/actions/runs/47487851107) deleted the temporary Worker after the preview.
+
+This proves staging query, provider-fetch and conservative candidate-planning paths for the sampled fixtures. It does not prove live score propagation because no linked live ESPN event appeared in the sampled window. The 21 proposed links remain unapplied; no live values were saved. Next: review and separately stage those links, then exercise representative LIVE/HT/FT updates, corrections, final-score disagreements and idempotent replays before enabling the Logic App.
