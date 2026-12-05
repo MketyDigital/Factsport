@@ -89,10 +89,27 @@ async function handle(request, env) {
   }
   const years = requestedYear === null ? availableYears : [requestedYear];
   const diagnostic = body.diagnostic === true;
+  const diagnosticStage = body.diagnosticStage;
   const logStage = (stage, values = {}) => {
     if (diagnostic) console.log('espn_cup_import_stage', JSON.stringify({ stage, ...values }));
   };
   logStage('request_validated', { competition: body.competition || 'all', years });
+  const allCompetitionEntries = Object.entries(FACTSPORT_ESPN_CUP_COMPETITIONS);
+  if (diagnosticStage === 'provider') {
+    const selected = allCompetitionEntries.find(([league]) => league === body.competition);
+    if (!selected || requestedYear === null) {
+      return Response.json({ ok: false, error: 'diagnostic_provider_requires_competition_and_year' },
+        { status: 400, headers: { 'Cache-Control': 'no-store' } });
+    }
+    try {
+      const events = await fetchScoreboard(selected[1], requestedYear);
+      return Response.json({ ok: true, stage: 'provider', competition: selected[0], calendarYear: requestedYear, eventCount: events.length },
+        { headers: { 'Cache-Control': 'no-store' } });
+    } catch (error) {
+      return Response.json({ ok: false, stage: 'provider', error: error instanceof Error ? error.message : 'espn_fetch_failed' },
+        { status: 502, headers: { 'Cache-Control': 'no-store' } });
+    }
+  }
   const dryRun = env.FACTSPORT_ESPN_CUP_FIXTURES_WRITES_ENABLED !== '1' || body.dryRun !== false;
   let sql;
   try {
@@ -110,6 +127,10 @@ async function handle(request, env) {
         has_table_privilege(current_user,'public.matches','DELETE') AS can_delete_matches
     `;
     logStage('database_identity_complete', { database: identity.database, role: identity.role });
+    if (diagnosticStage === 'database') {
+      return Response.json({ ok: true, stage: 'database', database: identity.database, role: identity.role },
+        { headers: { 'Cache-Control': 'no-store' } });
+    }
     if (identity.database !== 'factsport_v2' || identity.role !== 'factsport_v2_schedule_writer') {
       return Response.json({ ok: false, error: 'unexpected_database_identity' }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
     }
@@ -120,13 +141,24 @@ async function handle(request, env) {
       return Response.json({ ok: false, error: 'unsafe_espn_cup_writer_privileges' },
         { status: 503, headers: { 'Cache-Control': 'no-store' } });
     }
-    const allCompetitionEntries = Object.entries(FACTSPORT_ESPN_CUP_COMPETITIONS);
     const competitionEntries = body.competition === undefined
       ? allCompetitionEntries
       : allCompetitionEntries.filter(([league]) => league === body.competition);
     if (body.competition !== undefined && competitionEntries.length !== 1) {
       return Response.json({ ok: false, error: 'unknown_espn_cup_competition' },
         { status: 400, headers: { 'Cache-Control': 'no-store' } });
+    }
+    if (diagnosticStage === 'fixtures') {
+      const [count] = await sql`
+        SELECT count(*)::int AS fixture_count
+        FROM public.matches
+        WHERE league = ${competitionEntries[0][0]}
+          AND match_date >= ${from.toISOString()} AND match_date <= ${to.toISOString()}
+          AND status = ANY(${sql.array(SCHEDULE_STATUSES)})
+          AND points_distributed = false
+      `;
+      return Response.json({ ok: true, stage: 'fixtures', competition: competitionEntries[0][0], fixtureCount: count.fixture_count },
+        { headers: { 'Cache-Control': 'no-store' } });
     }
     const requests = competitionEntries.flatMap(([league, code]) => years.map(year => ({ league, code, year })));
     logStage('scoreboard_fetch_start', { requestCount: requests.length });
