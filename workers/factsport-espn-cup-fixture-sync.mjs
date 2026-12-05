@@ -6,7 +6,6 @@ import postgres from 'postgres';
 import { FACTSPORT_ESPN_CUP_COMPETITIONS } from '../lib/ingestion/factsport-espn-reconciliation.mjs';
 import { planEspnCupFixtureImports } from '../lib/ingestion/factsport-espn-cup-fixtures.mjs';
 
-const SCHEDULE_STATUSES = ['SCHEDULED', 'TBD', 'POSTPONED', 'SUSPENDED', 'PRE', 'PRE_MATCH', 'TIMED'];
 const DAYS_BEFORE = 3;
 const DAYS_AFTER = 35;
 
@@ -165,7 +164,8 @@ async function handle(request, env) {
         fixtures = await sql`
           SELECT id::text FROM public.matches
           WHERE league = ${league} AND match_date >= ${from.toISOString()} AND match_date <= ${to.toISOString()}
-            AND status = ANY(${sql.array(SCHEDULE_STATUSES)}) AND points_distributed = false
+            AND status IN ('SCHEDULED', 'TBD', 'POSTPONED', 'SUSPENDED', 'PRE', 'PRE_MATCH', 'TIMED')
+            AND points_distributed = false
           ORDER BY match_date ASC LIMIT 1
         `;
       } else {
@@ -175,7 +175,7 @@ async function handle(request, env) {
           FROM public.matches
           WHERE league = ${league}
             AND match_date >= ${from.toISOString()} AND match_date <= ${to.toISOString()}
-            AND status = ANY(${sql.array(SCHEDULE_STATUSES)})
+            AND status IN ('SCHEDULED', 'TBD', 'POSTPONED', 'SUSPENDED', 'PRE', 'PRE_MATCH', 'TIMED')
             AND points_distributed = false
           ORDER BY match_date ASC
           LIMIT 1000
@@ -216,7 +216,7 @@ async function handle(request, env) {
         FROM public.matches
         WHERE league = ${result.league}
           AND match_date >= ${from.toISOString()} AND match_date <= ${to.toISOString()}
-          AND status = ANY(${sql.array(SCHEDULE_STATUSES)})
+          AND status IN ('SCHEDULED', 'TBD', 'POSTPONED', 'SUSPENDED', 'PRE', 'PRE_MATCH', 'TIMED')
           AND points_distributed = false
         ORDER BY match_date ASC
         LIMIT 1000
