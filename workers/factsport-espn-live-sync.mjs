@@ -457,7 +457,30 @@ async function handleRequest(request, env) {
           const event = eventsById.get(espnId);
           if (!event) continue;
           const decision = decideEspnLiveUpdate(match, event);
-          if (decision.action === 'review') { reviewCount++; continue; }
+          if (decision.action === 'review') {
+            reviewCount++;
+            // Preserve the ESPN final observation even when its score differs
+            // from a previously stored FT value. This metadata-only write lets
+            // the separate Football-data verifier compare two confirmed finals;
+            // it never copies ESPN scores over a stored FT result here.
+            if (FINAL.has(String(event.status || '').toUpperCase())) {
+              const summary = await fetchSummary(espnId);
+              if (summary && FINAL.has(String(summary.status || '').toUpperCase()) &&
+                  Number.isSafeInteger(summary.home_score) && Number.isSafeInteger(summary.away_score) &&
+                  match.final_result_provider !== 'football-data' && !dryRun) {
+                const verified = await sql`
+                  UPDATE public.matches SET final_result_provider = 'espn', final_result_verified_at = now()
+                  WHERE id = ${match.id} AND espn_id = ${espnId}
+                    AND upper(status) IN ('FT','FINISHED','AET','PEN','AWARDED')
+                    AND home_score IS NOT NULL AND away_score IS NOT NULL
+                    AND final_result_provider IS DISTINCT FROM 'football-data'
+                  RETURNING id::text
+                `;
+                if (verified.length) rowsUpdated += verified.length;
+              }
+            }
+            continue;
+          }
           const changes = decision.action === 'apply' ? { ...decision.changes } : {};
           if (decision.action === 'ignore' && decision.reason !== 'already-in-sync') ignoredCount++;
           let summary = null;

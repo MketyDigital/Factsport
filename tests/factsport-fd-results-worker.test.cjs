@@ -46,6 +46,17 @@ test('linked Football-data finals require stable confirmation and can update sco
   assert.match(finalResultMigration, /final_result_provider/);
 });
 
+test('ESPN final-score disagreements preserve verified ESPN final provenance without copying scores', () => {
+  const start = worker.indexOf("if (decision.action === 'review') {", worker.indexOf('for (const [espnId, match]'));
+  const end = worker.indexOf('const changes = decision.action', start);
+  const review = worker.slice(start, end);
+  assert.match(review, /FINAL\.has\(String\(event\.status/);
+  assert.match(review, /FINAL\.has\(String\(summary\.status/);
+  assert.match(review, /UPDATE public\.matches SET final_result_provider = 'espn', final_result_verified_at = now\(\)/);
+  assert.doesNotMatch(review, /SET[^;`]*home_score\s*=/);
+  assert.match(review, /final_result_provider IS DISTINCT FROM 'football-data'/);
+});
+
 test('dedicated Logic App calls the result writer every five minutes with protected I/O', () => {
   const definition = fdResultsApp.resources[0].properties.definition;
   assert.equal(definition.triggers.EveryFiveMinutes.recurrence.interval, 5);
