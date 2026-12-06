@@ -30,6 +30,14 @@ AZURE_ACCOUNT="$(az account show --query id -o tsv 2>/dev/null || true)"
 az group show --name "$RESOURCE_GROUP" --query id -o tsv >/dev/null || {
   echo "Expected staging resource group not found: $RESOURCE_GROUP" >&2; exit 1;
 }
+EXISTING_APP_STATE="$(az resource show --resource-group "$RESOURCE_GROUP" \
+  --resource-type Microsoft.Logic/workflows --name "$WORKFLOW_NAME" \
+  --query properties.state -o tsv 2>/dev/null || true)"
+if [ "$EXISTING_APP_STATE" = "Enabled" ]; then
+  echo "Staging Logic App is already enabled; refusing to stage Cron-enabled Workers again." >&2
+  echo "Use the Logic App run history for monitoring; this one-time setup script is already complete." >&2
+  exit 1
+fi
 
 read -r -p "Cloudflare account ID: " CLOUDFLARE_ACCOUNT_ID
 if [ -n "${CLOUDFLARE_API_TOKEN_2:-}" ]; then
@@ -208,6 +216,16 @@ rollback_staging_cutover() {
     cp "$TEMP_DIR/competition-cron.jsonc" wrangler.factsport-competition-sync.jsonc
     npx --yes wrangler@4.158.0 deploy --config wrangler.factsport-schedule-sync.jsonc || true
     npx --yes wrangler@4.158.0 deploy --config wrangler.factsport-competition-sync.jsonc || true
+    for ENTRY in "factsport-v2-schedule-sync|15 3,15 * * *" \
+      "factsport-v2-competition-sync|0 4,16 * * *"; do
+      WORKER="${ENTRY%%|*}"
+      CRON="${ENTRY#*|}"
+      URL="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/$WORKER/schedules"
+      printf '[{"cron":"%s"}]' "$CRON" > "$TEMP_DIR/restore-cron.json"
+      curl -sS --max-time 30 -o /dev/null -X PUT \
+        -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+        -H 'Content-Type: application/json' --data-binary @"$TEMP_DIR/restore-cron.json" "$URL" || true
+    done
   fi
   cleanup
   return "$status"
