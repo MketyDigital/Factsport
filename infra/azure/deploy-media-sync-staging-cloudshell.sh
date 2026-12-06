@@ -32,8 +32,13 @@ az group show --name "$RESOURCE_GROUP" --query id -o tsv >/dev/null || {
 }
 
 read -r -p "Cloudflare account ID: " CLOUDFLARE_ACCOUNT_ID
-read -r -s -p "Cloudflare API token (Workers Scripts: Edit): " CLOUDFLARE_API_TOKEN
-printf '\n'
+if [ -n "${CLOUDFLARE_API_TOKEN_2:-}" ]; then
+  CLOUDFLARE_API_TOKEN="$CLOUDFLARE_API_TOKEN_2"
+  echo "Using the configured CLOUDFLARE_API_TOKEN_2."
+else
+  read -r -s -p "Cloudflare API token (Workers Scripts: Edit): " CLOUDFLARE_API_TOKEN
+  printf '\n'
+fi
 [ -n "$CLOUDFLARE_ACCOUNT_ID" ] && [ -n "$CLOUDFLARE_API_TOKEN" ] || {
   echo "Cloudflare account ID and API token are required." >&2; exit 1;
 }
