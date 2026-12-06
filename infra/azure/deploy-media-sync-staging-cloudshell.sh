@@ -69,6 +69,8 @@ put_secret wrangler.factsport-espn-live-sync.jsonc FACTSPORT_ESPN_LIVE_SYNC_WRIT
 put_secret wrangler.factsport-espn-cup-fixture-sync.jsonc FACTSPORT_ESPN_CUP_SYNC_TOKEN "$CUP_TOKEN"
 put_secret wrangler.factsport-espn-cup-fixture-sync.jsonc FACTSPORT_ESPN_CUP_FIXTURES_WRITES_ENABLED 1
 put_secret wrangler.factsport-competition-sync.jsonc FACTSPORT_COMPETITION_SYNC_TOKEN "$COMPETITION_TOKEN"
+echo "Waiting for Cloudflare to propagate the rotated Worker secrets..."
+sleep 10
 
 write_curl_config() {
   local file="$1" token="$2"
@@ -86,21 +88,25 @@ CUP_URL="https://factsport-v2-espn-cup-fixture-sync.$WORKERS_DOMAIN.workers.dev"
 COMPETITION_URL="https://factsport-v2-competition-sync.$WORKERS_DOMAIN.workers.dev"
 
 echo "Running read-only staging preflight checks..."
+echo "Checking the Football-data.org schedule writer..."
 curl -fsS --max-time 30 --config "$TEMP_DIR/schedule.curl" \
   "$SCHEDULE_URL/__internal/schedule-check" > "$TEMP_DIR/schedule.json"
 jq -e '.ok == true and .writerRoleVerified == true and .cannotInsertOrUpdateScores == true' \
   "$TEMP_DIR/schedule.json" >/dev/null
 
+echo "Checking the competition snapshot writer..."
 curl -fsS --max-time 30 --config "$TEMP_DIR/competition.curl" \
   "$COMPETITION_URL/__internal/competition-sync" > "$TEMP_DIR/competition.json"
 jq -e '.ok == true and .writerRoleVerified == true' "$TEMP_DIR/competition.json" >/dev/null
 
+echo "Checking the ESPN live sync in dry-run mode..."
 curl -fsS --max-time 90 --config "$TEMP_DIR/espn.curl" -X POST \
   -H 'Content-Type: application/json' --data '{"dryRun":true,"source":"cloudshell-staging-preflight"}' \
   "$ESPN_URL/__internal/espn-live-sync" > "$TEMP_DIR/espn.json"
 jq -e '.ok == true and .dryRun == true and .writesPerformed == 0' "$TEMP_DIR/espn.json" >/dev/null
 
 CURRENT_YEAR="$(date -u +%Y)"
+echo "Checking the ESPN cup importer in dry-run mode..."
 curl -fsS --max-time 90 --config "$TEMP_DIR/cup.curl" -X POST \
   -H 'Content-Type: application/json' \
   --data "{\"dryRun\":true,\"competition\":\"Europa League\",\"calendarYear\":$CURRENT_YEAR,\"source\":\"cloudshell-staging-preflight\"}" \
