@@ -24,6 +24,13 @@ const factsportWorker = defineWorker(async () => {
       FACTSPORT_EDITORIAL_HYPERDRIVE: bindings.hyperdrive({
         id: "57ee2a1f84744e74b2a51cee07f830a4",
       }),
+      ...(process.env.FACTSPORT_SOCIAL_DISPATCHER_HYPERDRIVE_ID
+        ? {
+            FACTSPORT_SOCIAL_DISPATCHER_HYPERDRIVE: bindings.hyperdrive({
+              id: process.env.FACTSPORT_SOCIAL_DISPATCHER_HYPERDRIVE_ID,
+            }),
+          }
+        : {}),
       FACTSPORT_MEDIA_BUCKET: bindings.r2({
         name: "factsport-v2-media-staging",
       }),
