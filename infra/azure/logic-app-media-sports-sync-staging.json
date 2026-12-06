@@ -135,7 +135,7 @@
                     "method": "POST",
                     "uri": "@{concat(parameters('competitionWorkerUrl'), '/__internal/competition-sync')}",
                     "headers": {
-                      "Authorization": "@{concat('Bearer ', parameters('competitionSyncToken'))}",
+                      "Authorization": "@{concat('Beare r ', parameters('competitionSyncToken'))}",
                       "Content-Type": "application/json"
                     },
                     "body": { "competition": "all", "dryRun": false }

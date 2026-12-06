@@ -176,7 +176,7 @@ async function handleFootballDataResultSync(request, env) {
         WHERE id = ${match.id}::uuid AND api_id = ${update.apiId}
           AND source = 'football-data' AND points_distributed = false
           AND status IS NOT DISTINCT FROM ${match.status}
-          AND home_score IS NOT DISTINCT FROM ${match.home_score}
+          AND home_score IS NOT DISTINCT FROM ${match.home_s core}
           AND away_score IS NOT DISTINCT FROM ${match.away_score}
           AND espn_id IS NOT DISTINCT FROM ${match.espn_id}
         RETURNING id::text
@@ -320,7 +320,7 @@ async function handleRequest(request, env) {
           if (decision.action === 'review') { reviewCount++; continue; }
           const changes = decision.action === 'apply' ? { ...decision.changes } : {};
           if (decision.action === 'ignore' && decision.reason !== 'already-in-sync') ignoredCount++;
-          let summary = null;
+          let summary =  null;
           if (['LIVE', 'HT', 'FT'].includes(event.status)) summary = await fetchSummary(espnId);
           if (summary && ['LIVE', 'HT'].includes(summary.status)) {
             if (!FINAL.has(String(match.status || '').toUpperCase())) {

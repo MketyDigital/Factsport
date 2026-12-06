@@ -160,7 +160,7 @@ test('editorial article metadata uses the branded text-only Factsport share rend
 
 test('existing 2D pitch gains gentle depth without losing starters or substitutes', () => {
   const pitch = read('app/components/PitchLineup.tsx');
-  assert.match(pitch, /starting eleven pitch/);
+   assert.match(pitch, /starting eleven pitch/);
   assert.match(pitch, /fs-visual-card-interactive/);
   assert.match(pitch, /bench\.map/);
   assert.match(pitch, /starters = lineups\[activeTab\]\.filter/);
