@@ -62,6 +62,45 @@ body {
   }
 }
 
+/* Newsroom and highlight cards use restrained motion and depth. The movement is
+   hover-only on pointing devices and fully disabled for reduced-motion users. */
+.fs-editorial-card {
+  transform: translateZ(0);
+  transition: transform 220ms cubic-bezier(.2,.7,.25,1), box-shadow 220ms ease, border-color 220ms ease;
+}
+.fs-editorial-card:focus-visible {
+  outline: 3px solid rgb(37 99 235 / 82%);
+  outline-offset: 3px;
+}
+.fs-editorial-artwork {
+  transition: transform 650ms cubic-bezier(.2,.7,.25,1), opacity 300ms ease;
+}
+.fs-editorial-pulse {
+  animation: fs-editorial-pulse 1.8s ease-in-out infinite;
+}
+@keyframes fs-editorial-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: .68; }
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .fs-editorial-card:hover {
+    transform: translateY(-4px);
+    box-shadow: 0 20px 42px rgb(2 6 23 / 16%);
+    border-color: rgb(59 130 246 / 38%);
+  }
+  .fs-editorial-card:hover .fs-editorial-artwork { transform: scale(1.045); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fs-editorial-card,
+  .fs-editorial-card:hover,
+  .fs-editorial-artwork,
+  .fs-editorial-pulse {
+    animation: none;
+    transition: none;
+    transform: none;
+  }
+}
+
 /* Decorative pitch perspective keeps match information as the visual focus. */
 .fs-match-pitch {
   color: rgb(186 230 253 / 20%);
