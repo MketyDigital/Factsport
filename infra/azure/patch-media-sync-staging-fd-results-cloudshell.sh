@@ -10,11 +10,12 @@ RESOURCE_GROUP="rg-factsport-v2-staging"
 MAIN_WORKFLOW="la-factsport-media-sports-sync-staging"
 RESULT_WORKFLOW="la-factsport-media-fd-results-staging"
 WORKER_URL="https://factsport-v2-espn-live-sync.dry-glitter-7e16.workers.dev"
+COMPETITION_WORKER_URL="https://factsport-v2-competition-sync.dry-glitter-7e16.workers.dev"
 WORKERS_DOMAIN="dry-glitter-7e16"
 WORKDIR="$(pwd)"
 TEMP_DIR="$(mktemp -d)"
 cleanup() {
-  unset RESULT_TOKEN CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID
+  unset RESULT_TOKEN COMPETITION_PREFLIGHT_TOKEN CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID
   rm -rf "$TEMP_DIR"
 }
 trap cleanup EXIT
@@ -45,7 +46,6 @@ RESULT_STATE="$(az resource show --resource-group "$RESOURCE_GROUP" \
 [ "$RESULT_STATE" != "Enabled" ] || {
   echo "The dedicated result workflow is already enabled; refusing to create a second schedule." >&2; exit 1;
 }
-
 read -r -p "Cloudflare account ID: " CLOUDFLARE_ACCOUNT_ID
 if [ -n "${CLOUDFLARE_API_TOKEN_2:-}" ]; then
   CLOUDFLARE_API_TOKEN="$CLOUDFLARE_API_TOKEN_2"
@@ -64,6 +64,8 @@ npm ci --ignore-scripts --no-audit --no-fund
 
 echo "Deploying the updated staging ESPN/result Worker without changing its existing schedule or token..."
 npx --yes wrangler@4.158.0 deploy --config wrangler.factsport-espn-live-sync.jsonc
+echo "Deploying the staging competition snapshot Worker without changing its existing Logic App token..."
+npx --yes wrangler@4.158.0 deploy --config wrangler.factsport-competition-sync.jsonc
 
 RESULT_TOKEN="$(openssl rand -hex 32)"
 printf '%s' "$RESULT_TOKEN" | npx --yes wrangler@4.158.0 secret put \
@@ -89,6 +91,21 @@ curl -fsS --max-time 90 --config "$TEMP_DIR/result.curl" -X POST \
 jq -e '.ok == true and .dryRun == true and .updatesApplied == 0' \
   "$TEMP_DIR/result-preview.json" >/dev/null || {
     echo "Football-data result dry-run failed validation; no Logic App was enabled." >&2; exit 1;
+  }
+
+COMPETITION_PREFLIGHT_TOKEN="$(openssl rand -hex 32)"
+printf '%s' "$COMPETITION_PREFLIGHT_TOKEN" | npx --yes wrangler@4.158.0 secret put \
+  FACTSPORT_COMPETITION_PREFLIGHT_TOKEN --config wrangler.factsport-competition-sync.jsonc >/dev/null
+sleep 10
+write_curl_config "$TEMP_DIR/competition.curl" "$COMPETITION_PREFLIGHT_TOKEN"
+echo "Checking the standings/scorers dry-run before scheduling it..."
+curl -fsS --max-time 180 --config "$TEMP_DIR/competition.curl" -X POST \
+  -H 'Content-Type: application/json' \
+  --data '{"competition":"all","dryRun":true}' \
+  "$COMPETITION_WORKER_URL/__internal/competition-sync" > "$TEMP_DIR/competition-preview.json"
+jq -e '.ok == true and .dryRun == true and (.competitions | length == 6)' \
+  "$TEMP_DIR/competition-preview.json" >/dev/null || {
+    echo "Competition snapshot dry-run failed validation; no schedule was enabled." >&2; exit 1;
   }
 
 LOCATION="$(az group show --name "$RESOURCE_GROUP" --query location -o tsv)"
@@ -144,9 +161,11 @@ RESULT_STATE="$(az resource show --resource-group "$RESOURCE_GROUP" \
 [ "$RESULT_STATE" = "Enabled" ] || {
   echo "Dedicated result workflow did not reach Enabled state." >&2; exit 1;
 }
-
 jq '{provider,dryRun,providerRows,eligibleResults,canonicalMatches,proposedUpdates,updatesApplied,ignored,finalCandidatesAwaitingConfirmation}' \
   "$TEMP_DIR/result-preview.json"
-echo "Enabled: $RESULT_WORKFLOW runs the Football-data result check every five minutes."
+echo "Competition preview:"
+jq '{ok,dryRun,competitions}' "$TEMP_DIR/competition-preview.json"
+echo "Enabled: $RESULT_WORKFLOW checks verified final results every five minutes."
+echo "The existing main Logic App continues its current standings/scorers half-hour cadence."
 echo "The existing ESPN and schedule Logic App was not patched or redeployed."
-echo "Verify the first sanitized run under the new workflow in Azure run history."
+echo "Verify the result workflow and next existing competition action in Azure run history."

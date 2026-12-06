@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   normalizeFootballDataScorers,
   normalizeFootballDataStandings,
+  normalizeEspnStandings,
 } from '../lib/ingestion/factsport-competition.mjs';
 
 const standings = () => ({
@@ -56,6 +57,32 @@ test('rejects incomplete, wrong-competition, duplicate-team, and malformed stand
   const invalid = standings();
   invalid.standings[0].table[0].goalDifference = 90;
   assert.equal(normalizeFootballDataStandings(invalid, 'PL'), null);
+});
+
+test('normalizes complete ESPN standings as a namespaced no-crest fallback', () => {
+  const payload = {
+    season: { year: 2026 },
+    standings: { entries: Array.from({ length: 20 }, (_, index) => ({
+      team: { id: String(index + 1), displayName: `ESPN Club ${index + 1}`, shortDisplayName: `E${index + 1}`, logos: [{ href: 'https://unapproved.example/logo.png' }] },
+      stats: [
+        { name: 'rank', value: index + 1 }, { name: 'gamesPlayed', value: 2 },
+        { name: 'wins', value: 1 }, { name: 'ties', value: 1 }, { name: 'losses', value: 0 },
+        { name: 'pointsFor', value: 3 }, { name: 'pointsAgainst', value: 1 }, { name: 'points', value: 4 },
+      ],
+    })) },
+  };
+  const normalized = normalizeEspnStandings(payload, 'PL');
+  assert.equal(normalized.season, '2026');
+  assert.equal(normalized.rows.length, 20);
+  assert.equal(normalized.rows[0].team_id, 'espn:1');
+  assert.equal(normalized.rows[0].goal_difference, 2);
+  assert.equal(normalized.rows[0].team_crest, null);
+  assert.equal(normalized.rows[0].source, 'espn');
+
+  const incomplete = structuredClone(payload);
+  incomplete.standings.entries[0].stats = incomplete.standings.entries[0].stats.filter(stat => stat.name !== 'pointsFor');
+  assert.equal(normalizeEspnStandings(incomplete, 'PL'), null);
+  assert.equal(normalizeEspnStandings(payload, 'AFCON'), null);
 });
 
 test('normalizes scorer rows and preserves unknown assists/appearances/minutes as null', () => {

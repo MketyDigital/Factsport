@@ -27,8 +27,13 @@ test('competition sync writes only standings and scorer snapshots, never match r
   assert.doesNotMatch(worker, /INSERT INTO public\.matches|UPDATE public\.matches/);
   assert.match(worker, /sql\.begin\(async tx =>/);
   assert.match(worker, /normalizeFootballDataStandings/);
+  assert.match(worker, /FACTSPORT_COMPETITION_PREFLIGHT_TOKEN/);
+  assert.match(worker, /normalizeEspnStandings/);
   assert.match(worker, /normalizeFootballDataScorers/);
-  assert.match(worker, /STANDINGS_COMPETITIONS = new Set\(\['PL', 'PD', 'BL1', 'SA', 'FL1'\]\)/);
+  assert.match(worker, /STANDINGS_COMPETITIONS = new Set\(\['PL', 'PD', 'BL1', 'SA', 'FL1', 'CL'\]\)/);
+  assert.match(worker, /const espnUrl = `https:\/\/site\.api\.espn\.com\/apis\/site\/v2\/sports\/soccer\/\$\{ESPN_COMPETITIONS\[code\]\}\/standings`/);
+  assert.match(worker, /standings\.source = standingsSource/);
+  assert.match(worker, /team_crest = NULL/);
   assert.ok(worker.includes('async function saveSnapshots(sql, snapshots)'));
   assert.ok(worker.includes('const saved = await saveSnapshots(sql, loaded.map(item => item.snapshot))'));
   assert.ok(worker.includes('const valid = loaded.every(item => item.snapshot !== null && !item.result.error)'));

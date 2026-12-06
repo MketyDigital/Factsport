@@ -6,12 +6,16 @@
 import postgres from 'postgres';
 import {
   FACTSPORT_COMPETITIONS,
+  normalizeEspnStandings,
   normalizeFootballDataStandings,
   normalizeFootballDataScorers,
 } from '../lib/ingestion/factsport-competition.mjs';
 
 const COMPETITIONS = Object.keys(FACTSPORT_COMPETITIONS);
-const STANDINGS_COMPETITIONS = new Set(['PL', 'PD', 'BL1', 'SA', 'FL1']);
+const STANDINGS_COMPETITIONS = new Set(['PL', 'PD', 'BL1', 'SA', 'FL1', 'CL']);
+const ESPN_COMPETITIONS = Object.freeze({
+  PL: 'eng.1', PD: 'esp.1', BL1: 'ger.1', SA: 'ita.1', FL1: 'fra.1', CL: 'uefa.champions',
+});
 const CRON = '0 4,16 * * *';
 const PROVIDER_REQUEST_SPACING_MS = 8000;
 let lastProviderRequestAt = 0;
@@ -27,6 +31,12 @@ async function tokenMatches(expected, provided) {
   let mismatch = 0;
   for (let i = 0; i < left.length; i++) mismatch |= left[i] ^ right[i];
   return mismatch === 0;
+}
+
+async function tokenMatchesAny(expectedTokens, provided) {
+  const candidates = expectedTokens.filter(value => typeof value === 'string' && value.length > 0);
+  const results = await Promise.all(candidates.map(value => tokenMatches(value, provided)));
+  return results.some(Boolean);
 }
 
 function database(env) {
@@ -66,12 +76,14 @@ async function verifyWriter(sql) {
     identity.inherits_roles === true && Number(identity.connection_limit) === 3;
 }
 
-async function providerJson(url, key) {
+async function providerJson(url, key = null) {
   const waitMs = Math.max(0, lastProviderRequestAt + PROVIDER_REQUEST_SPACING_MS - Date.now());
   if (waitMs) await new Promise(resolve => setTimeout(resolve, waitMs));
   lastProviderRequestAt = Date.now();
+  const headers = { Accept: 'application/json' };
+  if (key) headers['X-Auth-Token'] = key;
   const response = await fetch(url, {
-    headers: { 'X-Auth-Token': key, Accept: 'application/json' },
+    headers,
     signal: AbortSignal.timeout(20000),
   });
   if (!response.ok) return { ok: false, status: response.status };
@@ -100,7 +112,7 @@ async function saveStandings(tx, snapshot) {
           ${row.team_id}, ${row.team_name}, ${row.team_short_name}, NULL,
           ${row.position}, ${row.played_games}, ${row.won}, ${row.draw}, ${row.lost},
           ${row.goals_for}, ${row.goals_against}, ${row.goal_difference}, ${row.points},
-          ${row.form}, true, 'football-data', now(), now()
+          ${row.form}, true, ${snapshot.source || row.source || 'football-data'}, now(), now()
         )
         ON CONFLICT (league_code, season, match_group, team_id) DO UPDATE SET
           league_name = excluded.league_name, team_name = excluded.team_name,
@@ -109,7 +121,7 @@ async function saveStandings(tx, snapshot) {
           won = excluded.won, draw = excluded.draw, lost = excluded.lost,
           goals_for = excluded.goals_for, goals_against = excluded.goals_against,
           goal_difference = excluded.goal_difference, points = excluded.points,
-          form = excluded.form, is_current = true, source = 'football-data',
+          form = excluded.form, is_current = true, source = excluded.source,
           source_updated_at = now(), updated_at = now()
       `;
     }
@@ -151,16 +163,25 @@ async function loadCompetition(env, code) {
   if (!key) throw new Error('Provider key missing');
   const root = `https://api.football-data.org/v4/competitions/${code}`;
   let standings = null;
+  let standingsSource = null;
   if (STANDINGS_COMPETITIONS.has(code)) {
     const standingsResult = await providerJson(root + '/standings', key);
-    if (!standingsResult.ok) {
-      return { snapshot: null, result: { competition: code,
-        standings: 'provider_error_' + standingsResult.status, error: true } };
+    if (standingsResult.ok) standings = normalizeFootballDataStandings(standingsResult.payload, code);
+    if (standings) {
+      standingsSource = 'football-data';
+    } else {
+      const espnUrl = `https://site.api.espn.com/apis/site/v2/sports/soccer/${ESPN_COMPETITIONS[code]}/standings`;
+      const espnResult = await providerJson(espnUrl);
+      standings = espnResult.ok ? normalizeEspnStandings(espnResult.payload, code) : null;
+      if (!standings) {
+        return { snapshot: null, result: { competition: code,
+          standings: 'football_data_' + (standingsResult.ok ? 'invalid' : 'provider_error_' + standingsResult.status) +
+            '_and_espn_' + (espnResult.ok ? 'invalid' : 'provider_error_' + espnResult.status), error: true } };
+      }
+      standingsSource = 'espn';
     }
-    standings = normalizeFootballDataStandings(standingsResult.payload, code);
-    if (!standings) return { snapshot: null, result: {
-      competition: code, standings: 'invalid_or_incomplete', error: true,
-    } };
+    standings.source = standingsSource;
+    for (const row of standings.rows) row.source = standingsSource;
   }
 
   // Scorer access varies by competition. Rate limits and server failures abort
@@ -184,6 +205,7 @@ async function loadCompetition(env, code) {
     result: {
       competition: code,
       standings: standings ? 'ready' : 'not_supported',
+      standingsSource,
       standingsRows: standings?.rows.length || 0,
       scorers: scorers?.rows.length ? 'ready' : 'unavailable_or_empty',
       scorerRows: scorers?.rows.length || 0,
@@ -200,6 +222,7 @@ async function saveSnapshots(sql, snapshots) {
       results.push({
         competition: code,
         standings: standings ? 'updated' : 'not_supported',
+        standingsSource: standings?.source || null,
         standingsRows: standingRows,
         scorers: scorerRows ? 'updated' : 'unchanged_unavailable_or_empty',
         scorerRows,
@@ -229,8 +252,10 @@ export default {
     const url = new URL(request.url);
     if (url.pathname !== '/__internal/competition-sync' ||
         !['GET', 'POST'].includes(request.method) ||
-        !(await tokenMatches(env.FACTSPORT_COMPETITION_SYNC_TOKEN || '',
-          (request.headers.get('Authorization') || '').replace(/^Bearer /, '')))) {
+        !(await tokenMatchesAny([
+          env.FACTSPORT_COMPETITION_SYNC_TOKEN,
+          env.FACTSPORT_COMPETITION_PREFLIGHT_TOKEN,
+        ], (request.headers.get('Authorization') || '').replace(/^Bearer /, '')))) {
       return new Response('Not found', { status: 404 });
     }
     const sql = database(env);
