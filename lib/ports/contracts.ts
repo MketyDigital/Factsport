@@ -9,7 +9,7 @@
 export type ProviderId = 'azure-postgres' | 'mkety-postgres' | 'postgres-test';
 /** Recurring Media orchestration is owned by Azure Logic Apps. */
 export type SchedulerId = 'azure-logic-apps';
-export type AiProviderId = 'mkety-ai' | 'test-stub';
+export type AiProviderId = 'mkety-enterprise' | 'mkety-assist' | 'test-stub';
 
 export interface MatchRecord {
   id: string; // stable Factsport internal ID; never a provider ID
