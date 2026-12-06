@@ -11,7 +11,7 @@ test('competition snapshots use a separate Hyperdrive login and the Logic Apps s
   assert.match(config, /"name": "factsport-v2-competition-sync"/);
   assert.doesNotMatch(config, /"crons"\s*:/);
   assert.match(logicApp, /Competition_snapshots_due/);
-  assert.match(logicApp, /__internal\/competition-sync/);
+  assert.ok(logicApp.includes('/__internal/competition-sync'));
   assert.match(config, /"binding": "FACTSPORT_HYPERDRIVE"/);
   assert.match(worker, /current_user = 'factsport_v2_competition_app'/);
   assert.match(worker, /pg_has_role\(current_user, 'factsport_v2_competition_writer', 'USAGE'\)/);
