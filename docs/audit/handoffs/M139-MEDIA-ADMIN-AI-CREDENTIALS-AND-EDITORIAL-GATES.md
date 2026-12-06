@@ -2,7 +2,7 @@
 
 Date: 2026-12-06  
 Branch: `refactor/factsport-v2`  
-Status: source implementation in progress; staging migration, durable master secret, real provider credentials and automated AI job runner are not yet verified.
+Status: source implementation pushed and migration 0057 applied in staging; durable master secret, real provider credentials and automated AI job runner are not yet verified.
 
 ## User-approved configuration model
 
@@ -36,4 +36,5 @@ Status: source implementation in progress; staging migration, durable master sec
 - Media AI credential and policy checks: 7/7 passed.
 - Full engine suite passed 369/369; TypeScript typecheck and `npm run build:vinext` both passed. The frontend build reported existing large-chunk and Vite import-optimization warnings.
 - `git diff --check` passed.
-- No live AI key, database migration, Azure setting, public publication or production cutover has been performed from this source-only work.
+- The pushed exact head `9fb6826e92f2148939fd7cef958a47d325623bb1` passed GitHub isolated verification, disposable PostgreSQL migration verification and native Vinext build. The guarded staging migration applied version 57 (`totalMigrations=58`, `appliedCount=1`) successfully.
+- No live AI provider key, public publication, production cutover, or AI provider access test has been performed. The AI master secret is optional in the workflow but must be set durably before an admin can save a provider key.
