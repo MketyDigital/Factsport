@@ -97,3 +97,11 @@ No production database, route, DNS, legacy service, production schedule, Azure w
 - No production routes or DNS were changed. The two Wrangler configs now omit their old Cron triggers so future deployments preserve Azure Logic Apps as the single staging scheduler. The Cloud Shell script creates temporary Cron-enabled config copies only while preserving existing scheduling during preflight; it removes those triggers at handoff and restores them if the first Logic App run fails.
 - The shell output showed no worker tokens. Tokens are generated per run, installed as Cloudflare Worker secrets and passed to Azure using the ARM deployment-parameters schema with secureString template parameters.
 - Next: observe multiple scheduled Logic App cycles and current match freshness, then complete public Media runtime, rights/social/editorial, AdSense and production route/rollback acceptance before the public cutover.
+
+
+## Single-scheduler API verification — 2026-12-06
+
+- A path-triggered legacy GitHub workflow was found that still expected the schedule-worker Cron and could recreate it after the handoff. It has been replaced by a Cloudflare schedule-ownership guard that never deploys Workers or rotates secrets.
+- The guard now uses Cloudflare's Worker Schedules API to set the schedule arrays to empty for both `factsport-v2-schedule-sync` and `factsport-v2-competition-sync`, then reads both back and requires zero schedules. Workflow [47635996121](https://github.com/MketyDigital/Factsport/actions/runs/47635996121) passed and verified both lists empty. The existing Logic App remains enabled; no code, secrets, database rows, public routes or DNS were changed by this guard.
+- Workflow credentials prefer `CLOUDFLARE_API_TOKEN_2` when available and fall back to the established `CLOUDFLARE_KEY` if the preferred secret is absent. No secret value is logged.
+- Isolated CI also now asserts that the competition Worker has no Cron and the staging Logic App owns the snapshot schedule. The one-time Cloud Shell setup script refuses to run again after the Logic App is already enabled and restores Cron arrays explicitly if its initial cutover fails.
