@@ -12,6 +12,8 @@ Scope: staging-only evidence after the Azure Logic Apps scheduler handoff and th
 - The protected read-only staging data inventory from the same run reports 354 matches across six competitions; 1 LIVE and 10 FT; 4 source updates within six hours; 207 source updates older than 24 hours; 209 overdue scheduled matches; latest source update 2026-12-06 12:38:26 UTC (91 seconds old at probe time). It reports one provider in the current provider inventory. Standings and player-stat snapshots each contain 96 and 60 rows and were updated at 2026-12-06 08:42:46 UTC.
 - The Azure staging Logic App was enabled after Cloudflare schedule arrays were retired and verified empty. Its first run succeeded. The staging owner is now the single schedule owner; further cycles and source-specific match update evidence remain necessary.
 
+- The owner-provided Azure Cloud Shell screenshot shows 30 consecutive Logic App runs, each marked `Succeeded`, from 2026-12-06 12:54:37 UTC through 13:23:52 UTC. This confirms repeated workflow-level success; action-level receipts and per-writer response summaries have not yet been checked. Do not expose action inputs/outputs while inspecting run details because those may contain bearer credentials.
+
 ## Interpretation
 
 The recent write proves that staging is active, and the LIVE/FT counts prove recognized live and finished lifecycle values are present. The aggregate does not prove that both ESPN and football-data.org are represented as active fixture providers, that those records are correctly linked, or that linked live events and final scores reconcile across sources. The one-provider count and overdue scheduled population remain data acceptance blockers.
