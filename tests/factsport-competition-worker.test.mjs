@@ -5,10 +5,13 @@ import fs from 'node:fs';
 const worker = fs.readFileSync(new URL('../workers/factsport-competition-sync.mjs', import.meta.url), 'utf8');
 const provisioner = fs.readFileSync(new URL('../workers/factsport-competition-role-provision.ts', import.meta.url), 'utf8');
 const config = fs.readFileSync(new URL('../wrangler.factsport-competition-sync.jsonc', import.meta.url), 'utf8');
+const logicApp = fs.readFileSync(new URL('../infra/azure/logic-app-media-sports-sync-staging.json', import.meta.url), 'utf8');
 
-test('competition snapshots use a separate Hyperdrive login and scheduled staging worker', () => {
+test('competition snapshots use a separate Hyperdrive login and the Logic Apps staging scheduler', () => {
   assert.match(config, /"name": "factsport-v2-competition-sync"/);
-  assert.match(config, /"0 4,16 \* \* \*"/);
+  assert.doesNotMatch(config, /"crons"\s*:/);
+  assert.match(logicApp, /Competition_snapshots_due/);
+  assert.match(logicApp, /__internal\\/competition-sync/);
   assert.match(config, /"binding": "FACTSPORT_HYPERDRIVE"/);
   assert.match(worker, /current_user = 'factsport_v2_competition_app'/);
   assert.match(worker, /pg_has_role\(current_user, 'factsport_v2_competition_writer', 'USAGE'\)/);
