@@ -19,6 +19,14 @@ test('V2 migration inventory remains contiguous through the full V2 Media implem
   assert.equal(new Set(prefixes).size, prefixes.length, 'migration sequence numbers must be unique');
 });
 
+test('staging migration workflow checks the live migration count instead of a stale constant', () => {
+  const workflow = fs.readFileSync(path.join(root, '.github/workflows/v2-db-migrate-staging.yml'), 'utf8');
+  assert.match(workflow, /TOTAL_MIGRATIONS=.*grep -c '\^    "version":' workers\/generated-factsport-migration-chain\.ts/);
+  assert.match(workflow, /LAST_MIGRATION_VERSION=\$\(\(TOTAL_MIGRATIONS - 1\)\)/);
+  assert.match(workflow, /\.totalMigrations == \$total and \.firstVersion == 0 and \.lastVersion == \$last/);
+  assert.doesNotMatch(workflow, /\.totalMigrations == 56|\.lastVersion == 55/);
+});
+
 test('public homepage announcements expose only the Media-owned public projection', () => {
   const migration = readMigration('0024_factsport_media_public_announcements.sql');
   const grants = readMigration('0025_factsport_media_homepage_settings_grants.sql');

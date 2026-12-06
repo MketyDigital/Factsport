@@ -207,7 +207,8 @@ async function handleFootballDataResultSync(request, env) {
         }
         if (match.espn_id) {
           // Football-data is not allowed to set status or alter any other field
-          // on an ESPN-linked match. It corrects only a verified final score conflict.
+          // on an ESPN-linked match. It corrects only a verified final score conflict;
+          // matching final scores produce no matches-row write at all.
           const decision = planFootballDataResult(match, update, now.getTime(), { finalConfirmed: true });
           if (decision.action !== 'apply') { unchanged++; continue; }
           proposed++;

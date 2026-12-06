@@ -22,18 +22,19 @@ Scope: next staging-only increment after M137; this note supersedes M137 where t
 - The five-minute result action alone is not full parity with the legacy five-minute job. Legacy `app/api/sync-fd/route.ts` also refreshed standings from football-data.org with ESPN fallback, approximately every 30 minutes and when leagues were missing or match status changed. The V2 competition worker currently snapshots standings/scorers at 04:00 and 16:00 UTC, so the table refresh cadence is not yet equivalent.
 - The legacy scheduler also invoked `/api/settle` as a separate task. Its old orchestration did not establish safe `sync FT -> verify/finalize -> settle` ordering. V2 result sync intentionally does not settle predictions; prediction settlement must remain an explicitly sequenced, idempotent Prediction job and is not covered by this Media result action.
 
-## Owner-confirmed final-score and fast-live policy — implementation prepared locally
+## Owner-confirmed final-score and fast-live policy — implementation pushed
 
 - ESPN remains the source for the fast public live view: linked matches are fetched from ESPN through the canonical same-origin route, edge-cached for three seconds while live, with client polling at three seconds. A stored `FT` snapshot no longer prevents the first ESPN fetch from checking whether the provider still reports LIVE.
 - Football-data updates never change an ESPN-linked match's live status or score. For an ESPN-linked match, a final correction is eligible only when ESPN's stored row is explicitly confirmed full-time with a complete score, Football-data reports `FINISHED`/`AWARDED` with a complete `score.fullTime`, and the same Football-data final is observed twice at least four minutes apart.
-- If those verified final scores differ, the transaction changes only the two score fields plus result-provenance metadata and writes a private admin review case atomically. It does not change match status, events, stats, identity, or Prediction rows. If scores match, the match row is not written. The fast viewer then serves the verified Football-data score as the final result.
+- If those verified final scores differ, the transaction changes only the two score values plus internal result-provenance metadata and writes a private admin review case atomically. It does not change match status, events, stats, identity, or Prediction rows. If scores match, the match row is not written. The fast viewer then serves the verified Football-data score as the final result.
 - Added migration 0056 for final-result provenance and persisted confirmation candidates, plus an editorial-review-only queue at `/admin/results-review`.
 - The checked-in main staging Logic App template schedules competition snapshots every 30 minutes, and the new result-only template runs every five minutes. The deployed main workflow is unchanged and still uses its existing cadence until separately updated. The separate Prediction settlement path remains out of this Media writer.
-- This is local code only. Migration 0056, the modified Worker, review page, new isolated Logic App and revised cadence have not yet been pushed, deployed or run against staging. The failed ARM PATCH did not change the existing enabled Logic App.
+- This implementation is pushed on the staging branch. Migration 0056 applied successfully to the staging database (the action returned 57 migrations, versions 0–56); its workflow then failed only because a stale assertion expected 56/0–55. The guard now derives the expected count from the generated bundle. The Worker deploy was skipped on the first push because the same early CI run stopped at TypeScript verification after the generated bundle transfer was truncated; the complete bundle has since been restored and exact-head isolated verification/build have passed.
+- The existing enabled Logic App remains unchanged. The standalone five-minute Football-data result Logic App and 30-minute competition refresh are templates only until the Cloud Shell helper is run.
 
 ## Local verification
 
-- `npm run test:engine`: 355/355 passing.
+- `npm run test:engine`: 359/359 passing before the migration workflow guard regression test was added.
 - `npm run typecheck`: passed.
 - `node --check workers/factsport-espn-live-sync.mjs`, `bash -n` for the Cloud Shell patch helper, and `git diff --check`: passed.
 - `npm run build:vinext`: passed. Vinext emitted its existing non-fatal migration and import-optimization warnings.
@@ -47,7 +48,7 @@ Scope: next staging-only increment after M137; this note supersedes M137 where t
 
 ## Still required
 
-1. Push this implementation and pass exact-head CI/deployment checks before staging activation.
+1. Finish exact-head CI after correcting the migration-count assertion; verify migration 0056 is recorded and the deploy workflow publishes the Worker.
 2. Run the replacement Cloud Shell helper to deploy the updated result Worker, verify its dedicated-token dry-run, and create/enable the isolated five-minute staging result workflow. The existing main scheduler remains untouched.
 3. Complete the competition standings parity review, including the legacy ESPN fallback for unavailable Football-data tables, while preserving the atomic snapshot writer; then update the existing main workflow using a supported deployment that deliberately supplies its secure parameters.
 4. Keep prediction settlement outside the Media result action. Verify the existing Prediction settlement owner, idempotency and ordering before changing its scheduler.

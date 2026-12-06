@@ -104,9 +104,13 @@ jobs:
             fi
             exit 1
           fi
+          TOTAL_MIGRATIONS="$(grep -c '^    "version":' workers/generated-factsport-migration-chain.ts)"
+          [ "$TOTAL_MIGRATIONS" -gt 0 ] || { echo "::error::Generated migration bundle is empty."; exit 1; }
+          LAST_MIGRATION_VERSION=$((TOTAL_MIGRATIONS - 1))
           jq -e \
+            --argjson total "$TOTAL_MIGRATIONS" --argjson last "$LAST_MIGRATION_VERSION" \
             '.ok == true and .database == "factsport_v2" and .connectedAs == "mketydbadmin" and
-             .totalMigrations == 56 and .firstVersion == 0 and .lastVersion == 55' \
+             .totalMigrations == $total and .firstVersion == 0 and .lastVersion == $last' \
             /tmp/factsport-v2-migrate-result.json >/dev/null || {
               echo "::error::Migration Worker returned an incomplete or unexpected ledger."
               jq -c '{ok,error,appliedCount,totalMigrations,firstVersion,lastVersion}' /tmp/factsport-v2-migrate-result.json
