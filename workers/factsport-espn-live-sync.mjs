@@ -6,6 +6,7 @@ import postgres from 'postgres';
 import { normalizeEspnScoreboardEvent, FACTSPORT_ESPN_SOCCER_COMPETITIONS } from '../lib/ingestion/factsport-espn-reconciliation.mjs';
 import { planEspnFixtureLinks, decideEspnLiveUpdate, canonicalJson } from '../lib/ingestion/factsport-espn-live-sync.mjs';
 import { normalizeLegacyEspnSummary } from '../lib/live/legacy-espn-summary.mjs';
+import { normalizeFootballDataResult, planFootballDataResult } from '../lib/ingestion/factsport-fd-results.mjs';
 
 const COMPETITIONS = FACTSPORT_ESPN_SOCCER_COMPETITIONS;
 const FINAL = new Set(['FT', 'FINISHED', 'AET', 'PEN', 'AWARDED']);
@@ -68,6 +69,140 @@ async function fetchSummary(espnId) {
   try { return normalizeLegacyEspnSummary(JSON.parse(text), espnId); } catch { return null; }
 }
 
+function utcDayOffset(now, offsetDays) {
+  const date = new Date(now.getTime() + offsetDays * 86400000);
+  return date.toISOString().slice(0, 10);
+}
+
+async function handleFootballDataResultSync(request, env) {
+  let body = {};
+  try { body = await request.json(); } catch {
+    return Response.json({ ok: false, error: 'invalid_json' }, { status: 400, headers: { 'Cache-Control': 'no-store' } });
+  }
+  if (!body || typeof body !== 'object' || Array.isArray(body) ||
+      (body.dryRun !== undefined && typeof body.dryRun !== 'boolean')) {
+    return Response.json({ ok: false, error: 'invalid_request' }, { status: 400, headers: { 'Cache-Control': 'no-store' } });
+  }
+  const apiKey = env.FACTSPORT_FOOTBALL_DATA_KEY || '';
+  if (!apiKey) return Response.json({ ok: false, error: 'provider_key_missing' }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
+
+  const now = new Date();
+  const url = new URL('https://api.football-data.org/v4/matches');
+  url.searchParams.set('dateFrom', utcDayOffset(now, -2));
+  url.searchParams.set('dateTo', utcDayOffset(now, 1));
+  let response;
+  try {
+    response = await fetch(url, {
+      headers: { 'X-Auth-Token': apiKey, Accept: 'application/json', 'Cache-Control': 'no-cache' },
+      signal: AbortSignal.timeout(20000),
+    });
+  } catch {
+    return Response.json({ ok: false, error: 'provider_request_failed' }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
+  }
+  if (!response.ok) {
+    return Response.json({ ok: false, error: 'provider_request_failed', providerHttpStatus: response.status },
+      { status: 503, headers: { 'Cache-Control': 'no-store' } });
+  }
+  let providerPayload;
+  try {
+    const text = await response.text();
+    if (text.length > 2_000_000) throw new Error('provider_payload_too_large');
+    providerPayload = JSON.parse(text);
+  } catch {
+    return Response.json({ ok: false, error: 'provider_payload_invalid' }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
+  }
+  if (!Array.isArray(providerPayload?.matches) || providerPayload.matches.length > 1200) {
+    return Response.json({ ok: false, error: 'provider_payload_invalid' }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
+  }
+
+  const results = providerPayload.matches.map(normalizeFootballDataResult).filter(Boolean);
+  const ids = [...new Set(results.map(result => result.apiId))];
+  const dryRun = env.FACTSPORT_ESPN_LIVE_SYNC_WRITES_ENABLED !== '1' || body.dryRun !== false;
+  let sql;
+  try {
+    sql = database(env);
+    const [identity] = await sql`SELECT current_database() AS database, current_user AS role`;
+    if (identity.database !== 'factsport_v2' || identity.role !== 'factsport_v2_espn_writer') {
+      return Response.json({ ok: false, error: 'unexpected_database_identity' }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
+    }
+
+    const matches = [];
+    for (let offset = 0; offset < ids.length; offset += 100) {
+      const chunk = ids.slice(offset, offset + 100);
+      const rows = await sql`
+        SELECT id::text, api_id, espn_id, source, home_score, away_score,
+          status, points_distributed
+        FROM public.matches
+        WHERE api_id IN (${sql.join(chunk.map(id => sql`${id}`), sql`,`)})
+          AND source = 'football-data'
+      `;
+      matches.push(...rows);
+    }
+    const byApiId = new Map(matches.map(match => [String(match.api_id), match]));
+    let applied = 0, proposed = 0, unchanged = 0, ignored = 0, reviewCases = 0;
+
+    for (const update of results) {
+      const match = byApiId.get(update.apiId);
+      if (!match) { ignored++; continue; }
+      const decision = planFootballDataResult(match, update, now.getTime());
+      if (decision.action === 'review') {
+        reviewCases++;
+        if (!dryRun) {
+          await sql`
+            INSERT INTO public.match_result_verification_cases (
+              match_id, provider, reason, canonical_status,
+              canonical_home_score, canonical_away_score, provider_status,
+              provider_home_score, provider_away_score
+            ) VALUES (
+              ${match.id}::uuid, 'football-data', ${decision.reason}, ${String(match.status || '')},
+              ${match.home_score}, ${match.away_score}, ${update.providerStatus},
+              ${update.homeScore}, ${update.awayScore}
+            )
+            ON CONFLICT (match_id, provider, reason, provider_home_score, provider_away_score)
+              WHERE resolution_status = 'open'
+            DO UPDATE SET last_observed_at = now(), observation_count =
+              public.match_result_verification_cases.observation_count + 1
+          `;
+        }
+        continue;
+      }
+      if (decision.action !== 'apply') { ignored++; continue; }
+      proposed++;
+      if (dryRun) continue;
+      const saved = await sql`
+        UPDATE public.matches SET status = ${update.status},
+          home_score = ${update.homeScore}, away_score = ${update.awayScore},
+          source_updated_at = now(), updated_at = now(), version = version + 1
+        WHERE id = ${match.id}::uuid AND api_id = ${update.apiId}
+          AND source = 'football-data' AND points_distributed = false
+          AND status IS NOT DISTINCT FROM ${match.status}
+          AND home_score IS NOT DISTINCT FROM ${match.home_score}
+          AND away_score IS NOT DISTINCT FROM ${match.away_score}
+          AND espn_id IS NOT DISTINCT FROM ${match.espn_id}
+        RETURNING id::text
+      `;
+      if (saved.length) applied++;
+      else unchanged++;
+    }
+
+    return Response.json({ ok: true, database: 'factsport_v2', role: 'factsport_v2_espn_writer',
+      provider: 'football-data.org', dryRun, providerRows: providerPayload.matches.length,
+      eligibleResults: results.length, canonicalMatches: matches.length,
+      proposedUpdates: proposed, updatesApplied: dryRun ? 0 : applied,
+      unchangedOrRaced: unchanged, ignored, reviewCases,
+    }, { headers: { 'Cache-Control': 'no-store' } });
+  } catch (error) {
+    const code = error && typeof error === 'object' && 'code' in error ? String(error.code) : '';
+    return Response.json({ ok: false, error: 'football_data_result_sync_failed',
+      sqlState: /^[A-Z0-9]{5}$/.test(code) ? code : 'none' },
+    { status: 503, headers: { 'Cache-Control': 'no-store' } });
+  } finally {
+    if (sql) {
+      try { await sql.end(); } catch { /* retain sanitized handler response */ }
+    }
+  }
+}
+
 function database(env) {
   if (!env.FACTSPORT_HYPERDRIVE?.connectionString) throw new Error('hyperdrive_missing');
   return postgres(env.FACTSPORT_HYPERDRIVE.connectionString, {
@@ -77,10 +212,16 @@ function database(env) {
 
 async function handleRequest(request, env) {
     const url = new URL(request.url);
-    if (request.method !== 'POST' || url.pathname !== '/__internal/espn-live-sync') return new Response('Not found', { status: 404 });
+    if (request.method !== 'POST' ||
+        !['/__internal/espn-live-sync', '/__internal/football-data-result-sync'].includes(url.pathname)) {
+      return new Response('Not found', { status: 404 });
+    }
     const auth = request.headers.get('Authorization') || '';
     if (!(await tokenValid(env.FACTSPORT_ESPN_SYNC_TOKEN || '', auth.startsWith('Bearer ') ? auth.slice(7) : ''))) {
       return new Response('Not found', { status: 404 });
+    }
+    if (url.pathname === '/__internal/football-data-result-sync') {
+      return handleFootballDataResultSync(request, env);
     }
     let body = {};
     try { body = await request.json(); } catch {

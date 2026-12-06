@@ -66,7 +66,14 @@ jobs:
             }
       - name: Deploy temporary ESPN writer with writes disabled
         id: deploy
-        run: npx --yes wrangler@4 deploy --config wrangler.factsport-espn-live-sync.jsonc
+        shell: bash
+        run: |
+          set -euo pipefail
+          WORKER_NAME="factsport-v2-espn-live-preview-${GITHUB_RUN_ID}"
+          jq --arg name "$WORKER_NAME" '.name = $name' \
+            wrangler.factsport-espn-live-sync.jsonc > wrangler.factsport-espn-live-preview.jsonc
+          echo "name=$WORKER_NAME" >> "$GITHUB_OUTPUT"
+          npx --yes wrangler@4 deploy --config wrangler.factsport-espn-live-preview.jsonc
       - name: Install ephemeral preview bearer token
         shell: bash
         run: |
@@ -74,7 +81,7 @@ jobs:
           TOKEN="$(openssl rand -hex 32)"
           echo "::add-mask::$TOKEN"
           printf '%s' "$TOKEN" | npx --yes wrangler@4 secret put FACTSPORT_ESPN_SYNC_TOKEN \
-            --config wrangler.factsport-espn-live-sync.jsonc
+            --config wrangler.factsport-espn-live-preview.jsonc
           printf 'FACTSPORT_ESPN_SYNC_TOKEN=%s\n' "$TOKEN" >> "$GITHUB_ENV"
       - name: Execute protected read-only preview
         shell: bash
@@ -86,8 +93,8 @@ jobs:
           [ "$STATUS" = 200 ] || { echo "::error::Unable to read Cloudflare Workers subdomain"; exit 1; }
           DOMAIN="$(jq -r '.result.subdomain // empty' /tmp/factsport-worker-domain.json)"
           [ -n "$DOMAIN" ] || { echo "::error::Workers subdomain is missing"; exit 1; }
-          URL="https://factsport-v2-espn-live-sync.$DOMAIN.workers.dev/__internal/espn-live-sync"
-          npx --yes wrangler@4 tail factsport-v2-espn-live-sync --format json --status error \
+          URL="https://${{ steps.deploy.outputs.name }}.$DOMAIN.workers.dev/__internal/espn-live-sync"
+          npx --yes wrangler@4 tail "${{ steps.deploy.outputs.name }}" --format json --status error \
             > /tmp/factsport-espn-worker-tail.jsonl 2>&1 &
           TAIL_PID=$!
           trap 'kill "$TAIL_PID" 2>/dev/null || true; wait "$TAIL_PID" 2>/dev/null || true' EXIT
@@ -144,7 +151,7 @@ jobs:
           set -euo pipefail
           STATUS="$(curl -sS -o /tmp/factsport-espn-live-delete.json -w '%{http_code}' \
             -X DELETE -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
-            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/factsport-v2-espn-live-sync")"
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/${{ steps.deploy.outputs.name }}")"
           if [ "$STATUS" = 200 ] && jq -e '.success == true' /tmp/factsport-espn-live-delete.json >/dev/null 2>&1; then
             echo "Deleted temporary ESPN live-sync Worker."
             exit 0
@@ -152,7 +159,7 @@ jobs:
           if [ "$STATUS" = 404 ]; then
             CHECK="$(curl -sS -o /tmp/factsport-espn-live-check.json -w '%{http_code}' \
               -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
-              "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/factsport-v2-espn-live-sync")"
+              "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/${{ steps.deploy.outputs.name }}")"
             if [ "$CHECK" = 404 ]; then
               echo "Temporary ESPN live-sync Worker is already absent."
               exit 0
@@ -162,3 +169,6 @@ jobs:
           jq '{success,errors}' /tmp/factsport-espn-live-delete.json 2>/dev/null || true
           echo "::error::Temporary ESPN live-sync Worker cleanup failed"
           exit 1
+      - name: Remove temporary preview configuration
+        if: always()
+        run: rm -f wrangler.factsport-espn-live-preview.jsonc

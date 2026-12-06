@@ -1,0 +1,107 @@
+name: Factsport v2 ESPN and football-data result writer deploy (staging)
+
+on:
+  push:
+    branches:
+      - refactor/factsport-v2
+    paths:
+      - '.github/workflows/v2-espn-live-sync-deploy-staging.yml'
+      - 'workers/factsport-espn-live-sync.mjs'
+      - 'lib/ingestion/factsport-fd-results.mjs'
+      - 'lib/ingestion/factsport-espn-live-sync.mjs'
+      - 'lib/ingestion/factsport-espn-reconciliation.mjs'
+      - 'lib/live/legacy-espn-summary.mjs'
+      - 'wrangler.factsport-espn-live-sync.jsonc'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: factsport-v2-espn-live-sync-staging-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy-staging-writer:
+    if: github.ref == 'refs/heads/refactor/factsport-v2'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_2 || secrets.CLOUDFLARE_KEY }}
+      FACTSPORT_FOOTBALL_DATA_KEY: ${{ secrets.FOOTBALL_DATA_KEY }}
+      ESPN_WRITER_HYPERDRIVE_ID: c5166b8496624a80a0a77c750585c271
+      WORKER_NAME: factsport-v2-espn-live-sync
+    steps:
+      - name: Validate staging credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          [ -n "$CLOUDFLARE_ACCOUNT_ID" ] && [ -n "$CLOUDFLARE_API_TOKEN" ] &&
+            [ -n "$FACTSPORT_FOOTBALL_DATA_KEY" ] || {
+              echo "::error::Cloudflare or football-data.org staging credentials are unavailable."
+              exit 1
+            }
+          echo "::add-mask::$FACTSPORT_FOOTBALL_DATA_KEY"
+      - uses: actions/checkout@v4
+        with:
+          ref: refactor/factsport-v2
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install dependencies and verify the cross-provider contracts
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          node --test tests/factsport-fd-results.test.mjs tests/factsport-espn-live-sync.test.mjs
+          node --check workers/factsport-espn-live-sync.mjs
+          npm run typecheck
+      - name: Verify the exact existing ESPN Hyperdrive and Worker
+        shell: bash
+        run: |
+          set -euo pipefail
+          STATUS="$(curl -sS -o /tmp/factsport-espn-staging-hyperdrive.json -w '%{http_code}' \
+            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/hyperdrive/configs/$ESPN_WRITER_HYPERDRIVE_ID")"
+          [ "$STATUS" = 200 ] && jq -e '.success == true and
+            .result.name == "factsport-v2-espn-postgres" and
+            .result.origin.database == "factsport_v2" and
+            .result.origin.user == "factsport_v2_espn_writer" and
+            .result.mtls.sslmode == "require" and .result.caching.disabled == true' \
+            /tmp/factsport-espn-staging-hyperdrive.json >/dev/null || {
+              echo "::error::Refusing staging deploy against an unexpected ESPN writer database."
+              exit 1
+            }
+          STATUS="$(curl -sS -o /tmp/factsport-espn-staging-worker.json -w '%{http_code}' \
+            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/$WORKER_NAME")"
+          [ "$STATUS" = 200 ] || {
+            echo "::error::Persistent staging writer is absent; refusing to create an unconfigured scheduled Worker."
+            exit 1
+          }
+          echo "Exact staging Hyperdrive and existing persistent writer verified."
+      - name: Deploy the persistent staging writer without rotating its sync token
+        shell: bash
+        run: |
+          set -euo pipefail
+          npx --yes wrangler@4.158.0 deploy --config wrangler.factsport-espn-live-sync.jsonc
+          printf '%s' "$FACTSPORT_FOOTBALL_DATA_KEY" | \
+            npx --yes wrangler@4.158.0 secret put FACTSPORT_FOOTBALL_DATA_KEY \
+              --config wrangler.factsport-espn-live-sync.jsonc
+          echo "Persistent staging writer updated; existing bearer token and no-Cron configuration were preserved."
+      - name: Confirm the protected Football-data route still denies anonymous requests
+        shell: bash
+        run: |
+          set -euo pipefail
+          DOMAIN="$(curl -sS --fail-with-body \
+            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain" |
+            jq -r '.result.subdomain // empty')"
+          [ -n "$DOMAIN" ] || { echo "::error::Cloudflare Workers subdomain is missing."; exit 1; }
+          STATUS="$(curl -sS --max-time 20 -o /dev/null -w '%{http_code}' \
+            -X POST "https://$WORKER_NAME.$DOMAIN.workers.dev/__internal/football-data-result-sync")"
+          [ "$STATUS" = 404 ] || {
+            echo "::error::Anonymous result-sync request was not rejected (HTTP $STATUS)."
+            exit 1
+          }
+          echo "Anonymous football-data result-sync requests are denied; no Cron was added."

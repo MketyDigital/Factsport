@@ -164,7 +164,7 @@ function TickerItem({ initialMatch }: { initialMatch: any }) {
                     ) : (
                         <div className="flex items-center gap-1 bg-black/40 px-1.5 py-0.5 rounded shadow-inner leading-none">
                             <span className={`font-black text-[9px] md:text-[10px] ${isLive ? 'text-yellow-400' : 'text-white'}`}>{match.home_score}</span>
-                            <span className="text-slate-500 text-[8px]">-</span>
+                            <span className="text-slate-300 text-[8px]">-</span>
                             <span className={`font-black text-[9px] md:text-[10px] ${isLive ? 'text-yellow-400' : 'text-white'}`}>{match.away_score}</span>
                         </div>
                     )}
@@ -172,7 +172,7 @@ function TickerItem({ initialMatch }: { initialMatch: any }) {
                     <span className="text-white font-bold text-[8px] md:text-[9px] uppercase tracking-wider">{getShortName(match.away_team)}</span>
                     
                     {isLive && <span className="text-red-400 font-black text-[7px] md:text-[8px] ml-1 tracking-tighter">{match.displayClock || 'LIVE'}</span>}
-                    {isFinished && <span className="text-slate-500 font-black text-[7px] md:text-[8px] ml-1">FT</span>}
+                    {isFinished && <span className="text-slate-300 font-black text-[7px] md:text-[8px] ml-1">FT</span>}
                 </div>
             </Link>
             <span className="text-white/10 ml-3 md:ml-4 font-black text-[8px]">|</span>

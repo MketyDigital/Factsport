@@ -162,6 +162,29 @@
                 "body": { "dryRun": false, "source": "logic-app-media-sports-sync-staging" }
               },
               "runtimeConfiguration": { "secureData": { "properties": ["inputs", "outputs"] } }
+            },
+            "Run_FD_results_due": {
+              "type": "If",
+              "expression": "@equals(mod(int(formatDateTime(utcNow(),'mm')),5),0)",
+              "actions": {
+                "Refresh_FD_live_results": {
+                  "type": "Http",
+                  "inputs": {
+                    "method": "POST",
+                    "uri": "@{concat(parameters('espnWriterUrl'), '/__internal/football-data-result-sync')}",
+                    "headers": {
+                      "Authorization": "@{concat('Bearer ', parameters('espnSyncToken'))}",
+                      "Content-Type": "application/json"
+                    },
+                    "body": { "dryRun": false, "source": "logic-app-media-sports-sync-staging" }
+                  },
+                  "runtimeConfiguration": { "secureData": { "properties": ["inputs", "outputs"] } }
+                }
+              },
+              "else": { "actions": {} },
+              "runAfter": {
+                "Run_ESPN_live_sync": ["Succeeded", "Failed", "TimedOut", "Skipped"]
+              }
             }
           },
           "outputs": {}

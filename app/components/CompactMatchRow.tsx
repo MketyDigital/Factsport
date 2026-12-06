@@ -54,7 +54,7 @@ export default function CompactMatchRow({ match: initialMatch, disablePolling = 
                     {isScheduled ? (
                         <span className="text-[8px] md:text-[9px] font-bold text-slate-500 tracking-tighter text-center w-full whitespace-nowrap"><MatchTime date={match.match_date} /></span>
                     ) : isFinished ? (
-                        <span className="text-[8px] font-black text-slate-400">FT</span>
+                        <span className="text-[8px] font-black text-slate-600">FT</span>
                     ) : (
                         <LiveScoreLabel matchId={match.id} espnId={match.espn_id} initialStatus={match.status} displayClock={match.displayClock} variant="badge" disablePolling={disablePolling} />
                     )}

@@ -56,6 +56,14 @@ test('homepage and match listings use light depth, canonical fast source and sta
   assert.doesNotMatch(css, /@keyframes.*infinite/);
 });
 
+test('compact FT badges and dark Goal Rush score separators meet text contrast', () => {
+  const compact = read('app/components/CompactMatchRow.tsx');
+  const ticker = read('app/components/GoalRushTicker.tsx');
+  assert.match(compact, /text-\[8px\] font-black text-slate-600[^\n]*>FT</);
+  assert.match(ticker, /text-slate-300 text-\[8px\]/);
+  assert.match(ticker, /text-slate-300 font-black text-\[7px\].*FT/);
+});
+
 test('standings preserve semantic table while adding rank, point and form visuals', () => {
   const page = read('app/standings/page.tsx');
   assert.match(page, /<table className=/);

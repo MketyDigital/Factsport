@@ -599,4 +599,7 @@ jobs:
           test -s db/migrations/0054_factsport_tv_resumable_model_uploads.sql
           grep -q "CREATE TABLE IF NOT EXISTS public.factsport_tv_model_upload_sessions" db/migrations/0054_factsport_tv_resumable_model_uploads.sql
           grep -q "expected_part_count BETWEEN 1 AND 32" db/migrations/0054_factsport_tv_resumable_model_uploads.sql
-          echo "Disposable PostgreSQL migrations 0000–0054 and Media/competition/VOD/social/TV privilege assertions passed."
+          test -s db/migrations/0055_factsport_match_result_verification.sql
+          grep -q "CREATE TABLE IF NOT EXISTS public.match_result_verification_cases" db/migrations/0055_factsport_match_result_verification.sql
+          grep -q "GRANT SELECT, INSERT, UPDATE ON public.match_result_verification_cases" db/migrations/0055_factsport_match_result_verification.sql
+          echo "Disposable PostgreSQL migrations 0000–0055 and Media/competition/VOD/social/TV/match-review privilege assertions passed."
