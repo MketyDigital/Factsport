@@ -1,5 +1,6 @@
 import 'server-only';
 
+import { env as workerEnv } from 'cloudflare:workers';
 import type { AiProvider, AiProviderId } from '../ports/contracts';
 import { MketyAiAdapter } from './mkety-ai';
 import { MketyAssistRawModelAdapter } from './mkety-assist-ai';
@@ -27,7 +28,7 @@ function trustedHttpsOrigin(value: string, errorCode: string): string {
  * between them when a provider call fails or has an ambiguous outcome.
  */
 export function createConfiguredAiProvider(
-  env: AiEnvironment = process.env,
+  env: AiEnvironment = { ...process.env, ...(workerEnv as unknown as AiEnvironment) },
 ): { id: AiProviderId; provider: AiProvider } {
   const selected = env.AI_PROVIDER?.trim();
 
