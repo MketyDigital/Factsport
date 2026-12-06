@@ -47,11 +47,17 @@ export CLOUDFLARE_ACCOUNT_ID CLOUDFLARE_API_TOKEN
 echo "Installing the repository's locked dependencies..."
 npm ci --ignore-scripts --no-audit --no-fund
 
+echo "Preparing staging schedule-worker configs while preserving the current scheduler..."
+jq '.triggers = {crons:["15 3,15 * * *"]}' wrangler.factsport-schedule-sync.jsonc \
+  > "$TEMP_DIR/schedule-with-cron.jsonc"
+jq '.triggers = {crons:["0 4,16 * * *"]}' wrangler.factsport-competition-sync.jsonc \
+  > "$TEMP_DIR/competition-with-cron.jsonc"
+
 echo "Deploying the four staging Workers with the current checked-in bindings..."
-npx --yes wrangler@4.158.0 deploy --config wrangler.factsport-schedule-sync.jsonc
+npx --yes wrangler@4.158.0 deploy --config "$TEMP_DIR/schedule-with-cron.jsonc"
 npx --yes wrangler@4.158.0 deploy --config wrangler.factsport-espn-live-sync.jsonc
 npx --yes wrangler@4.158.0 deploy --config wrangler.factsport-espn-cup-fixture-sync.jsonc
-npx --yes wrangler@4.158.0 deploy --config wrangler.factsport-competition-sync.jsonc
+npx --yes wrangler@4.158.0 deploy --config "$TEMP_DIR/competition-with-cron.jsonc"
 
 SCHEDULE_TOKEN="$(openssl rand -hex 32)"
 ESPN_TOKEN="$(openssl rand -hex 32)"
@@ -183,8 +189,8 @@ if [ "$CONFIRM" != "CUTOVER STAGING" ]; then
   exit 0
 fi
 
-cp wrangler.factsport-schedule-sync.jsonc "$TEMP_DIR/schedule-cron.jsonc"
-cp wrangler.factsport-competition-sync.jsonc "$TEMP_DIR/competition-cron.jsonc"
+cp "$TEMP_DIR/schedule-with-cron.jsonc" "$TEMP_DIR/schedule-cron.jsonc"
+cp "$TEMP_DIR/competition-with-cron.jsonc" "$TEMP_DIR/competition-cron.jsonc"
 CUTOVER_STARTED=1
 APP_ENABLED=0
 CUTOVER_COMPLETE=0
