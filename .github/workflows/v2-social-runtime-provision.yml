@@ -142,7 +142,7 @@ jobs:
             },
             mtls: { sslmode: "require" },
             caching: { disabled: true },
-            origin_connection_limit: 3
+            origin_connection_limit: 5
           }' > /tmp/factsport-social-hyperdrive-create.json
           STATUS="$(curl -sS --max-time 60 -o /tmp/factsport-social-hyperdrive-result.json -w '%{http_code}' \
             -X POST -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
