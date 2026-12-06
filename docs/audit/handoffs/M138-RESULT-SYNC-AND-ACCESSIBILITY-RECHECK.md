@@ -28,10 +28,17 @@ Scope: next staging-only increment after M137; this note supersedes M137 where t
 - `node --check workers/factsport-espn-live-sync.mjs`, `bash -n` for the Cloud Shell patch helper, and `git diff --check`: passed.
 - `npm run build:vinext`: passed. Vinext emitted its existing non-fatal migration and import-optimization warnings.
 
+## Exact-head staging verification
+
+- Corrected remote commit `4411442e46c22b279772c233f762c6c381cafdbd` passed all eight triggered Actions workflows: disposable PostgreSQL migration verification, isolated verification, staging migration apply, app staging/preflight, native vinext build, ESPN preview, cup-fixture preview, and the dedicated result-writer staging deploy.
+- The staging migration ledger reports 56 migrations, versions 0–55, and zero pending migrations. Migration 0055 is present in `factsport_v2`.
+- The persistent result Worker deployed and its protected read-only ESPN preview passed. The app staging run passed route-security checks and its refreshed 40-state browser audit reported zero serious axe findings.
+- The latest sanitized sports-data probe shows 354 matches, six competitions, two live and twelve finished rows, seven source-updated rows within six hours, and latest source update 36 seconds old. `providers_total` is still 1, with 210 rows older than 24 hours and 209 scheduled rows overdue; the new football-data result action has not run yet.
+
 ## Still required
 
-1. Push the reviewed change and wait for migration, isolated database verification, staging app audit, and persistent staging Worker deploy workflows.
-2. Apply the staging-only Cloud Shell patch to add the new result action, then verify successful sanitized action output, provider coverage, freshness, and any review cases.
+1. Run `bash infra/azure/patch-media-sync-staging-fd-results-cloudshell.sh` from a fresh clone in the already-authenticated Azure Cloud Shell. It adds only the protected five-minute action to the existing enabled staging Logic App.
+2. Verify a successful sanitized result-action response, provider coverage, freshness, and any review cases; do not expose action inputs or outputs.
 3. Repeat browser audit and resolve any remaining findings.
 4. Close remaining Media acceptance gates: real Entra issuer/subject and distinct editorial roles, rights/public-content review, AdSense owner approval and legal/consent, database restore rehearsal, route isolation and rollback rehearsal.
 
