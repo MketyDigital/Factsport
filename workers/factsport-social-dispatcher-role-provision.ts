@@ -110,7 +110,7 @@ export default {
           has_table_privilege(login.rolname, 'public.matches', 'SELECT') AS can_read_matches,
           has_table_privilege(login.rolname, 'public.matches', 'UPDATE,DELETE') AS can_change_matches,
           has_table_privilege(login.rolname, 'public.predictions', 'SELECT,INSERT,UPDATE,DELETE') AS can_access_predictions,
-          has_table_privilege(login.rolname, 'public.media_editorial_articles', 'SELECT,INSERT,UPDATE,DELETE') AS can_access_editorial_articles
+          has_table_privilege(login.rolname, 'public.editorial_articles', 'SELECT,INSERT,UPDATE,DELETE') AS can_access_editorial_articles
         FROM pg_roles login
         JOIN pg_roles capability ON capability.rolname = 'factsport_v2_social_dispatcher'
         WHERE login.rolname = 'factsport_v2_social_dispatcher_app'
