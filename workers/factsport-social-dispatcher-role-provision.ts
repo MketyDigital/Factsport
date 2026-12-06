@@ -74,12 +74,12 @@ export default {
       BEGIN
         IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'factsport_v2_social_dispatcher_app') THEN
           EXECUTE format(
-            'CREATE ROLE %I WITH LOGIN INHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS CONNECTION LIMIT 3 PASSWORD %L',
+            'CREATE ROLE %I WITH LOGIN INHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS CONNECTION LIMIT 5 PASSWORD %L',
             'factsport_v2_social_dispatcher_app', '${password}'
           );
         ELSE
           EXECUTE format(
-            'ALTER ROLE %I WITH LOGIN INHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS CONNECTION LIMIT 3 PASSWORD %L',
+            'ALTER ROLE %I WITH LOGIN INHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS CONNECTION LIMIT 5 PASSWORD %L',
             'factsport_v2_social_dispatcher_app', '${password}'
           );
         END IF;
@@ -118,7 +118,7 @@ export default {
       const ok = result?.can_login === true && result.is_superuser === false &&
         result.can_create_roles === false && result.can_create_databases === false &&
         result.can_replicate === false && result.bypasses_rls === false &&
-        result.inherits_roles === true && Number(result.connection_limit) === 3 &&
+        result.inherits_roles === true && Number(result.connection_limit) === 5 &&
         result.inherits_dispatcher === true && result.can_use_public_schema === true &&
         result.can_create_in_public === false && result.can_create_temp === false &&
         result.can_read_channels === true && result.can_dispatch_publications === true &&
