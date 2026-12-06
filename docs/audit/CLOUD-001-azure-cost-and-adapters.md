@@ -6,7 +6,7 @@ Status: RESEARCH VERIFIED for public product capabilities, SOURCE VERIFIED for l
 ## Owner architecture decision
 - Production web/UI/live proxy: vinext on Cloudflare Workers. Primary FD free-tier fixture sync; ESPN coverage gap/fast live for matched and ESPN-native fixtures; FD delayed unmatched live and FT verification; maintain one centrally governed Factsport system.
 - Initial database: **Azure Database for PostgreSQL Flexible Server**, minimum practical managed SKU; future ability to switch to **Mkety Core central PostgreSQL** or another PostgreSQL instance without frontend changes.
-- Workflow/orchestration default: **Azure Logic Apps Consumption**, provider-swappable with Cloudflare Workflows/Cron or another scheduler; not direct Azure actions in domain logic.
+- Workflow/orchestration: **Azure Logic Apps Consumption is the selected and sole recurring Media scheduler**. GitHub Actions is limited to CI, protected deployments/migrations and one-time operator actions. Cloudflare Cron is not a product scheduler.
 - AI: **Mkety AI** as the configured AI provider through an adapter. No new Azure OpenAI subscription required.
 - Cheapest viable additional resources only where load/security/proven requirement justifies them. Billing forecasts and provider choice are not guarantees.
 
@@ -37,9 +37,9 @@ Browser -> Factsport HTTP routes (vinext Workers, stable URLs and response shape
 ```
 - Business logic and frontend import stable ports/use-cases, never Azure SDK/Logic Apps payloads or a `supabase.from` query directly. Cloudflare binding names and Azure resource IDs stay in infrastructure/config only.
 - **PostgreSQL portability is not magically automatic**: schema migrations must target ordinary PostgreSQL, avoid Azure-only extensions/functions, use owner-tested extensions if needed, version migrations, restore backups and rehearse cutover. Switching host means planned short maintenance/dual-write migration and DNS/config update; not inherently zero downtime.
-- **Scheduler portability**: `JobId` + versioned JSON schema -> same application-owned `runJob(jobId, runKey, payload)` entrypoint. Azure Logic Apps and Cloudflare workflows merely trigger it and report status, never own domain calculations or mutate the DB directly. Only one enabled production scheduler **per job**, with a durable lock/idempotency key in DB; migration toggles ownership with backfill/replay rules.
+- **Scheduler contract**: `JobId` + versioned JSON schema -> same application-owned `runJob(jobId, runKey, payload)` entrypoint. Azure Logic Apps triggers and reports status; it does not own domain calculations or mutate the DB directly. Durable locks/idempotency keys live in the application/DB. Keep the 2–3 second ESPN viewer refresh on the direct Cloudflare edge read path, not in a workflow.
 - **AI portability**: `generateEditorialBrief`, `generateMatchAnalysis`, `summarizeResults` return validated structured outputs with provenance, prompt version, sources and editorial review state. Mkety AI adapter requires confirmed protocol, model identity, auth mechanism and quotas; don't invent endpoints. Fail closed and retain editorial approval rather than publish fabricated or unsupported articles.
-- **Connection portability**: `DB_PROVIDER=postgres`, `DATABASE_URL`/Hyperdrive binding under server-only secrets, `WORKFLOW_PROVIDER=azure-logic-apps|cloudflare`, `AI_PROVIDER=mkety`. Names are PROPOSED, not runtime configuration currently active; ensure no secrets in public repository.
+- **Connection portability**: `DB_PROVIDER=postgres`, `DATABASE_URL`/Hyperdrive binding under server-only secrets, `WORKFLOW_PROVIDER=azure-logic-apps`, and a server-only configured `AI_PROVIDER`. Keep credentials out of the repository.
 - Stable contract tests must run against Azure PG and Mkety Core PG staging with same fixtures, transactions, locks, timezone, text IDs, unique/FKs and performance baseline before migration.
 - Do not introduce synchronized duplicate DB writes to multiple providers for routine operations; use logical backups/migration jobs and a single authoritative DB.
 
