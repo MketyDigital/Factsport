@@ -55,7 +55,7 @@ jobs:
             }
             STATUS="$(curl -sS --max-time 30 -o /tmp/factsport-schedules-clear.json -w '%{http_code}' \
               -X PUT -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
-              -H 'Content-Type: application/json' --data '{"schedules":[]}' "$URL")"
+              -H 'Content-Type: application/json' --data '[]' "$URL")"
             [ "$STATUS" = 200 ] && jq -e '.success == true' /tmp/factsport-schedules-clear.json >/dev/null || {
               echo "::error::Could not clear Cloudflare Cron schedules for $WORKER (HTTP $STATUS)."
               exit 1
