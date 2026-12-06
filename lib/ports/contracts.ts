@@ -7,7 +7,8 @@
  */
 
 export type ProviderId = 'azure-postgres' | 'mkety-postgres' | 'postgres-test';
-export type SchedulerId = 'azure-logic-apps' | 'cloudflare';
+/** Recurring Media orchestration is owned by Azure Logic Apps. */
+export type SchedulerId = 'azure-logic-apps';
 export type AiProviderId = 'mkety-ai' | 'test-stub';
 
 export interface MatchRecord {
