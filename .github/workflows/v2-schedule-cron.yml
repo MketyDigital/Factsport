@@ -30,7 +30,7 @@ jobs:
     timeout-minutes: 5
     env:
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ID }}
-      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_2 }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_2 || secrets.CLOUDFLARE_KEY }}
     steps:
       - name: Validate Cloudflare credentials are available
         shell: bash
@@ -38,7 +38,7 @@ jobs:
           set -euo pipefail
           [ -n "${CLOUDFLARE_ACCOUNT_ID:-}" ] &&
             [ -n "${CLOUDFLARE_API_TOKEN:-}" ] || {
-              echo "::error::CLOUDFLARE_ID or CLOUDFLARE_API_TOKEN_2 is unavailable."
+              echo "::error::CLOUDFLARE_ID or an authorized Cloudflare API token is unavailable."
               exit 1
             }
       - name: Remove and verify both retired staging schedules
