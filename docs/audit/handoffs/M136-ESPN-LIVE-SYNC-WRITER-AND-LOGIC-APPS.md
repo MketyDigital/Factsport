@@ -2,7 +2,7 @@
 
 Date: 2026-12-04  
 Branch: `refactor/factsport-v2`  
-Status: source checks and protected staging previews pass; 21 ESPN links and their first live/detail payload were written to staging, and the read-only replay is idempotent. The Logic App remains disabled and production cutover is gated.
+Status: staging sports-sync Logic App is enabled after the owner-approved handoff; both staging Cloudflare scheduler triggers are retired and API-verified empty. Staging match, competition, provider preview, app-build, route-security and browser-audit checks pass. Production cutover remains open.
 
 ## Implemented
 
@@ -105,3 +105,14 @@ No production database, route, DNS, legacy service, production schedule, Azure w
 - The guard now uses Cloudflare's Worker Schedules API to set the schedule arrays to empty for both `factsport-v2-schedule-sync` and `factsport-v2-competition-sync`, then reads both back and requires zero schedules. Workflow [47635996121](https://github.com/MketyDigital/Factsport/actions/runs/47635996121) passed and verified both lists empty. The existing Logic App remains enabled; no code, secrets, database rows, public routes or DNS were changed by this guard.
 - Workflow credentials prefer `CLOUDFLARE_API_TOKEN_2` when available and fall back to the established `CLOUDFLARE_KEY` if the preferred secret is absent. No secret value is logged.
 - Isolated CI also now asserts that the competition Worker has no Cron and the staging Logic App owns the snapshot schedule. The one-time Cloud Shell setup script refuses to run again after the Logic App is already enabled and restores Cron arrays explicitly if its initial cutover fails.
+
+
+## Current staging state — 2026-12-06 (supersedes earlier pre-handoff status above)
+
+- The owner completed the Cloud Shell handoff: four staging Workers deployed, protected preflight passed (80 Premier League rows; 96 standings and 60 scorer rows; 53 ESPN fixtures in dry-run; cup preview had zero provider errors), the staging Logic App was enabled, and its first run succeeded.
+- The two schedule arrays were then checked through the Cloudflare API and both were empty; guard workflow [47635996121](https://github.com/MketyDigital/Factsport/actions/runs/47635996121) passed. The Azure Logic App is the only staging schedule owner. Further cycle/freshness observation is still required.
+- Staging DB migration verification confirmed all 55 migrations (versions 0–54) already applied, with zero pending. The temporary migration Worker was removed.
+- The separate `factsport_v2_social_dispatcher_app` LOGIN and `factsport-v2-social-dispatcher-postgres` Hyperdrive were provisioned and verified. The identity cannot read or change matches and cannot access Prediction or editorial articles. Hyperdrive ID: `89c43aacdd1f472d90f47514b079ba86`.
+- The staging application now binds that Hyperdrive only after API verification of its exact database, login, TLS and cache settings. App staging run [47639968200](https://github.com/MketyDigital/Factsport/actions/runs/47639968200) passed regression/type checks, native Cloudflare build, deny-by-default route probes, database preflight, protected Media routes, and a browser audit with 40 captures and zero serious Axe findings.
+- Social provider credentials/readiness flags and the social publishing Logic App remain disabled. No social post was sent.
+- These results are staging evidence only. Live status transitions on linked rows, cup fixture writes, multiple scheduled cycles, external social delivery, remaining owner/legal/rights/recovery gates, and production rollback/cutover acceptance remain open.
