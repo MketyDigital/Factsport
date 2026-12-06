@@ -1,6 +1,3 @@
-Warning: truncated output (original token count: 50029)
-Total output lines: 346
-
 /* Generated from db/migrations; do not edit. */
 export interface FactsportMigration { version: number; filename: string; checksumSha256: string; sql: string }
 export const FACTSPORT_MIGRATIONS: FactsportMigration[] = [
@@ -206,7 +203,7 @@ export const FACTSPORT_MIGRATIONS: FactsportMigration[] = [
     "version": 33,
     "filename": "0033_factsport_public_editorial_sources.sql",
     "checksumSha256": "20db0932db1fbb471b25ffc73e2dbef1119049a0ba36b0c926f9e6385434ebea",
-    "sql": "CREATE OR REPLACE VIEW public.public_editorial_article_sources AS\nSELECT\n  s.id,\n  s.article_id,\n  s.source_title,\n  s.publisher,\n  s.canonical_url,\n  s.attribution_text,\n  s.accessed_at\nFROM public.editorial_article_sources s\nJOIN public.editorial_articles a ON a.id=s.article_id\nWHERE a.status='published'\n  AND a.review_status='approved'\n  AND a.reviewed_by IS NOT NULL\n  AND a.reviewed_at IS NOT NULL\n  AND a.published_at <= now()\n  AND s.canonical_url ~* '^https?://'\n  AND s.canonical_url !~* '^https?://[^/]*…29 tokens truncated…   factsport_v2_schedule_writer, factsport_v2_espn_writer;\nGRANT SELECT ON public.public_editorial_article_sources TO factsport_v2_reader;"
+    "sql": "CREATE OR REPLACE VIEW public.public_editorial_article_sources AS\nSELECT\n  s.id,\n  s.article_id,\n  s.source_title,\n  s.publisher,\n  s.canonical_url,\n  s.attribution_text,\n  s.accessed_at\nFROM public.editorial_article_sources s\nJOIN public.editorial_articles a ON a.id=s.article_id\nWHERE a.status='published'\n  AND a.review_status='approved'\n  AND a.reviewed_by IS NOT NULL\n  AND a.reviewed_at IS NOT NULL\n  AND a.published_at <= now()\n  AND s.canonical_url ~* '^https?://'\n  AND s.canonical_url !~* '^https?://[^/]*@';\n\nREVOKE ALL ON public.public_editorial_article_sources\n  FROM PUBLIC, factsport_v2_editorial_writer,\n       factsport_v2_schedule_writer, factsport_v2_espn_writer;\nGRANT SELECT ON public.public_editorial_article_sources TO factsport_v2_reader;"
   },
   {
     "version": 34,
