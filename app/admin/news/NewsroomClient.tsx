@@ -1,6 +1,3 @@
-Warning: truncated output (original token count: 17137)
-Total output lines: 791
-
 'use client';
 
 import { useMemo, useState, useTransition } from 'react';
@@ -388,7 +385,127 @@ export default function NewsroomClient({ initialArticles }: { initialArticles: A
                       <input value={rightsReference} onChange={e => setRightsReference(e.target.value)} maxLength={2048} className="mt-1 w-full rounded-lg border border-slate-200 p-2 text-sm" />
                     </label>
                     <label className="text-xs font-bold text-slate-600">Attribution
-                      <input value={attributionText} onChange={e => setAttributionText(e.target.value)}…3137 tokens truncated…ewsArtwork
+                      <input value={attributionText} onChange={e => setAttributionText(e.target.value)} maxLength={500} className="mt-1 w-full rounded-lg border border-slate-200 p-2 text-sm" />
+                    </label>
+                    <label className="text-xs font-bold text-slate-600">Usage expires (optional)
+                      <input type="datetime-local" value={usageExpiresAt} onChange={e => setUsageExpiresAt(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-200 p-2 text-sm" />
+                    </label>
+                  </div>
+                  <button disabled={mediaPending || !canEditRevisionMedia} onClick={() => startMediaTransition(async () => {
+                    const result = await reviewRightsAndAttachMedia({
+                      articleId: form.id!, assetId: uploadedAsset.id, placement, position: mediaPosition, rightsStatus,
+                      rightsReference, attributionText, altText: assetAltText,
+                      usageExpiresAt: usageExpiresAt ? new Date(usageExpiresAt).toISOString() : undefined,
+                    });
+                    if (!result.success) { setMessage(result.error || 'Media rights review failed.'); return; }
+                    setUploadedAsset(null);
+                    setMessage('Rights review recorded and media attached to the draft.');
+                    window.location.reload();
+                  })} className="mt-3 rounded-lg bg-blue-700 px-4 py-2 text-xs font-bold text-white disabled:opacity-50">
+                    {mediaPending ? 'Reviewing…' : 'Approve rights & attach'}
+                  </button>
+                </div>}
+              </>}
+            </div>
+            <section className="md:col-span-2 rounded-2xl border border-slate-200 bg-white p-4">
+              <h3 className="font-black text-slate-800">Sources and editorial provenance</h3>
+              <p className="mt-1 text-xs text-slate-500">Record source URLs and attribution for this article. Source entries are append-only for audit integrity; rights-reference notes stay private and are not published.</p>
+              {currentSources.length > 0 && <ul className="mt-3 space-y-2">
+                {currentSources.map(source => <li key={source.id} className="rounded-lg border border-slate-100 bg-slate-50 p-3">
+                  <a href={source.canonical_url} target="_blank" rel="noopener noreferrer" className="text-xs font-bold text-blue-700 underline">{source.source_title}</a>
+                  {source.publisher && <span className="ml-2 text-[10px] text-slate-500">{source.publisher}</span>}
+                  {source.attribution_text && <p className="mt-1 text-[11px] text-slate-600">{source.attribution_text}</p>}
+                  {source.rights_reference && <p className="mt-1 text-[10px] text-amber-700">Private rights reference recorded</p>}
+                </li>)}
+              </ul>}
+              {!form.id || !canEditRevisionMedia ? <p className="mt-3 text-xs text-amber-700">Save a new draft revision before adding source references.</p> : <div className="mt-3 grid gap-3 md:grid-cols-2">
+                <label className="text-xs font-bold text-slate-600">Source title
+                  <input value={sourceTitle} onChange={event => setSourceTitle(event.target.value)} maxLength={240} className="mt-1 w-full rounded-lg border border-slate-200 p-2 text-sm" />
+                </label>
+                <label className="text-xs font-bold text-slate-600">Publisher / organization
+                  <input value={sourcePublisher} onChange={event => setSourcePublisher(event.target.value)} maxLength={160} className="mt-1 w-full rounded-lg border border-slate-200 p-2 text-sm" />
+                </label>
+                <label className="md:col-span-2 text-xs font-bold text-slate-600">Canonical source URL
+                  <input type="url" value={sourceUrl} onChange={event => setSourceUrl(event.target.value)} maxLength={2048} placeholder="https://…" className="mt-1 w-full rounded-lg border border-slate-200 p-2 text-sm" />
+                </label>
+                <label className="text-xs font-bold text-slate-600">Attribution / citation note
+                  <input value={sourceAttribution} onChange={event => setSourceAttribution(event.target.value)} maxLength={500} className="mt-1 w-full rounded-lg border border-slate-200 p-2 text-sm" />
+                </label>
+                <label className="text-xs font-bold text-slate-600">Private rights / licence reference
+                  <input value={sourceRightsReference} onChange={event => setSourceRightsReference(event.target.value)} maxLength={2048} className="mt-1 w-full rounded-lg border border-slate-200 p-2 text-sm" />
+                </label>
+                <div className="md:col-span-2">
+                  <button type="button" disabled={isPending || sourceTitle.trim().length < 3 || !sourceUrl.trim()} onClick={() => startTransition(async () => {
+                    const result = await addEditorialSource({
+                      articleId: form.id!, sourceTitle, publisher: sourcePublisher,
+                      canonicalUrl: sourceUrl, attributionText: sourceAttribution, rightsReference: sourceRightsReference,
+                    });
+                    if (!result.success) { setMessage(result.error); return; }
+                    setSourceTitle(''); setSourcePublisher(''); setSourceUrl(''); setSourceAttribution(''); setSourceRightsReference('');
+                    setMessage('Source provenance added. Refreshing newsroom…');
+                    window.location.reload();
+                  })} className="rounded-lg bg-slate-900 px-4 py-2 text-xs font-bold text-white disabled:opacity-50">{isPending ? 'Saving source…' : 'Add source reference'}</button>
+                </div>
+              </div>}
+            </section>
+            <section className="md:col-span-2 rounded-2xl border border-slate-200 bg-white p-4">
+              <h3 className="font-black text-slate-800">External editorial video</h3>
+              <p className="mt-1 text-xs text-slate-500">Use an authorized YouTube or Vimeo source. Factsport does not upload or transcode this video. The saved draft body must be current. The video embed, source and private rights reference are recorded together; reload if the draft changed.</p>
+              <div className="mt-3 grid gap-3 md:grid-cols-2">
+                <label className="text-xs font-bold text-slate-600">Video URL
+                  <input type="url" value={externalVideoUrl} onChange={event => setExternalVideoUrl(event.target.value)} maxLength={2048} placeholder="https://www.youtube.com/watch?v=…" className="mt-1 w-full rounded-lg border border-slate-200 p-2 text-sm" />
+                </label>
+                <label className="text-xs font-bold text-slate-600">Video title
+                  <input value={externalVideoTitle} onChange={event => setExternalVideoTitle(event.target.value)} maxLength={180} className="mt-1 w-full rounded-lg border border-slate-200 p-2 text-sm" />
+                </label>
+                <label className="text-xs font-bold text-slate-600">Public attribution
+                  <input value={externalVideoAttribution} onChange={event => setExternalVideoAttribution(event.target.value)} maxLength={500} placeholder="Credit the original rights holder" className="mt-1 w-full rounded-lg border border-slate-200 p-2 text-sm" />
+                </label>
+                <label className="text-xs font-bold text-slate-600">Private rights / permission reference
+                  <input value={externalVideoRights} onChange={event => setExternalVideoRights(event.target.value)} maxLength={2048} placeholder="Licence, permission or documented editorial basis" className="mt-1 w-full rounded-lg border border-slate-200 p-2 text-sm" />
+                </label>
+              </div>
+              <button type="button" className="mt-3 rounded-lg bg-slate-900 px-4 py-2 text-xs font-bold text-white disabled:opacity-50"
+                disabled={isPending || !form.id || !currentRevisionId || !currentRevisionSnapshotEtag || !canEditRevisionMedia || hasUnsavedEditorialChanges || !approvedExternalVideo(externalVideoUrl) || externalVideoTitle.trim().length < 3 || !externalVideoAttribution.trim() || !externalVideoRights.trim()}
+                onClick={() => startTransition(async () => {
+                  const video = approvedExternalVideo(externalVideoUrl);
+                  if (!video || !form.id || !currentRevisionId || !currentRevisionSnapshotEtag || !canEditRevisionMedia || hasUnsavedEditorialChanges) return;
+                  const title = externalVideoTitle.trim().replace(/[<>"'&]/g, '').slice(0, 180);
+                  if (title.length < 3) { setMessage('Enter a video title without HTML characters.'); return; }
+                  const result = await attachExternalVideoToDraft({
+                    articleId: form.id, expectedRevisionId: currentRevisionId!,
+                    expectedSnapshotEtag: currentRevisionSnapshotEtag!, expectedBody: form.bodyMarkdown,
+                    videoUrl: externalVideoUrl, title,
+                    attributionText: externalVideoAttribution, rightsReference: externalVideoRights,
+                  });
+                  if (!result.success) { setMessage(result.error); return; }
+                  setExternalVideoUrl(''); setExternalVideoTitle('');
+                  setExternalVideoAttribution(''); setExternalVideoRights('');
+                  window.location.reload();
+                })}>Attach video &amp; record rights atomically</button>
+              {hasUnsavedEditorialChanges && <p className="mt-2 text-xs text-amber-700">Save your article changes before attaching an external video, so no unsaved headline, SEO or body edits are lost.</p>}
+              {!canEditRevisionMedia && <p className="mt-2 text-xs text-amber-700">Save a draft revision first. Reviewed and published revisions cannot be edited directly.</p>}
+            </section>
+            <label className="md:col-span-2 text-xs font-bold text-slate-600">Excerpt / social preview
+              <textarea value={form.excerpt} onChange={e => setForm({ ...form, excerpt: e.target.value })} maxLength={500} rows={2} className="mt-1 w-full rounded-xl border border-slate-200 p-3 text-sm" />
+            </label>
+            <label className="md:col-span-2 text-xs font-bold text-slate-600">Article body (Markdown)
+              <textarea value={form.bodyMarkdown} onChange={e => setForm({ ...form, bodyMarkdown: e.target.value })} rows={14} className="mt-1 w-full rounded-xl border border-slate-200 p-3 font-mono text-sm" placeholder="Write the complete article. Use Markdown for headings, links and lists." />
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs text-slate-500">Preview uses the same sanitized Markdown renderer as published articles. No ad or analytics scripts are loaded.</p>
+                <div className="flex flex-wrap items-center gap-2">
+                  {previewOpen && <div className="inline-flex rounded-lg border border-slate-200 p-1" role="group" aria-label="Preview viewport">
+                    <button type="button" onClick={() => setPreviewViewport('desktop')} aria-pressed={previewViewport === 'desktop'} className={previewViewport === 'desktop' ? 'rounded-md bg-slate-900 px-3 py-1.5 text-[11px] font-bold text-white' : 'rounded-md px-3 py-1.5 text-[11px] font-bold text-slate-600'}>Desktop preview</button>
+                    <button type="button" onClick={() => setPreviewViewport('mobile')} aria-pressed={previewViewport === 'mobile'} className={previewViewport === 'mobile' ? 'rounded-md bg-slate-900 px-3 py-1.5 text-[11px] font-bold text-white' : 'rounded-md px-3 py-1.5 text-[11px] font-bold text-slate-600'}>Mobile preview</button>
+                  </div>}
+                  <button type="button" onClick={() => setPreviewOpen(value => !value)} className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-700">
+                    {previewOpen ? 'Hide article preview' : 'Preview article'}
+                  </button>
+                </div>
+              </div>
+              {previewOpen && <section aria-label="Article preview" className={previewViewport === 'mobile' ? 'mx-auto mt-4 max-w-[390px] overflow-hidden rounded-2xl border border-slate-300 bg-white shadow-lg' : 'mt-4 w-full overflow-hidden rounded-2xl border border-slate-200 bg-white'}>
+                <div className="relative h-[42vh] min-h-[260px] max-h-[520px] overflow-hidden border-b-4 border-blue-600 bg-[#0a1428]">
+                  <NewsArtwork
                     image={previewHero?.media_id ? '/api/admin/media/' + encodeURIComponent(previewHero.media_id) : null}
                     team1Logo={previewTeam1?.media_id ? '/api/admin/media/' + encodeURIComponent(previewTeam1.media_id) : null}
                     team2Logo={previewTeam2?.media_id ? '/api/admin/media/' + encodeURIComponent(previewTeam2.media_id) : null}
