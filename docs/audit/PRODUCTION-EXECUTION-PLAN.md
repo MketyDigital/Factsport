@@ -29,7 +29,7 @@ This plan operationalizes `docs/audit/ROADMAP.md`, the handoffs under `docs/audi
 | Fast live match UX | Preserve ESPN-first matched live data and 3-second frontend refresh/cache; don't route every viewer poll through PostgreSQL or Logic Apps |
 | Fixture coverage | football-data.org is primary for its accessible free-tier fixtures; ESPN fills coverage gaps |
 | Live/final precedence | ESPN is preferred fast LIVE source for linked fixtures; football-data.org serves unmatched fixtures and FT verification; approved conditional fallback only on independently verified ESPN upstream degradation |
-| Automation | Application-owned JobRunner + durable run keys/idempotency; Azure Logic Apps Consumption is the selected third-party automation orchestrator; Cloudflare scheduler alternative remains disabled unless deliberately selected for a job |
+| Automation | Application-owned JobRunner + durable run keys/idempotency; Azure Logic Apps Consumption owns recurring Media orchestration; GitHub Actions is for CI, protected deploy/migration, and one-time operator actions, not product cron; Cloudflare scheduler remains disabled |
 | Social | Facebook Graph API and Telegram Bot API remain direct first-party integrations; Buffer/Make-type third-party distribution may use Logic Apps |
 | AI and transactional email | Mkety AI and Mkety Mail behind server-only replaceable adapters; every AI article remains review-gated |
 | Identity | Factsport-owned immutable user IDs, roles and entitlements; Microsoft Entra External ID in a dedicated customer external tenant for customer sign-in, with OIDC behind an adapter. Media editor identity remains isolated. Customer external tenant `factsports.onmicrosoft.com` is now confirmed in subscription inventory; app registrations, secrets and runtime acceptance remain unverified. Do not use workforce Entra for customers or assume sign-in is live |
@@ -175,6 +175,7 @@ The staging app's `/api/matches` response previously used `Cache-Control: public
 - [ ] Wire Mkety Mail and verify sender domain, queue delivery, bounces/suppression and message status; HTTP 202 is queued, not delivered.
 - [ ] Keep direct Facebook/Telegram integrations separate; route third-party Buffer/Make only through the chosen Logic Apps adapter.
 - [ ] Create one authoritative job catalog and application JobRunner; deterministic run keys, durable locks, retries/backoff, dead-letter/manual replay, audit status and alerting.
+- [ ] Put every recurring Media writer/editorial/social job behind Azure Logic Apps; keep the sub-3-second ESPN browser read path direct. Retire legacy GitHub schedule workflows only in the verified scheduler handoff so no duplicate or missing production schedule is created.
 - [ ] Preserve fixture ingestion, ESPN cup imports, matchmaker, live DB snapshot, FT verify, settlement, standings, monthly audit/reset, editorial AI, previews/roundups, social distribution, logo/highlight sync, indexing, unconfirmed-user cleanup and log/media retention.
 - [ ] Fix job ordering: FT sync -> verify/finalize -> settlement -> standings/social outbox; await each critical dependency, never rely on a two-second sleep or concurrent independent requests.
 - [ ] Verify every Cloudflare Cron invocation and Logic Apps test execution; ensure only one scheduler owns each production job.
