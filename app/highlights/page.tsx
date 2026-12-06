@@ -135,11 +135,11 @@ export default async function HighlightsPage({ searchParams }: { searchParams: {
             <>
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 md:gap-6">
                     {firstHalf.map((item) => (
-                        <Link href={item.canonical_url || `/match/${item.id}`} target={item.canonical_url ? "_blank" : undefined} rel={item.canonical_url ? "noopener noreferrer" : undefined} key={item.highlight_id || item.id} className="group flex flex-col bg-slate-900 rounded-2xl shadow-xl border border-slate-800 overflow-hidden hover:shadow-2xl hover:border-blue-500/50 transition-all duration-500 hover:-translate-y-1">
+                        <Link href={item.canonical_url || `/match/${item.id}`} target={item.canonical_url ? "_blank" : undefined} rel={item.canonical_url ? "noopener noreferrer" : undefined} key={item.highlight_id || item.id} className="group flex flex-col bg-slate-900 rounded-2xl shadow-xl border border-slate-800 overflow-hidden fs-editorial-card focus-visible:outline-none">
                             <div className="relative aspect-video bg-black overflow-hidden border-b border-slate-800">
-                                {item.thumbnail_url && <img src={item.thumbnail_url} alt={item.title || `${item.home_team} vs ${item.away_team}`} loading="lazy" className="absolute inset-0 w-full h-full object-cover" />}
-                                <div className="absolute inset-0 bg-gradient-to-tr from-slate-900/90 via-slate-900/50 to-slate-800/30 group-hover:scale-110 transition-transform duration-700 ease-out"></div>
-                                <div className="absolute inset-0 flex items-center justify-center gap-6 opacity-90 group-hover:opacity-50 transition-opacity duration-500">
+                                {item.thumbnail_url && <img src={item.thumbnail_url} alt={item.title || `${item.home_team} vs ${item.away_team}`} loading="lazy" className="fs-editorial-artwork absolute inset-0 w-full h-full object-cover" />}
+                                <div className="absolute inset-0 bg-gradient-to-tr from-slate-900/90 via-slate-900/50 to-slate-800/30"></div>
+                                <div className="absolute inset-0 flex items-center justify-center gap-6 opacity-90 group-hover:opacity-50 transition-opacity duration-500 motion-reduce:transition-none">
                                     <div className="w-12 h-12 md:w-16 md:h-16 flex items-center justify-center">
                                         {item.home_logo ? <img src={item.home_logo} alt={item.home_team} className="w-full h-full object-contain drop-shadow-2xl"/> : <span className="text-white text-xs font-bold">{item.home_team.substring(0,3)}</span>}
                                     </div>
@@ -149,7 +149,7 @@ export default async function HighlightsPage({ searchParams }: { searchParams: {
                                     </div>
                                 </div>
                                 <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-                                    <div className="bg-red-600/90 w-14 h-14 rounded-full flex items-center justify-center shadow-[0_0_25px_rgba(220,38,38,0.7)] transform scale-90 group-hover:scale-110 transition-all duration-300 backdrop-blur-sm">
+                                    <div className="bg-red-600/90 w-14 h-14 rounded-full flex items-center justify-center shadow-[0_0_25px_rgba(220,38,38,0.7)] transform scale-90 group-hover:scale-110 transition-all duration-300 backdrop-blur-sm motion-reduce:transform-none motion-reduce:transition-none">
                                         <PlayCircle className="text-white ml-1" size={28} />
                                     </div>
                                 </div>
@@ -178,7 +178,7 @@ export default async function HighlightsPage({ searchParams }: { searchParams: {
                     )}
 
                     {secondHalf.map((item) => (
-                        <Link href={item.canonical_url || `/match/${item.id}`} target={item.canonical_url ? "_blank" : undefined} rel={item.canonical_url ? "noopener noreferrer" : undefined} key={item.highlight_id || item.id} className="group flex flex-col bg-slate-900 rounded-2xl shadow-xl border border-slate-800 overflow-hidden hover:shadow-2xl hover:border-blue-500/50 transition-all duration-500 hover:-translate-y-1">
+                        <Link href={item.canonical_url || `/match/${item.id}`} target={item.canonical_url ? "_blank" : undefined} rel={item.canonical_url ? "noopener noreferrer" : undefined} key={item.highlight_id || item.id} className="group flex flex-col bg-slate-900 rounded-2xl shadow-xl border border-slate-800 overflow-hidden fs-editorial-card focus-visible:outline-none">
                              <div className="relative aspect-video bg-black overflow-hidden border-b border-slate-800">
                                 {item.thumbnail_url && <img src={item.thumbnail_url} alt={item.title || `${item.home_team} vs ${item.away_team}`} loading="lazy" className="absolute inset-0 w-full h-full object-cover" />}
                                 <div className="absolute inset-0 bg-gradient-to-tr from-slate-900/90 via-slate-900/50 to-slate-800/30 group-hover:scale-110 transition-transform duration-700 ease-out"></div>
