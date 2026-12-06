@@ -117,8 +117,9 @@ test('Logic Apps sports sync is disabled by default and keeps bearer inputs and 
   assert.equal(cupAction.inputs.body.competition, "@{items('Import_ESPN_only_cup_fixtures')}");
   assert.equal(cupAction.inputs.body.calendarYear, "@{items('Import_ESPN_cup_year')}");
   assert.equal(cupYearImports.actions.Wait_between_ESPN_cup_years.inputs.interval.count, 2);
-  assert.match(actions.Competition_snapshots_due.expression, /'04'/);
-  assert.match(actions.Competition_snapshots_due.expression, /'16'/);
+  assert.match(actions.Competition_snapshots_due.expression, /'00'/);
+  assert.match(actions.Competition_snapshots_due.expression, /'30'/);
+  assert.equal(actions.Run_FD_results_due, undefined);
   assert.deepEqual(actions.Competition_snapshots_due.actions.Refresh_competition_snapshots.runtimeConfiguration.secureData.properties, ['inputs', 'outputs']);
   assert.deepEqual(actions.Run_ESPN_live_sync.runtimeConfiguration.secureData.properties, ['inputs', 'outputs']);
   assert.equal(actions.Run_ESPN_live_sync.inputs.body.dryRun, false);

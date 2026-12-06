@@ -192,7 +192,7 @@ export async function getPostgresMatchById(matchId: string) {
              m.home_score, m.away_score, m.match_date, m.status, m.home_logo, m.away_logo,
              m.venue, m.stage, m.match_group, m.match_events, m.stats, m.lineups,
              m.h2h, m.referees, m.predictor, m.source_updated_at, m.display_clock,
-             m.provider_widget_id,
+             m.provider_widget_id, m.final_result_provider, m.final_result_verified_at,
              mp.pin_text AS chat_pin_text, mp.pin_link AS chat_pin_link
       FROM public.matches m
       LEFT JOIN public.public_match_pins mp ON mp.match_id = m.id

@@ -133,7 +133,7 @@ export default function MatchesClientView({ initialMatches, teamFilter, teamForm
         } catch (e) { } 
         finally { isFetching.current = false; }
     };
-    useSmartInterval(fetchUpdates, 8000);
+    useSmartInterval(fetchUpdates, 3000);
 
     const handleLeagueSelect = (league: string) => {
         setSelectedLeague(league);

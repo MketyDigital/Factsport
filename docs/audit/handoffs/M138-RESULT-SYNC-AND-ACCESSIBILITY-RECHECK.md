@@ -17,9 +17,19 @@ Scope: next staging-only increment after M137; this note supersedes M137 where t
 ## Prepared dual-source result sync (staging only)
 
 - The protected `football-data-result-sync` route is attached to the existing persistent ESPN Worker and its restricted `factsport_v2_espn_writer` Hyperdrive identity. It authenticates with the current ESPN writer bearer token; it requires the existing explicit `FACTSPORT_ESPN_LIVE_SYNC_WRITES_ENABLED=1` safety flag and `dryRun:false` before making writes.
-- It queries football-data.org's current match window, joins only by exact existing `matches.api_id` where `source='football-data'`, keeps ESPN as the preferred live source for linked fixtures, permits safe fallback for eligible unlinked fixtures, refuses settled-match writes and potential score regressions, and records final-score disagreements in a restricted review table. It does not fuzzy-match, create fixture rows, rewrite match identity, settle predictions, or publish social posts.
-- Migration 0055, focused tests, a persistent-worker staging deploy workflow, an Azure Logic Apps action every five minutes, and an ephemeral Cloud Shell patch helper are prepared. These require exact-head CI/deploy and an authenticated staging smoke before claiming completion.
-- The Logic Apps patch helper updates only the staging workflow definition using ARM PATCH, verifies existing actions remain and secures HTTP inputs/outputs, preserves the current bearer parameters, and restores the prior definition if its post-update check fails.
+- It queries football-data.org's current match window and joins only by exact existing `matches.api_id` where `source='football-data'`. Current code ignores FD live updates for ESPN-linked fixtures; it can update eligible unlinked FD live fixtures, refuses settled-match writes and possible score regressions, and records linked final-score disagreements in a restricted review table. It does not fuzzy-match, create fixture rows, rewrite match identity, settle predictions, update standings, or publish social posts.
+- Migration 0055, focused tests and the persistent-worker staging deploy workflow are present. The result sync is not scheduled yet: Azure rejected ARM PATCH with `PatchWorkflowPropertiesNotSupported` before changing the existing workflow. The replacement approach stages a separate five-minute result-only Logic App, so it does not need to patch or rotate the existing workflow's write-only parameters.
+- The five-minute result action alone is not full parity with the legacy five-minute job. Legacy `app/api/sync-fd/route.ts` also refreshed standings from football-data.org with ESPN fallback, approximately every 30 minutes and when leagues were missing or match status changed. The V2 competition worker currently snapshots standings/scorers at 04:00 and 16:00 UTC, so the table refresh cadence is not yet equivalent.
+- The legacy scheduler also invoked `/api/settle` as a separate task. Its old orchestration did not establish safe `sync FT -> verify/finalize -> settle` ordering. V2 result sync intentionally does not settle predictions; prediction settlement must remain an explicitly sequenced, idempotent Prediction job and is not covered by this Media result action.
+
+## Owner-confirmed final-score and fast-live policy — implementation prepared locally
+
+- ESPN remains the source for the fast public live view: linked matches are fetched from ESPN through the canonical same-origin route, edge-cached for three seconds while live, with client polling at three seconds. A stored `FT` snapshot no longer prevents the first ESPN fetch from checking whether the provider still reports LIVE.
+- Football-data updates never change an ESPN-linked match's live status or score. For an ESPN-linked match, a final correction is eligible only when ESPN's stored row is explicitly confirmed full-time with a complete score, Football-data reports `FINISHED`/`AWARDED` with a complete `score.fullTime`, and the same Football-data final is observed twice at least four minutes apart.
+- If those verified final scores differ, the transaction changes only the two score fields plus result-provenance metadata and writes a private admin review case atomically. It does not change match status, events, stats, identity, or Prediction rows. If scores match, the match row is not written. The fast viewer then serves the verified Football-data score as the final result.
+- Added migration 0056 for final-result provenance and persisted confirmation candidates, plus an editorial-review-only queue at `/admin/results-review`.
+- The checked-in main staging Logic App template schedules competition snapshots every 30 minutes, and the new result-only template runs every five minutes. The deployed main workflow is unchanged and still uses its existing cadence until separately updated. The separate Prediction settlement path remains out of this Media writer.
+- This is local code only. Migration 0056, the modified Worker, review page, new isolated Logic App and revised cadence have not yet been pushed, deployed or run against staging. The failed ARM PATCH did not change the existing enabled Logic App.
 
 ## Local verification
 
@@ -37,9 +47,12 @@ Scope: next staging-only increment after M137; this note supersedes M137 where t
 
 ## Still required
 
-1. Run `bash infra/azure/patch-media-sync-staging-fd-results-cloudshell.sh` from a fresh clone in the already-authenticated Azure Cloud Shell. It adds only the protected five-minute action to the existing enabled staging Logic App.
-2. Verify a successful sanitized result-action response, provider coverage, freshness, and any review cases; do not expose action inputs or outputs.
-3. Repeat browser audit and resolve any remaining findings.
-4. Close remaining Media acceptance gates: real Entra issuer/subject and distinct editorial roles, rights/public-content review, AdSense owner approval and legal/consent, database restore rehearsal, route isolation and rollback rehearsal.
+1. Push this implementation and pass exact-head CI/deployment checks before staging activation.
+2. Run the replacement Cloud Shell helper to deploy the updated result Worker, verify its dedicated-token dry-run, and create/enable the isolated five-minute staging result workflow. The existing main scheduler remains untouched.
+3. Complete the competition standings parity review, including the legacy ESPN fallback for unavailable Football-data tables, while preserving the atomic snapshot writer; then update the existing main workflow using a supported deployment that deliberately supplies its secure parameters.
+4. Keep prediction settlement outside the Media result action. Verify the existing Prediction settlement owner, idempotency and ordering before changing its scheduler.
+5. After the staging workflow and migration update, verify sanitized result-action output, provider coverage, freshness, table freshness and review cases; do not expose action inputs or outputs.
+6. Repeat browser audit and resolve any remaining findings.
+7. Close remaining Media acceptance gates: real Entra issuer/subject and distinct editorial roles, rights/public-content review, AdSense owner approval and legal/consent, database restore rehearsal, route isolation and rollback rehearsal.
 
 No production database, scheduler, application route, domain, DNS, social destination, or public content changed. Production remains paused; keep the existing Prediction service and `predict.factsport.com` intact.

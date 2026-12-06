@@ -15,11 +15,15 @@ export default function LiveScoreLabel({
   const [data, setData] = useState({ status: initialStatus, home: homeScore, away: awayScore, clock: displayClock || '', stats: null as any });
   
   const hasFetchedLive = useRef(false);
+  const hasFastObservation = useRef(false);
   const isFetching = useRef(false);
   const currentDataStatus = (initialStatus || '').toUpperCase();
   const [matchFinished, setMatchFinished] = useState(FINISHED_STATUSES.includes(currentDataStatus));
 
   useEffect(() => {
+      hasFastObservation.current = false;
+      hasFetchedLive.current = false;
+      setMatchFinished(FINISHED_STATUSES.includes((initialStatus || '').toUpperCase()));
       if (disablePolling) {
           setData({ status: initialStatus, home: homeScore, away: awayScore, clock: displayClock || '', stats: null });
       } else if (!hasFetchedLive.current) {
@@ -28,13 +32,14 @@ export default function LiveScoreLabel({
   }, [initialStatus, homeScore, awayScore, displayClock, disablePolling]);
 
   const fetchLiveScore = async () => {
-      if (matchFinished || !espnId || isFetching.current || disablePolling) return;
+      if ((matchFinished && hasFastObservation.current) || !espnId || isFetching.current || disablePolling) return;
       isFetching.current = true;
 
       try {
           const matchData = await fetchLiveMatchDeduplicated(espnId, matchId);
           
           if (matchData && !matchData.error && matchData.stale !== true) {
+              hasFastObservation.current = true;
               hasFetchedLive.current = true; 
               
               setData(prev => {
@@ -50,9 +55,7 @@ export default function LiveScoreLabel({
                   };
               });
 
-              if (FINISHED_STATUSES.includes((matchData.status || '').toUpperCase())) {
-                  setMatchFinished(true); 
-              }
+              setMatchFinished(FINISHED_STATUSES.includes((matchData.status || '').toUpperCase()));
           }
       } catch (error) {}
       finally {
@@ -60,14 +63,14 @@ export default function LiveScoreLabel({
       }
   };
 
-  useEffect(() => { if (!disablePolling) fetchLiveScore(); }, [disablePolling]);
+  useEffect(() => { if (!disablePolling && espnId) fetchLiveScore(); }, [disablePolling, espnId, matchId]);
 
   const cleanStatus = (data.status || '').toUpperCase();
   const isLiveNow = LIVE_STATUSES.includes(cleanStatus);
   
   let pollInterval = null;
-  if (!matchFinished && !disablePolling && espnId) {
-      pollInterval = isLiveNow ? 10000 : 60000;
+  if (!disablePolling && espnId) {
+      pollInterval = isLiveNow ? 3000 : (matchFinished && hasFastObservation.current ? null : 60000);
   }
 
   useSmartInterval(fetchLiveScore, pollInterval);

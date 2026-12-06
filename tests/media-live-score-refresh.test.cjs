@@ -86,6 +86,7 @@ test('database score snapshots are not the 3-second ESPN frontend or background 
   assert.match(originalFrontend, /live-api\.factsport\.com/);
   assert.doesNotMatch(fetcher, /live-api\.factsport\.com/);
   assert.match(fetcher, /NEXT_PUBLIC_FACTSPORT_FAST_LIVE_BACKEND/);
-  assert.match(provider, /pollInterval = isLive \? 3000 : 60000/);
+  assert.match(provider, /pollInterval = isLive \? 3000 : \(isFinished && hasFastObservation\.current \? null : 60000\)/);
+  assert.match(provider, /if \(espnId\) \{\s*fetchUpdates\(\);/);
   assert.match(legacyLiveRoute, /legacyRouteDisabled/);
 });

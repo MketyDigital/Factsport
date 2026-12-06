@@ -39,6 +39,15 @@ function lastStoredSnapshot(match: Record<string, any>, servedAt: string) {
   };
 }
 
+function verifiedFinalSnapshot(match: Record<string, any>, servedAt: string) {
+  return {
+    ...lastStoredSnapshot(match, servedAt),
+    source: 'football_data_verified_final',
+    observedAt: match.final_result_verified_at || match.source_updated_at || null,
+    stale: false,
+  };
+}
+
 const failed = () => NextResponse.json(
   { error: 'Fast match data is not enabled.' }, { status: 503, headers: NO_STORE },
 );
@@ -69,6 +78,12 @@ export async function GET(request: Request, { params }: { params: { id: string }
 
   const servedAt = new Date().toISOString();
   const espnId = String(match.espn_id || '');
+  if (match.final_result_provider === 'football-data' &&
+      ['FT', 'FINISHED', 'AET', 'PEN', 'AWARDED'].includes(String(match.status || '').toUpperCase())) {
+    return NextResponse.json(verifiedFinalSnapshot(match, servedAt), {
+      headers: { 'Cache-Control': 'public, max-age=0, s-maxage=3600' },
+    });
+  }
   if (!ESPN_ID.test(espnId)) {
     return NextResponse.json(lastStoredSnapshot(match, servedAt), { headers: NO_STORE });
   }

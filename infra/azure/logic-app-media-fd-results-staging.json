@@ -1,0 +1,64 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "contentVersion": "1.0.0.0",
+  "parameters": {
+    "workflowName": { "type": "string", "defaultValue": "la-factsport-media-fd-results-staging" },
+    "location": { "type": "string", "defaultValue": "[resourceGroup().location]" },
+    "espnWriterUrl": { "type": "string", "metadata": { "description": "HTTPS workers.dev origin for the staging result writer." } },
+    "footballDataResultToken": { "type": "secureString", "metadata": { "description": "Dedicated bearer token for the staging Football-data final-result action." } },
+    "enabled": { "type": "bool", "defaultValue": false }
+  },
+  "resources": [
+    {
+      "type": "Microsoft.Logic/workflows",
+      "apiVersion": "2019-05-01",
+      "name": "[parameters('workflowName')]",
+      "location": "[parameters('location')]",
+      "tags": {
+        "app": "Factsport",
+        "environment": "staging",
+        "managedBy": "factsport-v2",
+        "purpose": "football-data-final-result-verification"
+      },
+      "properties": {
+        "state": "[if(parameters('enabled'), 'Enabled', 'Disabled')]",
+        "definition": {
+          "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+          "contentVersion": "1.0.0.0",
+          "parameters": {
+            "espnWriterUrl": { "type": "String" },
+            "footballDataResultToken": { "type": "SecureString" }
+          },
+          "triggers": {
+            "EveryFiveMinutes": {
+              "type": "Recurrence",
+              "recurrence": { "frequency": "Minute", "interval": 5, "timeZone": "UTC" },
+              "runtimeConfiguration": { "concurrency": { "runs": 1 } }
+            }
+          },
+          "actions": {
+            "Verify_Football_data_final_results": {
+              "type": "Http",
+              "inputs": {
+                "method": "POST",
+                "uri": "@{concat(parameters('espnWriterUrl'), '/__internal/football-data-result-sync')}",
+                "headers": {
+                  "Authorization": "@{concat('Bearer ', parameters('footballDataResultToken'))}",
+                  "Content-Type": "application/json"
+                },
+                "body": { "dryRun": false, "source": "logic-app-fd-results-staging" }
+              },
+              "runtimeConfiguration": { "secureData": { "properties": ["inputs", "outputs"] } }
+            }
+          },
+          "outputs": {}
+        },
+        "parameters": {
+          "espnWriterUrl": { "value": "[parameters('espnWriterUrl')]" },
+          "footballDataResultToken": { "value": "[parameters('footballDataResultToken')]" }
+        }
+      }
+    }
+  ],
+  "outputs": { "state": { "type": "string", "value": "[if(parameters('enabled'), 'Enabled', 'Disabled')]" } }
+}

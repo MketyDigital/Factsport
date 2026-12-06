@@ -6,7 +6,7 @@ import postgres from 'postgres';
 import { normalizeEspnScoreboardEvent, FACTSPORT_ESPN_SOCCER_COMPETITIONS } from '../lib/ingestion/factsport-espn-reconciliation.mjs';
 import { planEspnFixtureLinks, decideEspnLiveUpdate, canonicalJson } from '../lib/ingestion/factsport-espn-live-sync.mjs';
 import { normalizeLegacyEspnSummary } from '../lib/live/legacy-espn-summary.mjs';
-import { normalizeFootballDataResult, planFootballDataResult } from '../lib/ingestion/factsport-fd-results.mjs';
+import { normalizeFootballDataResult, planFootballDataResult, isConfirmedFootballDataFinal } from '../lib/ingestion/factsport-fd-results.mjs';
 
 const COMPETITIONS = FACTSPORT_ESPN_SOCCER_COMPETITIONS;
 const FINAL = new Set(['FT', 'FINISHED', 'AET', 'PEN', 'AWARDED']);
@@ -131,7 +131,7 @@ async function handleFootballDataResultSync(request, env) {
       const chunk = ids.slice(offset, offset + 100);
       const rows = await sql`
         SELECT id::text, api_id, espn_id, source, home_score, away_score,
-          status, points_distributed
+          status, points_distributed, match_date, final_result_provider
         FROM public.matches
         WHERE api_id IN (${sql.join(chunk.map(id => sql`${id}`), sql`,`)})
           AND source = 'football-data'
@@ -140,10 +140,141 @@ async function handleFootballDataResultSync(request, env) {
     }
     const byApiId = new Map(matches.map(match => [String(match.api_id), match]));
     let applied = 0, proposed = 0, unchanged = 0, ignored = 0, reviewCases = 0;
+    let finalCandidatesAwaitingConfirmation = 0;
 
     for (const update of results) {
       const match = byApiId.get(update.apiId);
       if (!match) { ignored++; continue; }
+      if (update.final) {
+        let candidate;
+        if (dryRun) {
+          [candidate] = await sql`
+            SELECT provider_status, home_score, away_score, observation_count, first_observed_at
+            FROM public.football_data_final_result_candidates WHERE match_id = ${match.id}::uuid
+          `;
+        } else {
+          [candidate] = await sql`
+            INSERT INTO public.football_data_final_result_candidates (
+              match_id, provider_status, home_score, away_score,
+              observation_count, first_observed_at, last_observed_at,
+              provider_last_updated_at, updated_at
+            ) VALUES (
+              ${match.id}::uuid, ${update.providerStatus}, ${update.homeScore}, ${update.awayScore},
+              1, now(), now(), ${new Date(update.observedAtMs).toISOString()}, now()
+            )
+            ON CONFLICT (match_id) DO UPDATE SET
+              provider_status = EXCLUDED.provider_status,
+              home_score = EXCLUDED.home_score,
+              away_score = EXCLUDED.away_score,
+              observation_count = CASE
+                WHEN public.football_data_final_result_candidates.provider_status = EXCLUDED.provider_status
+                  AND public.football_data_final_result_candidates.home_score = EXCLUDED.home_score
+                  AND public.football_data_final_result_candidates.away_score = EXCLUDED.away_score
+                  AND public.football_data_final_result_candidates.last_observed_at <= now() - interval '4 minutes'
+                THEN public.football_data_final_result_candidates.observation_count + 1
+                WHEN public.football_data_final_result_candidates.provider_status = EXCLUDED.provider_status
+                  AND public.football_data_final_result_candidates.home_score = EXCLUDED.home_score
+                  AND public.football_data_final_result_candidates.away_score = EXCLUDED.away_score
+                THEN public.football_data_final_result_candidates.observation_count
+                ELSE 1 END,
+              first_observed_at = CASE
+                WHEN public.football_data_final_result_candidates.provider_status = EXCLUDED.provider_status
+                  AND public.football_data_final_result_candidates.home_score = EXCLUDED.home_score
+                  AND public.football_data_final_result_candidates.away_score = EXCLUDED.away_score
+                THEN public.football_data_final_result_candidates.first_observed_at
+                ELSE now() END,
+              last_observed_at = CASE
+                WHEN public.football_data_final_result_candidates.provider_status = EXCLUDED.provider_status
+                  AND public.football_data_final_result_candidates.home_score = EXCLUDED.home_score
+                  AND public.football_data_final_result_candidates.away_score = EXCLUDED.away_score
+                  AND public.football_data_final_result_candidates.last_observed_at <= now() - interval '4 minutes'
+                THEN now()
+                WHEN public.football_data_final_result_candidates.provider_status = EXCLUDED.provider_status
+                  AND public.football_data_final_result_candidates.home_score = EXCLUDED.home_score
+                  AND public.football_data_final_result_candidates.away_score = EXCLUDED.away_score
+                THEN public.football_data_final_result_candidates.last_observed_at
+                ELSE now() END,
+              provider_last_updated_at = EXCLUDED.provider_last_updated_at,
+              updated_at = now()
+            RETURNING provider_status, home_score, away_score, observation_count, first_observed_at
+          `;
+        }
+        const finalConfirmed = isConfirmedFootballDataFinal(match, update, candidate, now.getTime());
+        if (!finalConfirmed) {
+          finalCandidatesAwaitingConfirmation++;
+          ignored++;
+          continue;
+        }
+        if (match.espn_id) {
+          // Football-data is not allowed to set status or alter any other field
+          // on an ESPN-linked match. It corrects only a verified final score conflict.
+          const decision = planFootballDataResult(match, update, now.getTime(), { finalConfirmed: true });
+          if (decision.action !== 'apply') { unchanged++; continue; }
+          proposed++;
+          reviewCases++;
+          if (dryRun) continue;
+          const result = await sql.begin(async tx => {
+            const saved = await tx`
+              UPDATE public.matches SET home_score = ${update.homeScore},
+                away_score = ${update.awayScore}, final_result_provider = 'football-data',
+                final_result_verified_at = now()
+              WHERE id = ${match.id}::uuid AND api_id = ${update.apiId}
+                AND source = 'football-data' AND espn_id = ${match.espn_id}
+                AND final_result_provider = 'espn'
+                AND upper(status) IN ('FT','FINISHED','AET','PEN','AWARDED')
+                AND home_score IS NOT DISTINCT FROM ${match.home_score}
+                AND away_score IS NOT DISTINCT FROM ${match.away_score}
+              RETURNING id::text
+            `;
+            if (!saved.length) return false;
+            await tx`
+              INSERT INTO public.match_result_verification_cases (
+                match_id, provider, reason, canonical_status,
+                canonical_home_score, canonical_away_score, provider_status,
+                provider_home_score, provider_away_score,
+                enforced_home_score, enforced_away_score, enforced_at
+              ) VALUES (
+                ${match.id}::uuid, 'football-data', 'final-score-disagreement', ${String(match.status || '')},
+                ${match.home_score}, ${match.away_score}, ${update.providerStatus},
+                ${update.homeScore}, ${update.awayScore}, ${update.homeScore}, ${update.awayScore}, now()
+              )
+              ON CONFLICT (match_id, provider, reason, provider_home_score, provider_away_score)
+                WHERE resolution_status = 'open'
+              DO UPDATE SET last_observed_at = now(), observation_count =
+                public.match_result_verification_cases.observation_count + 1,
+                enforced_home_score = EXCLUDED.enforced_home_score,
+                enforced_away_score = EXCLUDED.enforced_away_score,
+                enforced_at = now()
+            `;
+            return true;
+          });
+          if (result) applied++;
+          else unchanged++;
+          continue;
+        }
+
+        // Unlinked fixtures retain the legacy FD result/live fallback. Final
+        // score changes require the same stable, complete FT confirmation.
+        const decision = planFootballDataResult(match, update, now.getTime());
+        if (decision.action !== 'apply') { ignored++; continue; }
+        proposed++;
+        if (dryRun) continue;
+        const saved = await sql`
+          UPDATE public.matches SET status = ${update.status}, home_score = ${update.homeScore},
+            away_score = ${update.awayScore}, final_result_provider = 'football-data',
+            final_result_verified_at = now(), source_updated_at = now(), updated_at = now(), version = version + 1
+          WHERE id = ${match.id}::uuid AND api_id = ${update.apiId}
+            AND source = 'football-data' AND espn_id IS NULL
+            AND status IS NOT DISTINCT FROM ${match.status}
+            AND home_score IS NOT DISTINCT FROM ${match.home_score}
+            AND away_score IS NOT DISTINCT FROM ${match.away_score}
+          RETURNING id::text
+        `;
+        if (saved.length) applied++;
+        else unchanged++;
+        continue;
+      }
+
       const decision = planFootballDataResult(match, update, now.getTime());
       if (decision.action === 'review') {
         reviewCases++;
@@ -189,7 +320,7 @@ async function handleFootballDataResultSync(request, env) {
       provider: 'football-data.org', dryRun, providerRows: providerPayload.matches.length,
       eligibleResults: results.length, canonicalMatches: matches.length,
       proposedUpdates: proposed, updatesApplied: dryRun ? 0 : applied,
-      unchangedOrRaced: unchanged, ignored, reviewCases,
+      unchangedOrRaced: unchanged, ignored, reviewCases, finalCandidatesAwaitingConfirmation,
     }, { headers: { 'Cache-Control': 'no-store' } });
   } catch (error) {
     const code = error && typeof error === 'object' && 'code' in error ? String(error.code) : '';
@@ -217,7 +348,15 @@ async function handleRequest(request, env) {
       return new Response('Not found', { status: 404 });
     }
     const auth = request.headers.get('Authorization') || '';
-    if (!(await tokenValid(env.FACTSPORT_ESPN_SYNC_TOKEN || '', auth.startsWith('Bearer ') ? auth.slice(7) : ''))) {
+    const provided = auth.startsWith('Bearer ') ? auth.slice(7) : '';
+    const expectedTokens = url.pathname === '/__internal/football-data-result-sync'
+      ? [env.FACTSPORT_ESPN_RESULT_SYNC_TOKEN, env.FACTSPORT_ESPN_SYNC_TOKEN]
+      : [env.FACTSPORT_ESPN_SYNC_TOKEN];
+    let authorized = false;
+    for (const expected of expectedTokens) {
+      if (await tokenValid(expected || '', provided)) authorized = true;
+    }
+    if (!authorized) {
       return new Response('Not found', { status: 404 });
     }
     if (url.pathname === '/__internal/football-data-result-sync') {
@@ -241,7 +380,7 @@ async function handleRequest(request, env) {
       const fixtures = await sql`
         SELECT id::text, espn_id, source, league, home_team, away_team,
           match_date, home_score, away_score, status, points_distributed,
-          match_events, stats
+          match_events, stats, final_result_provider
         FROM public.matches
         WHERE league IN ('Premier League', 'La Liga', 'Bundesliga', 'Serie A', 'Ligue 1', 'Champions League', 'Europa League', 'Europa Conference League', 'FA Cup', 'Carabao Cup', 'Copa del Rey', 'Coppa Italia', 'Coupe de France', 'DFB-Pokal', 'Euros', 'World Cup', 'Copa America', 'AFCON', 'International Friendlies', 'UEFA Nations League', 'CONCACAF Nations League', 'World Cup Qualifiers (CONMEBOL)', 'World Cup Qualifiers (UEFA)', 'World Cup Qualifiers (AFC)', 'World Cup Qualifiers (CONCACAF)', 'AFCON Qualifiers')
           AND match_date >= now() - interval '1 day'
@@ -322,6 +461,12 @@ async function handleRequest(request, env) {
           if (decision.action === 'ignore' && decision.reason !== 'already-in-sync') ignoredCount++;
           let summary = null;
           if (['LIVE', 'HT', 'FT'].includes(event.status)) summary = await fetchSummary(espnId);
+          if (summary && FINAL.has(String(summary.status || '').toUpperCase()) &&
+              Number.isSafeInteger(summary.home_score) && Number.isSafeInteger(summary.away_score) &&
+              match.final_result_provider !== 'football-data') {
+            changes.final_result_provider = 'espn';
+            changes.final_result_verified_at = new Date().toISOString();
+          }
           if (summary && ['LIVE', 'HT'].includes(summary.status)) {
             if (!FINAL.has(String(match.status || '').toUpperCase())) {
               if (Number.isSafeInteger(summary.home_score) && Number.isSafeInteger(summary.away_score)) {
@@ -356,8 +501,11 @@ async function handleRequest(request, env) {
                 away_score = COALESCE(${changes.away_score ?? null}, away_score),
                 match_events = COALESCE(${changes.match_events ? sql.json(changes.match_events) : null}, match_events),
                 stats = COALESCE(${changes.stats ? sql.json(changes.stats) : null}, stats),
+                final_result_provider = COALESCE(${changes.final_result_provider ?? null}, final_result_provider),
+                final_result_verified_at = COALESCE(${changes.final_result_verified_at ?? null}, final_result_verified_at),
                 source_updated_at = now(), updated_at = now(), version = version + 1
               WHERE id = ${match.id} AND espn_id = ${espnId} AND points_distributed = false
+                AND final_result_provider IS NOT DISTINCT FROM ${match.final_result_provider ?? null}
               RETURNING id::text
             `;
             if (saved.length) {

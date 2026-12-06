@@ -9,13 +9,14 @@ const MatchLiveContext = createContext<any>(null);
 export function MatchLiveProvider({ matchId, espnId, initialData, children }: { matchId?: string | null, espnId: string | null, initialData: any, children: React.ReactNode }) {
     const [liveData, setLiveData] = useState(initialData);
     const isFetching = useRef(false);
+    const hasFastObservation = useRef(false);
     
     const currentStatus = (liveData?.status || '').toUpperCase();
     const isFinished = ['FT', 'FINISHED', 'AET', 'PEN', 'AWARDED', 'ABD'].includes(currentStatus);
     const isLive = ['LIVE', 'HT', 'IN_PLAY', '1H', '2H', 'ET', 'P'].includes(currentStatus);
 
     const fetchUpdates = async () => {
-        if (isFinished || !espnId || isFetching.current) return;
+        if (!espnId || isFetching.current || (isFinished && hasFastObservation.current)) return;
         
         isFetching.current = true;
         try {
@@ -23,6 +24,7 @@ export function MatchLiveProvider({ matchId, espnId, initialData, children }: { 
             const data = await fetchLiveMatchDeduplicated(espnId, matchId);
             
             if (data && !data.error && data.stale !== true) {
+                hasFastObservation.current = true;
                 setLiveData((prev: any) => {
                     const eventsChanged = (prev.events?.length || 0) !== (data.events?.length || 0);
                     if (
@@ -57,20 +59,21 @@ export function MatchLiveProvider({ matchId, espnId, initialData, children }: { 
 
     // 🟢 FIX 1: Sync if Next.js Router soft-navigates and provides newer server data
     useEffect(() => {
+        hasFastObservation.current = false;
         setLiveData(initialData);
-    }, [initialData]);
+    }, [matchId, initialData]);
 
     // 🟢 FIX 2: Force an immediate fetch on mount to overwrite stale Next.js cache
     useEffect(() => {
-        if (espnId && !isFinished) {
+        if (espnId) {
             fetchUpdates();
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [espnId]);
 
     let pollInterval = null;
-    if (!isFinished && espnId) {
-        pollInterval = isLive ? 3000 : 60000;
+    if (espnId) {
+        pollInterval = isLive ? 3000 : (isFinished && hasFastObservation.current ? null : 60000);
     }
 
     useSmartInterval(fetchUpdates, pollInterval);
