@@ -56,3 +56,12 @@ The owner reports the Entra callback URI and required application secrets were a
 ## 2026-11-18 readiness check fix and staging evidence
 
 The owner screenshot exposed a false-negative readiness check: PostgreSQL `current_user` is the dedicated LOGIN identity `factsport_v2_editorial_app`, not the NOLOGIN capability role `factsport_v2_editorial_writer`. The readiness query now checks the expected login and effective membership in the capability role, plus required read grants. Staging workflow [44367785398](https://github.com/MketyDigital/Factsport/actions/runs/44367785398) passed the actual Media login page “Continue with Microsoft” assertion and Entra start redirect/PKCE check. Interactive account callback/session, approved exact issuer+subject link, active membership, protected editorial actions and logout remain to be accepted in the browser.
+
+
+## Code-level authorization audit — 2026-12-06
+
+- Reviewed the current Entra start, callback, session, middleware, Media workspace layout and all `app/api/admin/**/*.ts` route handlers on `refactor/factsport-v2`.
+- The login flow uses the exact configured HTTPS callback host; encrypted short-lived OIDC state; PKCE S256; nonce; RS256 JWKS verification; exact issuer/audience; and encrypted host-only secure session. Email and token role claims do not grant access. Callback resolves the exact `(issuer, subject)` identity link and rejects unlinked users.
+- The workspace layout and each active admin API independently call `authorizeMediaEditorialAction`. Each request decrypts the session, checks the exact external identity link and internal user UUID, then requires a matching non-revoked `media_editorial_memberships` role. Cookie presence only permits routing to the layout; it is not authorization.
+- Legacy reset-monthly, run-audit, settings and users APIs are disabled stubs that return the V2 legacy-route-disabled response; they do not retain the old shared-PIN or Supabase-admin behavior. The private Prediction host keeps its separate existing auth boundary.
+- This is a source review, not a live-owner acceptance test. The actual owner must complete Entra discovery/JWKS/token exchange in a browser, prove the owner's exact identity link and active Media role, and exercise permitted and denied roles, revocation, logout and expiry on the deployed Media host. No identity was linked or role changed by this audit.
