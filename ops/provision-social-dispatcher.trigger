@@ -1,1 +1,1 @@
-One-time staging trigger for .github/workflows/v2-social-runtime-provision.yml.
+Retry after correcting the Cloudflare Hyperdrive origin connection limit to the supported minimum. Provider readiness and posting remain disabled.
