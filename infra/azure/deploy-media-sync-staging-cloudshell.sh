@@ -137,5 +137,67 @@ jq -n \
   '{scheduleCheck:($scheduleCheck|fromjson),competitionCheck:($competitionCheck|fromjson),
     espnPreview:($espnPreview|fromjson),cupPreview:($cupPreview|fromjson)}'
 
-echo "Preflight complete. The Logic App is disabled and both Cloudflare Crons remain active."
-echo "Review the JSON above before any scheduler handoff. No production endpoint was changed."
+echo "Preflight passed. The Logic App is staged and disabled; both Cloudflare Crons are still active."
+read -r -p "To hand staging scheduling to Azure Logic Apps now, type CUTOVER STAGING: " CONFIRM
+if [ "$CONFIRM" != "CUTOVER STAGING" ]; then
+  echo "Stopped after staging preflight. Logic App remains disabled; Cloudflare Crons remain active."
+  exit 0
+fi
+
+cp wrangler.factsport-schedule-sync.jsonc "$TEMP_DIR/schedule-cron.jsonc"
+cp wrangler.factsport-competition-sync.jsonc "$TEMP_DIR/competition-cron.jsonc"
+CUTOVER_STARTED=1
+APP_ENABLED=0
+CUTOVER_COMPLETE=0
+
+rollback_staging_cutover() {
+  local status=$?
+  if [ "$status" -ne 0 ] && [ "${CUTOVER_STARTED:-0}" = 1 ] && [ "${CUTOVER_COMPLETE:-0}" != 1 ]; then
+    echo "Staging cutover failed; disabling Logic App and restoring the prior Cloudflare Crons..." >&2
+    if [ "${APP_ENABLED:-0}" = 1 ]; then
+      az resource update --resource-group "$RESOURCE_GROUP" \
+        --resource-type Microsoft.Logic/workflows --name "$WORKFLOW_NAME" \
+        --set properties.state=Disabled >/dev/null 2>&1 || true
+    fi
+    cp "$TEMP_DIR/schedule-cron.jsonc" wrangler.factsport-schedule-sync.jsonc
+    cp "$TEMP_DIR/competition-cron.jsonc" wrangler.factsport-competition-sync.jsonc
+    npx --yes wrangler@4.158.0 deploy --config wrangler.factsport-schedule-sync.jsonc || true
+    npx --yes wrangler@4.158.0 deploy --config wrangler.factsport-competition-sync.jsonc || true
+  fi
+  cleanup
+  return "$status"
+}
+trap rollback_staging_cutover EXIT
+
+jq 'del(.triggers)' wrangler.factsport-schedule-sync.jsonc > "$TEMP_DIR/schedule-no-cron.jsonc"
+jq 'del(.triggers)' wrangler.factsport-competition-sync.jsonc > "$TEMP_DIR/competition-no-cron.jsonc"
+mv "$TEMP_DIR/schedule-no-cron.jsonc" wrangler.factsport-schedule-sync.jsonc
+mv "$TEMP_DIR/competition-no-cron.jsonc" wrangler.factsport-competition-sync.jsonc
+echo "Retiring the two staging Cloudflare Crons..."
+npx --yes wrangler@4.158.0 deploy --config wrangler.factsport-schedule-sync.jsonc
+npx --yes wrangler@4.158.0 deploy --config wrangler.factsport-competition-sync.jsonc
+
+echo "Enabling the staging Logic App..."
+az resource update --resource-group "$RESOURCE_GROUP" \
+  --resource-type Microsoft.Logic/workflows --name "$WORKFLOW_NAME" \
+  --set properties.state=Enabled >/dev/null
+APP_ENABLED=1
+
+SUBSCRIPTION_ID="$AZURE_ACCOUNT"
+RUNS_URL="https://management.azure.com/subscriptions/$SUBSCRIPTION_ID/resourceGroups/$RESOURCE_GROUP/providers/Microsoft.Logic/workflows/$WORKFLOW_NAME/runs?api-version=2019-05-01&\$top=5"
+RUN_STATE=""
+for attempt in $(seq 1 18); do
+  RUNS="$(az rest --method get --url "$RUNS_URL" 2>/dev/null || true)"
+  RUN_STATE="$(jq -r '.value[0].properties.status // empty' <<<"$RUNS" 2>/dev/null || true)"
+  case "$RUN_STATE" in
+    Succeeded) break ;;
+    Failed|Cancelled|Aborted) echo "First Logic App run ended $RUN_STATE." >&2; exit 1 ;;
+  esac
+  sleep 10
+done
+[ "$RUN_STATE" = Succeeded ] || { echo "No successful staging Logic App run was observed within three minutes." >&2; exit 1; }
+
+CUTOVER_COMPLETE=1
+trap cleanup EXIT
+echo "Staging scheduler cutover passed: the Logic App completed a run and owns the schedule."
+echo "Cloudflare fixture and competition Crons are retired. Production routes and DNS are unchanged."
