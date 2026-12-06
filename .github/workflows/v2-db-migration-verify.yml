@@ -191,7 +191,7 @@ jobs:
             ) THEN
               RAISE EXCEPTION 'Prediction API role must have zero direct public-schema table grants';
             END IF;
-             IF has_table_privilege('factsport_v2_prediction_api', 'public.matches', 'SELECT')
+            IF has_table_privilege('factsport_v2_prediction_api', 'public.matches', 'SELECT')
               OR has_table_privilege('factsport_v2_prediction_api', 'public.prediction_contacts', 'SELECT,INSERT,UPDATE,DELETE')
               OR has_table_privilege('factsport_v2_prediction_api', 'public.prediction_participants', 'SELECT,INSERT,UPDATE,DELETE')
               OR has_table_privilege('factsport_v2_prediction_api', 'public.predictions', 'SELECT,INSERT,UPDATE,DELETE')
@@ -329,7 +329,7 @@ jobs:
                 false, NULL, NULL, 1, 0
               );
               RAISE EXCEPTION 'Unknown match status was incorrectly accepted';
-            EXCEPTION WHEN S QLSTATE '55000' THEN NULL;
+            EXCEPTION WHEN SQLSTATE '55000' THEN NULL;
             END;
 
             BEGIN
@@ -499,7 +499,7 @@ jobs:
               RAISE EXCEPTION 'Reconciliation queue must remain private to the editorial operator';
             END IF;
 
-            IF NOT E XISTS (
+            IF NOT EXISTS (
               SELECT 1 FROM pg_constraint
               WHERE conrelid='public.media_editorial_audit_events'::regclass
                 AND conname='media_editorial_audit_events_action_check'

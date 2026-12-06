@@ -167,7 +167,7 @@ function TickerItem({ initialMatch }: { initialMatch: any }) {
                             <span className="text-slate-300 text-[8px]">-</span>
                             <span className={`font-black text-[9px] md:text-[10px] ${isLive ? 'text-yellow-400' : 'text-white'}`}>{match.away_score}</span>
                         </div>
-                     )}
+                    )}
 
                     <span className="text-white font-bold text-[8px] md:text-[9px] uppercase tracking-wider">{getShortName(match.away_team)}</span>
                     
