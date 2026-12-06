@@ -65,3 +65,11 @@ The owner screenshot exposed a false-negative readiness check: PostgreSQL `curre
 - The workspace layout and each active admin API independently call `authorizeMediaEditorialAction`. Each request decrypts the session, checks the exact external identity link and internal user UUID, then requires a matching non-revoked `media_editorial_memberships` role. Cookie presence only permits routing to the layout; it is not authorization.
 - Legacy reset-monthly, run-audit, settings and users APIs are disabled stubs that return the V2 legacy-route-disabled response; they do not retain the old shared-PIN or Supabase-admin behavior. The private Prediction host keeps its separate existing auth boundary.
 - This is a source review, not a live-owner acceptance test. The actual owner must complete Entra discovery/JWKS/token exchange in a browser, prove the owner's exact identity link and active Media role, and exercise permitted and denied roles, revocation, logout and expiry on the deployed Media host. No identity was linked or role changed by this audit.
+
+
+## Owner roster clarification — 2026-12-06
+
+- The owner confirmed that one identity was created for staging testing and the other two approved Media administrators have not been registered yet. The owner authorizes exactly three named email accounts for full Media administrator access; their addresses are intentionally not stored in this public repository.
+- The deployed Factsport Media page has a sign-in entry point, not a Factsport-owned administrator registration flow. The observed Microsoft External ID hosted page offers a provider-side “Create one” option; that creates an External ID directory identity only. It does not create a Factsport `app_users` link or grant `media_admin`.
+- The callback remains link-only and rejects an identity until its exact `(issuer, subject)` maps to a Factsport user and an active Media membership exists. No email allowlist or email-only auto-link is enabled.
+- Remaining task: prepare the owner-controlled onboarding/provisioning path for those three identities, with the two not-yet-created accounts enrolled in the correct External ID tenant and all three explicitly linked and granted `media_admin`. Do not expose open administrator registration or grant any role based only on an email claim. No identities or roles were changed by this clarification.
