@@ -5,6 +5,7 @@ import { withFactsportEditorialPostgres } from '@/lib/adapters/postgres-client';
 import { authorizeMediaEditorialAction } from '@/app/lib/admin/v2-editorial-authorization';
 import { inspectPublicMediaArticle, PUBLIC_MEDIA_POLICY_VERSION } from '@/lib/public-media-content-policy';
 import { isFactsportStreamVideoReady } from '@/lib/media/cloudflare-stream';
+import { createConfiguredAiProvider } from '@/lib/adapters/ai-provider';
 
 type EditorialInput = {
   id?: string; title: string; slug: string; excerpt?: string; bodyMarkdown: string;
@@ -719,6 +720,83 @@ export async function addEditorialSource(input: {
   } catch (error) {
     console.error('Editorial source creation failed', error);
     return { success: false, error: error instanceof Error ? error.message : 'Unable to add the editorial source.' };
+  }
+}
+
+/**
+ * Generate an editorial suggestion from a saved draft and its recorded source
+ * metadata. The result is returned to the editor only; this action never saves,
+ * submits, approves or publishes AI output.
+ */
+export async function generateEditorialAiSuggestion(articleId: string): Promise<ActionResult<{
+  content: string; providerId: string; modelRef: string; sourceIds: string[];
+}>> {
+  const authorization = await authorizeMediaEditorialAction('draft');
+  if (!authorization.ok) return { success: false, error: authorization.error };
+  if (!/^[0-9a-f-]{36}$/i.test(articleId || '')) return { success: false, error: 'Invalid article reference.' };
+
+  try {
+    const source = await withFactsportEditorialPostgres(async sql => {
+      const rows = await sql`
+        SELECT r.id AS revision_id, r.snapshot,
+          COALESCE(jsonb_agg(jsonb_build_object(
+            'id', s.id,
+            'title', s.source_title,
+            'publisher', s.publisher,
+            'url', s.canonical_url,
+            'attribution', s.attribution_text
+          ) ORDER BY s.created_at DESC) FILTER (WHERE s.id IS NOT NULL), '[]'::jsonb) AS sources
+        FROM public.editorial_articles a
+        JOIN LATERAL (
+          SELECT id, snapshot FROM public.editorial_article_revisions
+          WHERE article_id=a.id AND workflow_status='draft'
+          ORDER BY revision_number DESC LIMIT 1
+        ) r ON true
+        LEFT JOIN public.editorial_article_sources s
+          ON s.article_id=a.id AND s.revision_id=r.id
+        WHERE a.id=${articleId}::uuid AND a.status <> 'archived'
+        GROUP BY r.id, r.snapshot
+      `;
+      return rows[0] as { revision_id: string; snapshot: Record<string, unknown>; sources: Array<{
+        id: string; title: string; publisher: string | null; url: string; attribution: string | null;
+      }> } | undefined;
+    });
+    if (!source) return { success: false, error: 'Save an article draft before requesting an AI suggestion.' };
+    if (!source.sources.length) return { success: false, error: 'Add at least one recorded source before requesting an AI suggestion.' };
+
+    const snapshot = source.snapshot;
+    const bodyMarkdown = typeof snapshot.body_markdown === 'string' ? snapshot.body_markdown.trim() : '';
+    if (bodyMarkdown.length < 80) return { success: false, error: 'Add the verified reporting facts to the saved draft before generating a suggestion.' };
+
+    const selected = createConfiguredAiProvider();
+    const result = await selected.provider.generateDraft({
+      task: 'editorial-preview',
+      promptVersion: 'factsport-newsroom-draft-v1',
+      sourceIds: source.sources.map(item => item.id),
+      input: {
+        jobRunKey: `newsroom:${source.revision_id}:${crypto.randomUUID()}`,
+        title: snapshot.title,
+        excerpt: snapshot.excerpt,
+        category: snapshot.category,
+        team_1_name: snapshot.team_1_name,
+        team_2_name: snapshot.team_2_name,
+        tags: snapshot.tags,
+        verifiedReportingDraft: bodyMarkdown,
+        recordedSources: source.sources.map(({ id, title, publisher, url, attribution }) => ({
+          id, title, publisher, url, attribution,
+        })),
+      },
+    });
+    if (result.content.length > 100_000) return { success: false, error: 'The AI response exceeded the draft size limit.' };
+    return { success: true, data: {
+      content: result.content,
+      providerId: selected.id,
+      modelRef: result.modelRef,
+      sourceIds: result.sourceIds,
+    } };
+  } catch (error) {
+    console.error('Editorial AI suggestion failed', error);
+    return { success: false, error: error instanceof Error ? error.message : 'Unable to generate an editorial suggestion.' };
   }
 }
 
