@@ -1,5 +1,5 @@
 # AUTH-AI-001 — ZITADEL self-host costs, alternatives, Assist standalone inference
-Date: 2026-10-31. Status: source/research verified, architecture decision pending; no provisioning or prod changes.
+Date: 2026-10-31. Status: source/research verified; Factsport supports either provider by explicit server-only configuration. Account entitlement, keys, model access and production readiness remain unverified.
 
 ## ZITADEL decision facts
 - Hosted ZITADEL Cloud Free offers unlimited stored users but **100 daily active users**. Cloud Pro starts at **US$100/mo** with 25,000 DAU included. Source: https://zitadel.com/pricing and https://zitadel.com/pricing/detail
