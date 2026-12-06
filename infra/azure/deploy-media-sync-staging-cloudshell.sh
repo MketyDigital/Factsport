@@ -103,23 +103,51 @@ curl -fsS --max-time 90 --config "$TEMP_DIR/cup.curl" -X POST \
 jq -e '.ok == true and .dryRun == true and .writesPerformed == 0' "$TEMP_DIR/cup.json" >/dev/null
 
 LOCATION="$(az group show --name "$RESOURCE_GROUP" --query location -o tsv)"
-jq -n \
-  --arg workflowName "$WORKFLOW_NAME" \
-  --arg location "$LOCATION" \
-  --arg scheduleWorkerUrl "$SCHEDULE_URL" \
-  --arg espnWriterUrl "$ESPN_URL" \
-  --arg espnCupFixtureWorkerUrl "$CUP_URL" \
-  --arg competitionWorkerUrl "$COMPETITION_URL" \
-  --arg scheduleToken "$SCHEDULE_TOKEN" \
-  --arg espnSyncToken "$ESPN_TOKEN" \
-  --arg espnCupSyncToken "$CUP_TOKEN" \
-  --arg competitionSyncToken "$COMPETITION_TOKEN" \
-  '{workflowName:$workflowName,location:$location,scheduleWorkerUrl:$scheduleWorkerUrl,
-    espnWriterUrl:$espnWriterUrl,espnCupFixtureWorkerUrl:$espnCupFixtureWorkerUrl,
-    competitionWorkerUrl:$competitionWorkerUrl,scheduleToken:$scheduleToken,
-    espnSyncToken:$espnSyncToken,espnCupSyncToken:$espnCupSyncToken,
-    competitionSyncToken:$competitionSyncToken,enabled:false}' \
-  > "$TEMP_DIR/logic-app.parameters.json"
+export FACTSPORT_PARAM_WORKFLOW_NAME="$WORKFLOW_NAME"
+export FACTSPORT_PARAM_LOCATION="$LOCATION"
+export FACTSPORT_PARAM_SCHEDULE_URL="$SCHEDULE_URL"
+export FACTSPORT_PARAM_ESPN_URL="$ESPN_URL"
+export FACTSPORT_PARAM_CUP_URL="$CUP_URL"
+export FACTSPORT_PARAM_COMPETITION_URL="$COMPETITION_URL"
+export FACTSPORT_PARAM_SCHEDULE_TOKEN="$SCHEDULE_TOKEN"
+export FACTSPORT_PARAM_ESPN_TOKEN="$ESPN_TOKEN"
+export FACTSPORT_PARAM_CUP_TOKEN="$CUP_TOKEN"
+export FACTSPORT_PARAM_COMPETITION_TOKEN="$COMPETITION_TOKEN"
+node <<'NODE' > "$TEMP_DIR/logic-app.parameters.json"
+const p = process.env;
+const values = {
+  workflowName: p.FACTSPORT_PARAM_WORKFLOW_NAME,
+  location: p.FACTSPORT_PARAM_LOCATION,
+  scheduleWorkerUrl: p.FACTSPORT_PARAM_SCHEDULE_URL,
+  espnWriterUrl: p.FACTSPORT_PARAM_ESPN_URL,
+  espnCupFixtureWorkerUrl: p.FACTSPORT_PARAM_CUP_URL,
+  competitionWorkerUrl: p.FACTSPORT_PARAM_COMPETITION_URL,
+  scheduleToken: p.FACTSPORT_PARAM_SCHEDULE_TOKEN,
+  espnSyncToken: p.FACTSPORT_PARAM_ESPN_TOKEN,
+  espnCupSyncToken: p.FACTSPORT_PARAM_CUP_TOKEN,
+  competitionSyncToken: p.FACTSPORT_PARAM_COMPETITION_TOKEN,
+  enabled: false,
+};
+for (const [key, value] of Object.entries(values)) {
+  if (value === undefined || value === '') throw new Error(`Missing Logic App parameter: ${key}`);
+}
+const parameters = Object.fromEntries(Object.entries(values).map(([key, value]) => [key, { value }]));
+process.stdout.write(JSON.stringify({
+  '$schema': 'https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#',
+  contentVersion: '1.0.0.0',
+  parameters,
+}, null, 2));
+NODE
+unset FACTSPORT_PARAM_WORKFLOW_NAME FACTSPORT_PARAM_LOCATION FACTSPORT_PARAM_SCHEDULE_URL \
+  FACTSPORT_PARAM_ESPN_URL FACTSPORT_PARAM_CUP_URL FACTSPORT_PARAM_COMPETITION_URL \
+  FACTSPORT_PARAM_SCHEDULE_TOKEN FACTSPORT_PARAM_ESPN_TOKEN FACTSPORT_PARAM_CUP_TOKEN \
+  FACTSPORT_PARAM_COMPETITION_TOKEN
+jq -e '.parameters.enabled.value == false and
+  (.parameters.scheduleToken.value | type == "string") and
+  (.parameters.espnSyncToken.value | type == "string") and
+  (.parameters.espnCupSyncToken.value | type == "string") and
+  (.parameters.competitionSyncToken.value | type == "string")' \
+  "$TEMP_DIR/logic-app.parameters.json" >/dev/null
 
 echo "Deploying the staging Logic App in DISABLED state..."
 az deployment group create \
