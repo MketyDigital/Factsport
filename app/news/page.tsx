@@ -121,13 +121,13 @@ export default async function NewsListingPage({ searchParams }: { searchParams: 
       <div className="px-4 mt-6 relative z-20 max-w-7xl mx-auto">
 
         {featured && (
-            <Link href={`/news/${featured.slug}`} className="block group mb-8">
-                <div className="bg-white rounded-3xl shadow-xl overflow-hidden border border-slate-100 flex flex-col md:flex-row transition-transform duration-500 hover:shadow-2xl hover:-translate-y-1">
+            <Link href={`/news/${featured.slug}`} className="block group mb-8 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-500/70 focus-visible:ring-offset-4 rounded-3xl">
+                <div className="bg-white rounded-3xl shadow-xl overflow-hidden border border-slate-100 flex flex-col md:flex-row fs-editorial-card">
                     <div className="aspect-[4/3] md:aspect-auto md:w-2/3 relative overflow-hidden bg-slate-900">
-                        <NewsArtwork image={featured.image_url} team1Logo={featured.team_1_logo} team2Logo={featured.team_2_logo} title={featured.title} loading="eager" fetchPriority="high" className="w-full h-full object-cover transition duration-1000 group-hover:scale-105 group-hover:opacity-90 motion-reduce:transform-none motion-reduce:transition-none" />
+                        <NewsArtwork image={featured.image_url} team1Logo={featured.team_1_logo} team2Logo={featured.team_2_logo} title={featured.title} loading="eager" fetchPriority="high" className="fs-editorial-artwork w-full h-full object-cover group-hover:opacity-90 motion-reduce:transform-none motion-reduce:transition-none" />
                         <div className="absolute top-4 left-4 flex gap-2 z-10">
                              {featured.is_headline && <span className="bg-blue-600 text-white text-[10px] font-black px-3 py-1 rounded-md uppercase tracking-widest shadow-lg border border-blue-500">Top Story</span>}
-                             {featured.is_breaking && <span className="bg-red-600 text-white text-[10px] font-black px-3 py-1 rounded-md uppercase tracking-widest shadow-lg animate-pulse border border-red-500"><Flame size={10} className="inline mr-1"/> Breaking</span>}
+                             {featured.is_breaking && <span className="fs-editorial-pulse motion-reduce:animate-none bg-red-600 text-white text-[10px] font-black px-3 py-1 rounded-md uppercase tracking-widest shadow-lg border border-red-500"><Flame size={10} className="inline mr-1"/> Breaking</span>}
                         </div>
                     </div>
                     <div className="p-6 md:p-10 md:w-1/3 flex flex-col justify-center bg-white relative">
@@ -145,12 +145,12 @@ export default async function NewsListingPage({ searchParams }: { searchParams: 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
             
             {firstHalf.map((item) => (
-                <Link key={item.id} href={`/news/${item.slug}`} className="group bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden hover:shadow-xl hover:border-blue-200 transition-all duration-300 flex flex-col h-full">
+                <Link key={item.id} href={`/news/${item.slug}`} className="group bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden fs-editorial-card flex flex-col h-full focus-visible:outline-none">
                     <div className="aspect-[16/10] relative overflow-hidden bg-slate-900 border-b border-slate-100">
-                        <NewsArtwork image={item.image_url} team1Logo={item.team_1_logo} team2Logo={item.team_2_logo} title={item.title} className="w-full h-full object-cover transition duration-700 group-hover:scale-110 opacity-90 group-hover:opacity-100 motion-reduce:transform-none motion-reduce:transition-none" />
+                        <NewsArtwork image={item.image_url} team1Logo={item.team_1_logo} team2Logo={item.team_2_logo} title={item.title} className="fs-editorial-artwork w-full h-full object-cover opacity-90 group-hover:opacity-100 motion-reduce:transform-none motion-reduce:transition-none" />
                         <div className="absolute top-3 left-3 flex flex-col gap-1.5 items-start">
                             {item.category && <span className="bg-black/60 backdrop-blur-md text-white text-[8px] font-black px-2 py-1 rounded shadow-sm uppercase tracking-widest">{item.category}</span>}
-                            {item.is_breaking && <span className="bg-red-600 text-white text-[8px] font-black tracking-widest px-2 py-1 rounded shadow-lg flex items-center gap-1"><Flame size={10} className="animate-pulse"/> BREAKING</span>}
+                            {item.is_breaking && <span className="fs-editorial-pulse motion-reduce:animate-none bg-red-600 text-white text-[8px] font-black tracking-widest px-2 py-1 rounded shadow-lg flex items-center gap-1"><Flame size={10} className="fs-editorial-pulse motion-reduce:animate-none"/> BREAKING</span>}
                         </div>
                     </div>
                     <div className="p-5 flex flex-col flex-1">
