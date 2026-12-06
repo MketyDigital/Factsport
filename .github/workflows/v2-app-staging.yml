@@ -98,6 +98,7 @@ jobs:
           ENTRA_EXTERNAL_CLIENT_ID: ${{ secrets.ENTRA_EXTERNAL_CLIENT_ID }}
           ENTRA_EXTERNAL_REDIRECT_URI: ${{ secrets.ENTRA_EXTERNAL_REDIRECT_URI }}
           FACTSPORT_AUTH_SESSION_SECRET: ${{ secrets.FACTSPORT_AUTH_SESSION_SECRET }}
+          FACTSPORT_AI_CREDENTIALS_MASTER_KEY: ${{ secrets.FACTSPORT_AI_CREDENTIALS_MASTER_KEY }}
         run: |
           set -euo pipefail
           umask 077
@@ -154,6 +155,24 @@ jobs:
           else
             jq -n --arg staging "$FACTSPORT_STAGING_TOKEN" '{FACTSPORT_STAGING_TOKEN:$staging}' > /tmp/factsport-staging-secrets.json
             echo "Entra Media editor login remains disabled in staging; no Entra secrets were supplied."
+          fi
+          if [ -n "$FACTSPORT_AI_CREDENTIALS_MASTER_KEY" ]; then
+            echo "::add-mask::$FACTSPORT_AI_CREDENTIALS_MASTER_KEY"
+            export FACTSPORT_AI_CREDENTIALS_MASTER_KEY
+            node <<'NODE'
+          const key = process.env.FACTSPORT_AI_CREDENTIALS_MASTER_KEY;
+          const decoded = Buffer.from(key, 'base64url');
+          if (decoded.length !== 32 || decoded.toString('base64url') !== key) {
+            throw new Error('FACTSPORT_AI_CREDENTIALS_MASTER_KEY must be canonical base64url for exactly 32 bytes');
+          }
+          NODE
+            jq --arg key "$FACTSPORT_AI_CREDENTIALS_MASTER_KEY" \
+              '. + {FACTSPORT_AI_CREDENTIALS_MASTER_KEY:$key}' \
+              /tmp/factsport-staging-secrets.json > /tmp/factsport-staging-secrets.next.json
+            mv /tmp/factsport-staging-secrets.next.json /tmp/factsport-staging-secrets.json
+            echo "AI credential encryption master secret included; provider API keys remain admin-managed in Factsport."
+          else
+            echo "AI credential encryption master secret is not configured; admin key storage remains unavailable."
           fi
           chmod 600 /tmp/factsport-staging-secrets.json
           npx --no-install cf deploy --mode production --secrets-file /tmp/factsport-staging-secrets.json

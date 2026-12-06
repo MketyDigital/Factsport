@@ -1,51 +1,48 @@
 import 'server-only';
 
-import { env as workerEnv } from 'cloudflare:workers';
 import type { AiProvider, AiProviderId } from '../ports/contracts';
 import { MketyAiAdapter } from './mkety-ai';
 import { MketyAssistRawModelAdapter } from './mkety-assist-ai';
+import { withFactsportEditorialPostgres } from './postgres-client';
+import { decryptAiProviderKey } from '../media/ai-credential-crypto';
+import { trustedAiProviderOrigin } from '../media/ai-credential-crypto-core.mjs';
 
-type AiEnvironment = Record<string, string | undefined>;
+export type StoredAiProviderConfig = {
+  provider_id: AiProviderId;
+  api_base_url: string;
+  model_alias: string;
+  project_id: string | null;
+  api_key_ciphertext: string;
+  api_key_iv: string;
+  key_version: number;
+};
 
-function required(env: AiEnvironment, key: string): string {
-  const value = env[key]?.trim();
-  if (!value) throw new Error(`factsport_ai_${key.toLowerCase()}_missing`);
-  return value;
-}
-
-function trustedHttpsOrigin(value: string, errorCode: string): string {
-  let url: URL;
-  try { url = new URL(value); } catch { throw new Error(errorCode); }
-  if (url.protocol !== 'https:' || url.username || url.password || url.search || url.hash || !['', '/'].includes(url.pathname)) {
-    throw new Error(errorCode);
+/** Builds a provider from decrypted server-only settings; never chooses a fallback. */
+export async function createConfiguredAiProvider(config?: StoredAiProviderConfig): Promise<{ id: AiProviderId; provider: AiProvider }> {
+  const selected = config || await withFactsportEditorialPostgres(async sql => {
+    const rows = await sql`
+      SELECT provider_id, api_base_url, model_alias, project_id,
+             api_key_ciphertext, api_key_iv, key_version
+      FROM public.media_ai_provider_credentials
+      WHERE is_active=true
+      LIMIT 1
+    `;
+    return rows[0] as StoredAiProviderConfig | undefined;
+  });
+  if (!selected || !['mkety-enterprise', 'mkety-assist'].includes(selected.provider_id)) {
+    throw new Error('factsport_ai_provider_not_configured');
   }
-  return url.origin;
-}
-
-/**
- * Selects one explicitly configured Mkety inference route for this runtime.
- * Enterprise and Assist credentials/billing are separate; never fail over
- * between them when a provider call fails or has an ambiguous outcome.
- */
-export function createConfiguredAiProvider(
-  env: AiEnvironment = { ...process.env, ...(workerEnv as unknown as AiEnvironment) },
-): { id: AiProviderId; provider: AiProvider } {
-  const selected = env.AI_PROVIDER?.trim();
-
-  if (selected === 'mkety-enterprise') {
-    const baseUrl = trustedHttpsOrigin(required(env, 'MKETY_AI_BASE_URL'), 'factsport_mkety_ai_https_origin_invalid');
-    const apiKey = required(env, 'MKETY_AI_API_KEY');
-    const model = required(env, 'MKETY_AI_MODEL');
-    const projectId = env.MKETY_AI_PROJECT_ID?.trim() || undefined;
-    return { id: 'mkety-enterprise', provider: new MketyAiAdapter({ baseUrl, apiKey, model, projectId }) };
+  const baseUrl = trustedAiProviderOrigin(selected.api_base_url, selected.provider_id);
+  if (!baseUrl) throw new Error('factsport_ai_provider_origin_invalid');
+  const apiKey = await decryptAiProviderKey(selected.api_key_ciphertext, selected.api_key_iv, selected.key_version);
+  if (selected.provider_id === 'mkety-enterprise') {
+    return {
+      id: 'mkety-enterprise',
+      provider: new MketyAiAdapter({ baseUrl, apiKey, model: selected.model_alias, projectId: selected.project_id || undefined }),
+    };
   }
-
-  if (selected === 'mkety-assist') {
-    const baseUrl = trustedHttpsOrigin(required(env, 'MKETY_ASSIST_BASE_URL'), 'factsport_assist_ai_https_origin_invalid');
-    const apiKey = required(env, 'MKETY_ASSIST_API_KEY');
-    const modelAlias = required(env, 'MKETY_ASSIST_MODEL');
-    return { id: 'mkety-assist', provider: new MketyAssistRawModelAdapter({ baseUrl, apiKey, modelAlias }) };
-  }
-
-  throw new Error('factsport_ai_provider_not_configured');
+  return {
+    id: 'mkety-assist',
+    provider: new MketyAssistRawModelAdapter({ baseUrl, apiKey, modelAlias: selected.model_alias }),
+  };
 }

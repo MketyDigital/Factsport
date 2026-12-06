@@ -768,7 +768,7 @@ export async function generateEditorialAiSuggestion(articleId: string): Promise<
     const bodyMarkdown = typeof snapshot.body_markdown === 'string' ? snapshot.body_markdown.trim() : '';
     if (bodyMarkdown.length < 80) return { success: false, error: 'Add the verified reporting facts to the saved draft before generating a suggestion.' };
 
-    const selected = createConfiguredAiProvider();
+    const selected = await createConfiguredAiProvider();
     const result = await selected.provider.generateDraft({
       task: 'editorial-preview',
       promptVersion: 'factsport-newsroom-draft-v1',
