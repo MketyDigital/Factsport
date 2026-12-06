@@ -34,7 +34,7 @@ jobs:
     timeout-minutes: 40
     env:
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ID }}
-      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_KEY }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_2 || secrets.CLOUDFLARE_KEY }}
       NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
       NEXT_PUBLIC_SUPABASE_ANON_KEY: factsport_staging_nonproduction_placeholder
     steps:
@@ -57,6 +57,41 @@ jobs:
         run: npm run test:engine
       - name: Check Typescript
         run: npm run typecheck
+      - name: Resolve and verify optional social dispatcher Hyperdrive
+        shell: bash
+        run: |
+          set -euo pipefail
+          STATUS="$(curl -sS -o /tmp/factsport-social-hyperdrive-list.json -w '%{http_code}' \
+            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/hyperdrive/configs")"
+          [ "$STATUS" = "200" ] || { echo "::error::Unable to list Hyperdrive configs."; exit 1; }
+          COUNT="$(jq --arg name factsport-v2-social-dispatcher-postgres \
+            '[.result[]? | select(.name == $name)] | length' /tmp/factsport-social-hyperdrive-list.json)"
+          if [ "$COUNT" = "0" ]; then
+            echo "Social dispatcher Hyperdrive is not provisioned; dispatch remains unavailable."
+          elif [ "$COUNT" = "1" ]; then
+            CONFIG="$(jq -c --arg name factsport-v2-social-dispatcher-postgres \
+              '.result[]? | select(.name == $name)' /tmp/factsport-social-hyperdrive-list.json)"
+            jq -e \
+              '.name == "factsport-v2-social-dispatcher-postgres" and
+               .origin.database == "factsport_v2" and
+               .origin.user == "factsport_v2_social_dispatcher_app" and
+               .mtls.sslmode == "require" and .caching.disabled == true' \
+              <<<"$CONFIG" >/dev/null || {
+                echo "::error::Social dispatcher Hyperdrive has an unexpected database identity or TLS setting."
+                exit 1
+              }
+            ID="$(jq -r '.id // empty' <<<"$CONFIG")"
+            [[ "$ID" =~ ^[a-f0-9]{32}$ ]] || {
+              echo "::error::Social dispatcher Hyperdrive ID is invalid."
+              exit 1
+            }
+            printf 'FACTSPORT_SOCIAL_DISPATCHER_HYPERDRIVE_ID=%s\n' "$ID" >> "$GITHUB_ENV"
+            echo "Verified dedicated social dispatcher Hyperdrive; posting remains disabled."
+          else
+            echo "::error::Duplicate social dispatcher Hyperdrive names were found."
+            exit 1
+          fi
       - name: Build native Factsport Cloudflare Worker
         run: npm run build:vinext
       # cf --prebuilt currently assumes v0 output while the vinext Vite build emits v1.
