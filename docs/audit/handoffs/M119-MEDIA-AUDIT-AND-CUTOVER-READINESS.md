@@ -2,8 +2,8 @@
 
 **Date:** 2026-12-02  
 **Branch:** `refactor/factsport-v2`  
-**Current branch head:** `84e804b4ae8d4481b883a0291aa29f2cf0d787da`
-**Verified product tree:** `5a351408b29447dea25b95deb1b02bb9ca0ed43d`
+**Current branch head:** `180949606a2836d9b05b4f059eedb6bb85fc3768`
+**Verified product tree:** `1d1d5a4906a19e2ac7a2d41e55e3349fa16cc5c8`
 **Status:** Local checks and exact-head Cloudflare verification/build/staging pass; production Media cutover is not ready.
 
 ## Owner-directed release order
@@ -53,3 +53,12 @@ After Media is accepted and cut over, finish TV's independent renderer/media mod
 ## Change boundary
 
 This checkpoint changes V2 source and documentation only. It does not alter production Workers, routes, DNS, databases, credentials, schedules, identity tenants, legacy services, AdSense settings, or external publications. No production cutover is authorized by passing local checks or staging smoke alone.
+
+
+## Staging verification update — 2026-12-06
+
+- Sports sync now has one staging scheduler owner: the enabled Azure Logic App. Cloudflare schedule arrays for the football-data schedule and competition snapshot Workers were API-verified empty. The owner's first Logic App run succeeded; ongoing freshness across several cycles is still to be observed.
+- The staging database contains all 55 checked-in migrations (0–54). The social dispatcher uses its own least-privilege login and TLS-required Hyperdrive; privilege checks confirm no access to matches, Prediction data or editorial articles. The staging app binds this config only after verifying its exact identity.
+- Exact-head staging deployment [47639968200](https://github.com/MketyDigital/Factsport/actions/runs/47639968200) passed regression/type checks, native Cloudflare build, protected database preflight, deny-by-default checks, Media route smoke and 40-page/viewport visual captures with zero serious Axe findings.
+- These results close staging scheduler ownership and add staging app evidence. They do not prove changing LIVE/HT/FT data transitions, external social provider delivery, complete rights/AdSense/legal approval, isolated restore/rollback, owner-account Entra access, or production readiness. Provider secrets/readiness remain off and no social posts were sent.
+- Production routes, DNS and the current free-play Prediction service remain unchanged. Media production cutover is still gated by the remaining go/no-go items above.
