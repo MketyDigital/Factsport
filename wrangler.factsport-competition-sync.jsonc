@@ -3,10 +3,13 @@
   "name": "factsport-v2-competition-sync",
   "main": "workers/factsport-competition-sync.mjs",
   "compatibility_date": "2026-11-03",
-  "compatibility_flags": ["nodejs_compat"],
+  "compatibility_flags": [
+    "nodejs_compat"
+  ],
   "workers_dev": true,
-  "observability": { "enabled": true },
-  "triggers": { "crons": ["0 4,16 * * *"] },
+  "observability": {
+    "enabled": true
+  },
   "hyperdrive": [
     {
       "binding": "FACTSPORT_HYPERDRIVE",
