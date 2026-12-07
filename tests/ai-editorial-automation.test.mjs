@@ -7,6 +7,7 @@ const root = process.cwd();
 const workflow = JSON.parse(fs.readFileSync(path.join(root, 'infra/azure/logic-app-media-ai-staging-disabled.json'), 'utf8'));
 const route = fs.readFileSync(path.join(root, 'app/api/internal/editorial-ai/generate/route.ts'), 'utf8');
 const migration = fs.readFileSync(path.join(root, 'db/migrations/0058_factsport_media_ai_generation_runs.sql'), 'utf8');
+const cloudShell = fs.readFileSync(path.join(root, 'infra/azure/deploy-media-ai-staging-cloudshell.sh'), 'utf8');
 
 function httpActions(actions) {
   return Object.values(actions).flatMap((action) => {
@@ -36,4 +37,11 @@ test('AI generation only writes private review-required drafts from verified can
   assert.doesNotMatch(route, /status\s*=\s*'published'/);
   assert.match(migration, /needs_reconciliation/);
   assert.match(migration, /REVOKE ALL ON public\.media_ai_generation_runs/);
+});
+
+test('Cloud Shell deployment helper prompts privately and always deploys the Logic App disabled', () => {
+  assert.match(cloudShell, /read -r -s .*FACTSPORT_MEDIA_AI_AUTOMATION_TOKEN/);
+  assert.match(cloudShell, /enabled:\{value:false\}/);
+  assert.match(cloudShell, /--parameters "@\$PARAMETERS_FILE"/);
+  assert.doesNotMatch(cloudShell, /--parameters .*automationToken=\$AUTOMATION_TOKEN/);
 });
