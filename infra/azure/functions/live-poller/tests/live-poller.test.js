@@ -29,9 +29,17 @@ function summary({ clock = "37'", score = '1', state = 'in', description = 'In P
 }
 
 test('ESPN poll signature ignores clock-only movement and changes on match facts', () => {
-  assert.equal(summarySignature(summary()), summarySignature(summary({ clock: "38'" })));
-  assert.notEqual(summarySignature(summary()), summarySignature(summary({ score: '2' })));
-  assert.notEqual(summarySignature(summary()), summarySignature(summary({ description: 'Halftime' })));
+  assert.equal(summarySignature(summary(), 'fixture-1'), summarySignature(summary({ clock: "38'" }), 'fixture-1'));
+  assert.notEqual(summarySignature(summary(), 'fixture-1'), summarySignature(summary({ score: '2' }), 'fixture-1'));
+  assert.notEqual(summarySignature(summary(), 'fixture-1'), summarySignature(summary({ description: 'Halftime' }), 'fixture-1'));
+});
+
+test('irrelevant ESPN metadata changes do not add Cloudflare room requests', () => {
+  const original = summary();
+  const changedMetadata = summary();
+  changedMetadata.predictor = { homeTeam: { gameProjection: 61 }, awayTeam: { gameProjection: 39 } };
+  changedMetadata.gameInfo.venue.displayAddress = 'Provider metadata changed';
+  assert.equal(summarySignature(original, 'fixture-1'), summarySignature(changedMetadata, 'fixture-1'));
 });
 
 test('terminal full-time states stop the active room polling chain', () => {

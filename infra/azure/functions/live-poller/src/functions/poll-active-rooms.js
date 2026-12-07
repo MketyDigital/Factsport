@@ -102,7 +102,7 @@ app.storageQueue('pollActiveLiveRoom', {
 
     try {
       const summary = await readEspnSummary(roomIdentity.espnId);
-      const signatureHash = summarySignature(summary);
+      const signatureHash = summarySignature(summary, roomIdentity.espnId);
       const lastDispatchedAt = Number(room.lastDispatchedAt || 0);
       const changed = signatureHash !== String(room.signatureHash || '');
       const heartbeatDue = Date.now() - lastDispatchedAt >= DISPATCH_HEARTBEAT_MS;

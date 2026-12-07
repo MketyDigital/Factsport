@@ -1,6 +1,7 @@
 import { createHash, randomUUID, timingSafeEqual } from 'node:crypto';
 import { TableClient } from '@azure/data-tables';
 import { QueueClient } from '@azure/storage-queue';
+import { normalizeLegacyEspnSummary } from '../../../../../lib/live/legacy-espn-summary.mjs';
 
 export const ACTIVE_ROOMS_TABLE = process.env.FACTSPORT_LIVE_ROOMS_TABLE || 'FactsportLiveRooms';
 export const LIVE_POLL_QUEUE = process.env.FACTSPORT_LIVE_POLL_QUEUE || 'factsport-live-room-polls';
@@ -88,42 +89,22 @@ export async function readEspnSummary(espnId) {
   return summary;
 }
 
-function stableSignatureProjection(summary) {
-  const competition = summary.header?.competitions?.[0] || {};
-  const status = competition.status || {};
-  return {
-    competition: {
-      id: competition.id || null,
-      competitors: (competition.competitors || []).map(team => ({
-        id: team.id || team.team?.id || null,
-        homeAway: team.homeAway || null,
-        score: team.score ?? null,
-        shootoutScore: team.shootoutScore ?? null,
-        linescores: team.linescores || null,
-      })),
-      status: {
-        state: status.type?.state || null,
-        description: status.type?.description || null,
-        detail: status.type?.detail || null,
-        period: status.period ?? null,
-      },
-      series: summary.header?.series || null,
-    },
-    boxscore: summary.boxscore || null,
-    commentary: (summary.commentary || []).map(event => ({
-      id: event.id || event.play?.id || null,
-      time: event.time?.displayValue || null,
-      text: event.text || null,
-      type: event.play?.type?.text || null,
-      participants: (event.play?.participants || []).map(person => person.athlete?.id || person.athlete?.displayName || null),
-    })),
-    gameInfo: summary.gameInfo || null,
-    predictor: summary.predictor || null,
+export function summarySignature(summary, espnId) {
+  const normalized = normalizeLegacyEspnSummary(summary, espnId);
+  // Hash the exact match projection sent to viewers. This avoids Durable Object
+  // requests for provider metadata and predictor changes that do not alter the
+  // public live frame; score, status, stats, lineups and match events still pass.
+  const projection = {
+    status: normalized.status,
+    home_score: normalized.home_score,
+    away_score: normalized.away_score,
+    stats: normalized.stats,
+    lineups: normalized.lineups,
+    events: normalized.events || normalized.match_events,
+    venue: normalized.venue,
+    referees: normalized.referees,
   };
-}
-
-export function summarySignature(summary) {
-  return createHash('sha256').update(JSON.stringify(stableSignatureProjection(summary)), 'utf8').digest('hex');
+  return createHash('sha256').update(JSON.stringify(projection), 'utf8').digest('hex');
 }
 
 export function isTerminalSummary(summary) {
