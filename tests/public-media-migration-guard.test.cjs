@@ -25,6 +25,7 @@ test('staging migration workflow checks the live migration count instead of a st
   assert.match(workflow, /LAST_MIGRATION_VERSION=\$\(\(TOTAL_MIGRATIONS - 1\)\)/);
   assert.match(workflow, /\.totalMigrations == \$total and \.firstVersion == 0 and \.lastVersion == \$last/);
   assert.doesNotMatch(workflow, /\.totalMigrations == 56|\.lastVersion == 55/);
+  assert.match(workflow, /wrangler@4\.171\.0/);
 });
 
 test('public homepage announcements expose only the Media-owned public projection', () => {

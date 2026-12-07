@@ -73,7 +73,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          npx --yes wrangler@4.158.0 deploy --config wrangler.factsport-db-migrate.jsonc
+          # 4.171.0 includes Cloudflare's fix for the first-deploy 404/10007
+          # after a successful upload of a newly named Worker.
+          npx --yes wrangler@4.171.0 deploy --config wrangler.factsport-db-migrate.jsonc
           printf 'name=factsport-v2-db-migrate\n' >> "$GITHUB_OUTPUT"
       - name: Install one-run migration token
         shell: bash
@@ -81,7 +83,7 @@ jobs:
           set -euo pipefail
           TOKEN="$(openssl rand -hex 32)"
           echo "::add-mask::$TOKEN"
-          printf '%s' "$TOKEN" | npx --yes wrangler@4.158.0 secret put FACTSPORT_MIGRATE_TOKEN \
+          printf '%s' "$TOKEN" | npx --yes wrangler@4.171.0 secret put FACTSPORT_MIGRATE_TOKEN \
             --name "${{ steps.deploy.outputs.name }}" --config wrangler.factsport-db-migrate.jsonc
           printf 'FACTSPORT_MIGRATE_TOKEN=%s\n' "$TOKEN" >> "$GITHUB_ENV"
           sleep 10
