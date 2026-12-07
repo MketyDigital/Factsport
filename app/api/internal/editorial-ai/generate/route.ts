@@ -1,0 +1,342 @@
+import { NextResponse } from 'next/server';
+import { createConfiguredAiProvider } from '@/lib/adapters/ai-provider';
+import { withFactsportEditorialPostgres } from '@/lib/adapters/postgres-client';
+import { fingerprintAiFacts, validateAiEditorialBody } from '@/lib/media/ai-editorial-jobs.mjs';
+import { isEditorialAiAutomationAuthorized } from '../_auth';
+
+export const runtime = 'edge';
+export const dynamic = 'force-dynamic';
+
+type Task = 'editorial-preview' | 'match-analysis' | 'results-roundup';
+type MatchFact = {
+  id: string; league: string; home_team: string; away_team: string;
+  match_date: string; status: string; home_score: number | null; away_score: number | null;
+  venue: string | null; stage: string | null; match_group: string | null;
+  source: string; source_updated_at: string | null; final_result_provider: string | null;
+  final_result_verified_at: string | null; version: number;
+  stats: Record<string, unknown>; match_events: unknown[];
+};
+
+const TASK_DAILY_LIMIT: Record<Task, number> = {
+  'editorial-preview': 6,
+  'match-analysis': 4,
+  'results-roundup': 1,
+};
+
+function safeCode(error: unknown): string {
+  const raw = error instanceof Error ? error.message : '';
+  return /^[a-zA-Z0-9_.-]{1,100}$/.test(raw) ? raw : 'editorial_ai_job_failed';
+}
+
+function jsonObject(value: unknown): Record<string, unknown> {
+  if (value && typeof value === 'object' && !Array.isArray(value)) return value as Record<string, unknown>;
+  if (typeof value === 'string') {
+    try {
+      const parsed = JSON.parse(value);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) return parsed as Record<string, unknown>;
+    } catch { /* return empty object */ }
+  }
+  return {};
+}
+
+function jsonArray(value: unknown): unknown[] {
+  if (Array.isArray(value)) return value.slice(0, 40);
+  if (typeof value === 'string') {
+    try { const parsed = JSON.parse(value); return Array.isArray(parsed) ? parsed.slice(0, 40) : []; }
+    catch { return []; }
+  }
+  return [];
+}
+
+function projectMatch(row: Record<string, unknown>): MatchFact {
+  const source = typeof row.source === 'string' ? row.source : 'unknown';
+  return {
+    id: String(row.id), league: String(row.league), home_team: String(row.home_team), away_team: String(row.away_team),
+    match_date: new Date(String(row.match_date)).toISOString(), status: String(row.status),
+    home_score: Number.isInteger(row.home_score) ? Number(row.home_score) : null,
+    away_score: Number.isInteger(row.away_score) ? Number(row.away_score) : null,
+    venue: typeof row.venue === 'string' ? row.venue.slice(0, 180) : null,
+    stage: typeof row.stage === 'string' ? row.stage.slice(0, 100) : null,
+    match_group: typeof row.match_group === 'string' ? row.match_group.slice(0, 100) : null,
+    source, source_updated_at: row.source_updated_at ? new Date(String(row.source_updated_at)).toISOString() : null,
+    final_result_provider: typeof row.final_result_provider === 'string' ? row.final_result_provider : null,
+    final_result_verified_at: row.final_result_verified_at ? new Date(String(row.final_result_verified_at)).toISOString() : null,
+    version: Number(row.version) || 0, stats: jsonObject(row.stats), match_events: jsonArray(row.match_events),
+  };
+}
+
+async function findFacts(task: Task, includeClaimed = false): Promise<{ subjectKey: string; facts: MatchFact[] } | null> {
+  return withFactsportEditorialPostgres(async sql => {
+    if (task === 'editorial-preview') {
+      const rows = await sql`
+        SELECT m.id::text AS id, m.league, m.home_team, m.away_team, m.match_date, m.status,
+          m.home_score, m.away_score, m.venue, m.stage, m.match_group, m.source,
+          m.source_updated_at, m.version, m.stats, m.match_events,
+          m.final_result_provider, m.final_result_verified_at
+        FROM public.matches m
+        WHERE m.status IN ('SCHEDULED','TIMED')
+          AND m.match_date >= now() + interval '2 hours'
+          AND m.match_date <= now() + interval '48 hours'
+          AND m.source_updated_at >= now() - interval '24 hours'
+          AND (m.api_id IS NOT NULL OR m.espn_id IS NOT NULL)
+          AND (${includeClaimed} OR NOT EXISTS (
+            SELECT 1 FROM public.media_ai_generation_runs r
+            WHERE r.task='editorial-preview' AND r.subject_key=m.id::text
+          ))
+        ORDER BY m.match_date ASC, m.id ASC
+        LIMIT 1
+      `;
+      return rows.length ? { subjectKey: String(rows[0].id), facts: [projectMatch(rows[0] as Record<string, unknown>)] } : null;
+    }
+
+    if (task === 'match-analysis') {
+      const rows = await sql`
+        SELECT m.id::text AS id, m.league, m.home_team, m.away_team, m.match_date, m.status,
+          m.home_score, m.away_score, m.venue, m.stage, m.match_group, m.source,
+          m.source_updated_at, m.version, m.stats, m.match_events,
+          m.final_result_provider, m.final_result_verified_at
+        FROM public.matches m
+        WHERE m.status IN ('FT','FINISHED','AET','PEN','AWARDED')
+          AND m.final_result_provider IN ('espn','football-data')
+          AND m.final_result_verified_at >= now() - interval '24 hours'
+          AND m.home_score IS NOT NULL AND m.away_score IS NOT NULL
+          AND (
+            (jsonb_typeof(m.stats) = 'object' AND m.stats <> '{}'::jsonb)
+            OR jsonb_array_length(CASE WHEN jsonb_typeof(m.match_events) = 'array'
+              THEN m.match_events ELSE '[]'::jsonb END) > 0
+          )
+          AND (${includeClaimed} OR NOT EXISTS (
+            SELECT 1 FROM public.media_ai_generation_runs r
+            WHERE r.task='match-analysis' AND r.subject_key=m.id::text
+          ))
+        ORDER BY m.final_result_verified_at DESC, m.id ASC
+        LIMIT 1
+      `;
+      return rows.length ? { subjectKey: String(rows[0].id), facts: [projectMatch(rows[0] as Record<string, unknown>)] } : null;
+    }
+
+    const rows = await sql`
+      SELECT m.id::text AS id, m.league, m.home_team, m.away_team, m.match_date, m.status,
+        m.home_score, m.away_score, m.venue, m.stage, m.match_group, m.source,
+        m.source_updated_at, m.version, m.stats, m.match_events,
+        m.final_result_provider, m.final_result_verified_at
+      FROM public.matches m
+      WHERE m.status IN ('FT','FINISHED','AET','PEN','AWARDED')
+        AND m.final_result_provider IN ('espn','football-data')
+        AND m.final_result_verified_at >= now() - interval '24 hours'
+        AND m.home_score IS NOT NULL AND m.away_score IS NOT NULL
+      ORDER BY m.final_result_verified_at DESC, m.league, m.id
+      LIMIT 12
+    `;
+    const facts = rows.map(row => projectMatch(row as Record<string, unknown>));
+    if (!facts.length) return null;
+    const subjectKey = new Date().toISOString().slice(0, 10);
+    if (!includeClaimed) {
+      const prior = await sql`
+        SELECT 1 FROM public.media_ai_generation_runs
+        WHERE task='results-roundup' AND subject_key=${subjectKey} LIMIT 1
+      `;
+      if (prior.length) return null;
+    }
+    return { subjectKey, facts };
+  });
+}
+
+function taskTitle(task: Task, facts: MatchFact[], subjectKey: string): { title: string; slug: string; excerpt: string; tags: string[] } {
+  if (task === 'results-roundup') return {
+    title: `Verified football results: ${subjectKey}`,
+    slug: `ai-results-roundup-${subjectKey}`,
+    excerpt: `A roundup of match results verified in Factsport records on ${subjectKey}.`,
+    tags: ['Results', 'Football'],
+  };
+  const fact = facts[0];
+  const id = fact.id.replaceAll('-', '').slice(0, 20);
+  if (task === 'match-analysis') return {
+    title: `${fact.home_team} ${fact.home_score}–${fact.away_score} ${fact.away_team}: match analysis`,
+    slug: `ai-match-analysis-${id}`,
+    excerpt: `A review draft based on the verified result and recorded match events and statistics.`,
+    tags: ['Match analysis', fact.league],
+  };
+  return {
+    title: `${fact.home_team} vs ${fact.away_team}: match preview`,
+    slug: `ai-match-preview-${id}`,
+    excerpt: `A preview draft based on the current Factsport fixture record.`,
+    tags: ['Match preview', fact.league],
+  };
+}
+
+const outputContract = `Return only a JSON object with exactly these keys: bodyMarkdown and claimEvidence. bodyMarkdown must contain 2 to 12 short paragraphs separated by one blank line, with one factual sentence per paragraph. claimEvidence must be an array with exactly one object per paragraph; each object has exactly text (the exact paragraph) and sourceIds (one or more IDs from the supplied sourceIds). Attach evidence to every paragraph. Do not add unsupported claims, predictions, quotes, injuries, team form, lineups, venue facts or context. Use only facts supplied. Keep copy natural, concise and written like a football desk editor. Never mention AI or use canned assistant phrases. No markdown headings, links, HTML or lists. If the supplied facts cannot support at least two useful factual sentences, do not generate content.`;
+
+export async function POST(request: Request) {
+  if (!(await isEditorialAiAutomationAuthorized(request))) {
+    return NextResponse.json({ error: 'Not found' }, { status: 404, headers: { 'Cache-Control': 'private, no-store' } });
+  }
+  let input: { task?: unknown; dryRun?: unknown };
+  try {
+    const text = await request.text();
+    if (text.length > 2048) return NextResponse.json({ error: 'Request too large.' }, { status: 413 });
+    input = JSON.parse(text);
+  } catch { return NextResponse.json({ error: 'Invalid request.' }, { status: 400 }); }
+  const tasks: Task[] = ['editorial-preview', 'match-analysis', 'results-roundup'];
+  if (!tasks.includes(input?.task as Task)) return NextResponse.json({ error: 'Unsupported task.' }, { status: 400 });
+  const task = input.task as Task;
+  const dryRun = input.dryRun !== false;
+
+  try {
+    const candidate = await findFacts(task);
+    if (!candidate) return NextResponse.json({ ok: true, dryRun, status: 'no_candidate' }, { headers: { 'Cache-Control': 'private, no-store' } });
+    const sourceIds = candidate.facts.map(fact => fact.id);
+    const sourceFingerprint = await fingerprintAiFacts(candidate.facts);
+    const runKey = `media-ai:${task}:${candidate.subjectKey}`;
+    if (dryRun) return NextResponse.json({
+      ok: true, dryRun: true, task, subjectKey: candidate.subjectKey,
+      sourceCount: sourceIds.length, sourceFingerprint,
+    }, { headers: { 'Cache-Control': 'private, no-store' } });
+
+    const selected = await createConfiguredAiProvider();
+    const claim = await withFactsportEditorialPostgres(sql => sql.begin(async tx => {
+      await tx`SELECT pg_advisory_xact_lock(hashtext('factsport-media-ai-daily-budget'))`;
+      const existing = await tx`
+        SELECT status, article_id::text AS article_id, error_code, updated_at
+        FROM public.media_ai_generation_runs WHERE task=${task} AND subject_key=${candidate.subjectKey}
+        FOR UPDATE
+      `;
+      if (existing.length) {
+        const status = String(existing[0].status);
+        if (status === 'generating' && new Date(existing[0].updated_at || 0).valueOf() < Date.now() - 10 * 60 * 1000) {
+          await tx`
+            UPDATE public.media_ai_generation_runs
+            SET status='needs_reconciliation', error_code='generation_lease_requires_review', updated_at=now()
+            WHERE task=${task} AND subject_key=${candidate.subjectKey}
+              AND updated_at < now() - interval '10 minutes'
+          `;
+          return { claimed: false, status: 'needs_reconciliation', articleId: existing[0].article_id };
+        }
+        return { claimed: false, status: existing[0].status, articleId: existing[0].article_id };
+      }
+      const daily = await tx`
+        SELECT count(*)::integer AS count FROM public.media_ai_generation_runs
+        WHERE task=${task} AND created_at >= date_trunc('day', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'
+      `;
+      if (Number(daily[0]?.count || 0) >= TASK_DAILY_LIMIT[task]) return { claimed: false, status: 'daily_limit' };
+      await tx`
+        INSERT INTO public.media_ai_generation_runs
+          (run_key, task, subject_key, source_fingerprint, status, source_snapshot, provider_id)
+        VALUES (
+          ${runKey}, ${task}, ${candidate.subjectKey}, ${sourceFingerprint}, 'generating',
+          ${JSON.stringify({ sourceIds, facts: candidate.facts })}::jsonb, ${selected.id}
+        )
+      `;
+      return { claimed: true, status: 'generating' };
+    }));
+    if (!claim.claimed) return NextResponse.json({
+      ok: true, dryRun: false, task, status: claim.status,
+      articleId: claim.articleId || undefined,
+    }, { headers: { 'Cache-Control': 'private, no-store' } });
+
+    try {
+      const generated = await selected.provider.generateDraft({
+        task,
+        promptVersion: 'factsport-media-verified-draft-v2',
+        sourceIds,
+        input: { jobRunKey: runKey, sourceIds, facts: candidate.facts, outputContract },
+      });
+      const validated = validateAiEditorialBody(generated.content, sourceIds);
+      const current = await findFacts(task, true);
+      if (!current || current.subjectKey !== candidate.subjectKey ||
+          await fingerprintAiFacts(current.facts) !== sourceFingerprint) {
+        throw new Error('source_facts_changed_during_generation');
+      }
+      const metadata = taskTitle(task, candidate.facts, candidate.subjectKey);
+      const contentHash = await fingerprintAiFacts({ bodyMarkdown: validated.bodyMarkdown });
+      const created = await withFactsportEditorialPostgres(sql => sql.begin(async tx => {
+        const articles = await tx`
+          INSERT INTO public.editorial_articles (
+            title, slug, excerpt, body_markdown, category, team_1_name, team_2_name, tags,
+            author_display_name, status, review_status, origin, generation_provider, generation_model
+          ) VALUES (
+            ${metadata.title}, ${metadata.slug}, ${metadata.excerpt}, ${validated.bodyMarkdown}, 'Football',
+            ${candidate.facts[0]?.home_team || null}, ${candidate.facts[0]?.away_team || null},
+            ${metadata.tags}, 'FactSport Desk', 'draft', 'pending', 'automated', ${selected.id}, ${generated.modelRef}
+          ) RETURNING id::text AS id
+        `;
+        const articleId = String(articles[0].id);
+        const revisions = await tx`
+          INSERT INTO public.editorial_article_revisions
+            (article_id, revision_number, snapshot, change_note, workflow_status)
+          VALUES (
+            ${articleId}::uuid, 1,
+            ${JSON.stringify({
+              title: metadata.title, slug: metadata.slug, excerpt: metadata.excerpt,
+              body_markdown: validated.bodyMarkdown, category: 'Football',
+              team_1_name: candidate.facts[0]?.home_team || null,
+              team_2_name: candidate.facts[0]?.away_team || null, tags: metadata.tags,
+              seo_title: metadata.title, seo_description: metadata.excerpt,
+              canonical_url: null, author_display_name: 'FactSport Desk',
+              is_headline: false, is_breaking: false,
+            })}::jsonb, 'Automated source-referenced draft; editorial review required.', 'draft'
+          ) RETURNING id::text AS id
+        `;
+        const revisionId = String(revisions[0].id);
+        for (const fact of candidate.facts) {
+          const sourceTitle = `${fact.league}: ${fact.home_team} vs ${fact.away_team}`.slice(0, 300);
+          const attribution = fact.final_result_provider
+            ? `Factsport canonical match record; final result recorded from ${fact.final_result_provider}.`
+            : `Factsport canonical fixture record; last updated ${fact.source_updated_at || 'time unavailable'}.`;
+          await tx`
+            INSERT INTO public.editorial_article_sources
+              (article_id, revision_id, source_title, publisher, canonical_url, attribution_text, accessed_at)
+            VALUES (
+              ${articleId}::uuid, ${revisionId}::uuid, ${sourceTitle}, 'Factsport match data',
+              ${`https://factsport.com/match/${fact.id}`}, ${attribution}, now()
+            )
+          `;
+        }
+        await tx`
+          INSERT INTO public.media_editorial_audit_events (action, article_id, revision_id, details)
+          VALUES (
+            'ai_draft_created', ${articleId}::uuid, ${revisionId}::uuid,
+            ${JSON.stringify({
+              task, runKey, sourceFingerprint, sourceIds, providerId: selected.id,
+              modelRef: generated.modelRef, claimReferencesCovered: true,
+              publicationState: 'unpublished-review-required',
+            })}::jsonb
+          )
+        `;
+        await tx`
+          UPDATE public.media_ai_generation_runs SET
+            status='draft_created', model_ref=${generated.modelRef}, article_id=${articleId}::uuid,
+            revision_id=${revisionId}::uuid, claim_source_refs=${JSON.stringify(validated.claimSourceRefs)}::jsonb,
+            content_sha256=${contentHash}, error_code=NULL, completed_at=now(), updated_at=now()
+          WHERE run_key=${runKey} AND status='generating'
+        `;
+        return { articleId, revisionId };
+      }));
+      return NextResponse.json({ ok: true, dryRun: false, task, status: 'draft_created', ...created }, {
+        headers: { 'Cache-Control': 'private, no-store' },
+      });
+    } catch (error) {
+      const code = safeCode(error);
+      try {
+        await withFactsportEditorialPostgres(sql => sql`
+          UPDATE public.media_ai_generation_runs SET
+            status='needs_reconciliation', error_code=${code}, updated_at=now()
+          WHERE run_key=${runKey} AND status='generating'
+        `);
+      } catch {
+        // Preserve the safe response if PostgreSQL is also unavailable. The
+        // generation row remains leased and will require operator review.
+      }
+      return NextResponse.json({ ok: false, task, status: 'needs_reconciliation', error: code }, {
+        status: 503, headers: { 'Cache-Control': 'private, no-store' },
+      });
+    }
+  } catch (error) {
+    const code = safeCode(error);
+    console.error('Editorial AI job did not start', code);
+    return NextResponse.json({ ok: false, status: 'not_started', error: code }, {
+      status: code === 'factsport_ai_provider_not_configured' ? 424 : 503,
+      headers: { 'Cache-Control': 'private, no-store' },
+    });
+  }
+}

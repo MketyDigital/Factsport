@@ -99,6 +99,7 @@ jobs:
           ENTRA_EXTERNAL_REDIRECT_URI: ${{ secrets.ENTRA_EXTERNAL_REDIRECT_URI }}
           FACTSPORT_AUTH_SESSION_SECRET: ${{ secrets.FACTSPORT_AUTH_SESSION_SECRET }}
           FACTSPORT_AI_CREDENTIALS_MASTER_KEY: ${{ secrets.FACTSPORT_AI_CREDENTIALS_MASTER_KEY }}
+          FACTSPORT_MEDIA_AI_AUTOMATION_TOKEN: ${{ secrets.FACTSPORT_MEDIA_AI_AUTOMATION_TOKEN }}
         run: |
           set -euo pipefail
           umask 077
@@ -173,6 +174,20 @@ jobs:
             echo "AI credential encryption master secret included; provider API keys remain admin-managed in Factsport."
           else
             echo "AI credential encryption master secret is not configured; admin key storage remains unavailable."
+          fi
+          if [ -n "$FACTSPORT_MEDIA_AI_AUTOMATION_TOKEN" ]; then
+            if [ "${#FACTSPORT_MEDIA_AI_AUTOMATION_TOKEN}" -lt 32 ] || [ "${#FACTSPORT_MEDIA_AI_AUTOMATION_TOKEN}" -gt 4096 ]; then
+              echo "::error::FACTSPORT_MEDIA_AI_AUTOMATION_TOKEN must contain 32 to 4096 characters."
+              exit 1
+            fi
+            echo "::add-mask::$FACTSPORT_MEDIA_AI_AUTOMATION_TOKEN"
+            jq --arg token "$FACTSPORT_MEDIA_AI_AUTOMATION_TOKEN" \
+              '. + {FACTSPORT_MEDIA_AI_AUTOMATION_TOKEN:$token,FACTSPORT_MEDIA_AI_AUTOMATION_READY:"true"}' \
+              /tmp/factsport-staging-secrets.json > /tmp/factsport-staging-secrets.next.json
+            mv /tmp/factsport-staging-secrets.next.json /tmp/factsport-staging-secrets.json
+            echo "Protected AI draft endpoint is enabled; the Azure workflow remains independently disabled by default."
+          else
+            echo "AI draft endpoint remains disabled; FACTSPORT_MEDIA_AI_AUTOMATION_TOKEN is not configured."
           fi
           chmod 600 /tmp/factsport-staging-secrets.json
           npx --no-install cf deploy --mode production --secrets-file /tmp/factsport-staging-secrets.json

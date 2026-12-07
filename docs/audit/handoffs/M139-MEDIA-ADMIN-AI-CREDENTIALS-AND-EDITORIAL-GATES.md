@@ -2,7 +2,7 @@
 
 Date: 2026-12-06  
 Branch: `refactor/factsport-v2`  
-Status: source implementation pushed and migration 0057 applied in staging; durable master secret, real provider credentials and automated AI job runner are not yet verified.
+Status: encrypted admin credential settings and migration 0057 are in staging. This continuation adds the source-side Logic Apps AI draft runner, disabled-by-default staging workflow template, migration 0058 generation ledger and a manual staging deployment secret hook. The AI scheduler remains disabled; migration 0058, current-head deployment, durable encryption key and real provider access still require verification.
 
 ## User-approved configuration model
 
@@ -18,6 +18,12 @@ Status: source implementation pushed and migration 0057 applied in staging; dura
 - Added `media_admin`-only `/admin/settings/ai` UI/actions, masked last-four display, no key readback, audit receipts, and encrypted key helpers.
 - Added `FACTSPORT_AI_CREDENTIALS_MASTER_KEY` validation to the manual staging app deployment path. The secret must be saved durably in GitHub Actions as a stable 32-byte canonical base64url value before a deployed admin can save provider credentials.
 - Rebuilt the generated ordered migration chain to include migration 0057.
+- Added migration `0058_factsport_media_ai_generation_runs.sql`: private idempotency/reconciliation ledger, narrow canonical match read grants and an audit event for AI-created drafts.
+- Added a token-protected internal generation endpoint for fixture previews, recently verified final-match analysis and verified-results roundups. It selects canonical `matches` rows, checks freshness/verified final state, rechecks the same source fingerprint after generation and writes only `draft` + `pending` editorial records with revision-scoped sources. Daily generation limits and a lease prevent repeated provider spend; ambiguous results require operator reconciliation rather than blind retries.
+- Added paragraph-to-source-ID coverage validation. This proves that each paragraph references one or more supplied match records; it does **not** prove the paragraph is true. Human verification remains mandatory, and drafts cannot be published by this job.
+- Added a 30-minute Azure Logic App template with hidden HTTP inputs/outputs, no HTTP retries and `enabled=false` by default. It calls only the protected staging endpoint. The manual staging Worker deploy can inject a separate automation token from `FACTSPORT_MEDIA_AI_AUTOMATION_TOKEN`; the provider credential remains admin-entered and encrypted in the database.
+- The checked-in migration bundle contains 59 ordered migrations (0000–0058). Focused automation/validator tests pass 6/6, the full engine suite passes 375/375, TypeScript typecheck passes, `npm run build:vinext` passes, JSON parsing and `git diff --check` pass. Vinext reports existing lucide-react optimization and sourcemap warnings, plus a large client chunk.
+- Staging has not applied migration 0058 or run this AI scheduler.
 - Replaced the no-photo logo-only news fallback with an original CSS-based 2.5D editorial match illustration. A rights-cleared photo still takes priority. This is frontend fallback art, not a generated per-article image service.
 - The current manual Newsroom suggestion remains a saved-draft editor assist. It does not save, approve, publish or claim that its output has been independently verified.
 
@@ -25,10 +31,11 @@ Status: source implementation pushed and migration 0057 applied in staging; dura
 
 1. Apply migration 0057 in staging and provision the durable encryption secret. Do not put a provider API key in the deployment workflow.
 2. Have an authorized `media_admin` enter one least-privilege Enterprise or Assist key, then verify provider identity/model access, cost limits, idempotency behavior and sanitized errors using a non-public staging draft.
-3. Build the scheduled Logic Apps-to-Factsport job path for sourced news drafts, previews, match analysis and results roundups. Input must come from canonical Factsport snapshots with stable source IDs and freshness boundaries; writes must be idempotent and unpublished.
-4. Add deterministic claim-level validation against the supplied match/competition/source facts, plus stale, contradictory, incomplete and unsupported-claim rejection. A human editor must still check the draft; zero-error or fully human-authored language cannot be promised.
-5. Persist the provider/model/job/source references and review-required status. Never auto-publish, auto-post socially, or fabricate quotes, match facts, results or imagery.
-6. Generate original editorial visuals from approved templates or a rights-cleared image generation provider; keep team crests secondary and preserve per-article artwork review/rights metadata.
+3. Apply migration 0058 and deploy the current staging Worker with an independently generated 32+ character automation token; configure the same token as an Azure secure parameter. Keep the Logic App disabled until the protected dry-run, provider and DB preflight succeed.
+4. Configure one provider in `/admin/settings/ai`, verify its account/model scope and cost/budget controls using a non-public staging request, then exercise dry-run and one real draft. Neither account entitlements nor model accuracy can be verified from repository code.
+5. Extend claim validation if release requires semantic checking; current code only enforces paragraph/source-ID coverage and canonical source-fingerprint freshness. Human editor verification remains mandatory; zero-error or fully human-authored language cannot be promised.
+6. Verify ledger/audit receipts, admin review visibility, rejection behavior, safe manual reconciliation and absence from public read models. Never auto-publish, auto-post socially, or fabricate quotes, match facts, results or imagery.
+7. Generate original editorial visuals from approved templates or a rights-cleared image generation provider; keep team crests secondary and preserve per-article artwork review/rights metadata.
 
 ## Verification performed locally
 
@@ -37,4 +44,5 @@ Status: source implementation pushed and migration 0057 applied in staging; dura
 - Full engine suite passed 369/369; TypeScript typecheck and `npm run build:vinext` both passed. The frontend build reported existing large-chunk and Vite import-optimization warnings.
 - `git diff --check` passed.
 - The pushed exact head `9fb6826e92f2148939fd7cef958a47d325623bb1` passed GitHub isolated verification, disposable PostgreSQL migration verification and native Vinext build. The guarded staging migration applied version 57 (`totalMigrations=58`, `appliedCount=1`) successfully.
+- The current continuation's source checks are complete as listed above; do not treat the draft automation as staging verified until migration 0058 and current-head protected staging complete.
 - No live AI provider key, public publication, production cutover, or AI provider access test has been performed. The AI master secret is optional in the workflow but must be set durably before an admin can save a provider key.
