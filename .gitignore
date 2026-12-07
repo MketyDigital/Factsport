@@ -1,5 +1,6 @@
 # Dependencies
 /node_modules
+/infra/azure/functions/live-poller/node_modules
 /.pnp
 .pnp.js
 

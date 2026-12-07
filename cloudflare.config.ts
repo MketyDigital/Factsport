@@ -38,6 +38,12 @@ const factsportWorker = defineWorker(async () => {
       }),
       FACTSPORT_ENVIRONMENT: bindings.text("staging"),
       FACTSPORT_LIVE_FANOUT_BACKEND: bindings.text("websocket"),
+      // Azure polls ESPN for active match rooms and posts only changed data
+      // plus a short health heartbeat. Keep the path disabled until the
+      // consolidated Media staging run configures both URL and secret.
+      FACTSPORT_LIVE_AZURE_PRIMARY: bindings.text(process.env.FACTSPORT_LIVE_AZURE_PRIMARY || "false"),
+      FACTSPORT_LIVE_POLL_ROOM_URL: bindings.text(process.env.FACTSPORT_LIVE_POLL_ROOM_URL || ""),
+      FACTSPORT_LIVE_SYNC_TOKEN: bindings.secret(),
       FACTSPORT_LIVE_MATCH_ROOMS: bindings.durableObject({
         worker: factsportWorkerName,
         exportName: "LiveMatchFanout",

@@ -13,17 +13,41 @@ import {
 
 const ROOM_MATCH_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const ESPN_ID = /^[a-zA-Z0-9_-]{1,32}$/;
+const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const MAX_SUMMARY_BYTES = 1_250_000;
 const POLL_INTERVAL_MS = 3_000;
+const AZURE_INITIAL_GRACE_MS = 5_000;
+// A one-minute Azure baseline keeps room-level Durable Object request volume
+// small; ESPN changes are still forwarded as soon as the 3-second poll sees them.
+const AZURE_STALE_AFTER_MS = 90_000;
+const AZURE_ACTIVATION_RETRY_MS = 30_000;
 
 /** One SQLite-backed room per canonical match. It reads ESPN; it never writes match data. */
 export class LiveMatchFanout {
-  constructor(state) {
+  constructor(state, env = {}) {
     this.state = state;
+    this.env = env || {};
+  }
+
+  azurePrimaryEnabled() {
+    return this.env.FACTSPORT_LIVE_AZURE_PRIMARY === 'true' && this.azurePollerConfigured();
+  }
+
+  azurePollerConfigured() {
+    const url = String(this.env.FACTSPORT_LIVE_POLL_ROOM_URL || '');
+    const token = String(this.env.FACTSPORT_LIVE_SYNC_TOKEN || '');
+    return url.startsWith('https://') && token.length >= 32;
+  }
+
+  defer(promise) {
+    if (typeof this.state.waitUntil === 'function') this.state.waitUntil(promise);
+    else promise.catch(() => {});
   }
 
   async fetch(request) {
     const url = new URL(request.url);
+    if (url.pathname === '/ingest' && request.method === 'POST') return this.ingestAzureSnapshot(request);
+
     const requestedProtocols = (request.headers.get('sec-websocket-protocol') || '').split(',').map(value => value.trim());
     const roomIdentity = parseLiveScoreRoomProtocol(requestedProtocols.find(value => value.startsWith('factsport.match.')));
     const origin = request.headers.get('origin');
@@ -39,6 +63,7 @@ export class LiveMatchFanout {
       });
     }
 
+    const socketsBeforeJoin = this.state.getWebSockets().length;
     const pair = new WebSocketPair();
     const client = pair[0];
     const server = pair[1];
@@ -49,6 +74,7 @@ export class LiveMatchFanout {
     const attachment = { ...roomIdentity, needsFreshSnapshot: !isFresh };
     this.state.acceptWebSocket(server, [roomIdentity.mode]);
     server.serializeAttachment(attachment);
+    if (socketsBeforeJoin === 0) await this.state.storage.put('roomIdentity', roomIdentity);
 
     if (saved?.frame) {
       const frame = {
@@ -61,10 +87,17 @@ export class LiveMatchFanout {
       this.send(server, roomIdentity.mode === 'full' ? frame : createLiveScorePulse(frame));
     }
 
-    // Set the alarm before returning the handshake. Concurrent connections to
-    // this room then join the same scheduled poll instead of starting their own.
+    if (socketsBeforeJoin === 0 && this.azurePrimaryEnabled()) {
+      this.defer(this.announceAzureRoom('activate', roomIdentity));
+    }
+
+    // Azure normally delivers snapshots and liveness pings. If it does not
+    // activate or send a first snapshot, the room starts ESPN fallback after a
+    // short grace period. With Azure disabled, preserve the direct path.
     const currentAlarm = await this.state.storage.getAlarm();
-    if (!currentAlarm) await this.state.storage.setAlarm(Date.now() + 50);
+    if (!currentAlarm) {
+      await this.state.storage.setAlarm(Date.now() + (this.azurePrimaryEnabled() ? AZURE_INITIAL_GRACE_MS : 50));
+    }
 
     return new Response(null, {
       status: 101,
@@ -73,10 +106,130 @@ export class LiveMatchFanout {
     });
   }
 
+  async announceAzureRoom(action, identity, existingLeaseId = '') {
+    if (!this.azurePollerConfigured() || (action === 'activate' && !this.azurePrimaryEnabled())) return false;
+    let leaseId = existingLeaseId;
+    if (action === 'activate') {
+      leaseId = leaseId || crypto.randomUUID();
+      await this.state.storage.put('azureLeaseId', leaseId);
+      await this.state.storage.put('azurePollerActive', false);
+    } else if (!leaseId) {
+      leaseId = await this.state.storage.get('azureLeaseId');
+    }
+    if (!leaseId || !UUID_V4.test(String(leaseId))) return false;
+
+    try {
+      const response = await fetch(this.env.FACTSPORT_LIVE_POLL_ROOM_URL, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${this.env.FACTSPORT_LIVE_SYNC_TOKEN}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ action, ...identity, leaseId }),
+        signal: AbortSignal.timeout(2_000),
+        cache: 'no-store',
+      });
+      if (!response.ok) throw new Error(`azure_room_http_${response.status}`);
+
+      const currentLease = await this.state.storage.get('azureLeaseId');
+      if (action === 'activate' && currentLease === leaseId && this.state.getWebSockets().length > 0) {
+        await this.state.storage.put('azurePollerActive', true);
+        const lastSeen = Number(await this.state.storage.get('azureLastSeenAt') || 0);
+        const grace = lastSeen && Date.now() - lastSeen < AZURE_STALE_AFTER_MS
+          ? AZURE_STALE_AFTER_MS
+          : AZURE_INITIAL_GRACE_MS;
+        await this.state.storage.setAlarm(Date.now() + grace);
+      } else if (action === 'activate' && currentLease === leaseId) {
+        this.defer(this.announceAzureRoom('deactivate', identity, leaseId));
+      } else if (action === 'deactivate' && currentLease === leaseId) {
+        await this.clearAzureRoomState();
+      }
+      return true;
+    } catch {
+      if (action === 'activate' && await this.state.storage.get('azureLeaseId') === leaseId) {
+        await this.state.storage.put('azurePollerActive', false);
+        await this.state.storage.put('azureActivationRetryAt', Date.now() + AZURE_ACTIVATION_RETRY_MS);
+      }
+      return false;
+    }
+  }
+
+  async clearAzureRoomState() {
+    await this.state.storage.delete('azureLeaseId');
+    await this.state.storage.delete('azurePollerActive');
+    await this.state.storage.delete('azureActivationRetryAt');
+    await this.state.storage.delete('azureLastSeenAt');
+  }
+
+  async endAzureRoom(identity) {
+    const leaseId = await this.state.storage.get('azureLeaseId');
+    if (!leaseId || !this.azurePollerConfigured()) return;
+    await this.announceAzureRoom('deactivate', identity, leaseId);
+  }
+
+  async ingestAzureSnapshot(request) {
+    if (!this.azurePollerConfigured()) return new Response('Not found.', { status: 404, headers: { 'Cache-Control': 'no-store' } });
+    if (!this.azurePrimaryEnabled()) return new Response('Room polling is disabled.', { status: 410, headers: { 'Cache-Control': 'no-store' } });
+    const declaredLength = Number(request.headers.get('content-length') || 0);
+    if (declaredLength > MAX_SUMMARY_BYTES + 20_000) return new Response('Invalid update.', { status: 413 });
+
+    let payload;
+    try {
+      const raw = await request.text();
+      if (new TextEncoder().encode(raw).byteLength > MAX_SUMMARY_BYTES + 20_000) return new Response('Invalid update.', { status: 413 });
+      payload = JSON.parse(raw);
+    } catch {
+      return new Response('Invalid update.', { status: 400 });
+    }
+
+    const matchId = String(payload?.matchId || '');
+    const espnId = String(payload?.espnId || '');
+    const leaseId = String(payload?.leaseId || '');
+    const observedAtValue = Date.parse(String(payload?.observedAt || ''));
+    if (!ROOM_MATCH_ID.test(matchId) || !ESPN_ID.test(espnId) || !UUID_V4.test(leaseId) ||
+        !payload?.summary || typeof payload.summary !== 'object' || Array.isArray(payload.summary) ||
+        !Number.isFinite(observedAtValue) || observedAtValue > Date.now() + 5_000 || Date.now() - observedAtValue > 30_000) {
+      return new Response('Invalid update.', { status: 400 });
+    }
+
+    const sockets = this.state.getWebSockets();
+    if (!sockets.length) {
+      await this.state.storage.deleteAlarm();
+      return new Response('Room is inactive.', { status: 410 });
+    }
+    const room = sockets[0].deserializeAttachment();
+    if (room?.matchId !== matchId || room?.espnId !== espnId ||
+        sockets.some(socket => {
+          const attachment = socket.deserializeAttachment();
+          return attachment?.matchId !== matchId || attachment?.espnId !== espnId;
+        })) {
+      return new Response('Room identity mismatch.', { status: 409 });
+    }
+    if (await this.state.storage.get('azureLeaseId') !== leaseId) {
+      return new Response('Room lease expired.', { status: 410 });
+    }
+
+    try {
+      const terminal = await this.processSummary(payload.summary, matchId, espnId, new Date(observedAtValue).toISOString());
+      await this.state.storage.put('azureLastSeenAt', Date.now());
+      await this.state.storage.delete('azureActivationRetryAt');
+      if (await this.state.storage.get('failedPolls')) await this.state.storage.delete('failedPolls');
+      if (terminal) await this.state.storage.deleteAlarm();
+      else await this.state.storage.setAlarm(Date.now() + AZURE_STALE_AFTER_MS);
+      return new Response(null, { status: 204, headers: { 'Cache-Control': 'no-store' } });
+    } catch {
+      return new Response('Live update temporarily unavailable.', { status: 503, headers: { 'Cache-Control': 'no-store' } });
+    }
+  }
+
   async alarm() {
     const sockets = this.state.getWebSockets();
     if (sockets.length === 0) {
       await this.state.storage.deleteAlarm();
+      const identity = await this.state.storage.get('roomIdentity');
+      const leaseId = await this.state.storage.get('azureLeaseId');
+      await this.clearAzureRoomState();
+      if (identity && leaseId) this.defer(this.announceAzureRoom('deactivate', identity, leaseId));
       return;
     }
 
@@ -89,48 +242,31 @@ export class LiveMatchFanout {
       return;
     }
 
+    const now = Date.now();
+    const lastAzureSeenAt = Number(await this.state.storage.get('azureLastSeenAt') || 0);
+    if (this.azurePrimaryEnabled() && lastAzureSeenAt && now - lastAzureSeenAt < AZURE_STALE_AFTER_MS) {
+      await this.state.storage.setAlarm(lastAzureSeenAt + AZURE_STALE_AFTER_MS);
+      return;
+    }
+
+    if (this.azurePrimaryEnabled()) {
+      const retryAt = Number(await this.state.storage.get('azureActivationRetryAt') || 0);
+      if (now >= retryAt) {
+        const leaseId = await this.state.storage.get('azureLeaseId');
+        await this.state.storage.put('azureActivationRetryAt', now + AZURE_ACTIVATION_RETRY_MS);
+        this.defer(this.announceAzureRoom('activate', attachment, leaseId));
+      }
+    }
+
+    // Direct ESPN polling is only the fallback when Azure is disabled or its
+    // most recent update exceeded the watchdog. The room still owns one shared
+    // subscription regardless of the number of connected viewers.
     const startedAt = Date.now();
     try {
-      const response = await fetch(
-        'https://site.api.espn.com/apis/site/v2/sports/soccer/all/summary?event=' + encodeURIComponent(espnId),
-        { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(3_500), cache: 'no-store' },
-      );
-      const declaredLength = Number(response.headers.get('content-length') || 0);
-      if (!response.ok || (declaredLength > MAX_SUMMARY_BYTES)) throw new Error('espn_summary_unavailable');
-      const raw = await response.text();
-      if (raw.length > MAX_SUMMARY_BYTES) throw new Error('espn_summary_too_large');
-
-      const normalized = normalizeLegacyEspnSummary(JSON.parse(raw), espnId);
-      const frame = createLiveScoreFrame(normalized, matchId, espnId);
-      const signature = liveScoreFrameSignature(frame);
-      const scoreSignature = liveScorePulseSignature(frame);
-      const last = await this.state.storage.get('latest');
-      const fullChanged = last?.signature !== signature;
-      const scoreChanged = last?.scoreSignature !== scoreSignature;
-      const heartbeatDue = isLiveScoreHeartbeatDue(last?.frame?.data?.observedAt);
-      const sockets = this.state.getWebSockets();
-      const needsFreshFull = sockets.some(socket => {
-        const attachment = socket.deserializeAttachment();
-        return attachment?.mode === 'full' && attachment.needsFreshSnapshot;
-      });
-      const needsFreshScore = sockets.some(socket => {
-        const attachment = socket.deserializeAttachment();
-        return attachment?.mode === 'score' && attachment.needsFreshSnapshot;
-      });
-      const fullFrame = fullChanged || needsFreshFull || heartbeatDue ? frame : null;
-      const scoreFrame = scoreChanged || needsFreshScore || heartbeatDue ? createLiveScorePulse(frame) : null;
-      // ESPN's clock advances every poll, but sending it to every viewer at
-      // 3s multiplies fan-out work by audience size. Send clock baselines at
-      // at most every 30s; scores/status/stat changes still go out immediately.
-      if (fullChanged || scoreChanged || needsFreshFull || needsFreshScore || heartbeatDue) {
-        await this.state.storage.put('latest', { signature, scoreSignature, frame });
-      }
-      if (fullFrame || scoreFrame) {
-        this.broadcastChanges(fullFrame, scoreFrame);
-      }
+      const summary = await this.fetchEspnSummary(espnId);
+      const terminal = await this.processSummary(summary, matchId, espnId, new Date().toISOString());
       if (await this.state.storage.get('failedPolls')) await this.state.storage.delete('failedPolls');
-
-      if (isTerminalLiveScoreStatus(normalized.status)) {
+      if (terminal) {
         await this.state.storage.deleteAlarm();
         return;
       }
@@ -149,18 +285,74 @@ export class LiveMatchFanout {
     }
   }
 
+  async fetchEspnSummary(espnId) {
+    const response = await fetch(
+      'https://site.api.espn.com/apis/site/v2/sports/soccer/all/summary?event=' + encodeURIComponent(espnId),
+      { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(3_500), cache: 'no-store' },
+    );
+    const declaredLength = Number(response.headers.get('content-length') || 0);
+    if (!response.ok || declaredLength > MAX_SUMMARY_BYTES) throw new Error('espn_summary_unavailable');
+    const raw = await response.text();
+    if (new TextEncoder().encode(raw).byteLength > MAX_SUMMARY_BYTES) throw new Error('espn_summary_too_large');
+    return JSON.parse(raw);
+  }
+
+  async processSummary(summary, matchId, espnId, observedAt) {
+    const normalized = normalizeLegacyEspnSummary(summary, espnId);
+    const frame = createLiveScoreFrame(normalized, matchId, espnId, observedAt);
+    const signature = liveScoreFrameSignature(frame);
+    const scoreSignature = liveScorePulseSignature(frame);
+    const last = await this.state.storage.get('latest');
+    const fullChanged = last?.signature !== signature;
+    const scoreChanged = last?.scoreSignature !== scoreSignature;
+    const heartbeatDue = isLiveScoreHeartbeatDue(last?.frame?.data?.observedAt);
+    const sockets = this.state.getWebSockets();
+    const needsFreshFull = sockets.some(socket => {
+      const attachment = socket.deserializeAttachment();
+      return attachment?.mode === 'full' && attachment.needsFreshSnapshot;
+    });
+    const needsFreshScore = sockets.some(socket => {
+      const attachment = socket.deserializeAttachment();
+      return attachment?.mode === 'score' && attachment.needsFreshSnapshot;
+    });
+    const fullFrame = fullChanged || needsFreshFull || heartbeatDue ? frame : null;
+    const scoreFrame = scoreChanged || needsFreshScore || heartbeatDue ? createLiveScorePulse(frame) : null;
+    // Clocks are interpolated in the browser. During direct fallback, persist
+    // and fan out a baseline at most every 30s; Azure's healthy path sends one
+    // baseline per minute. Match facts and events still publish on change.
+    if (fullChanged || scoreChanged || needsFreshFull || needsFreshScore || heartbeatDue) {
+      await this.state.storage.put('latest', { signature, scoreSignature, frame });
+    }
+    if (fullFrame || scoreFrame) this.broadcastChanges(fullFrame, scoreFrame);
+    return isTerminalLiveScoreStatus(normalized.status);
+  }
+
   webSocketMessage(_socket, _message) {
     // The live feed is server-to-client only; ignore viewer messages.
   }
 
   async webSocketClose(socket, code, reason) {
+    const identity = socket.deserializeAttachment();
     try { socket.close(code, reason); } catch { /* already closed */ }
-    if (this.state.getWebSockets().length === 0) await this.state.storage.deleteAlarm();
+    if (this.state.getWebSockets().length === 0) {
+      await this.state.storage.deleteAlarm();
+      await this.state.storage.delete('azureLastSeenAt');
+      await this.state.storage.delete('azurePollerActive');
+      await this.state.storage.delete('azureActivationRetryAt');
+      if (identity) this.defer(this.endAzureRoom(identity));
+    }
   }
 
   async webSocketError(socket) {
+    const identity = socket.deserializeAttachment();
     try { socket.close(1011, 'Live connection error'); } catch { /* already closed */ }
-    if (this.state.getWebSockets().length === 0) await this.state.storage.deleteAlarm();
+    if (this.state.getWebSockets().length === 0) {
+      await this.state.storage.deleteAlarm();
+      await this.state.storage.delete('azureLastSeenAt');
+      await this.state.storage.delete('azurePollerActive');
+      await this.state.storage.delete('azureActivationRetryAt');
+      if (identity) this.defer(this.endAzureRoom(identity));
+    }
   }
 
   send(socket, value) {

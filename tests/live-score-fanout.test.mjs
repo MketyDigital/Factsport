@@ -245,6 +245,75 @@ test('provider reads scale with unique active matches, not with viewers', async 
   }
 });
 
+test('healthy Azure updates avoid DO ESPN polls and a stale Azure feed activates direct fallback', async () => {
+  const matchId = '11111111-1111-4111-8111-111111111111';
+  const leaseId = '22222222-2222-4222-8222-222222222222';
+  const values = new Map([
+    ['azureLeaseId', leaseId],
+    ['azurePollerActive', true],
+  ]);
+  let scheduledAlarm = null;
+  const storage = {
+    get: async key => values.get(key),
+    put: async (key, value) => values.set(key, value),
+    delete: async key => values.delete(key),
+    getAlarm: async () => scheduledAlarm,
+    setAlarm: async value => { scheduledAlarm = value; },
+    deleteAlarm: async () => { scheduledAlarm = null; },
+  };
+  const socket = {
+    readyState: 1,
+    frames: [],
+    deserializeAttachment: () => ({ matchId, espnId: 'espn-1', mode: 'score', needsFreshSnapshot: false }),
+    serializeAttachment() {},
+    send(frame) { this.frames.push(JSON.parse(frame)); },
+    close() {},
+  };
+  const state = { storage, getWebSockets: () => [socket] };
+  const room = new LiveMatchFanout(state, {
+    FACTSPORT_LIVE_AZURE_PRIMARY: 'true',
+    FACTSPORT_LIVE_POLL_ROOM_URL: 'https://function.example/api/media/live-room',
+    FACTSPORT_LIVE_SYNC_TOKEN: 'x'.repeat(64),
+  });
+  const summary = {
+    header: { competitions: [{
+      competitors: [
+        { homeAway: 'home', score: '1', team: { id: 'home', displayName: 'Home' } },
+        { homeAway: 'away', score: '0', team: { id: 'away', displayName: 'Away' } },
+      ],
+      status: { type: { state: 'in', description: 'In Progress' }, displayClock: "37'" },
+    }] },
+    commentary: [],
+  };
+  const observedAt = new Date().toISOString();
+  const originalFetch = globalThis.fetch;
+  let providerReads = 0;
+  globalThis.fetch = async input => {
+    if (String(input).startsWith('https://function.example/')) return new Response(null, { status: 204 });
+    providerReads++;
+    return new Response(JSON.stringify(summary), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  };
+
+  try {
+    const ingested = await room.ingestAzureSnapshot(new Request('https://room.internal/ingest', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ matchId, espnId: 'espn-1', leaseId, observedAt, summary }),
+    }));
+    assert.equal(ingested.status, 204);
+    assert.equal(socket.frames.length, 1);
+
+    await room.alarm();
+    assert.equal(providerReads, 0, 'a healthy Azure heartbeat keeps ESPN polling off the DO');
+
+    values.set('azureLastSeenAt', Date.now() - 91_000);
+    await room.alarm();
+    assert.equal(providerReads, 1, 'the DO resumes direct ESPN polling after the Azure watchdog expires');
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
 test('Cloudflare deploy config creates one SQLite room class and the browser does not poll every 3 seconds', () => {
   const config = read('cloudflare.config.ts');
   const entry = read('worker/index.ts');
