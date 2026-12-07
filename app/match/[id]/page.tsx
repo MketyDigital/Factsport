@@ -286,6 +286,7 @@ export default async function MatchDetailsPage({ params, searchParams }: Props) 
       id: dbData.id,
       api_id: dbData.api_id,
       espn_id: dbData.espn_id,
+      source: dbData.source,
       league: dbData.league,
       home_team: dbData.home_team,
       away_team: dbData.away_team,
@@ -397,7 +398,7 @@ export default async function MatchDetailsPage({ params, searchParams }: Props) 
 
       <GoalRushTicker allMatches={tickerMatches || []} currentMatchId={dbData.id} />
 
-      <MatchLiveProvider matchId={dbData.id} espnId={dbData.espn_id} initialData={data}>
+      <MatchLiveProvider matchId={dbData.id} espnId={dbData.espn_id} source={dbData.source} initialData={data}>
           {!hasWidget ? (
               <div className="w-full">
                   <div className="bg-[#0a1428]">

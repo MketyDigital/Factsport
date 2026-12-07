@@ -24,7 +24,7 @@ export async function GET(request: Request) {
   }
 
   try {
-    const matches = await listPostgresLeagueMatches(league, 500);
+    const matches = await listPostgresLeagueMatches(league, 1000);
     const staging = env.FACTSPORT_ENVIRONMENT === 'staging';
     return NextResponse.json(matches, {
       headers: {

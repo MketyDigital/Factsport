@@ -16,6 +16,7 @@ test('live score projection reads previously-ingested rows without private or pr
   assert.match(projection, /FROM public\.matches/);
   assert.match(projection, /home_score, away_score/);
   assert.match(projection, /source_updated_at/);
+  assert.match(projection, /final_result_provider, final_result_verified_at/);
   assert.match(projection, /LIMIT 1500/);
   assert.doesNotMatch(projection, /INSERT INTO|UPDATE public|DELETE FROM|service_role|premium|predictor|livestream_url/);
 });
@@ -25,6 +26,8 @@ test('live refresh API is backend gated, read only, and has bounded edge cache',
   assert.match(route, /FACTSPORT_MATCHES_BACKEND/);
   assert.match(route, /!== 'postgres'/);
   assert.match(route, /listPostgresLiveScoreSnapshot\(\)/);
+  assert.match(route, /cache\.match\(cacheKey\)/);
+  assert.match(route, /cache\.put\(cacheKey, response\.clone\(\)\)/);
   assert.match(route, /s-maxage=10, stale-while-revalidate=5/);
   assert.match(route, /private, no-store, max-age=0/);
   assert.match(route, /status: 503/);
@@ -33,10 +36,10 @@ test('live refresh API is backend gated, read only, and has bounded edge cache',
 
 test('live client refresh preserves coverage URLs, respects tab visibility and remains local-day correct', () => {
   const client = read('app/components/LiveMediaClient.tsx');
-  assert.match(client, /fetch\('\/api\/media\/live-scores'/);
-  assert.match(client, /setInterval\(\(\) => \{ void refresh\(\); \}, 15000\)/);
+  assert.match(client, /fetchLiveScoreSnapshotDeduplicated\(\)/);
+  assert.match(client, /setInterval\(\(\) => \{ void refresh\(\); \}, 60000\)/);
   assert.match(client, /document\.hidden \|\| inFlight/);
-  assert.match(client, /controller\.abort\(\)/);
+  assert.match(client, /active = false/);
   assert.match(client, /clearInterval\(interval\)/);
   assert.match(client, /document\.removeEventListener\('visibilitychange', refresh\)/);
   assert.match(client, /\{ \.\.\.previous, status: update\.status, home_score: update\.home_score/);
@@ -85,8 +88,10 @@ test('database score snapshots are not the 3-second ESPN frontend or background 
   const originalFrontend = read('docs/audit/handoffs/M20-FAST-EXTERNAL-LIVE-WORKER-AND-FRONTEND-DATA-PATH.md');
   assert.match(originalFrontend, /live-api\.factsport\.com/);
   assert.doesNotMatch(fetcher, /live-api\.factsport\.com/);
-  assert.match(fetcher, /NEXT_PUBLIC_FACTSPORT_FAST_LIVE_BACKEND/);
-  assert.match(provider, /pollInterval = isLive \? 3000 : \(isFinished && hasFastObservation\.current \? null : 60000\)/);
-  assert.match(provider, /if \(espnId\) \{\s*fetchUpdates\(\);/);
+  assert.match(fetcher, /new WebSocket\(/);
+  assert.match(fetcher, /SCORE_SNAPSHOT_CACHE_MS = 8_000/);
+  assert.match(provider, /pollInterval = isLive \|\| finalResultVerified \|\| finalResultCheckWindowComplete \? null : \(isFinished \? 300000 : 60000\)/);
+  assert.match(provider, /if \(isUnlinkedFootballData \|\| \(espnId && !isLive\)\)/);
+  assert.match(provider, /pollInterval = 300000/);
   assert.match(legacyLiveRoute, /legacyRouteDisabled/);
 });

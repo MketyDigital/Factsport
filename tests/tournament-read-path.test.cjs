@@ -23,6 +23,11 @@ test('tournament detail uses the base PostgreSQL match reader when enabled', () 
   assert.ok(detail.includes("FACTSPORT_MATCHES_BACKEND !== 'postgres'"));
   assert.ok(!detail.toLowerCase().includes('supabase'));
   assert.ok(detail.includes('notFound()'));
+  assert.ok(detail.includes('listPostgresLeagueMatches(leagueName, 1000)'));
+  assert.ok(detail.includes('Fixture season'));
+  assert.ok(detail.includes("'Status unconfirmed'"));
+  assert.ok(!detail.includes('Official Tie-Breakers'));
+  assert.ok(!detail.includes('Ongoing'));
   assert.ok(matchesAdapter.includes('export async function listPostgresLeagueMatches'));
 });
 
@@ -36,9 +41,9 @@ test('live standings obtains matches and standings from same-origin APIs without
 
 test('competition endpoints expose bounded, narrow public projections', () => {
   assert.ok(matchesRoute.includes('listPostgresLeagueMatches'));
-  assert.ok(matchesRoute.includes('listPostgresLeagueMatches(league, 500)'));
+  assert.ok(matchesRoute.includes('listPostgresLeagueMatches(league, 1000)'));
   assert.ok(!matchesRoute.toLowerCase().includes('supabase'));
-  assert.ok(matchesAdapter.includes('SELECT id, api_id, home_team'));
+  assert.ok(matchesAdapter.includes('SELECT id, api_id, espn_id, home_team'));
   assert.ok(standingsRoute.includes('listCurrentCompetitionStandings'));
   assert.ok(standingsRoute.includes('listCurrentCompetitionStandings(leagueCode)'));
   assert.ok(!standingsRoute.toLowerCase().includes('supabase'));

@@ -10,9 +10,14 @@ const playback = read('app/api/match/[id]/playback/route.ts');
 const analysis = read('app/api/match/[id]/analysis/route.ts');
 const proCard = read('app/components/ProBettingSlipLock.tsx');
 const mobileHub = read('app/components/MatchMobileHub.tsx');
+const fanChat = read('app/components/FanZoneChat.tsx');
 const matchHeader = read('app/components/MatchHeaderClient.tsx');
 const statTabs = read('app/components/StatsLineupsTabs.tsx');
 const matchesView = read('app/components/MatchesClientView.tsx');
+const matchPhase = read('lib/media/match-phase.ts');
+const matchService = read('app/lib/matchService.ts');
+const liveProvider = read('app/providers/MatchLiveProvider.tsx');
+const liveRoute = read('app/api/media/live/matches/[id]/route.ts');
 
 test('match center scoreboard scales responsively and preserves unknown scores', () => {
   assert.match(matchHeader, /const homeScore = liveData\?\.home_score \?\? dbData\?\.home_score \?\? null/);
@@ -36,6 +41,56 @@ test('match detail tabs expose accessible selection and keyboard navigation', ()
   assert.match(mobileHub, /event\.key === 'Home'/);
   assert.match(mobileHub, /event\.key === 'End'/);
   assert.match(mobileHub, /if \(!isUniversallyFinished\) availableTabs\.push\('table'\)/);
+  assert.match(mobileHub, /isFinishedMatchStatus\(currentStatus\)/);
+  assert.doesNotMatch(mobileHub, /minutesToKick|matchDateMs/);
+});
+
+test('match lifecycle only closes live features for explicit terminal provider statuses', () => {
+  assert.match(matchPhase, /export function isFinishedMatchStatus\(/);
+  assert.match(matchPhase, /'FT'.*'FINISHED'.*'POST'.*'ENDED'/);
+  assert.match(matchPhase, /FINISHED_STATUSES\.has\(status\.trim\(\)\.toUpperCase\(\)\)/);
+  assert.match(fanChat, /const isUniversallyFinished = isFinished;/);
+  assert.doesNotMatch(fanChat, /minutesToKick|matchDateMs/);
+});
+
+test('match-data adapter preserves unknown scores instead of fabricating 0-0', () => {
+  assert.match(matchService, /score: dbData\.home_score \?\? null/);
+  assert.match(matchService, /score: dbData\.away_score \?\? null/);
+  assert.doesNotMatch(matchService, /score: dbData\.(?:home|away)_score \?\? 0/);
+});
+
+test('unlinked Football-data match pages poll PostgreSQL slowly while linked matches use shared ESPN rooms', () => {
+  assert.match(page, /source: dbData\.source/);
+  assert.match(read('lib/adapters/postgres-matches.ts'), /m\.predictor, m\.source, m\.source_updated_at/);
+  assert.match(page, /MatchLiveProvider matchId=\{dbData\.id\} espnId=\{dbData\.espn_id\} source=\{dbData\.source\}/);
+  assert.match(liveProvider, /const isUnlinkedFootballData = !espnId && source === 'football-data'/);
+  assert.match(liveProvider, /const acceptedDatabaseFallback = data\?\.source === 'postgres_snapshot' && \(isUnlinkedFootballData \|\| !isLive\)/);
+  assert.match(liveProvider, /pollInterval = 300000/);
+  assert.match(liveProvider, /pollInterval = isLive \|\| finalResultVerified \|\| finalResultCheckWindowComplete \? null/);
+  assert.match(liveProvider, /subscribeLiveMatch\(matchId, espnId/);
+  assert.match(matchHeader, /Football-data · delayed updates/);
+});
+
+test('matches browser subscribes only visible live fixtures to shared ESPN rooms', () => {
+  assert.match(matchesView, /matchesInView = \(activeTab === 'fixtures' \? teamFixtures : teamResults\)\.slice\(0, visibleCount\)/);
+  assert.match(matchesView, /matchesInView = \(activeTab === 'fixtures' \? fixtures : results\)\.slice\(0, visibleCount\)/);
+  assert.match(matchesView, /getLocalYMD\(m\.match_date\) === selectedDate && !collapsedLeagues\[m\.league\]/);
+  assert.match(matchesView, /const activeMatches = matchesInView\.filter\(m =>/);
+  assert.match(matchesView, /subscribeLiveMatch\(match\.id, match\.espn_id/);
+  assert.match(matchesView, /fetchLiveScoreSnapshotDeduplicated\(\)/);
+  assert.match(matchesView, /setInterval\(\(\) => void refreshStatuses\(\), 60_000\)/);
+  assert.doesNotMatch(matchesView, /useSmartInterval|fetchLiveMatchDeduplicated/);
+  assert.equal((matchesView.match(/<CompactMatchRow[^>]*disablePolling=\{true\}/g) || []).length, 3);
+  assert.doesNotMatch(matchesView, /<CompactMatchRow[^>]*disablePolling=\{false\}/);
+});
+
+test('production live route briefly caches canonical PostgreSQL projections at Cloudflare edge', () => {
+  assert.ok(liveRoute.indexOf('await cacheStore.match(projectionKey)') < liveRoute.indexOf('await getPostgresMatchById(params.id)'));
+  assert.match(liveRoute, /const ttl = linkedToEspn \? 3 : 60/);
+  assert.match(liveRoute, /if \(match && cacheStore\)/);
+  assert.match(liveRoute, /const isStaging = env\.FACTSPORT_ENVIRONMENT === 'staging'/);
+  assert.match(liveRoute, /!isStaging[\s\S]*caches\?\.default/);
+  assert.doesNotMatch(liveRoute.slice(liveRoute.indexOf('const projection ='), liveRoute.indexOf('await cacheStore.put')), /predictor|provider_widget_id|chat_pin/);
 });
 
 test('match stats and lineup tabs expose roving focus, labelled panels and reduced motion', () => {

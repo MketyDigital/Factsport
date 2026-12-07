@@ -1,33 +1,16 @@
 'use client';
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { Trophy } from 'lucide-react';
 import MatchTime from './MatchTime';
 import LiveScoreLabel from './LiveScoreLabel';
-import { useSmartInterval } from '@/app/hooks/useSmartInterval';
-import { fetchLiveMatchDeduplicated } from '@/app/utils/liveFetcher';
+import { subscribeLiveMatch } from '@/app/utils/liveFetcher';
 
 const LIVE_STATUSES = ['LIVE', 'IN_PLAY', 'IN', '1H', '2H', 'HT', 'HALFTIME', 'ET', 'EXTRA TIME', 'P', 'PENALTIES'];
 const FINISHED_STATUSES = ['FT', 'FINISHED', 'POST', 'ENDED', 'FULL TIME', 'AET', 'PEN', 'AWARDED', 'ABD'];
 
 export default function CompactMatchRow({ match: initialMatch, disablePolling = false, showLeague = false }: { match: any, disablePolling?: boolean, showLeague?: boolean }) {
     const [match, setMatch] = useState(initialMatch);
-    const isFetching = useRef(false);
-
-    const fetchUpdates = async () => {
-        if (disablePolling || isFetching.current || !match.espn_id) return;
-        if (FINISHED_STATUSES.includes((match.status || '').toUpperCase())) return;
-
-        isFetching.current = true;
-        try {
-            const data = await fetchLiveMatchDeduplicated(match.espn_id, match.id);
-            if (data && !data.error && data.stale !== true) {
-                setMatch((prev: any) => ({ ...prev, status: data.status, home_score: data.home_score, away_score: data.away_score, displayClock: data.displayClock }));
-            }
-        } catch (e) {} finally {
-            isFetching.current = false;
-        }
-    };
 
     useEffect(() => { setMatch(initialMatch); }, [initialMatch]);
 
@@ -36,7 +19,17 @@ export default function CompactMatchRow({ match: initialMatch, disablePolling = 
     const isFinished = FINISHED_STATUSES.includes(status);
     const isScheduled = !isLive && !isFinished;
 
-    useSmartInterval(fetchUpdates, isLive && !disablePolling ? 10000 : 60000);
+    useEffect(() => {
+        if (disablePolling || !isLive || !match.id || !match.espn_id) return;
+        return subscribeLiveMatch(match.id, match.espn_id, data => {
+            if (!data || data.stale === true) return;
+            setMatch((previous: any) => {
+                if (previous.status === data.status && previous.home_score === data.home_score &&
+                    previous.away_score === data.away_score && previous.displayClock === data.displayClock) return previous;
+                return { ...previous, status: data.status, home_score: data.home_score, away_score: data.away_score, displayClock: data.displayClock };
+            });
+        });
+    }, [disablePolling, isLive, match.id, match.espn_id]);
 
     return (
         // 🟢 THE FIX: Stronger individual background and shadow

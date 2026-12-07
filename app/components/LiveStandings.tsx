@@ -2,6 +2,7 @@
 import { useEffect, useState, Fragment } from 'react';
 import { Trophy, ChevronUp, ChevronDown, Minus, Calendar, MapPin, Activity } from 'lucide-react';
 import Link from 'next/link';
+import { subscribeLiveMatch } from '@/app/utils/liveFetcher';
 
 const LEAGUE_MAP: Record<string, string> = {
     'Premier League': 'PL', 'La Liga': 'PD', 'Bundesliga': 'BL1',
@@ -57,6 +58,28 @@ export default function LiveStandings({ leagueName, homeTeam, awayTeam, homeScor
     const [matches, setMatches] = useState<any[]>([]);
     const [isLoading, setIsLoading] = useState(true);
     const [selectedStage, setSelectedStage] = useState<string>('');
+    const liveRows = matches.filter(m =>
+        m.id && m.espn_id && ['LIVE', 'IN_PLAY', '1H', '2H', 'HT', 'ET', 'P'].includes((m.status || '').toUpperCase()),
+    );
+    const liveRowsKey = liveRows.map(m => `${m.id}:${m.espn_id}`).sort().join('|');
+
+    useEffect(() => {
+        const unsubscribe = liveRows.map(match => subscribeLiveMatch(match.id, match.espn_id, data => {
+            if (!data || data.stale === true) return;
+            setMatches(previous => {
+                let changed = false;
+                const next = previous.map(item => {
+                    if (item.id !== match.id || (item.status === data.status && item.home_score === data.home_score &&
+                        item.away_score === data.away_score)) return item;
+                    changed = true;
+                    return { ...item, status: data.status, home_score: data.home_score, away_score: data.away_score };
+                });
+                return changed ? next : previous;
+            });
+        }));
+        return () => unsubscribe.forEach(stop => stop());
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [liveRowsKey]);
 
     useEffect(() => {
         let isMounted = true;
@@ -112,7 +135,7 @@ export default function LiveStandings({ leagueName, homeTeam, awayTeam, homeScor
         };
 
         void fetchStandingsAndMatches(true);
-        const refresh = setInterval(() => void fetchStandingsAndMatches(false), 15000);
+        const refresh = setInterval(() => void fetchStandingsAndMatches(false), 60000);
         return () => {
             isMounted = false;
             clearInterval(refresh);

@@ -68,11 +68,55 @@ export async function GET(request: Request, { params }: { params: { id: string }
     return NextResponse.json({ error: 'Invalid match identifier.' }, { status: 400, headers: NO_STORE });
   }
 
-  let match: Record<string, any> | null;
-  try {
-    match = await getPostgresMatchById(params.id);
-  } catch {
-    return NextResponse.json({ error: 'Match reader unavailable.' }, { status: 503, headers: NO_STORE });
+  const isStaging = env.FACTSPORT_ENVIRONMENT === 'staging';
+  const cacheStore = !isStaging
+    ? (globalThis as typeof globalThis & { caches?: WorkerCache }).caches?.default
+    : undefined;
+  const projectionUrl = new URL(request.url);
+  projectionUrl.pathname = '/api/cache/match-projection/' + params.id;
+  projectionUrl.search = '';
+  const projectionKey = new Request(projectionUrl.toString(), { method: 'GET' });
+
+  let match: Record<string, any> | null = null;
+  let projectionCacheHit = false;
+  if (cacheStore) {
+    try {
+      const cachedProjection = await cacheStore.match(projectionKey);
+      if (cachedProjection) {
+        match = await cachedProjection.json() as Record<string, any>;
+        projectionCacheHit = true;
+      }
+    } catch {
+      // A cache fault is not a database outage; continue to the canonical reader.
+    }
+  }
+  if (!projectionCacheHit) {
+    try {
+      match = await getPostgresMatchById(params.id);
+    } catch {
+      return NextResponse.json({ error: 'Match reader unavailable.' }, { status: 503, headers: NO_STORE });
+    }
+    if (match && cacheStore) {
+      try {
+        const projection = {
+          id: match.id, espn_id: match.espn_id, status: match.status,
+          home_score: match.home_score, away_score: match.away_score,
+          display_clock: match.display_clock, match_events: match.match_events,
+          stats: match.stats, lineups: match.lineups, venue: match.venue,
+          referees: match.referees, source: match.source,
+          source_updated_at: match.source_updated_at,
+          final_result_provider: match.final_result_provider,
+          final_result_verified_at: match.final_result_verified_at,
+        };
+        const linkedToEspn = typeof match.espn_id === 'string' && ESPN_ID.test(match.espn_id);
+        const ttl = linkedToEspn ? 3 : 60;
+        await cacheStore.put(projectionKey, new Response(JSON.stringify(projection), {
+          headers: { 'Content-Type': 'application/json', 'Cache-Control': `public, max-age=0, s-maxage=${ttl}` },
+        }));
+      } catch {
+        // A cache fault should not block a valid canonical database response.
+      }
+    }
   }
   if (!match) return NextResponse.json({ error: 'Match not found.' }, { status: 404, headers: NO_STORE });
 
@@ -85,17 +129,16 @@ export async function GET(request: Request, { params }: { params: { id: string }
     });
   }
   if (!ESPN_ID.test(espnId)) {
-    return NextResponse.json(lastStoredSnapshot(match, servedAt), { headers: NO_STORE });
+    return NextResponse.json(lastStoredSnapshot(match, servedAt), {
+      headers: { 'Cache-Control': 'public, max-age=0, s-maxage=60, stale-while-revalidate=30' },
+    });
   }
 
-  const isStaging = env.FACTSPORT_ENVIRONMENT === 'staging';
   const cacheKeyUrl = new URL(request.url);
   cacheKeyUrl.pathname = '/api/media/live/matches/' + match.id;
   cacheKeyUrl.search = '?espn=' + encodeURIComponent(espnId);
   const cacheKey = new Request(cacheKeyUrl.toString(), { method: 'GET' });
-  const edgeCache = isStaging
-    ? undefined
-    : (globalThis as typeof globalThis & { caches?: WorkerCache }).caches?.default;
+  const edgeCache = cacheStore;
 
   if (edgeCache) {
     try {

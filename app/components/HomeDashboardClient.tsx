@@ -4,6 +4,7 @@ import Link from "next/link";
 import { ArrowRight, TrendingUp, Calendar, Info, BarChart2 } from "lucide-react";
 import HeroMatchCards from '@/app/components/HeroMatchCards'; 
 import CompactMatchRow from '@/app/components/CompactMatchRow';
+import { fetchLiveScoreSnapshotDeduplicated } from '@/app/utils/liveFetcher';
 
 const LIVE_STATUSES = ['LIVE', 'IN_PLAY', 'IN', '1H', '2H', 'HT', 'HALFTIME', 'ET', 'EXTRA TIME', 'P', 'PENALTIES'];
 const FINISHED_STATUSES = ['FT', 'FINISHED', 'POST', 'ENDED', 'FULL TIME', 'AET', 'PEN', 'AWARDED', 'ABD'];
@@ -140,6 +141,108 @@ export default function HomeDashboardClient({
 
         setLocalData({ heroMatches: computedHero, groupedMatches: grouped, fallbackTriggered });
     }, [globalMatches, featuredMatches, selectedLeague, featuredMatchId]); 
+
+    // One slow canonical-row check for the home page. It detects a kickoff
+    // transition, then the existing live widgets join the shared ESPN room.
+    // The browser never performs a per-fixture or per-viewer ESPN poll here.
+    const statusCheckRows = localData ? [
+        ...localData.heroMatches,
+        ...Object.values(localData.groupedMatches).flat(),
+    ].filter((match: any) => {
+        const status = (match.status || '').toUpperCase();
+        const kickoff = new Date(match.match_date).getTime();
+        return match.id && Number.isFinite(kickoff) &&
+            !LIVE_STATUSES.includes(status) && !FINISHED_STATUSES.includes(status) &&
+            !['POSTPONED', 'CANCELLED', 'CANCELED'].includes(status) &&
+            kickoff >= Date.now() - 3 * 60 * 60 * 1000 &&
+            kickoff <= Date.now() + 48 * 60 * 60 * 1000;
+    }) : [];
+    const statusCheckKey = Array.from(new Map(statusCheckRows.map((match: any) => [
+        String(match.id), `${match.id}:${match.match_date}`,
+    ])).values()).sort().join('|');
+
+    useEffect(() => {
+        if (!statusCheckKey) return;
+        const watchedIds = new Set(statusCheckRows.map((match: any) => String(match.id)));
+        const kickoffs = statusCheckRows.map((match: any) => new Date(match.match_date).getTime());
+        const leadMs = 2 * 60 * 60 * 1000;
+        let interval: number | null = null;
+        let startTimer: number | null = null;
+        let inFlight = false;
+
+        const refresh = async () => {
+            if (document.hidden || inFlight) return;
+            inFlight = true;
+            try {
+                const snapshot = await fetchLiveScoreSnapshotDeduplicated();
+                if (!Array.isArray(snapshot?.matches)) return;
+                const updates = new Map<string, any>(snapshot.matches
+                    .filter((match: any) => match?.id && watchedIds.has(String(match.id)))
+                    .map((match: any) => [String(match.id), match]));
+                setLocalData((previous: any) => {
+                    if (!previous) return previous;
+                    let changed = false;
+                    const merge = (match: any) => {
+                        const update = updates.get(String(match.id));
+                        if (!update || (match.status === update.status && match.home_score === update.home_score &&
+                            match.away_score === update.away_score)) return match;
+                        changed = true;
+                        return { ...match, status: update.status, home_score: update.home_score,
+                            away_score: update.away_score, source_updated_at: update.source_updated_at,
+                            updated_at: update.updated_at };
+                    };
+                    const heroMatches = previous.heroMatches.map(merge);
+                    const groupedMatches = Object.fromEntries(Object.entries(previous.groupedMatches)
+                        .map(([date, matches]: [string, any]) => [date, matches.map(merge)]));
+                    return changed ? { ...previous, heroMatches, groupedMatches } : previous;
+                });
+            } catch {
+                // Keep the last rendered match state and retry at the next minute.
+            } finally {
+                inFlight = false;
+            }
+        };
+
+        const startPolling = () => {
+            if (document.hidden || interval !== null) return;
+            void refresh();
+            interval = window.setInterval(() => void refresh(), 60_000);
+        };
+        const startIfNearKickoff = () => {
+            const now = Date.now();
+            if (kickoffs.some(kickoff => kickoff <= now + leadMs)) {
+                if (startTimer !== null) window.clearTimeout(startTimer);
+                startTimer = null;
+                startPolling();
+            } else if (startTimer === null) {
+                const nextStart = Math.min(...kickoffs) - leadMs;
+                startTimer = window.setTimeout(() => {
+                    startTimer = null;
+                    startPolling();
+                }, Math.max(1_000, nextStart - now));
+            }
+        };
+        startIfNearKickoff();
+
+        const onVisibilityChange = () => {
+            if (document.hidden) {
+                if (interval !== null) window.clearInterval(interval);
+                interval = null;
+                if (startTimer !== null) window.clearTimeout(startTimer);
+                startTimer = null;
+            } else {
+                startIfNearKickoff();
+            }
+        };
+        document.addEventListener('visibilitychange', onVisibilityChange);
+        return () => {
+            if (interval !== null) window.clearInterval(interval);
+            if (startTimer !== null) window.clearTimeout(startTimer);
+            document.removeEventListener('visibilitychange', onVisibilityChange);
+        };
+        // Keyed by the tracked fixture identities, not their live score values.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [statusCheckKey]);
 
     if (!localData) return <div className="w-full h-96 animate-pulse bg-slate-200/50 rounded-2xl max-w-6xl mx-auto mt-8"></div>;
 

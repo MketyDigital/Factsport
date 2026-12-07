@@ -168,7 +168,7 @@ export async function listPostgresLeagueMatches(league: string, limit = 500) {
   if (!league || league.length > 100) throw new Error('Invalid league');
   if (!Number.isInteger(limit) || limit < 1 || limit > 1000) throw new Error('Invalid league match limit');
   return withFactsportPostgres(sql => sql`
-    SELECT id, api_id, home_team, away_team, home_score, away_score,
+    SELECT id, api_id, espn_id, home_team, away_team, home_score, away_score,
            match_date, status, home_logo, away_logo, stage, match_group, venue
     FROM public.matches
     WHERE league = ${league}
@@ -191,7 +191,7 @@ export async function getPostgresMatchById(matchId: string) {
       SELECT m.id, m.api_id, m.espn_id, m.league, m.home_team, m.away_team,
              m.home_score, m.away_score, m.match_date, m.status, m.home_logo, m.away_logo,
              m.venue, m.stage, m.match_group, m.match_events, m.stats, m.lineups,
-             m.h2h, m.referees, m.predictor, m.source_updated_at, m.display_clock,
+             m.h2h, m.referees, m.predictor, m.source, m.source_updated_at, m.display_clock,
              m.provider_widget_id, m.final_result_provider, m.final_result_verified_at,
              mp.pin_text AS chat_pin_text, mp.pin_link AS chat_pin_link
       FROM public.matches m
@@ -228,8 +228,8 @@ export async function getPostgresMatchPlaybackById(matchId: string) {
 
 
 /**
- * Lightweight public live-score snapshot. This reads already-ingested match
- * rows; the independent fast live worker remains the sole update authority.
+ * Lightweight public score/status snapshot. This reads rows maintained by the
+ * independent sports sync; the fast viewer stream is a separate read path.
  * Do not include Prediction, provider secrets, or media playback URLs here.
  */
 export async function listPostgresLiveScoreSnapshot(now = new Date()) {
@@ -238,6 +238,7 @@ export async function listPostgresLiveScoreSnapshot(now = new Date()) {
   return withFactsportPostgres(sql => sql`
     SELECT id, league, home_team, away_team, home_score, away_score,
            match_date, status, home_logo, away_logo, source_updated_at,
+           final_result_provider, final_result_verified_at,
            version, updated_at
     FROM public.matches
     WHERE match_date >= ${from}::timestamptz

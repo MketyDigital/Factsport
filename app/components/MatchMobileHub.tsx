@@ -6,6 +6,7 @@ import StatsLineupsTabs from '@/app/components/StatsLineupsTabs';
 import LiveStandings from '@/app/components/LiveStandings';
 import MOTMVoteWidget from '@/app/components/MOTMVoteWidget'; 
 import { useMatchLive } from '@/app/providers/MatchLiveProvider';
+import { isFinishedMatchStatus } from '@/lib/media/match-phase';
 
 export default function MatchMobileHub({ matchId, espnId, dbData, chatEnabled = false }: any) {
     const [activeTab, setActiveTab] = useState<'chat' | 'stats' | 'table'>('stats');
@@ -13,12 +14,7 @@ export default function MatchMobileHub({ matchId, espnId, dbData, chatEnabled = 
     const tablistId = useId();
 
     const currentStatus = (liveData?.status || dbData?.status || '').toUpperCase();
-    const isFinished = ['FT', 'FINISHED', 'POST', 'ENDED', 'FULL TIME', 'AET', 'PEN', 'AWARDED', 'ABD'].includes(currentStatus);
-    
-    const matchDateMs = new Date(dbData.match_date).getTime();
-    const minutesToKick = (matchDateMs - Date.now()) / 60000;
-    // 🟢 TRUE if match has been over for more than 4 hours (Garbage Collection Trigger)
-    const isUniversallyFinished = isFinished || minutesToKick < -240;
+    const isUniversallyFinished = isFinishedMatchStatus(currentStatus);
 
     useEffect(() => {
         if ((isUniversallyFinished && activeTab === 'table') || (!chatEnabled && activeTab === 'chat')) {

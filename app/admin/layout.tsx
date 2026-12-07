@@ -30,7 +30,7 @@ export default async function AdminLayout({ children }: { children: React.ReactN
             <Link href="/admin/media" className="flex items-center gap-2 rounded-lg px-2 py-2 hover:bg-white/10"><Images size={16}/> Media</Link>
             <Link href="/admin/social" className="flex items-center gap-2 rounded-lg px-2 py-2 hover:bg-white/10"><Send size={16}/> Social</Link>
             <Link href="/admin/tv" className="flex items-center gap-2 rounded-lg px-2 py-2 hover:bg-white/10"><Video size={16}/> TV</Link>
-            {access.user.roles.some(role => ['editor', 'publisher', 'media_admin'].includes(role)) &&
+            {access.user.roles.includes('media_admin') &&
               <Link href="/admin/results-review" className="flex items-center gap-2 rounded-lg px-2 py-2 hover:bg-white/10"><ClipboardCheck size={16}/> Results</Link>}
             <Link href="/admin/studio" className="flex items-center gap-2 rounded-lg px-2 py-2 hover:bg-white/10"><Radio size={16}/> Studio</Link>
             <Link href="/admin/settings" className="flex items-center gap-2 rounded-lg px-2 py-2 hover:bg-white/10"><Settings size={16}/> Settings</Link>

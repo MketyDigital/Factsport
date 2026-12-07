@@ -1,5 +1,7 @@
-import { bindings, defineConfig, defineWorker } from "cf/config";
+import { bindings, defineConfig, defineWorker, exports as cfExports } from "cf/config";
 import { createWorkersCacheConfig } from "@vinext/cloudflare/cache/config";
+
+const factsportWorkerName = "factsport-v2-staging";
 
 const factsportWorker = defineWorker(async () => {
   const workersCache = await createWorkersCacheConfig();
@@ -7,8 +9,8 @@ const factsportWorker = defineWorker(async () => {
   return {
     ...workersCache,
 
-    name: "factsport-v2-staging",
-    entrypoint: "vinext/server/fetch-handler",
+    name: factsportWorkerName,
+    entrypoint: "./worker/index.ts",
     compatibilityDate: "2026-11-03",
     compatibilityFlags: ["nodejs_compat"],
     assets: {
@@ -35,6 +37,12 @@ const factsportWorker = defineWorker(async () => {
         name: "factsport-v2-media-staging",
       }),
       FACTSPORT_ENVIRONMENT: bindings.text("staging"),
+      FACTSPORT_LIVE_FANOUT_BACKEND: bindings.text("websocket"),
+      FACTSPORT_LIVE_MATCH_ROOMS: bindings.durableObject({
+        worker: factsportWorkerName,
+        exportName: "LiveMatchFanout",
+      }),
+      FACTSPORT_FAST_LIVE_BACKEND: bindings.text("postgres"),
       FACTSPORT_MATCHES_BACKEND: bindings.text("postgres"),
       // Live Center uses only the public PostgreSQL studio projection in V2;
       // Stream room controls stay fail-closed until the token issuer is ready.
@@ -50,7 +58,10 @@ const factsportWorker = defineWorker(async () => {
       FACTSPORT_PREDICTION_SETTINGS_BACKEND: bindings.text("disabled"),
       ...workersCache.env,
     },
-    exports: { ...workersCache.exports },
+    exports: {
+      ...workersCache.exports,
+      LiveMatchFanout: cfExports.durableObject({ storage: "sqlite" }),
+    },
   };
 });
 

@@ -8,6 +8,7 @@ import type { TurnstileInstance } from '@marsidev/react-turnstile';
 
 import { useSmartInterval } from '@/app/hooks/useSmartInterval';
 import { useMatchLive } from '@/app/providers/MatchLiveProvider';
+import { isFinishedMatchStatus } from '@/lib/media/match-phase';
 
 const ADMIN_EMAILS = [
     'mkposcosunday@gmail.com', 
@@ -19,8 +20,6 @@ const ADMIN_EMAILS = [
 // identity, moderation and rate limiting are fully verified.
 const COMMUNITY_WRITES_ENABLED = process.env.NEXT_PUBLIC_FACTSPORT_MEDIA_COMMUNITY_WRITES === 'enabled';
 const COMMUNITY_TURNSTILE_SITE_KEY = process.env.NEXT_PUBLIC_FACTSPORT_MEDIA_TURNSTILE_SITE_KEY || '';
-
-const FINISHED_STATUSES = ['FT', 'FINISHED', 'POST', 'ENDED', 'FULL TIME', 'AET', 'PEN', 'AWARDED', 'ABD'];
 
 export default function FanZoneChat({ matchId, espnId }: { matchId: string, espnId?: string }) {
     const [messages, setMessages] = useState<any[]>([]);
@@ -46,14 +45,9 @@ export default function FanZoneChat({ matchId, espnId }: { matchId: string, espn
     
     // 🟢 DYNAMIC STATUS TRACKING
     const currentStatus = (liveData?.status || '').toUpperCase();
-    const isFinished = FINISHED_STATUSES.includes(currentStatus);
+    const isFinished = isFinishedMatchStatus(currentStatus);
     const isLive = ['LIVE', 'HT', 'IN_PLAY', '1H', '2H', 'ET', 'P'].includes(currentStatus);
-    const matchDateStr = liveData?.match_date || liveData?.date;
-    const matchDateMs = matchDateStr ? new Date(matchDateStr).getTime() : 0;
-    const minutesToKick = matchDateMs ? (matchDateMs - Date.now()) / 60000 : 0;
-    
-    // True if match is FT OR if it has been over 4 hours since scheduled kickoff
-    const isUniversallyFinished = isFinished || (matchDateMs > 0 && minutesToKick < -240);
+    const isUniversallyFinished = isFinished;
     
     const officialEvents = useMemo(() => {
         const rawEvents = liveData?.match_events || liveData?.events || [];

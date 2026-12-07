@@ -93,11 +93,14 @@ test('frontend fast ESPN reader uses verified canonical match ID and never calls
   const provider = read('app/providers/MatchLiveProvider.tsx');
   const page = read('app/match/[id]/page.tsx');
   const label = read('app/components/LiveScoreLabel.tsx');
-  assert.match(fetcher, /NEXT_PUBLIC_FACTSPORT_FAST_LIVE_BACKEND !== 'postgres'/);
+  assert.match(fetcher, /new WebSocket\(/);
+  assert.doesNotMatch(fetcher, /FALLBACK_POLL_MS|startFallback/);
+  assert.doesNotMatch(fetcher, /NEXT_PUBLIC_FACTSPORT_FAST_LIVE_BACKEND/);
   assert.match(fetcher, /MATCH_UUID\.test\(matchId\)/);
-  assert.match(fetcher, /'\/api\/media\/live\/matches\/'/);
+  assert.match(fetcher, /\/api\/media\/live\/matches\/\$\{encodeURIComponent/);
   assert.doesNotMatch(fetcher, /live-api\.factsport\.com|env\.DB|D1Database/);
-  assert.match(fetcher, /const key = 'match:' \+ matchId/);
+  assert.match(fetcher, /fetchLiveScoreSnapshotDeduplicated\(\)/);
+  assert.match(fetcher, /\/api\/media\/live-scores/);
   assert.match(provider, /fetchLiveMatchDeduplicated\(espnId, matchId\)/);
   assert.match(page, /<MatchLiveProvider matchId=\{dbData\.id\}/);
   assert.doesNotMatch(page, /live-api\.factsport\.com/);
@@ -106,11 +109,14 @@ test('frontend fast ESPN reader uses verified canonical match ID and never calls
   assert.match(label, /fetchLiveMatchDeduplicated\(espnId, matchId\)/);
 });
 
-test('frontend refuses stale database fallbacks rather than regressing live updates', () => {
+test('frontend uses batch canonical snapshots for slow status checks and never REST-polls ESPN per viewer', () => {
   const provider = read('app/providers/MatchLiveProvider.tsx');
   const label = read('app/components/LiveScoreLabel.tsx');
-  assert.match(provider, /data\.stale !== true/);
-  assert.match(label, /matchData\.stale !== true/);
+  const fetcher = read('app/utils/liveFetcher.ts');
+  assert.match(provider, /acceptedDatabaseFallback = data\?\.source === 'postgres_snapshot' && \(isUnlinkedFootballData \|\| !isLive\)/);
+  assert.match(label, /matchData\.source === 'postgres_snapshot' \|\| matchData\.stale !== true/);
+  assert.match(fetcher, /source: 'postgres_snapshot'/);
+  assert.doesNotMatch(fetcher, /\/api\/media\/live\/matches\/.*fetch\(/);
   const route = read('app/api/media/live/matches/[id]/route.ts');
   assert.match(route, /lastStoredSnapshot\(match, servedAt\)/);
   assert.match(route, /stale: true/);

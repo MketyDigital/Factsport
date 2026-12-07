@@ -12,7 +12,7 @@ WORKERS_DOMAIN="dry-glitter-7e16"
 WORKDIR="$(pwd)"
 TEMP_DIR="$(mktemp -d)"
 cleanup() {
-  unset SCHEDULE_TOKEN ESPN_TOKEN CUP_TOKEN COMPETITION_TOKEN CLOUDFLARE_API_TOKEN
+  unset SCHEDULE_TOKEN ESPN_TOKEN FD_RESULT_TOKEN CUP_TOKEN COMPETITION_TOKEN CLOUDFLARE_API_TOKEN
   rm -rf "$TEMP_DIR"
 }
 trap cleanup EXIT
@@ -69,6 +69,7 @@ npx --yes wrangler@4.158.0 deploy --config "$TEMP_DIR/competition-with-cron.json
 
 SCHEDULE_TOKEN="$(openssl rand -hex 32)"
 ESPN_TOKEN="$(openssl rand -hex 32)"
+FD_RESULT_TOKEN="$(openssl rand -hex 32)"
 CUP_TOKEN="$(openssl rand -hex 32)"
 COMPETITION_TOKEN="$(openssl rand -hex 32)"
 
@@ -79,6 +80,7 @@ put_secret() {
 
 put_secret wrangler.factsport-schedule-sync.jsonc FACTSPORT_SYNC_TOKEN "$SCHEDULE_TOKEN"
 put_secret wrangler.factsport-espn-live-sync.jsonc FACTSPORT_ESPN_SYNC_TOKEN "$ESPN_TOKEN"
+put_secret wrangler.factsport-espn-live-sync.jsonc FACTSPORT_ESPN_RESULT_SYNC_TOKEN "$FD_RESULT_TOKEN"
 put_secret wrangler.factsport-espn-live-sync.jsonc FACTSPORT_ESPN_LIVE_SYNC_WRITES_ENABLED 1
 put_secret wrangler.factsport-espn-cup-fixture-sync.jsonc FACTSPORT_ESPN_CUP_SYNC_TOKEN "$CUP_TOKEN"
 put_secret wrangler.factsport-espn-cup-fixture-sync.jsonc FACTSPORT_ESPN_CUP_FIXTURES_WRITES_ENABLED 1
@@ -93,6 +95,7 @@ write_curl_config() {
 }
 write_curl_config "$TEMP_DIR/schedule.curl" "$SCHEDULE_TOKEN"
 write_curl_config "$TEMP_DIR/espn.curl" "$ESPN_TOKEN"
+write_curl_config "$TEMP_DIR/fd-results.curl" "$FD_RESULT_TOKEN"
 write_curl_config "$TEMP_DIR/cup.curl" "$CUP_TOKEN"
 write_curl_config "$TEMP_DIR/competition.curl" "$COMPETITION_TOKEN"
 
@@ -119,6 +122,13 @@ curl -fsS --max-time 90 --config "$TEMP_DIR/espn.curl" -X POST \
   "$ESPN_URL/__internal/espn-live-sync" > "$TEMP_DIR/espn.json"
 jq -e '.ok == true and .dryRun == true and .writesPerformed == 0' "$TEMP_DIR/espn.json" >/dev/null
 
+echo "Checking Football-data final-result verification in dry-run mode..."
+curl -fsS --max-time 120 --config "$TEMP_DIR/fd-results.curl" -X POST \
+  -H 'Content-Type: application/json' --data '{"dryRun":true,"source":"cloudshell-staging-preflight"}' \
+  "$ESPN_URL/__internal/football-data-result-sync" > "$TEMP_DIR/fd-results.json"
+jq -e '.ok == true and .dryRun == true and .updatesApplied == 0' \
+  "$TEMP_DIR/fd-results.json" >/dev/null
+
 CURRENT_YEAR="$(date -u +%Y)"
 echo "Checking the ESPN cup importer in dry-run mode..."
 curl -fsS --max-time 90 --config "$TEMP_DIR/cup.curl" -X POST \
@@ -136,6 +146,7 @@ export FACTSPORT_PARAM_CUP_URL="$CUP_URL"
 export FACTSPORT_PARAM_COMPETITION_URL="$COMPETITION_URL"
 export FACTSPORT_PARAM_SCHEDULE_TOKEN="$SCHEDULE_TOKEN"
 export FACTSPORT_PARAM_ESPN_TOKEN="$ESPN_TOKEN"
+export FACTSPORT_PARAM_FD_RESULT_TOKEN="$FD_RESULT_TOKEN"
 export FACTSPORT_PARAM_CUP_TOKEN="$CUP_TOKEN"
 export FACTSPORT_PARAM_COMPETITION_TOKEN="$COMPETITION_TOKEN"
 node <<'NODE' > "$TEMP_DIR/logic-app.parameters.json"
@@ -149,6 +160,7 @@ const values = {
   competitionWorkerUrl: p.FACTSPORT_PARAM_COMPETITION_URL,
   scheduleToken: p.FACTSPORT_PARAM_SCHEDULE_TOKEN,
   espnSyncToken: p.FACTSPORT_PARAM_ESPN_TOKEN,
+  footballDataResultToken: p.FACTSPORT_PARAM_FD_RESULT_TOKEN,
   espnCupSyncToken: p.FACTSPORT_PARAM_CUP_TOKEN,
   competitionSyncToken: p.FACTSPORT_PARAM_COMPETITION_TOKEN,
   enabled: false,
@@ -165,11 +177,12 @@ process.stdout.write(JSON.stringify({
 NODE
 unset FACTSPORT_PARAM_WORKFLOW_NAME FACTSPORT_PARAM_LOCATION FACTSPORT_PARAM_SCHEDULE_URL \
   FACTSPORT_PARAM_ESPN_URL FACTSPORT_PARAM_CUP_URL FACTSPORT_PARAM_COMPETITION_URL \
-  FACTSPORT_PARAM_SCHEDULE_TOKEN FACTSPORT_PARAM_ESPN_TOKEN FACTSPORT_PARAM_CUP_TOKEN \
+  FACTSPORT_PARAM_SCHEDULE_TOKEN FACTSPORT_PARAM_ESPN_TOKEN FACTSPORT_PARAM_FD_RESULT_TOKEN FACTSPORT_PARAM_CUP_TOKEN \
   FACTSPORT_PARAM_COMPETITION_TOKEN
 jq -e '.parameters.enabled.value == false and
   (.parameters.scheduleToken.value | type == "string") and
   (.parameters.espnSyncToken.value | type == "string") and
+  (.parameters.footballDataResultToken.value | type == "string") and
   (.parameters.espnCupSyncToken.value | type == "string") and
   (.parameters.competitionSyncToken.value | type == "string")' \
   "$TEMP_DIR/logic-app.parameters.json" >/dev/null

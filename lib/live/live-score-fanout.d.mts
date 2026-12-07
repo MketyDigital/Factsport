@@ -1,0 +1,12 @@
+export const LIVE_SCORE_WS_PROTOCOL: string;
+export const LIVE_SCORE_HEARTBEAT_MS: number;
+export function liveScoreRoomProtocol(matchId: string, espnId: string, mode?: 'score' | 'full'): string;
+export function parseLiveScoreRoomProtocol(value: unknown): { matchId: string; espnId: string; mode: 'score' | 'full' } | null;
+export function isLiveScoreStatus(value: unknown): boolean;
+export function isTerminalLiveScoreStatus(value: unknown): boolean;
+export function createLiveScoreFrame(normalized: Record<string, any>, matchId: string, espnId: string, observedAt?: string): Record<string, any>;
+export function liveScoreFrameSignature(frame: Record<string, any>): string;
+export function createLiveScorePulse(frame: Record<string, any>): Record<string, any>;
+export function liveScorePulseSignature(frame: Record<string, any>): string;
+export function isLiveScoreHeartbeatDue(observedAt: string | null | undefined, now?: number): boolean;
+export function failedPollDelayMs(failures: number): number;

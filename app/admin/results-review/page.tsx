@@ -5,7 +5,7 @@ import { authorizeMediaEditorialAction } from '@/app/lib/admin/v2-editorial-auth
 import { withFactsportEditorialPostgres } from '@/lib/adapters/postgres-client';
 
 export default async function MatchResultsReviewPage() {
-  const authorization = await authorizeMediaEditorialAction('review');
+  const authorization = await authorizeMediaEditorialAction('results_admin');
   if (!authorization.ok) return <main className="rounded-2xl border border-amber-200 bg-amber-50 p-6">
     <h1 className="text-xl font-black text-amber-950">Results review unavailable</h1>
     <p className="mt-2 text-sm text-amber-900">{authorization.error}</p>

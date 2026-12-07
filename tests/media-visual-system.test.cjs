@@ -47,9 +47,11 @@ test('homepage and match listings use light depth, canonical fast source and sta
   assert.match(hero, /fs-visual-card p-3/);
   assert.match(match, /fs-visual-panel fs-visual-card-interactive/);
   for (const source of [hero, match]) {
-    assert.match(source, /data\.stale !== true/);
-    assert.match(source, /fetchLiveMatchDeduplicated\(m(?:atch)?\.espn_id, m(?:atch)?\.id\)/);
+    assert.match(source, /data\.stale === true/);
+    assert.match(source, /subscribeLiveMatch\(/);
   }
+  assert.match(hero, /fetchLiveScoreSnapshotDeduplicated\(\)/);
+  assert.match(match, /subscribeLiveMatch\(/);
   assert.match(css, /\.fs-visual-panel/);
   assert.match(css, /\.fs-visual-card/);
   assert.match(css, /prefers-reduced-motion: reduce/);

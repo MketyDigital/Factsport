@@ -1,9 +1,8 @@
 'use client';
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { Activity } from 'lucide-react';
-import { useSmartInterval } from '@/app/hooks/useSmartInterval';
-import { fetchLiveMatchDeduplicated } from '@/app/utils/liveFetcher';
+import { subscribeLiveMatch } from '@/app/utils/liveFetcher';
 
 const LIVE_STATUSES = ['LIVE', 'IN_PLAY', 'IN', '1H', '2H', 'HT', 'HALFTIME', 'ET', 'EXTRA TIME', 'P', 'PENALTIES'];
 const FINISHED_STATUSES = ['FT', 'FINISHED', 'POST', 'ENDED', 'FULL TIME', 'AET', 'PEN', 'AWARDED', 'ABD'];
@@ -122,23 +121,6 @@ const getShortName = (name: string) => {
 // 🟢 LIGHTWEIGHT TICKER ITEM
 function TickerItem({ initialMatch }: { initialMatch: any }) {
     const [match, setMatch] = useState(initialMatch);
-    const isFetching = useRef(false);
-
-    const fetchUpdates = async () => {
-        if (isFetching.current || !match.espn_id) return;
-        if (FINISHED_STATUSES.includes((match.status || '').toUpperCase())) return;
-
-        isFetching.current = true;
-        try {
-            const data = await fetchLiveMatchDeduplicated(match.espn_id);
-            if (data && !data.error) {
-                setMatch((prev: any) => ({ ...prev, status: data.status, home_score: data.home_score, away_score: data.away_score, displayClock: data.displayClock }));
-            }
-        } catch (e) {} finally {
-            isFetching.current = false;
-        }
-    };
-
     useEffect(() => { setMatch(initialMatch); }, [initialMatch]);
 
     const status = (match.status || '').toUpperCase();
@@ -146,8 +128,17 @@ function TickerItem({ initialMatch }: { initialMatch: any }) {
     const isFinished = FINISHED_STATUSES.includes(status);
     const isScheduled = !isLive && !isFinished;
 
-    // 🟢 Fast 30-second polling for live matches. Safe because of Deduplicator!
-    useSmartInterval(fetchUpdates, isLive ? 30000 : null);
+    useEffect(() => {
+        if (!isLive || !match.id || !match.espn_id) return;
+        return subscribeLiveMatch(match.id, match.espn_id, data => {
+            if (!data || data.stale === true) return;
+            setMatch((previous: any) => {
+                if (previous.status === data.status && previous.home_score === data.home_score &&
+                    previous.away_score === data.away_score && previous.displayClock === data.displayClock) return previous;
+                return { ...previous, status: data.status, home_score: data.home_score, away_score: data.away_score, displayClock: data.displayClock };
+            });
+        });
+    }, [isLive, match.id, match.espn_id]);
 
     return (
         <div className="flex items-center mx-3 md:mx-4 shrink-0">

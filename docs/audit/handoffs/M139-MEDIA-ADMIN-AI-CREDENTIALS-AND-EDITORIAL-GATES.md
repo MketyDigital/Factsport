@@ -1,5 +1,11 @@
 # M139 — Media AI credentials and editorial automation gates
 
+## Owner sequencing update — 2026-12-07
+
+- Do not deploy or patch staging while the Media source scope remains open. The owner requires one consolidated staging verification after Media implementation is complete, followed by the coordinated cutover.
+- The Football-data five-minute final-result check is now represented as an action in `infra/azure/logic-app-media-sports-sync-staging.json`. Each workflow run starts with ESPN live sync; on five-minute marks, Football-data final verification runs next after successful ESPN, then the slower schedule/competition refresh actions proceed. It uses the dedicated `FACTSPORT_ESPN_RESULT_SYNC_TOKEN`, with secure Logic Apps action I/O.
+- Do not create a second scheduled Logic App for result verification. The canonical sports Logic App is the only scheduler definition; the final staging operation must deploy that full definition together with the completed Media source and then verify its action receipts.
+
 Date: 2026-12-06  
 Branch: `refactor/factsport-v2`  
 Status: encrypted admin credential settings and migration 0057 are in staging. This continuation adds the source-side Logic Apps AI draft runner, disabled-by-default staging workflow template, migration 0058 generation ledger and a manual staging deployment secret hook. The AI scheduler remains disabled; migration 0058, current-head deployment, durable encryption key and real provider access still require verification.

@@ -20,6 +20,7 @@ test('Media editorial authorization is domain-owned and capability-specific', ()
   assert.ok(auth.includes('AND user_id = ${internalUserId!}::uuid'));
   assert.doesNotMatch(auth, /WHERE subject = \$\{authUser\.id\}/);
   assert.match(auth, /media_editorial_memberships/);
+  assert.match(auth, /results_admin: \['media_admin'\]/);
   assert.match(auth, /writer/);
   assert.match(auth, /publisher/);
   assert.match(auth, /social_manager/);

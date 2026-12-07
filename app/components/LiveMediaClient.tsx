@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { Video, Mic, Calendar, Trophy, Activity, PlayCircle, ArrowRight } from 'lucide-react';
 import LiveScoreLabel from '@/app/components/LiveScoreLabel'; 
 import MatchTime from '@/app/components/MatchTime'; // 🟢 INJECTED LOCAL TIME COMPONENT
+import { fetchLiveScoreSnapshotDeduplicated } from '@/app/utils/liveFetcher';
 
 export default function LiveMediaClient({ matches }: { matches: any[] }) {
     const [localData, setLocalData] = useState<any>(null);
@@ -11,22 +12,19 @@ export default function LiveMediaClient({ matches }: { matches: any[] }) {
 
     useEffect(() => { setLiveMatches(matches); }, [matches]);
 
-    // The external fast worker writes canonical match rows. Read the V2 public
-    // projection on a bounded interval, without querying providers or replacing
+    // Background sync updates canonical rows. Read the V2 public projection
+    // slowly for schedule/final transitions; live ESPN scores arrive by socket.
+    // This does not query providers or replace
     // approved match-specific video/audio URLs returned by the initial page.
     useEffect(() => {
-        const controller = new AbortController();
         let inFlight = false;
+        let active = true;
         const refresh = async () => {
-            if (document.hidden || inFlight || controller.signal.aborted) return;
+            if (document.hidden || inFlight || !active) return;
             inFlight = true;
             try {
-                const response = await fetch('/api/media/live-scores', {
-                    signal: controller.signal, credentials: 'same-origin', cache: 'no-store',
-                });
-                if (!response.ok) return;
-                const payload = await response.json();
-                if (!Array.isArray(payload.matches)) return;
+                const payload = await fetchLiveScoreSnapshotDeduplicated();
+                if (!active || !Array.isArray(payload?.matches)) return;
                 setLiveMatches(current => {
                     const existing = new Map(current.map(match => [String(match.id), match]));
                     const updates = payload.matches.filter((match: any) => match && match.id);
@@ -51,10 +49,10 @@ export default function LiveMediaClient({ matches }: { matches: any[] }) {
             }
         };
         void refresh();
-        const interval = setInterval(() => { void refresh(); }, 15000);
+        const interval = setInterval(() => { void refresh(); }, 60000);
         document.addEventListener('visibilitychange', refresh);
         return () => {
-            controller.abort();
+            active = false;
             clearInterval(interval);
             document.removeEventListener('visibilitychange', refresh);
         };

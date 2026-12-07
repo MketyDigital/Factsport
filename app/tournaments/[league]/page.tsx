@@ -8,6 +8,7 @@ import { notFound } from 'next/navigation';
 import { ChevronLeft, Trophy, Calendar, CheckCircle, Search, CalendarDays, BarChart2, Star, Shield, Info, MapPin } from 'lucide-react';
 import LeagueMatchGroup from '@/app/components/LeagueMatchGroup';
 import LiveStandings from '@/app/components/LiveStandings';
+import { isFinishedMatchStatus } from '@/lib/media/match-phase';
 
 export async function generateMetadata({ params }: { params: Promise<{ league: string }> }, parent: ResolvingMetadata): Promise<Metadata> {
     const resolvedParams = await params;
@@ -15,41 +16,36 @@ export async function generateMetadata({ params }: { params: Promise<{ league: s
     
     return {
         title: `${leagueName} Live Scores, Standings & Results | FactSport`,
-        description: `Follow the ${leagueName}. Get live scores, official group standings, and match results.`,
+        description: `Follow ${leagueName} fixtures, live scores, results and standings when competition data is available.`,
     };
 }
 
 // Map leagues to custom luxury brand styling
-const LEAGUE_STYLES: Record<string, { themeClass: string; gradient: string; accent: string; year: string }> = {
+const LEAGUE_STYLES: Record<string, { themeClass: string; gradient: string; accent: string }> = {
     'World Cup': {
         themeClass: 'from-[#8A2387] via-[#E94057] to-[#F27121]',
         gradient: 'bg-gradient-to-r from-amber-600 via-yellow-500 to-amber-700',
         accent: 'text-amber-400 border-amber-500/30 bg-amber-500/10',
-        year: '2026 USA, Canada & Mexico'
     },
     'Euros': {
         themeClass: 'from-[#00c6ff] to-[#0072ff]',
         gradient: 'bg-gradient-to-r from-blue-600 via-indigo-600 to-blue-800',
         accent: 'text-blue-400 border-blue-500/30 bg-blue-500/10',
-        year: 'Continental Masterclass'
     },
     'Champions League': {
         themeClass: 'from-[#1f4068] via-[#162447] to-[#1b1a17]',
         gradient: 'bg-gradient-to-r from-[#112240] via-[#0a192f] to-[#1b1a17]',
         accent: 'text-indigo-400 border-indigo-500/30 bg-indigo-500/10',
-        year: 'UEFA Champions League'
     },
     'Copa America': {
         themeClass: 'from-[#11998e] to-[#38ef7d]',
         gradient: 'bg-gradient-to-r from-emerald-600 via-teal-600 to-green-700',
         accent: 'text-emerald-400 border-emerald-500/30 bg-emerald-500/10',
-        year: 'South American Flair'
     },
     'AFCON': {
         themeClass: 'from-[#F3904F] to-[#3B4371]',
         gradient: 'bg-gradient-to-r from-orange-600 via-amber-600 to-yellow-700',
         accent: 'text-orange-400 border-orange-500/30 bg-orange-500/10',
-        year: 'African Cup of Nations'
     }
 };
 
@@ -65,16 +61,27 @@ export default async function TournamentDetailsPage({ params }: { params: Promis
     ]);
     if (!supportedMatches.has(leagueName) || process.env.FACTSPORT_MATCHES_BACKEND !== 'postgres') notFound();
     // The adapter selects this exact public match projection; bind the inferred driver rows to the client component contract.
-    const matches = await listPostgresLeagueMatches(leagueName, 500) as unknown as Parameters<typeof LeagueMatchGroup>[0]['matches'];
+    const matches = await listPostgresLeagueMatches(leagueName, 1000) as unknown as Parameters<typeof LeagueMatchGroup>[0]['matches'];
 
     const style = LEAGUE_STYLES[leagueName] || {
         themeClass: 'from-[#1e293b] to-[#0f172a]',
         gradient: 'bg-gradient-to-r from-slate-700 via-slate-800 to-slate-900',
         accent: 'text-slate-400 border-slate-700/30 bg-slate-700/10',
-        year: 'Global Stage'
     };
 
-    const hasLive = matches.some(m => ['LIVE', '1H', '2H', 'HT', 'ET', 'P', 'IN_PLAY'].includes(m.status));
+    const liveStatuses = new Set(['LIVE', '1H', '2H', 'HT', 'ET', 'P', 'IN_PLAY']);
+    const scheduledStatuses = new Set(['SCHEDULED', 'PRE', 'PRE_MATCH', 'UPCOMING', 'TBD', 'TIMED', 'DELAYED']);
+    const hasLive = matches.some(m => liveStatuses.has(String(m.status || '').toUpperCase()));
+    const hasUpcoming = matches.some(m => scheduledStatuses.has(String(m.status || '').toUpperCase()) &&
+        Number.isFinite(Date.parse(m.match_date)) && Date.parse(m.match_date) >= Date.now());
+    const tournamentStatus = hasLive ? 'Live now' : hasUpcoming ? 'Upcoming' :
+        matches.length > 0 && matches.every(m => isFinishedMatchStatus(m.status)) ? 'Completed' :
+        matches.length > 0 ? 'Status unconfirmed' : 'No fixtures yet';
+    const fixtureYears = Array.from(new Set(matches.map(m => new Date(m.match_date).getUTCFullYear())
+        .filter(year => Number.isFinite(year) && year > 1900))).sort((a, b) => a - b);
+    const seasonLabel = fixtureYears.length === 1 ? `Fixture season ${fixtureYears[0]}` :
+        fixtureYears.length > 1 ? `Fixtures ${fixtureYears[0]}–${fixtureYears[fixtureYears.length - 1]}` :
+        'Competition fixtures';
 
     return (
         <div className="min-h-screen bg-[#070d19] text-white pb-24 font-sans selection:bg-blue-600/30 select-none">
@@ -100,7 +107,7 @@ export default async function TournamentDetailsPage({ params }: { params: Promis
                     <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pt-4">
                         <div className="space-y-2">
                             <span className={`inline-block text-[9px] font-black uppercase tracking-[0.2em] px-2.5 py-1 rounded-md border ${style.accent}`}>
-                                {style.year}
+                                {seasonLabel}
                             </span>
                             <h1 className="text-3xl md:text-5xl font-black uppercase tracking-tighter text-white drop-shadow-lg flex items-center gap-3">
                                 <Trophy className="text-yellow-500 shrink-0" size={32} /> {leagueName}
@@ -114,22 +121,18 @@ export default async function TournamentDetailsPage({ params }: { params: Promis
                         <div className="bg-[#0f1c3a]/80 backdrop-blur-md border border-white/5 rounded-2xl p-4 flex items-center gap-6 shadow-xl shrink-0">
                             <div>
                                 <span className="text-[8px] text-slate-400 font-black tracking-widest uppercase block">Match Count</span>
-                                <span className="text-lg font-black text-white">{matches.length} Matches</span>
+                                <span className="text-lg font-black text-white">{matches.length === 1000 ? '1,000+' : matches.length} Records</span>
                             </div>
                             <div className="w-px h-8 bg-white/10"></div>
                             <div>
                                 <span className="text-[8px] text-slate-400 font-black tracking-widest uppercase block">Tournament Status</span>
                                 {hasLive ? (
                                     <span className="text-xs font-black text-red-500 uppercase tracking-wider flex items-center gap-1 mt-1 animate-pulse">
-                                        <span className="w-1.5 h-1.5 bg-red-500 rounded-full"></span> Live
-                                    </span>
-                                ) : matches.length > 0 ? (
-                                    <span className="text-xs font-black text-blue-400 uppercase tracking-wider flex items-center gap-1 mt-1">
-                                        Ongoing
+                                        <span className="w-1.5 h-1.5 bg-red-500 rounded-full"></span> {tournamentStatus}
                                     </span>
                                 ) : (
-                                    <span className="text-xs font-black text-slate-500 uppercase tracking-wider flex items-center gap-1 mt-1">
-                                        Upcoming
+                                    <span className="text-xs font-black text-blue-300 uppercase tracking-wider flex items-center gap-1 mt-1">
+                                        {tournamentStatus}
                                     </span>
                                 )}
                             </div>
@@ -151,7 +154,8 @@ export default async function TournamentDetailsPage({ params }: { params: Promis
                             </h3>
                         </div>
                         
-                        <LeagueMatchGroup leagueName={`${leagueName} Matches`} matches={matches} />
+                        {matches.length > 0 ? <LeagueMatchGroup leagueName={`${leagueName} Matches`} matches={matches} /> :
+                            <p className="rounded-2xl border border-white/10 bg-white/5 p-6 text-sm text-slate-300">No fixtures are available for this competition yet.</p>}
                     </div>
 
                     {/* RIGHT COLUMN: STANDINGS PREVIEW */}
@@ -180,13 +184,13 @@ export default async function TournamentDetailsPage({ params }: { params: Promis
                              </div>
                         </div>
 
-                        {/* SYSTEM INFO TIP */}
+                        {/* Competition data note */}
                         <div className="bg-blue-600/10 border border-blue-500/20 rounded-2xl p-4 flex gap-3">
                             <Info className="text-blue-400 shrink-0 mt-0.5" size={16} />
                             <div>
-                                <span className="text-[9px] font-black uppercase tracking-wider text-blue-400 block mb-1">Official Tie-Breakers</span>
+                                <span className="text-[9px] font-black uppercase tracking-wider text-blue-400 block mb-1">Competition data</span>
                                 <p className="text-slate-300 text-[11px] font-medium leading-relaxed">
-                                    When teams tie in points, rankings are calculated based on Head-to-Head results, followed by Goal Difference, then Goals Scored according to official tournament regulations.
+                                    Match records come from the available competition feeds. A standings table appears only when a validated table snapshot is available; tournament ranking rules vary by competition and phase.
                                 </p>
                             </div>
                         </div>

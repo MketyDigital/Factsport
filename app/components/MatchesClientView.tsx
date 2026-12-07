@@ -3,11 +3,13 @@ import { useState, useMemo, useRef, useEffect } from 'react';
 import { ChevronDown, Search, X, Calendar as CalendarIcon, Trophy, CheckCircle, BarChart2, RefreshCcw, LayoutGrid, Clock, History as HistoryIcon } from 'lucide-react';
 import Link from 'next/link';
 import CompactMatchRow from '@/app/components/CompactMatchRow';
-import { useSmartInterval } from '@/app/hooks/useSmartInterval';
-import { fetchLiveMatchDeduplicated } from '@/app/utils/liveFetcher';
+import { fetchLiveScoreSnapshotDeduplicated, subscribeLiveMatch } from '@/app/utils/liveFetcher';
 
 const PRIORITY_LEAGUES = ['Premier League', 'La Liga', 'Bundesliga', 'Serie A', 'Ligue 1', 'Champions League'];
 const FINISHED_STATUSES = ['FT', 'FINISHED', 'POST', 'ENDED', 'FULL TIME', 'AET', 'PEN', 'AWARDED', 'ABD'];
+const LIVE_STATUSES = ['LIVE', 'IN', 'IN_PLAY', '1H', '2H', 'HT', 'HALFTIME', 'ET', 'P', 'PENALTIES'];
+const STATUS_CHECK_LEAD_MS = 2 * 60 * 60 * 1000;
+const STATUS_CHECK_GRACE_MS = 3 * 60 * 60 * 1000;
 
 const getLocalYMD = (dateInput: string | Date | number) => {
     const d = new Date(dateInput);
@@ -25,7 +27,6 @@ export default function MatchesClientView({ initialMatches, teamFilter, teamForm
     const [isLoadingMore, setIsLoadingMore] = useState(false);
     const [dbDepleted, setDbDepleted] = useState({ fixtures: false, results: false });
 
-    const isFetching = useRef(false);
     const scrollContainerRef = useRef<HTMLDivElement>(null);
     const [isMounted, setIsMounted] = useState(false);
 
@@ -108,32 +109,129 @@ export default function MatchesClientView({ initialMatches, teamFilter, teamForm
         return [...priority, ...others];
     }, [initialMatches]);
 
-    const fetchUpdates = async () => {
-        if (isFetching.current) return;
-        const activeMatches = liveMatches.filter(m => ['LIVE', 'IN_PLAY', '1H', '2H', 'HT', 'ET', 'P'].includes((m.status || '').toUpperCase()) && m.id);
-        if (activeMatches.length === 0) return;
-        
-        isFetching.current = true;
-        try {
-            const updates = await Promise.all(activeMatches.map(async match => {
-                const data = await fetchLiveMatchDeduplicated(match.espn_id, match.id);
-                if (!data || data.error || data.stale === true) return null;
-                return { matchId: match.id, data };
-            }));
-            let hasChanges = false;
-            const newMatches = liveMatches.map(m => {
-                const update = updates.find(result => result && result.matchId === m.id)?.data;
-                if (update && (update.status !== m.status || update.home_score !== m.home_score || update.away_score !== m.away_score || update.displayClock !== m.displayClock)) {
-                    hasChanges = true;
-                    return { ...m, status: update.status, home_score: update.home_score, away_score: update.away_score, displayClock: update.displayClock };
-                }
-                return m;
+    let matchesInView = liveMatches;
+    if (teamFilter) {
+        const teamFixtures = liveMatches.filter(m => !FINISHED_STATUSES.includes((m.status || '').toUpperCase()))
+            .sort((a, b) => new Date(a.match_date).getTime() - new Date(b.match_date).getTime());
+        const teamResults = liveMatches.filter(m => FINISHED_STATUSES.includes((m.status || '').toUpperCase()))
+            .sort((a, b) => new Date(b.match_date).getTime() - new Date(a.match_date).getTime());
+        matchesInView = (activeTab === 'fixtures' ? teamFixtures : teamResults).slice(0, visibleCount);
+    } else if (selectedLeague !== 'All') {
+        const leagueMatches = liveMatches.filter(m => m.league === selectedLeague);
+        const fixtures = leagueMatches.filter(m => !FINISHED_STATUSES.includes((m.status || '').toUpperCase()))
+            .sort((a, b) => new Date(a.match_date).getTime() - new Date(b.match_date).getTime());
+        const results = leagueMatches.filter(m => FINISHED_STATUSES.includes((m.status || '').toUpperCase()))
+            .sort((a, b) => new Date(b.match_date).getTime() - new Date(a.match_date).getTime());
+        matchesInView = (activeTab === 'fixtures' ? fixtures : results).slice(0, visibleCount);
+    } else {
+        matchesInView = liveMatches.filter(m => getLocalYMD(m.match_date) === selectedDate && !collapsedLeagues[m.league]);
+    }
+    const activeMatches = matchesInView.filter(m =>
+        LIVE_STATUSES.includes((m.status || '').toUpperCase()) &&
+        m.id && m.espn_id,
+    );
+    const activeMatchSubscriptionKey = activeMatches.map(m => `${m.id}:${m.espn_id}`).sort().join('|');
+
+    useEffect(() => {
+        const unsubscribe = activeMatches.map(match => subscribeLiveMatch(match.id, match.espn_id, data => {
+            if (!data || data.stale === true) return;
+            setLiveMatches(previous => {
+                let changed = false;
+                const next = previous.map(item => {
+                    if (item.id !== match.id || (item.status === data.status && item.home_score === data.home_score &&
+                        item.away_score === data.away_score && item.displayClock === data.displayClock)) return item;
+                    changed = true;
+                    return { ...item, status: data.status, home_score: data.home_score, away_score: data.away_score, displayClock: data.displayClock };
+                });
+                return changed ? next : previous;
             });
-            if (hasChanges) setLiveMatches(newMatches);
-        } catch (e) { } 
-        finally { isFetching.current = false; }
-    };
-    useSmartInterval(fetchUpdates, 3000);
+        }));
+        return () => unsubscribe.forEach(stop => stop());
+        // Identity key contains all values used to create this subscription set.
+        // Score and clock updates do not reconnect the rooms.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [activeMatchSubscriptionKey]);
+
+    const statusCheckMatches = activeTab === 'fixtures' ? matchesInView.filter(match => {
+        const status = (match.status || '').toUpperCase();
+        const kickoff = new Date(match.match_date).getTime();
+        const now = Date.now();
+        return match.id && Number.isFinite(kickoff) && !LIVE_STATUSES.includes(status) &&
+            !FINISHED_STATUSES.includes(status) && !['POSTPONED', 'CANCELLED', 'CANCELED'].includes(status) &&
+            kickoff >= now - STATUS_CHECK_GRACE_MS && kickoff <= now + 48 * 60 * 60 * 1000;
+    }) : [];
+    const statusCheckKey = statusCheckMatches.map(match => `${match.id}:${match.match_date}`).sort().join('|');
+
+    useEffect(() => {
+        if (!statusCheckMatches.length) return;
+        const matchesById = new Set(statusCheckMatches.map(match => String(match.id)));
+        let timer: number | null = null;
+        let startTimer: number | null = null;
+        let inFlight = false;
+
+        const refreshStatuses = async () => {
+            if (document.hidden || inFlight) return;
+            inFlight = true;
+            try {
+                const payload = await fetchLiveScoreSnapshotDeduplicated();
+                if (!Array.isArray(payload?.matches)) return;
+                const updates = new Map<string, any>(payload.matches
+                    .filter((match: any) => match?.id && matchesById.has(String(match.id)))
+                    .map((match: any) => [String(match.id), match]));
+                setLiveMatches(previous => {
+                    let changed = false;
+                    const next = previous.map(match => {
+                        const update = updates.get(String(match.id));
+                        if (!update || (match.status === update.status && match.home_score === update.home_score &&
+                            match.away_score === update.away_score)) return match;
+                        changed = true;
+                        return { ...match, status: update.status, home_score: update.home_score,
+                            away_score: update.away_score, source_updated_at: update.source_updated_at,
+                            updated_at: update.updated_at };
+                    });
+                    return changed ? next : previous;
+                });
+            } catch {
+                // Keep the current fixtures and retry on the next slow status check.
+            } finally {
+                inFlight = false;
+            }
+        };
+
+        const startPolling = () => {
+            if (document.hidden || timer !== null) return;
+            void refreshStatuses();
+            timer = window.setInterval(() => void refreshStatuses(), 60_000);
+        };
+        const now = Date.now();
+        const kickoffs = statusCheckMatches.map(match => new Date(match.match_date).getTime());
+        const hasNearKickoff = kickoffs.some(kickoff => kickoff <= now + STATUS_CHECK_LEAD_MS);
+        if (hasNearKickoff) startPolling();
+        else {
+            const nextStart = Math.min(...kickoffs) - STATUS_CHECK_LEAD_MS;
+            startTimer = window.setTimeout(startPolling, Math.max(1_000, nextStart - now));
+        }
+
+        const onVisibilityChange = () => {
+            if (document.hidden) {
+                if (timer !== null) window.clearInterval(timer);
+                timer = null;
+            } else if (kickoffs.some(kickoff => kickoff <= Date.now() + STATUS_CHECK_LEAD_MS)) {
+                if (startTimer !== null) window.clearTimeout(startTimer);
+                startTimer = null;
+                startPolling();
+            }
+        };
+        document.addEventListener('visibilitychange', onVisibilityChange);
+        return () => {
+            if (timer !== null) window.clearInterval(timer);
+            if (startTimer !== null) window.clearTimeout(startTimer);
+            document.removeEventListener('visibilitychange', onVisibilityChange);
+        };
+        // Keep one batch status reader for the current visible fixture set.
+        // Live score updates switch to per-match WebSocket rooms above.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [statusCheckKey]);
 
     const handleLeagueSelect = (league: string) => {
         setSelectedLeague(league);
@@ -342,7 +440,7 @@ export default function MatchesClientView({ initialMatches, teamFilter, teamForm
                                     </div>
                                     <div className="flex flex-col bg-white">
                                         {groupedData[dateKey].map((match) => (
-                                            <CompactMatchRow key={match.id} match={match} disablePolling={false} />
+                                            <CompactMatchRow key={match.id} match={match} disablePolling={true} />
                                         ))}
                                     </div>
                                 </div>
@@ -421,7 +519,7 @@ export default function MatchesClientView({ initialMatches, teamFilter, teamForm
                                     </div>
                                     <div className="flex flex-col bg-white">
                                         {groupedData[dateKey].map((match) => (
-                                            <CompactMatchRow key={match.id} match={match} disablePolling={false} showLeague={true} />
+                                            <CompactMatchRow key={match.id} match={match} disablePolling={true} showLeague={true} />
                                         ))}
                                     </div>
                                 </div>

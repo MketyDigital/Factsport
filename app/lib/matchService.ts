@@ -136,8 +136,8 @@ export async function getExternalData(dbData: any): Promise<UnifiedMatchData> {
     
     status: safeStatus,
     displayClock: dbData.displayClock || (safeStatus === 'LIVE' ? 'Live' : (safeStatus === 'HT' ? 'HT' : '')),
-    home: { name: dbData.home_team, logo: dbData.home_logo, score: dbData.home_score ?? 0, id: 'home' },
-    away: { name: dbData.away_team, logo: dbData.away_logo, score: dbData.away_score ?? 0, id: 'away' },
+    home: { name: dbData.home_team, logo: dbData.home_logo, score: dbData.home_score ?? null, id: 'home' },
+    away: { name: dbData.away_team, logo: dbData.away_logo, score: dbData.away_score ?? null, id: 'away' },
     
     goals: events, 
     commentary: [], 

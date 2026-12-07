@@ -351,7 +351,7 @@ async function handleRequest(request, env) {
     const auth = request.headers.get('Authorization') || '';
     const provided = auth.startsWith('Bearer ') ? auth.slice(7) : '';
     const expectedTokens = url.pathname === '/__internal/football-data-result-sync'
-      ? [env.FACTSPORT_ESPN_RESULT_SYNC_TOKEN, env.FACTSPORT_ESPN_SYNC_TOKEN]
+      ? [env.FACTSPORT_ESPN_RESULT_SYNC_TOKEN]
       : [env.FACTSPORT_ESPN_SYNC_TOKEN];
     let authorized = false;
     for (const expected of expectedTokens) {

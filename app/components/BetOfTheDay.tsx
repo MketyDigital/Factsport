@@ -3,7 +3,7 @@ import { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { Zap, Target, ArrowRight, ShieldCheck, Cpu, Quote } from 'lucide-react';
 import { useSmartInterval } from '@/app/hooks/useSmartInterval';
-import { fetchLiveMatchDeduplicated } from '@/app/utils/liveFetcher';
+import { fetchLiveMatchDeduplicated, subscribeLiveMatch } from '@/app/utils/liveFetcher';
 
 const LIVE_STATUSES = ['LIVE', 'IN_PLAY', 'IN', '1H', '2H', 'HT', 'HALFTIME', 'ET', 'EXTRA TIME', 'P', 'PENALTIES'];
 const FINISHED_STATUSES = ['FT', 'FINISHED', 'POST', 'ENDED', 'FULL TIME', 'AET', 'PEN', 'AWARDED', 'ABD'];
@@ -123,7 +123,7 @@ export default function BetOfTheDay({ initialMatch }: { initialMatch: any }) {
 
         isFetching.current = true;
         try {
-            const data = await fetchLiveMatchDeduplicated(match.espn_id);
+            const data = await fetchLiveMatchDeduplicated(match.espn_id, match.id);
             if (data && !data.error) {
                 setMatch((prev: any) => ({
                     ...prev,
@@ -139,12 +139,20 @@ export default function BetOfTheDay({ initialMatch }: { initialMatch: any }) {
         }
     };
 
-    useEffect(() => { fetchUpdates(); }, []);
-    
     const isLive = LIVE_STATUSES.includes((match?.status || '').toUpperCase());
     const isFinished = FINISHED_STATUSES.includes((match?.status || '').toUpperCase());
-    
-    useSmartInterval(fetchUpdates, isLive ? 10000 : 60000);
+
+    useEffect(() => {
+        if (!isLive || !match?.id || !match?.espn_id) return;
+        return subscribeLiveMatch(match.id, match.espn_id, data => {
+            if (!data || data.stale === true) return;
+            setMatch((previous: any) => ({ ...previous, status: data.status, home_score: data.home_score,
+                away_score: data.away_score, displayClock: data.displayClock }));
+        });
+    }, [isLive, match?.id, match?.espn_id]);
+
+    useEffect(() => { if (!isLive && match) void fetchUpdates(); }, [isLive, match?.id]);
+    useSmartInterval(fetchUpdates, isLive ? null : 60000);
 
     if (!match) return null;
 

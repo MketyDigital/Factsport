@@ -16,6 +16,11 @@ declare module 'cloudflare:workers' {
     FACTSPORT_MEDIA_TURNSTILE_SECRET?: string;
     FACTSPORT_COMMUNITY_HYPERDRIVE?: { connectionString: string };
     FACTSPORT_FAST_LIVE_BACKEND?: string;
+    FACTSPORT_LIVE_FANOUT_BACKEND?: string;
+    FACTSPORT_LIVE_MATCH_ROOMS?: {
+      idFromName(name: string): unknown;
+      get(id: any): { fetch(request: Request): Promise<Response> };
+    };
     FACTSPORT_COMPETITIONS_BACKEND?: string;
     FACTSPORT_HOMEPAGE_BACKEND?: string;
     FACTSPORT_PREDICTION_SETTINGS_BACKEND?: string;

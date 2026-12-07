@@ -1,10 +1,10 @@
 'use client';
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import Link from "next/link";
 import { Video, Radio } from "lucide-react";
 import MatchTime from '@/app/components/MatchTime';
 import { useSmartInterval } from '@/app/hooks/useSmartInterval'; 
-import { fetchLiveMatchDeduplicated } from '@/app/utils/liveFetcher';
+import { fetchLiveScoreSnapshotDeduplicated, subscribeLiveMatch } from '@/app/utils/liveFetcher';
 
 const LIVE_STATUSES = ['LIVE', 'IN_PLAY', 'IN', '1H', '2H', 'HT', 'HALFTIME', 'ET', 'EXTRA TIME', 'P', 'PENALTIES'];
 const SCHEDULED_STATUSES = ['SCHEDULED', 'PRE', 'UPCOMING', 'TBD', 'DELAYED'];
@@ -23,39 +23,67 @@ export default function HeroMatchCards({ heroMatches }: { heroMatches: any[] }) 
         });
     }, [heroMatches]);
 
-    const fetchUpdates = async () => {
-        if (isFetching.current) return;
+    const scheduledMatches = useMemo(() => liveMatches.filter(m =>
+        SCHEDULED_STATUSES.includes((m.status || '').toUpperCase()),
+    ), [liveMatches]);
+    const scheduledMatchKey = scheduledMatches.map(m => `${m.id}:${m.espn_id || ''}`).sort().join('|');
+    const activeMatches = useMemo(() => liveMatches.filter(m =>
+        LIVE_STATUSES.includes((m.status || '').toUpperCase()) && m.id && m.espn_id,
+    ), [liveMatches]);
+    const activeMatchKey = activeMatches.map(m => `${m.id}:${m.espn_id}`).sort().join('|');
+
+    const refreshScheduled = async () => {
+        if (isFetching.current || scheduledMatches.length === 0) return;
         isFetching.current = true;
 
         try {
-            const updated = await Promise.all(liveMatches.map(async (m) => {
-                if (FINISHED_STATUSES.includes((m.status || '').toUpperCase())) return m;
-                try {
-                    let data;
-                    if (m.espn_id) {
-                        data = await fetchLiveMatchDeduplicated(m.espn_id, m.id);
-                    } else {
-                        const res = await fetch(`/api/match-data?id=${m.id}`, { cache: 'no-store' });
-                        data = await res.json();
-                    }
-
-                    if (data && !data.error && data.stale !== true) {
-                        return { ...m, status: data.status, home_score: data.home_score, away_score: data.away_score, displayClock: data.displayClock };
-                    }
-                } catch(e) { }
-                return m;
-            }));
-            
-            if (JSON.stringify(updated) !== JSON.stringify(liveMatches)) setLiveMatches(updated);
+            const payload = await fetchLiveScoreSnapshotDeduplicated();
+            if (!Array.isArray(payload?.matches)) return;
+            const watchedIds = new Set(scheduledMatches.map(match => String(match.id)));
+            const updates = new Map<string, any>(payload.matches
+                .filter((match: any) => match?.id && watchedIds.has(String(match.id)))
+                .map((match: any) => [String(match.id), match]));
+            setLiveMatches(previous => {
+                let changed = false;
+                const next = previous.map(match => {
+                    const update = updates.get(String(match.id));
+                    if (!update || (match.status === update.status && match.home_score === update.home_score &&
+                        match.away_score === update.away_score)) return match;
+                    changed = true;
+                    return { ...match, status: update.status, home_score: update.home_score,
+                        away_score: update.away_score, source_updated_at: update.source_updated_at,
+                        updated_at: update.updated_at };
+                });
+                return changed ? next : previous;
+            });
         } finally {
             isFetching.current = false;
         }
     };
 
-    useEffect(() => { fetchUpdates(); }, []);
+    useEffect(() => {
+        const unsubscribe = activeMatches.map(match => subscribeLiveMatch(match.id, match.espn_id, data => {
+            if (!data || data.stale === true) return;
+            setLiveMatches(previous => {
+                let changed = false;
+                const next = previous.map(item => {
+                    if (item.id !== match.id || (item.status === data.status && item.home_score === data.home_score &&
+                        item.away_score === data.away_score && item.displayClock === data.displayClock)) return item;
+                    changed = true;
+                    return { ...item, status: data.status, home_score: data.home_score,
+                        away_score: data.away_score, displayClock: data.displayClock };
+                });
+                return changed ? next : previous;
+            });
+        }));
+        return () => unsubscribe.forEach(stop => stop());
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [activeMatchKey]);
+
+    useEffect(() => { if (scheduledMatchKey) void refreshScheduled(); }, [scheduledMatchKey]);
 
     const hasActiveMatches = liveMatches.some(m => LIVE_STATUSES.includes((m.status || '').toUpperCase()) || SCHEDULED_STATUSES.includes((m.status || '').toUpperCase()));
-    useSmartInterval(fetchUpdates, hasActiveMatches ? 10000 : null);
+    useSmartInterval(refreshScheduled, hasActiveMatches && scheduledMatches.length > 0 ? 60000 : null);
 
     if (!liveMatches || liveMatches.length === 0) return null;
 

@@ -119,14 +119,19 @@ test('Logic Apps sports sync is disabled by default and keeps bearer inputs and 
   assert.equal(cupYearImports.actions.Wait_between_ESPN_cup_years.inputs.interval.count, 2);
   assert.match(actions.Competition_snapshots_due.expression, /'00'/);
   assert.match(actions.Competition_snapshots_due.expression, /'30'/);
-  assert.equal(actions.Run_FD_results_due, undefined);
+  assert.equal(actions.Run_FD_results_due.type, 'If');
+  assert.match(actions.Run_FD_results_due.expression, /'00'.*'05'.*'55'/);
+  assert.deepEqual(actions.Run_FD_results_due.runAfter, { Run_ESPN_live_sync: ['Succeeded'] });
+  assert.deepEqual(actions.Run_FD_results_due.actions.Verify_Football_data_final_results.runtimeConfiguration.secureData.properties, ['inputs', 'outputs']);
   assert.deepEqual(actions.Competition_snapshots_due.actions.Refresh_competition_snapshots.runtimeConfiguration.secureData.properties, ['inputs', 'outputs']);
   assert.deepEqual(actions.Run_ESPN_live_sync.runtimeConfiguration.secureData.properties, ['inputs', 'outputs']);
   assert.equal(actions.Run_ESPN_live_sync.inputs.body.dryRun, false);
-  assert.deepEqual(actions.Run_ESPN_live_sync.runAfter, {
-    Schedule_refresh_due: ['Succeeded', 'Failed', 'Skipped', 'TimedOut'],
-    Competition_snapshots_due: ['Succeeded', 'Failed', 'Skipped', 'TimedOut'],
+  assert.deepEqual(actions.Run_ESPN_live_sync.runAfter, {});
+  assert.deepEqual(actions.Schedule_refresh_due.runAfter, {
+    Run_FD_results_due: ['Succeeded', 'Failed', 'Skipped', 'TimedOut'],
   });
+  assert.deepEqual(actions.Competition_snapshots_due.runAfter, { Schedule_refresh_due: ['Succeeded'] });
   assert.equal(workflow.parameters.competitionSyncToken.type, 'SecureString');
   assert.equal(workflow.parameters.espnCupSyncToken.type, 'SecureString');
+  assert.equal(workflow.parameters.footballDataResultToken.type, 'SecureString');
 });

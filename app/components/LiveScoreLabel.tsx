@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { useSmartInterval } from '@/app/hooks/useSmartInterval'; 
 import MatchTime from '@/app/components/MatchTime'; 
-import { fetchLiveMatchDeduplicated } from '@/app/utils/liveFetcher';
+import { fetchLiveMatchDeduplicated, subscribeLiveMatch } from '@/app/utils/liveFetcher';
 
 const HT_STATUSES = ['HT', 'HALFTIME', 'HALF TIME', 'HALF-TIME'];
 const LIVE_STATUSES = ['LIVE', 'IN_PLAY', 'IN', '1H', '2H', 'ET', 'EXTRA TIME', 'P', 'PENALTIES', ...HT_STATUSES];
@@ -12,16 +12,15 @@ const FINISHED_STATUSES = ['FT', 'FINISHED', 'POST', 'ENDED', 'FULL TIME', 'AET'
 export default function LiveScoreLabel({ 
     matchId, espnId, initialStatus, homeScore, awayScore, displayClock, matchDate, variant = 'small', homeTeam, awayTeam, disablePolling = false 
 }: any) {
-  const [data, setData] = useState({ status: initialStatus, home: homeScore, away: awayScore, clock: displayClock || '', stats: null as any });
+  const [data, setData] = useState({ status: initialStatus, home: homeScore, away: awayScore, clock: displayClock || '', stats: null as any, final_result_provider: null as string | null, final_result_verified_at: null as string | null });
   
   const hasFetchedLive = useRef(false);
-  const hasFastObservation = useRef(false);
   const isFetching = useRef(false);
   const currentDataStatus = (initialStatus || '').toUpperCase();
   const [matchFinished, setMatchFinished] = useState(FINISHED_STATUSES.includes(currentDataStatus));
+  const finalResultVerified = matchFinished && Boolean(data.final_result_provider && data.final_result_verified_at);
 
   useEffect(() => {
-      hasFastObservation.current = false;
       hasFetchedLive.current = false;
       setMatchFinished(FINISHED_STATUSES.includes((initialStatus || '').toUpperCase()));
       if (disablePolling) {
@@ -38,12 +37,11 @@ export default function LiveScoreLabel({
       try {
           const matchData = await fetchLiveMatchDeduplicated(espnId, matchId);
           
-          if (matchData && !matchData.error && matchData.stale !== true) {
-              hasFastObservation.current = true;
+          if (matchData && !matchData.error && (matchData.source === 'postgres_snapshot' || matchData.stale !== true)) {
               hasFetchedLive.current = true; 
               
               setData(prev => {
-                  if (prev.status === matchData.status && prev.home === matchData.home_score && prev.away === matchData.away_score && prev.clock === matchData.displayClock && prev.stats === matchData.stats) {
+                  if (prev.status === matchData.status && prev.home === matchData.home_score && prev.away === matchData.away_score && prev.clock === matchData.displayClock && prev.stats === matchData.stats && prev.final_result_provider === matchData.final_result_provider && prev.final_result_verified_at === matchData.final_result_verified_at) {
                       return prev; 
                   }
                   return { 
@@ -51,7 +49,9 @@ export default function LiveScoreLabel({
                       home: matchData.home_score, 
                       away: matchData.away_score,
                       clock: matchData.displayClock,
-                      stats: matchData.stats
+                      stats: matchData.stats,
+                      final_result_provider: matchData.final_result_provider || null,
+                      final_result_verified_at: matchData.final_result_verified_at || null,
                   };
               });
 
@@ -63,14 +63,33 @@ export default function LiveScoreLabel({
       }
   };
 
-  useEffect(() => { if (!disablePolling && espnId) fetchLiveScore(); }, [disablePolling, espnId, matchId]);
+  useEffect(() => {
+      if (!disablePolling && espnId && !LIVE_STATUSES.includes(currentDataStatus)) fetchLiveScore();
+  }, [disablePolling, espnId, matchId, currentDataStatus]);
 
   const cleanStatus = (data.status || '').toUpperCase();
   const isLiveNow = LIVE_STATUSES.includes(cleanStatus);
+
+  useEffect(() => {
+      if (disablePolling || !isLiveNow || !espnId || !matchId) return;
+      return subscribeLiveMatch(matchId, espnId, matchData => {
+          if (!matchData || matchData.stale === true) return;
+          hasFetchedLive.current = true;
+          setData(prev => ({
+              ...prev,
+              status: matchData.status,
+              home: matchData.home_score,
+              away: matchData.away_score,
+              clock: matchData.displayClock || '',
+              stats: matchData.stats || prev.stats,
+          }));
+          setMatchFinished(FINISHED_STATUSES.includes((matchData.status || '').toUpperCase()));
+      });
+  }, [disablePolling, espnId, matchId, isLiveNow]);
   
   let pollInterval = null;
   if (!disablePolling && espnId) {
-      pollInterval = isLiveNow ? 3000 : (matchFinished && hasFastObservation.current ? null : 60000);
+      pollInterval = isLiveNow || finalResultVerified ? null : (matchFinished ? 300000 : 60000);
   }
 
   useSmartInterval(fetchLiveScore, pollInterval);

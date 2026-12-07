@@ -128,8 +128,15 @@ export default function MatchHeaderClient({ dbData }: any) {
                   
                   <div className="flex min-w-[112px] flex-col items-center justify-start pt-1 drop-shadow-lg md:min-w-[190px]">
                       {isLive && (
-                          <div className="mb-2 inline-flex items-center gap-2 rounded-full border border-red-300/30 bg-red-600 px-3 py-1 text-[10px] font-black tracking-wider text-white shadow-[0_0_18px_rgba(220,38,38,0.3)] md:text-xs">
-                              <span className="h-2 w-2 animate-pulse rounded-full bg-white"></span> {isHT ? 'HALF TIME' : 'LIVE'} {liveData?.displayClock && !isHT && <span className="text-red-100">{liveData.displayClock}</span>}
+                          <div className="mb-2 flex flex-wrap items-center justify-center gap-2">
+                              <div className="inline-flex items-center gap-2 rounded-full border border-red-300/30 bg-red-600 px-3 py-1 text-[10px] font-black tracking-wider text-white shadow-[0_0_18px_rgba(220,38,38,0.3)] md:text-xs">
+                                  <span className="h-2 w-2 animate-pulse rounded-full bg-white"></span> {isHT ? 'HALF TIME' : 'LIVE'} {liveData?.displayClock && !isHT && <span className="text-red-100">{liveData.displayClock}</span>}
+                              </div>
+                              {!dbData?.espn_id && dbData?.source === 'football-data' && (
+                                  <span className="rounded-full border border-sky-200/25 bg-sky-950/70 px-2.5 py-1 text-[9px] font-bold tracking-wide text-sky-100 md:text-[10px]">
+                                      Football-data · delayed updates
+                                  </span>
+                              )}
                           </div>
                       )}
                       {!isLive && (
