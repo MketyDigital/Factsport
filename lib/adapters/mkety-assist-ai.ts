@@ -28,6 +28,10 @@ export class MketyAssistRawModelAdapter implements AiProvider {
     if (!request.sourceIds.length || !request.promptVersion) throw new Error('assist_ai_source_provenance_required');
     const stableKey = String((request.input as Record<string,unknown>).jobRunKey ?? '');
     if (!stableKey || stableKey.length > 160) throw new Error('assist_ai_stable_run_key_required');
+    const outputContract = (request.input as Record<string, unknown>).outputContract;
+    const contractInstruction = typeof outputContract === 'string'
+      ? ` Follow this output contract exactly and return no surrounding prose: ${outputContract}`
+      : '';
     const response = await fetch(new URL('/v1/chat/completions', baseUrl), {
       method: 'POST',
       headers: {
@@ -39,7 +43,7 @@ export class MketyAssistRawModelAdapter implements AiProvider {
         model: modelAlias,
         stream: false,
         messages: [
-          { role: 'system', content: 'Draft factual football editorial content from supplied source data only; mark uncertainties and do not invent match facts.' },
+          { role: 'system', content: `Draft factual football editorial content from supplied source data only; mark uncertainties and do not invent match facts.${contractInstruction}` },
           { role: 'user', content: JSON.stringify({ task: request.task, version: request.promptVersion, facts: request.input, sourceIds: request.sourceIds }) }
         ]
       }),

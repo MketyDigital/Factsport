@@ -38,7 +38,6 @@ Updated: 2026-12-07
 - Recreate schema, constraints, functions, triggers, permissions, engines, providers, cron jobs, news tooling and integrations. Bootstrap new fixtures from ESPN/football-data.org safely; no mass social blast.
 - Independently decide retention/migration of accounts, paid VIP entitlements, authored news/media and legal obligations; do not accidentally delete or invalidate them. Never delete old Supabase data during audit.
 - See `docs/audit/DB-002-clean-reset-policy.md` for class-by-class rules, risks and acceptance gate.
-
 ## Evidence labels
 - VERIFIED SOURCE: read implementation and record file paths, function names and behavioral evidence.
 - INVENTORIED: path exists but implementation not fully reviewed.
@@ -78,7 +77,6 @@ Gate: signed-off data contract and zero-loss migration approach.
 - [ ] Integration tests: fixtures/results, leaderboards, prediction limit, 3/10-point rules, VIP checklist, campaign bonus, settlement idempotency and monthly resets.
 - [ ] E2E: public editorial flows, admin security, logged-in user journeys.
 Gate: old baseline behavior reproducible.
-
 ### M5 — framework/toolchain modernization
 - [ ] Upgrade Next.js/React/TS/Tailwind/lint/test dependencies in small groups; remove deprecated scripts.
 - [ ] Run typecheck, build, tests and browser parity after each batch.
@@ -106,10 +104,11 @@ Gate: no data loss, auth and settlement parity.
 - [x] **SOURCE IMPLEMENTED, STAGING NOT VERIFIED:** Add a protected Logic Apps-triggered AI draft path for fixture previews, verified final-match analysis and results roundups. It reads canonical match snapshots, checks freshness and final-result verification where required, rechecks fingerprints, uses an idempotency/reconciliation ledger and saves only unpublished, review-required drafts. Migration 0058 and the disabled-by-default Logic App template still need current-head staging apply/deploy and a protected run.
 - [x] **SOURCE IMPLEMENTED, STAGING NOT VERIFIED:** Fold the legacy five-minute Football-data result verification into the single sports Logic App, following successful ESPN sync, with a dedicated bearer token and secure action inputs/outputs. The previously separate result Logic App staging helper is retired; deploy and verify the consolidated definition only during the one owner-directed final Media staging window.
 - [ ] Verify provider/model access and cost controls with an admin-configured key; implement any required cost receipt integration. Provider credentials are not deployment bindings.
-- [ ] Expand beyond deterministic paragraph-to-source-ID coverage to semantic claim validation against current source/match records. Source-ID coverage is not proof a claim is true. Human verification and approval remain required; never auto-publish.
+- [x] **SOURCE IMPLEMENTED, NOT RUNTIME VERIFIED:** Validate every AI draft paragraph against exact canonical match field paths and scalar values, reject unknown/mismatched evidence and recheck the source fingerprint after generation. This establishes cited-value provenance, not natural-language entailment; human verification and approval remain required, and drafts are never auto-published.
 - [ ] Generate and review original rights-cleared editorial 2D/3D match artwork for news; keep team marks as supporting details, not the whole composition.
 - [x] **M74 visual foundation — SOURCE COMMITTED, NOT RELEASE VERIFIED:** reuse existing match/pitch/timeline/OG UI; add lightweight shared CSS 2.5D elevation, accessible statistics cards that preserve missing data, higher-quality homepage hero/fixture cards, visual standings rank/points/form, and branded standings Open Graph preview using the existing generator. See `docs/audit/handoffs/M74-MEDIA-VISUAL-SYSTEM-MATCH-CENTER-AND-SHARE.md`.
 - [ ] **M74-A match center:** enhance scoreboard hero/competition and match status presentation, 2D pitch positioning/responsive bench, event timeline, momentum only where source data is independently available, and stat comparisons; preserve live polling, clock semantics, Stream.io, chat and MOTM. Prediction entry/account actions remain on the separate Prediction surface under M84/P9B and are not a Media match tab.
+  - M141 removed the guessed 4-3-3 fallback and made pitch placement conditional on a valid source formation plus a complete XI; missing lineups now fail into a player-list state. This is one accuracy/accessibility increment, not M74-A completion.
 - Source correction in progress: explicitly terminal statuses control finished UI state; ESPN-linked matches use the fast three-second feed; unlinked Football-data match pages refresh from canonical snapshots on a five-minute cadence and disclose their delayed feed.
 - [ ] **M74-B homepage and fixture browsing:** image-led editorial hero, featured live fixtures, responsive 2.5D match cards, compact scores/form, highlights, league snapshots, loading/empty states; preserve canonical match IDs, SEO text and AdSense-safe placement.
 - [ ] **M74-C standings/league pages:** real rank/points/form chips, promotion/relegation state only from verified competition rules, group/knockout support, mobile readable layout, optional real trend visuals; never imply verified movements without data.
@@ -117,7 +116,6 @@ Gate: no data loss, auth and settlement parity.
 - [ ] **M74-D share templates:** extend existing `/api/og` for approved Media article, preview, live, FT, lineup, standings and MOTM templates. Use authoritative public data, rights-reviewed logos/images, correct social dimensions and canonical URL, no generated fictitious outcomes, and distinct Prediction/Media branding.
 - [ ] **M74-E quality:** responsive 320px to desktop, keyboard/screen reader labels, reduced motion, color contrast, image alt, no layout shift, measured Core Web Vitals, CDN/OG crawler compatibility, cache/version/expiry, rights revocation, no autoplay/heavy WebGL by default.
 Gate: full route-to-component acceptance on homepage, matches, standings, match-details (every tab), news, previews/social and mobile, with screenshot review and controlled staging, alongside editorial/AdSense compliance.
-
 ### M9 — games, community, VIP enhancement
 - [ ] Preserve existing prediction engines and documented How-to-Play requirements.
 - [ ] Expose transparent rule progress; qualify rewards correctly; protect admin operations.
@@ -157,7 +155,6 @@ Gate: veri…21838 tokens truncated… (
     if (sql) { try { await sql.end(); } catch { /* preserve the sanitized response */ } }
   }
 }
-
 export default {
   async fetch(request, env) {
     try { return await handle(request, env); }

@@ -160,13 +160,16 @@ test('editorial article metadata uses the branded text-only Factsport share rend
   assert.doesNotMatch(og, /fetch\([^)]*parsedData/);
 });
 
-test('existing 2D pitch gains gentle depth without losing starters or substitutes', () => {
+test('2D lineup pitch uses only verified formations and preserves player lists', () => {
   const pitch = read('app/components/PitchLineup.tsx');
-  assert.match(pitch, /starting eleven pitch/);
-  assert.match(pitch, /fs-visual-card-interactive/);
+  assert.match(pitch, /starting eleven in the source formation/);
+  assert.match(pitch, /shadow-\[0_7px_10px/);
   assert.match(pitch, /bench\.map/);
-  assert.match(pitch, /starters = lineups\[activeTab\]\.filter/);
-  assert.match(pitch, /formationArray/);
+  assert.match(pitch, /starters = roster\.filter\(\(player\) => player\.is_starter === true\)/);
+  assert.match(pitch, /formation = parseFormation/);
+  assert.match(pitch, /starters\.length === 11 && formation !== null/);
+  assert.match(pitch, /Pitch positions are not confirmed/);
+  assert.doesNotMatch(pitch, /4-3-3/);
   assert.match(pitch, /role="group"/);
   assert.doesNotMatch(pitch, /cursor-pointer animate-in zoom-in/);
 });

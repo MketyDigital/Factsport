@@ -32,6 +32,10 @@ export class MketyAiAdapter implements AiProvider {
     // It must not change for the same logical request.
     const stableKey = String((request.input as Record<string, unknown>).jobRunKey ?? '');
     if (!stableKey || stableKey.length > 160) throw new Error('mkety_ai_job_run_key_required');
+    const outputContract = (request.input as Record<string, unknown>).outputContract;
+    const contractInstruction = typeof outputContract === 'string'
+      ? ` Follow this output contract exactly and return no surrounding prose: ${outputContract}`
+      : '';
     const headers: Record<string, string> = {
       'Authorization': `Bearer ${this.config.apiKey}`,
       'Content-Type': 'application/json',
@@ -46,7 +50,7 @@ export class MketyAiAdapter implements AiProvider {
         model: this.config.model,
         stream: false,
         messages: [
-          { role: 'system', content: 'Create a factual sports editorial draft. Use only the supplied verified facts, identify uncertainty, and never invent a score, quotation or source.' },
+          { role: 'system', content: `Create a factual sports editorial draft. Use only the supplied verified facts, identify uncertainty, and never invent a score, quotation or source.${contractInstruction}` },
           { role: 'user', content: JSON.stringify({ task: request.task, promptVersion: request.promptVersion, facts: request.input, sourceIds: request.sourceIds }) }
         ]
       }),

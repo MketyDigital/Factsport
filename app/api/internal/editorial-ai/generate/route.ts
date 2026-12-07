@@ -165,7 +165,7 @@ function taskTitle(task: Task, facts: MatchFact[], subjectKey: string): { title:
   };
 }
 
-const outputContract = `Return only a JSON object with exactly these keys: bodyMarkdown and claimEvidence. bodyMarkdown must contain 2 to 12 short paragraphs separated by one blank line, with one factual sentence per paragraph. claimEvidence must be an array with exactly one object per paragraph; each object has exactly text (the exact paragraph) and sourceIds (one or more IDs from the supplied sourceIds). Attach evidence to every paragraph. Do not add unsupported claims, predictions, quotes, injuries, team form, lineups, venue facts or context. Use only facts supplied. Keep copy natural, concise and written like a football desk editor. Never mention AI or use canned assistant phrases. No markdown headings, links, HTML or lists. If the supplied facts cannot support at least two useful factual sentences, do not generate content.`;
+const outputContract = `Return only a JSON object with exactly these keys: bodyMarkdown and claimEvidence. bodyMarkdown must contain 2 to 12 short paragraphs separated by one blank line, with one factual sentence per paragraph. claimEvidence must contain exactly one object per paragraph. Each object has exactly text (the exact paragraph) and claims (1 to 8 evidence objects). Each evidence object has exactly sourceId, path and value; copy sourceId, the exact field path and its exact JSON value from the supplied facts. Allowed paths are top-level match fields, stats.<nested field path>, and match_events.<zero-based index>.(time|type|text|player|team). Never invent or reformat an evidence value. Cite the actual fields that support each paragraph; a source ID by itself is not evidence. Do not add unsupported claims, predictions, quotes, injuries, team form, lineups, venue facts or context. Use only facts supplied. Keep copy natural, concise and written like a football desk editor. Never mention AI or use canned assistant phrases. No markdown headings, links, HTML or lists. If the supplied facts cannot support at least two useful factual sentences, do not generate content.`;
 
 export async function POST(request: Request) {
   if (!(await isEditorialAiAutomationAuthorized(request))) {
@@ -241,7 +241,7 @@ export async function POST(request: Request) {
         sourceIds,
         input: { jobRunKey: runKey, sourceIds, facts: candidate.facts, outputContract },
       });
-      const validated = validateAiEditorialBody(generated.content, sourceIds);
+      const validated = validateAiEditorialBody(generated.content, candidate.facts);
       const current = await findFacts(task, true);
       if (!current || current.subjectKey !== candidate.subjectKey ||
           await fingerprintAiFacts(current.facts) !== sourceFingerprint) {
@@ -298,7 +298,7 @@ export async function POST(request: Request) {
             'ai_draft_created', ${articleId}::uuid, ${revisionId}::uuid,
             ${JSON.stringify({
               task, runKey, sourceFingerprint, sourceIds, providerId: selected.id,
-              modelRef: generated.modelRef, claimReferencesCovered: true,
+              modelRef: generated.modelRef, claimReferencesCovered: true, claimSourceFieldsValidated: true,
               publicationState: 'unpublished-review-required',
             })}::jsonb
           )

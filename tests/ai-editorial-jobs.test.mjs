@@ -2,12 +2,30 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fingerprintAiFacts, validateAiEditorialBody } from '../lib/media/ai-editorial-jobs.mjs';
 
-const sources = ['match-a', 'match-b'];
+const sources = [
+  {
+    id: 'match-a', league: 'Premier Division', home_team: 'North FC', away_team: 'South FC',
+    match_date: '2026-12-12T15:00:00.000Z', status: 'SCHEDULED', home_score: null, away_score: null,
+    stats: {}, match_events: [],
+  },
+  {
+    id: 'match-b', league: 'National Cup', home_team: 'East FC', away_team: 'West FC',
+    match_date: '2026-12-13T18:00:00.000Z', status: 'SCHEDULED', home_score: null, away_score: null,
+    stats: {}, match_events: [],
+  },
+];
 const good = JSON.stringify({
   bodyMarkdown: 'The fixture is scheduled for Saturday at 15:00 UTC, according to the current Factsport match record.\n\nThe match record lists North FC against South FC for the Premier Division fixture.',
   claimEvidence: [
-    { text: 'The fixture is scheduled for Saturday at 15:00 UTC, according to the current Factsport match record.', sourceIds: ['match-a'] },
-    { text: 'The match record lists North FC against South FC for the Premier Division fixture.', sourceIds: ['match-a'] },
+    { text: 'The fixture is scheduled for Saturday at 15:00 UTC, according to the current Factsport match record.', claims: [
+      { sourceId: 'match-a', path: 'match_date', value: '2026-12-12T15:00:00.000Z' },
+      { sourceId: 'match-a', path: 'status', value: 'SCHEDULED' },
+    ] },
+    { text: 'The match record lists North FC against South FC for the Premier Division fixture.', claims: [
+      { sourceId: 'match-a', path: 'home_team', value: 'North FC' },
+      { sourceId: 'match-a', path: 'away_team', value: 'South FC' },
+      { sourceId: 'match-a', path: 'league', value: 'Premier Division' },
+    ] },
   ],
 });
 
@@ -16,19 +34,33 @@ test('AI source snapshot fingerprint is stable and changes when facts change', a
   assert.notEqual(await fingerprintAiFacts({ ids: ['a'], score: 1 }), await fingerprintAiFacts({ ids: ['a'], score: 2 }));
 });
 
-test('AI article body requires exact paragraph coverage with references to supplied source IDs', () => {
+test('AI article body requires exact paragraph coverage with canonical field/value evidence', () => {
   const result = validateAiEditorialBody(good, sources);
   assert.equal(result.claimSourceRefs.length, 2);
-  assert.deepEqual(result.claimSourceRefs[0], { paragraph: 1, sourceIds: ['match-a'] });
+  assert.deepEqual(result.claimSourceRefs[0], { paragraph: 1, claims: [
+    { sourceId: 'match-a', path: 'match_date', value: '2026-12-12T15:00:00.000Z' },
+    { sourceId: 'match-a', path: 'status', value: 'SCHEDULED' },
+  ] });
 });
 
 test('AI article body rejects missing references, invented source IDs, and uncovered prose', () => {
-  const noRef = JSON.parse(good); noRef.claimEvidence[1].sourceIds = [];
-  assert.throws(() => validateAiEditorialBody(JSON.stringify(noRef), sources), /claim_source/);
-  const unknown = JSON.parse(good); unknown.claimEvidence[1].sourceIds = ['unknown'];
-  assert.throws(() => validateAiEditorialBody(JSON.stringify(unknown), sources), /claim_source/);
+  const noRef = JSON.parse(good); noRef.claimEvidence[1].claims = [];
+  assert.throws(() => validateAiEditorialBody(JSON.stringify(noRef), sources), /claim_evidence/);
+  const unknown = JSON.parse(good); unknown.claimEvidence[1].claims[0].sourceId = 'unknown';
+  assert.throws(() => validateAiEditorialBody(JSON.stringify(unknown), sources), /claim_field_value/);
+  const wrongValue = JSON.parse(good); wrongValue.claimEvidence[1].claims[0].value = 'North United';
+  assert.throws(() => validateAiEditorialBody(JSON.stringify(wrongValue), sources), /claim_field_value_mismatch/);
+  const unsupportedPath = JSON.parse(good); unsupportedPath.claimEvidence[1].claims[0].path = 'scoreline';
+  assert.throws(() => validateAiEditorialBody(JSON.stringify(unsupportedPath), sources), /claim_field_invalid/);
   const extra = JSON.parse(good); extra.bodyMarkdown += '\n\nThis sentence has no evidence.';
   assert.throws(() => validateAiEditorialBody(JSON.stringify(extra), sources), /claim_coverage/);
+});
+
+test('AI article evidence rejects ambiguous source snapshots and duplicate field citations', () => {
+  assert.throws(() => validateAiEditorialBody(good, [sources[0], sources[0]]), /source_snapshot_ambiguous/);
+  const duplicate = JSON.parse(good);
+  duplicate.claimEvidence[0].claims.push({ ...duplicate.claimEvidence[0].claims[0] });
+  assert.throws(() => validateAiEditorialBody(JSON.stringify(duplicate), sources), /claim_duplicate/);
 });
 
 test('AI article body rejects non-JSON and canned AI language', () => {
