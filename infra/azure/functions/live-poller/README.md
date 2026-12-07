@@ -13,7 +13,9 @@ This Node.js Azure Functions v4 app is the active-match ESPN poller. It is sourc
 
 ## Runtime and storage
 
-Use Azure Functions runtime v4 with Node.js 24 on a supported Linux hosting plan. The app uses one StorageV2 account for both Azure Table Storage (`FactsportLiveRooms`) and Storage Queue (`factsport-live-room-polls`); do not create a separate paid database or message broker for these ephemeral active-room leases.
+Use Azure Functions runtime v4 with Node.js 24 on **Flex Consumption, On-Demand only**. Leave Always Ready at zero; do not use Premium or App Service for this poller. Linux Consumption does not support Node.js 24, so Flex Consumption is the low-idle-cost Linux option that matches the locked runtime. The app uses one StorageV2 account for both Azure Table Storage (`FactsportLiveRooms`) and Storage Queue (`factsport-live-room-polls`); do not create a separate paid database or message broker for these ephemeral active-room leases.
+
+Cost model: one active fixture produces about 2,400 queue-trigger executions during a two-hour match. Flex Consumption's monthly execution/GB-second grants are shared across the subscription; Storage transactions, logs and network are billed separately. The one-minute recovery timer is about 43,200 executions per 30-day month. Use the on-demand meters only and inspect Azure Cost Management after the consolidated staging run. Current plan and language details: [Azure Functions pricing](https://azure.microsoft.com/pricing/details/functions/) and [supported runtime versions](https://learn.microsoft.com/azure/azure-functions/functions-versions).
 
 Required Function App settings:
 
