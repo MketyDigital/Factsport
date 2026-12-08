@@ -35,6 +35,7 @@ Starting from the branch containing handoff `M73-ACCOUNT-FREE-MEDIA-CHAT-MOTM-PO
 - M161 adds current-page semantics to homepage league links and a keyboard-operable Matches/Standings tablist with persistent, labeled panel targets. Inactive content remains unmounted, preserving the lazy standings render. The featured match strip is a named keyboard-scrollable region; a missing live clock stays blank instead of being replaced by an invented “ON GOING” value.
 - M162 replaces the home mini-table's guessed top-four/last-three movement colors with neutral rank presentation, semantic table headers and safe count values. It adds explicit standings-unavailable links (including a group/knockout explanation for Champions League) and rejects unsupported league mappings rather than silently rendering Premier League rows. The homepage loading state is announced, and the no-fixture message no longer guesses that a season break caused the empty list.
 - M163 removes the unused client settings fetch from the homepage match-data initialization path; the fetched ID was not used to select featured cards, but delayed or failed settings responses could hold Match Center behind its loading skeleton. Public announcements retain their existing scoped settings read.
+- M164 wires the admin-selected `featured_match_id` into the narrow public featured-match view, orders it first and lets it bypass the normal date window; the additive migration remains unapplied until consolidated staging.
 - `CompactMatchRow.tsx`: cohesive elevation and focus treatment for fixture/result cards; same canonical-ID and stale-fallback correction. No new live polling cadence, media permissions or Prediction data path introduced.
 
 ### Standings
@@ -141,8 +142,14 @@ Selected commits in implementation order:
 - Removed the `HomeDashboardClient` request to `/api/settings` and the unused `featuredMatchId` state dependency. Fixture grouping now runs when the server-provided match props arrive instead of waiting for an unrelated settings response.
 - Kept `/api/settings` in use for public Media announcements through `PublicMediaAnnouncement`; the endpoint still returns only Media-owned public fields.
 - Updated the homepage read-path regression check to protect both behaviors: match rendering does not fetch the endpoint, while announcements retain the read.
-- The admin-selected `featured_match_id` remains unconnected to the featured match query. Current ranked `is_featured` rows continue to drive the hero cards; this is an open source/data integration requirement.
-- Local validation: `git diff --check`, `npm run test:engine` (402/402), `npm run typecheck`, and `npm run build:vinext` passed. Exact-head CI is pending. No staging deployment or browser acceptance is included.
+- Local validation: `git diff --check`, `npm run test:engine` (402/402), `npm run typecheck`, and `npm run build:vinext` passed. Exact-head isolated verification `47976268694` and native build `47976268562` passed. No staging deployment or browser acceptance is included.
+
+## 21. 2026-12-08 — M164 admin-selected featured match read model
+
+- Added additive migration `0059_factsport_featured_match_pointer_read_model.sql` to extend the safe `public_featured_matches` view with the admin-selected Media homepage fixture and an explicit `is_admin_featured` flag. Grants remain SELECT-only for `factsport_v2_reader`; no underlying table access or data write was added.
+- Updated `listPublicFeaturedMatches` to include the pinned row even outside its ordinary 24-hour-past/48-hour-future window and sort it ahead of ranked featured fixtures. The home hero preserves that order and includes the curated row even when its kickoff is not today.
+- Added regression checks for the additive view migration, safe role grant, query priority and date-window override.
+- Local validation: `git diff --check`, `npm run test:engine` (403/403), `npm run typecheck`, and `npm run build:vinext` passed. Exact-head CI is pending. Migration 0059 is not applied; no staging deployment or browser acceptance is included.
 
 ## 10. 2026-11-23 — match-center visual continuation
 

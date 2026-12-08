@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-08  
 **Branch:** `refactor/factsport-v2`  
-**Status:** source implementation and local verification complete; exact-head CI pending.
+**Status:** source implementation and CI verification complete; browser acceptance remains open.
 
 ## Change
 
@@ -17,8 +17,9 @@
 - `npm run test:engine` passed: 402/402 tests.
 - `npm run typecheck` passed.
 - `npm run build:vinext` passed. Existing optimizer and route-classification warnings remain.
-- Exact-head GitHub CI is pending.
+- Exact-head isolated verification passed: run `47976268694`.
+- Exact-head native Vinext build passed: run `47976268562`.
 
 ## Release boundary
 
-This is a source-only homepage latency change. It does not close M74-B or the separate featured-pointer integration. No staging deployment is included.
+This is a source-only homepage latency change. M164 separately reconnects the featured-pointer read model, with its migration held for the consolidated staging window. No staging deployment is included.

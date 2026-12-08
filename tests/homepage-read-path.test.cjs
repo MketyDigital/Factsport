@@ -23,6 +23,10 @@ test('homepage uses PostgreSQL views for featured matches and rights-cleared hig
   assert.ok(home.includes('listPostgresMatchesWindow'));
   assert.ok(home.includes('const getSupabase = () =>'));
   assert.ok(home.includes('image_url: row.hero_media_key'));
+  assert.match(homepageAdapter, /is_admin_featured/);
+  assert.match(homepageAdapter, /ORDER BY is_admin_featured DESC/);
+  assert.match(homepageAdapter, /OR is_admin_featured = true/);
+  assert.match(dashboard, /m\.is_admin_featured === true \|\|/);
 });
 
 test('public Media settings remain scoped while homepage fixtures render independently', () => {

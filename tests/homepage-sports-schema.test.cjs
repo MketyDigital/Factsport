@@ -7,6 +7,10 @@ const sql = fs.readFileSync(
   path.join(__dirname, '../db/migrations/0006_factsport_homepage_sports_read_models.sql'),
   'utf8'
 );
+const featuredPointerMigration = fs.readFileSync(
+  path.join(__dirname, '../db/migrations/0059_factsport_featured_match_pointer_read_model.sql'),
+  'utf8'
+);
 
 test('homepage featured matches are a safe projection over canonical matches', () => {
   assert.match(sql, /ADD COLUMN IF NOT EXISTS is_featured boolean/i);
@@ -26,6 +30,17 @@ test('homepage settings expose only the featured match pointer', () => {
   assert.match(sql, /featured_match_id uuid REFERENCES public\.matches/i);
   assert.match(sql, /CREATE OR REPLACE VIEW public\.public_homepage_settings AS\s+SELECT featured_match_id/i);
   assert.match(sql, /REVOKE ALL ON TABLE[\s\S]*public\.homepage_settings[\s\S]*FROM PUBLIC, factsport_v2_reader/i);
+});
+
+test('manual featured match pointer is included once in the safe ranked public view', () => {
+  assert.match(featuredPointerMigration, /CREATE OR REPLACE VIEW public\.public_featured_matches/);
+  assert.match(featuredPointerMigration, /LEFT JOIN public\.homepage_settings AS settings ON settings\.singleton = true/);
+  assert.match(featuredPointerMigration, /m\.is_featured = true OR m\.id = settings\.featured_match_id/);
+  assert.match(featuredPointerMigration, /AS is_admin_featured/);
+  assert.match(featuredPointerMigration, /GRANT SELECT ON public\.public_featured_matches TO factsport_v2_reader/);
+  assert.equal(featuredPointerMigration.split('BEGIN;').length - 1, 1);
+  assert.equal(featuredPointerMigration.split('COMMIT;').length - 1, 1);
+  assert.doesNotMatch(featuredPointerMigration, /\b(DROP TABLE|TRUNCATE|DELETE FROM|INSERT INTO)\b/i);
 });
 
 test('competition standings are season/group aware and deterministic', () => {

@@ -105,7 +105,7 @@ export default function HomeDashboardClient({
 
         let computedHero: any[] = [...featuredMatches.filter(m => {
             const t = new Date(m.match_date).getTime();
-            return t >= startOfLocalDay && t <= endOfLocalDay;
+            return m.is_admin_featured === true || (t >= startOfLocalDay && t <= endOfLocalDay);
         })];
         
         const todayMedia = globalMatches.filter(m => {
