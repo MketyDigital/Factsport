@@ -8,6 +8,7 @@ const home = read('app/page.tsx');
 const highlightsPage = read('app/highlights/page.tsx');
 const dashboard = read('app/components/HomeDashboardClient.tsx');
 const standings = read('app/components/MiniStandings.tsx');
+const announcement = read('app/components/PublicMediaAnnouncement.tsx');
 const settingsRoute = read('app/api/settings/route.ts');
 const highlights = read('app/components/HighlightsSlider.tsx');
 const homepageAdapter = read('lib/adapters/postgres-homepage.ts');
@@ -24,8 +25,10 @@ test('homepage uses PostgreSQL views for featured matches and rights-cleared hig
   assert.ok(home.includes('image_url: row.hero_media_key'));
 });
 
-test('homepage settings are server-routed and do not expose the full social settings row', () => {
-  assert.ok(dashboard.includes("fetch('/api/settings')"));
+test('public Media settings remain scoped while homepage fixtures render independently', () => {
+  assert.ok(!dashboard.includes("fetch('/api/settings')"));
+  assert.ok(!dashboard.includes('featuredMatchId'));
+  assert.ok(announcement.includes("fetch('/api/settings'"));
   assert.ok(!dashboard.includes('createClient'));
   assert.ok(!dashboard.includes("from('site_settings')"));
   assert.ok(settingsRoute.includes("mediaBackend === 'postgres'") && settingsRoute.includes('getPublicHomepageSettings'));

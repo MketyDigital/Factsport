@@ -15,7 +15,6 @@ export default function HomeDashboardClient({
 }) {
     const [localData, setLocalData] = useState<any>(null);
     const [leagueTab, setLeagueTab] = useState<'matches'|'table'>('matches');
-    const [featuredMatchId, setFeaturedMatchId] = useState<string | null>(null);
     const leagueTabsId = useId();
     const matchCenterHeadingId = useId();
     const matchesTabId = `${leagueTabsId}-matches`;
@@ -44,24 +43,6 @@ export default function HomeDashboardClient({
     useEffect(() => { setLeagueTab('matches'); }, [selectedLeague]);
 
     useEffect(() => {
-        let active = true;
-        const fetchSettings = async () => {
-            try {
-                const response = await fetch('/api/settings');
-                if (!response.ok) return;
-                const settings = await response.json();
-                if (active) setFeaturedMatchId(settings.featured_match_id ? String(settings.featured_match_id) : '');
-            } catch {
-                if (active) setFeaturedMatchId('');
-            }
-        };
-        fetchSettings();
-        return () => { active = false; };
-    }, []);
-
-    useEffect(() => {
-        if (featuredMatchId === null) return; 
-
         const now = new Date();
         const startOfLocalDay = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0).getTime();
         const endOfLocalDay = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999).getTime();
@@ -162,7 +143,7 @@ export default function HomeDashboardClient({
         });
 
         setLocalData({ heroMatches: computedHero, groupedMatches: grouped, fallbackTriggered });
-    }, [globalMatches, featuredMatches, selectedLeague, featuredMatchId]); 
+    }, [globalMatches, featuredMatches, selectedLeague]);
 
     // One slow canonical-row check for the home page. It detects a kickoff
     // transition, then the existing live widgets join the shared ESPN room.
