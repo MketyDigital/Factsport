@@ -177,6 +177,17 @@ function TickerItem({ initialMatch }: { initialMatch: any }) {
 // 🟢 MAIN TICKER CONTAINER
 export default function GoalRushTicker({ allMatches, currentMatchId }: { allMatches: any[], currentMatchId: string }) {
     const [tickerData, setTickerData] = useState<any[]>([]);
+    const [reducedMotion, setReducedMotion] = useState(false);
+    const [motionOverride, setMotionOverride] = useState<boolean | null>(null);
+    const isPaused = motionOverride ?? reducedMotion;
+
+    useEffect(() => {
+        const mediaQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+        const updateMotionPreference = () => setReducedMotion(mediaQuery.matches);
+        updateMotionPreference();
+        mediaQuery.addEventListener?.('change', updateMotionPreference);
+        return () => mediaQuery.removeEventListener?.('change', updateMotionPreference);
+    }, []);
 
     useEffect(() => {
         const now = new Date();
@@ -203,6 +214,7 @@ export default function GoalRushTicker({ allMatches, currentMatchId }: { allMatc
     }, [allMatches, currentMatchId]);
 
     if (tickerData.length === 0) return null;
+    const firstCycleCount = Math.ceil(tickerData.length / 2);
 
     return (
         // 🟢 h-6 is extremely slim (24px). Zero vertical padding.
@@ -211,25 +223,53 @@ export default function GoalRushTicker({ allMatches, currentMatchId }: { allMatc
                 @keyframes goal-rush-scroll { 0% { transform: translateX(0); } 100% { transform: translateX(-50%); } }
                 /* 🟢 Pauses animation instantly when touched or hovered */
                 .animate-goal-rush { display: flex; width: max-content; animation: goal-rush-scroll 90s linear infinite; }
-                .animate-goal-rush:hover, .animate-goal-rush:active { animation-play-state: paused; }
+                .animate-goal-rush:hover, .animate-goal-rush:active { animation-play-state: paused !important; }
+                @media (prefers-reduced-motion: reduce) {
+                    .animate-goal-rush:not([data-motion-override="play"]) { animation: none !important; }
+                    .animate-goal-rush:not([data-motion-override="play"]) .goal-rush-duplicate { display: none; }
+                }
             `}} />
 
             {/* Sticky Label */}
             <div className="absolute left-0 h-full bg-gradient-to-r from-blue-700 to-blue-900 px-2 md:px-3 flex items-center z-20 shadow-[2px_0_10px_rgba(0,0,0,0.8)] border-r border-blue-500/50 whitespace-nowrap">
-                <Activity size={10} className="mr-1 text-yellow-400 animate-pulse" />
+                <Activity size={10} className="mr-1 text-yellow-400 motion-safe:animate-pulse" />
                 <span className="text-white font-black text-[7px] md:text-[8px] uppercase tracking-widest italic">Goal Rush</span>
             </div>
 
             <div className="absolute left-[65px] md:left-[80px] w-6 h-full bg-gradient-to-r from-[#050a14] to-transparent z-10 pointer-events-none"></div>
 
             {/* Scrolling Content */}
-            <div className="w-full h-full overflow-hidden flex pl-[70px] md:pl-[90px] overflow-x-auto scrollbar-hide">
-                <div className="animate-goal-rush flex items-center h-full">
-                    {tickerData.map((match, i) => (
-                        <TickerItem key={`${match.id}-${i}`} initialMatch={match} />
-                    ))}
+            <div className="w-full h-full overflow-hidden flex pl-[70px] md:pl-[90px] pr-12 overflow-x-auto scrollbar-hide">
+                <div
+                    className="animate-goal-rush flex items-center h-full"
+                    data-motion-override={motionOverride === null ? undefined : motionOverride ? 'pause' : 'play'}
+                    style={{ animationPlayState: isPaused ? 'paused' : 'running' }}
+                >
+                    {tickerData.map((match, i) => {
+                        const isDuplicate = i >= firstCycleCount;
+                        return (
+                            <div
+                                key={`${match.id}-${i}`}
+                                className={`flex ${isDuplicate ? 'goal-rush-duplicate' : ''}`}
+                                aria-hidden={isDuplicate}
+                                inert={isDuplicate}
+                            >
+                                <TickerItem initialMatch={match} />
+                            </div>
+                        );
+                    })}
                 </div>
             </div>
+
+            <button
+                type="button"
+                aria-label={isPaused ? 'Resume Goal Rush scrolling' : 'Pause Goal Rush scrolling'}
+                aria-pressed={isPaused}
+                onClick={() => setMotionOverride(!isPaused)}
+                className="absolute right-0 top-0 z-30 inline-flex h-full min-w-12 items-center justify-center border-l border-white/15 bg-[#050a14] px-2 text-[8px] font-black uppercase tracking-wide text-white hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-300"
+            >
+                {isPaused ? 'Play' : 'Pause'}
+            </button>
             
             <style dangerouslySetInnerHTML={{__html: `.scrollbar-hide::-webkit-scrollbar { display: none; } .scrollbar-hide { -ms-overflow-style: none; scrollbar-width: none; }`}} />
         </div>

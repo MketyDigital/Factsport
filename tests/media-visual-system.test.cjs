@@ -154,6 +154,18 @@ test('homepage news rotators stop automatic movement and transitions for reduced
   assert.match(highlights, /motion-safe:group-hover:scale-110/);
 });
 
+test('Goal Rush can be paused by keyboard and honors reduced-motion preferences', () => {
+  const ticker = read('app/components/GoalRushTicker.tsx');
+  assert.match(ticker, /matchMedia\('\(prefers-reduced-motion: reduce\)'\)/);
+  assert.match(ticker, /data-motion-override=\{/);
+  assert.match(ticker, /@media \(prefers-reduced-motion: reduce\)/);
+  assert.match(ticker, /\.goal-rush-duplicate \{ display: none; \}/);
+  assert.match(ticker, /aria-label=\{isPaused \? 'Resume Goal Rush scrolling' : 'Pause Goal Rush scrolling'\}/);
+  assert.match(ticker, /aria-pressed=\{isPaused\}/);
+  assert.match(ticker, /motion-safe:animate-pulse/);
+  assert.match(ticker, /aria-hidden=\{isDuplicate\}[\s\S]*?inert=\{isDuplicate\}/);
+});
+
 
 test('editorial article metadata uses the branded text-only Factsport share renderer', () => {
   const page = read('app/news/[slug]/page.tsx');
