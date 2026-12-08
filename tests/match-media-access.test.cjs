@@ -41,6 +41,8 @@ test('match detail tabs expose accessible selection and keyboard navigation', ()
   assert.match(mobileHub, /event\.key === 'ArrowLeft'/);
   assert.match(mobileHub, /event\.key === 'Home'/);
   assert.match(mobileHub, /event\.key === 'End'/);
+  assert.match(mobileHub, /focusedTabRef\.current === activeTab && document\.hasFocus\(\) && document\.activeElement === document\.body/);
+  assert.match(mobileHub, /document\.getElementById\(`\$\{tablistId\}-stats-tab`\)\?\.focus\(\)/);
   assert.match(mobileHub, /if \(!isUniversallyFinished\) availableTabs\.push\('table'\)/);
   assert.match(mobileHub, /isFinishedMatchStatus\(currentStatus\)/);
   assert.doesNotMatch(mobileHub, /minutesToKick|matchDateMs/);

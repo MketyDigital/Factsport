@@ -1,5 +1,5 @@
 'use client';
-import { useId, useState, useEffect } from 'react';
+import { useId, useState, useEffect, useRef } from 'react';
 import { MessageCircle, BarChart2, Table } from 'lucide-react';
 import FanZoneChat from '@/app/components/FanZoneChat';
 import StatsLineupsTabs from '@/app/components/StatsLineupsTabs';
@@ -12,15 +12,19 @@ export default function MatchMobileHub({ matchId, espnId, dbData, chatEnabled = 
     const [activeTab, setActiveTab] = useState<'chat' | 'stats' | 'table'>('stats');
     const liveData = useMatchLive();
     const tablistId = useId();
+    const focusedTabRef = useRef<'chat' | 'stats' | 'table' | null>(null);
 
     const currentStatus = (liveData?.status || dbData?.status || '').toUpperCase();
     const isUniversallyFinished = isFinishedMatchStatus(currentStatus);
 
     useEffect(() => {
-        if ((isUniversallyFinished && activeTab === 'table') || (!chatEnabled && activeTab === 'chat')) {
-            setActiveTab('stats');
-        }
-    }, [isUniversallyFinished, activeTab, chatEnabled]);
+        const selectedTabUnavailable = (isUniversallyFinished && activeTab === 'table') || (!chatEnabled && activeTab === 'chat');
+        if (!selectedTabUnavailable) return;
+
+        const restoreFocusAfterTabRemoval = focusedTabRef.current === activeTab && document.hasFocus() && document.activeElement === document.body;
+        setActiveTab('stats');
+        if (restoreFocusAfterTabRemoval) document.getElementById(`${tablistId}-stats-tab`)?.focus();
+    }, [isUniversallyFinished, activeTab, chatEnabled, tablistId]);
 
     const availableTabs: Array<'chat' | 'stats' | 'table'> = ['stats'];
     if (chatEnabled) availableTabs.unshift('chat');
@@ -66,6 +70,7 @@ export default function MatchMobileHub({ matchId, espnId, dbData, chatEnabled = 
                             aria-selected={selected}
                             aria-controls={panelId(tab)}
                             tabIndex={selected ? 0 : -1}
+                            onFocus={() => { focusedTabRef.current = tab; }}
                             onClick={() => setActiveTab(tab)}
                             onKeyDown={(event) => onTabKeyDown(event, tab)}
                             className={`flex-1 py-3 px-3 min-w-max text-[10px] md:text-xs font-black uppercase tracking-wider flex items-center justify-center gap-1.5 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-600 ${selected ? 'text-blue-600 border-b-2 border-blue-600 bg-blue-50/30' : 'text-slate-500 hover:bg-slate-50'}`}
@@ -88,6 +93,7 @@ export default function MatchMobileHub({ matchId, espnId, dbData, chatEnabled = 
                             aria-labelledby={tabId(tab)}
                             tabIndex={selected ? 0 : -1}
                             hidden={!selected}
+                            onFocusCapture={() => { focusedTabRef.current = tab; }}
                             className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-600"
                         >
                             {tab === 'chat' && chatEnabled && (
