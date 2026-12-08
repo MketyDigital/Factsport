@@ -42,7 +42,9 @@ export default async function NewsListingPage({ searchParams }: { searchParams: 
 
   let news: any[] = [];
   let count: number | null = null;
+  let editorialDataUnavailable = false;
   if (process.env.FACTSPORT_EDITORIAL_BACKEND === 'postgres') {
+    try {
       const rows = await listPublicEditorialArticles({
           category: currentCategory,
           limit: ITEMS_PER_PAGE,
@@ -57,6 +59,9 @@ export default async function NewsListingPage({ searchParams }: { searchParams: 
           created_at: row.original_created_at || row.published_at,
       }));
       count = Number(rows[0]?.total_count ?? 0);
+    } catch {
+      editorialDataUnavailable = true;
+    }
   } else {
       if (process.env.NODE_ENV !== 'development') return notFound();
       const supabase = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!);
@@ -190,10 +195,10 @@ export default async function NewsListingPage({ searchParams }: { searchParams: 
         )}
 
         {(!news || news.length === 0) && (
-            <div className="text-center py-20 bg-white rounded-3xl border border-slate-200 border-dashed shadow-sm mt-6">
+            <div role="status" className="text-center py-20 bg-white rounded-3xl border border-slate-200 border-dashed shadow-sm mt-6">
                 <Newspaper className="w-16 h-16 text-slate-300 mx-auto mb-4" />
-                <h3 className="text-xl font-black text-slate-700 mb-2">No News Available</h3>
-                <p className="text-slate-500 font-medium">Try checking a different category.</p>
+                <h3 className="text-xl font-black text-slate-700 mb-2">{editorialDataUnavailable ? 'News is temporarily unavailable' : 'No News Available'}</h3>
+                <p className="text-slate-500 font-medium">{editorialDataUnavailable ? 'Refresh the page to try again.' : 'Try checking a different category.'}</p>
             </div>
         )}
 

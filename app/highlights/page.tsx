@@ -113,20 +113,25 @@ export default async function HighlightsPage({ searchParams }: { searchParams: {
   let totalPages = 1;
   let dynamicLeagues: string[] = ['All'];
   let safeHighlights: any[] = [];
+  let highlightsDataUnavailable = false;
 
   if (usePostgres) {
-    const [leagues, count] = await Promise.all([
-      listPublicHighlightLeagues(),
-      countPublicMatchHighlights(currentLeague),
-    ]);
-    dynamicLeagues = ['All', ...leagues];
-    totalPages = Math.max(1, Math.ceil(count / ITEMS_PER_PAGE));
-    currentPage = Math.min(requestedPage, totalPages);
-    safeHighlights = await listPublicMatchHighlightsPage({
-      league: currentLeague,
-      limit: ITEMS_PER_PAGE,
-      offset: (currentPage - 1) * ITEMS_PER_PAGE,
-    });
+    try {
+      const [leagues, count] = await Promise.all([
+        listPublicHighlightLeagues(),
+        countPublicMatchHighlights(currentLeague),
+      ]);
+      dynamicLeagues = ['All', ...leagues];
+      totalPages = Math.max(1, Math.ceil(count / ITEMS_PER_PAGE));
+      currentPage = Math.min(requestedPage, totalPages);
+      safeHighlights = await listPublicMatchHighlightsPage({
+        league: currentLeague,
+        limit: ITEMS_PER_PAGE,
+        offset: (currentPage - 1) * ITEMS_PER_PAGE,
+      });
+    } catch {
+      highlightsDataUnavailable = true;
+    }
   } else {
     if (process.env.NODE_ENV !== 'development') return notFound();
     const supabase = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!);
@@ -227,19 +232,21 @@ export default async function HighlightsPage({ searchParams }: { searchParams: {
 
             </>
         ) : (
-            <div className="flex flex-col items-center justify-center py-24 bg-white/5 rounded-3xl border border-white/10 border-dashed shadow-2xl mx-4 backdrop-blur-sm mt-6">
+            <div role="status" className="flex flex-col items-center justify-center py-24 bg-white/5 rounded-3xl border border-white/10 border-dashed shadow-2xl mx-4 backdrop-blur-sm mt-6">
                 <div className="w-20 h-20 bg-white/5 rounded-full flex items-center justify-center mb-5 border border-white/10 shadow-inner">
                     <Tv className="text-slate-500" size={40} />
                 </div>
-                <h3 className="text-xl font-black text-white mb-2">No Highlights Available</h3>
+                <h3 className="text-xl font-black text-white mb-2">{highlightsDataUnavailable ? 'Highlights are temporarily unavailable' : 'No Highlights Available'}</h3>
                 <p className="text-xs text-slate-400 max-w-sm text-center leading-relaxed">
-                    {currentLeague === 'All' 
-                        ? "There are currently no match highlights to display. Check back after the next round of fixtures."
-                        : `There are currently no highlights available for ${currentLeague}.`}
+                    {highlightsDataUnavailable
+                        ? 'Refresh the page to try again.'
+                        : currentLeague === 'All'
+                            ? "There are currently no match highlights to display. Check back after the next round of fixtures."
+                            : `There are currently no highlights available for ${currentLeague}.`}
                 </p>
-                <Link href="/highlights?league=All&page=1" className="mt-8 bg-blue-600 text-white px-8 py-3 rounded-xl text-xs font-black hover:bg-blue-500 transition-all shadow-[0_0_20px_rgba(37,99,235,0.4)] active:scale-95 flex items-center gap-2">
+                {!highlightsDataUnavailable && <Link href="/highlights?league=All&page=1" className="mt-8 bg-blue-600 text-white px-8 py-3 rounded-xl text-xs font-black hover:bg-blue-500 transition-all shadow-[0_0_20px_rgba(37,99,235,0.4)] active:scale-95 flex items-center gap-2">
                     <ArrowLeft size={14} /> Clear Filters
-                </Link>
+                </Link>}
             </div>
         )}
       </div>

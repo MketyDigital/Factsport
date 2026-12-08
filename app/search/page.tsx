@@ -23,12 +23,19 @@ export default async function MediaSearchPage({ searchParams }: { searchParams: 
   const pageSize = 20;
   const backendReady = process.env.FACTSPORT_EDITORIAL_BACKEND === 'postgres';
   let currentPage = page;
-  let rows = backendReady && query
-    ? await searchPublicEditorialArticles({ query, limit: pageSize, offset: (page - 1) * pageSize })
-    : [];
-  if (backendReady && query && page > 1 && rows.length === 0) {
-    rows = await searchPublicEditorialArticles({ query, limit: pageSize, offset: 0 });
-    currentPage = 1;
+  let searchDataUnavailable = false;
+  let rows: any[] = [];
+  if (backendReady && query) {
+    try {
+      rows = await searchPublicEditorialArticles({ query, limit: pageSize, offset: (page - 1) * pageSize });
+      if (page > 1 && rows.length === 0) {
+        rows = await searchPublicEditorialArticles({ query, limit: pageSize, offset: 0 });
+        currentPage = 1;
+      }
+    } catch {
+      rows = [];
+      searchDataUnavailable = true;
+    }
   }
   const total = Number(rows[0]?.total_count || 0);
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
@@ -65,7 +72,7 @@ export default async function MediaSearchPage({ searchParams }: { searchParams: 
               <div>
                 <p className="text-[10px] font-black uppercase tracking-[.18em] text-blue-700">Search results</p>
                 <h2 id="search-results-title" className="mt-1 text-xl font-black">“{query}”</h2>
-                <p className="mt-1 text-xs font-semibold text-slate-700">{total} {total === 1 ? 'story' : 'stories'} found</p>
+                <p className="mt-1 text-xs font-semibold text-slate-700">{searchDataUnavailable ? 'Search is temporarily unavailable.' : `${total} ${total === 1 ? 'story' : 'stories'} found`}</p>
               </div>
               <span className="hidden items-center gap-2 rounded-full border border-slate-200 bg-white px-3 py-2 text-[10px] font-bold uppercase tracking-wide text-slate-500 sm:inline-flex">
                 <SlidersHorizontal size={13} aria-hidden="true" /> Published coverage
@@ -89,10 +96,10 @@ export default async function MediaSearchPage({ searchParams }: { searchParams: 
                 ))}
               </div>
             ) : (
-              <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center">
+              <div role="status" className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center">
                 <Search size={24} className="mx-auto text-slate-400" aria-hidden="true" />
-                <h3 className="mt-3 font-black">No published stories found</h3>
-                <p className="mt-1 text-sm text-slate-500">Try another team, competition or keyword.</p>
+                <h3 className="mt-3 font-black">{searchDataUnavailable ? 'Search could not be completed' : 'No published stories found'}</h3>
+                <p className="mt-1 text-sm text-slate-500">{searchDataUnavailable ? 'Refresh the page to try again.' : 'Try another team, competition or keyword.'}</p>
               </div>
             )}
 

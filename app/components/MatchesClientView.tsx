@@ -15,7 +15,7 @@ const getLocalYMD = (dateInput: string | Date | number) => {
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
 
-export default function MatchesClientView({ initialMatches, teamFilter, teamFormArray }: { initialMatches: any[], teamFilter?: string | null, teamFormArray?: string[] }) {
+export default function MatchesClientView({ initialMatches, teamFilter, teamFormArray, matchesDataUnavailable = false }: { initialMatches: any[], teamFilter?: string | null, teamFormArray?: string[], matchesDataUnavailable?: boolean }) {
     const [liveMatches, setLiveMatches] = useState(initialMatches);
     const [selectedLeague, setSelectedLeague] = useState<string>('All'); 
     const [activeTab, setActiveTab] = useState<'fixtures' | 'results'>('fixtures');
@@ -350,8 +350,8 @@ export default function MatchesClientView({ initialMatches, teamFilter, teamForm
                     {sortedKeys.length === 0 ? (
                         <div className="flex flex-col items-center justify-center py-20 bg-white rounded-2xl border border-slate-200 border-dashed shadow-sm text-slate-400 mx-2">
                             <CalendarIcon size={32} className="mb-3 opacity-30"/>
-                            <p className="text-xs font-black uppercase tracking-widest text-slate-500">No Matches on this Date</p>
-                            <p className="text-[10px] font-bold mt-1 text-slate-400">Scroll left for past results, right for upcoming.</p>
+                            <p className="text-xs font-black uppercase tracking-widest text-slate-500">{matchesDataUnavailable ? 'Match data could not be loaded' : 'No Matches on this Date'}</p>
+                            <p className="text-[10px] font-bold mt-1 text-slate-400">{matchesDataUnavailable ? 'Refresh the page to try again.' : 'Scroll left for past results, right for upcoming.'}</p>
                         </div>
                     ) : (
                         sortedKeys.map((groupKey) => {
@@ -405,7 +405,8 @@ export default function MatchesClientView({ initialMatches, teamFilter, teamForm
         const activePanelContent = displayMatches.length === 0 && !isLoadingMore ? (
             <div className="flex flex-col items-center justify-center py-16 text-slate-400">
                 <CalendarIcon size={32} className="mb-2 opacity-30"/>
-                <p className="text-xs font-bold uppercase tracking-widest text-slate-500">No {activeTab} available.</p>
+                <p className="text-xs font-bold uppercase tracking-widest text-slate-500">{matchesDataUnavailable ? 'Match data could not be loaded.' : `No ${activeTab} available.`}</p>
+                {matchesDataUnavailable && <p className="mt-1 text-[10px] text-slate-400">Refresh the page to try again.</p>}
             </div>
         ) : (
             Object.keys(groupedData).map((dateKey) => (
@@ -483,7 +484,8 @@ export default function MatchesClientView({ initialMatches, teamFilter, teamForm
         const activePanelContent = displayMatches.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-16 text-slate-400">
                 <HistoryIcon size={32} className="mb-2 opacity-30"/>
-                <p className="text-xs font-bold uppercase tracking-widest text-slate-500">No {activeTab} found.</p>
+                <p className="text-xs font-bold uppercase tracking-widest text-slate-500">{matchesDataUnavailable ? 'Match data could not be loaded.' : `No ${activeTab} found.`}</p>
+                {matchesDataUnavailable && <p className="mt-1 text-[10px] text-slate-400">Refresh the page to try again.</p>}
             </div>
         ) : (
             Object.keys(groupedData).map((dateKey) => (
@@ -584,6 +586,11 @@ export default function MatchesClientView({ initialMatches, teamFilter, teamForm
             </div>
 
             <main className="flex-1 w-full min-w-0 bg-[#F0F2F5]">
+                {matchesDataUnavailable && (
+                    <div role="status" className="mx-3 mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs font-semibold text-amber-900 md:mx-6">
+                        Fixture and result data could not be loaded. Refresh the page to try again.
+                    </div>
+                )}
                 {teamFilter ? renderTeamView() :
                  selectedLeague === 'All' ? renderCalendarView() : 
                  renderLeagueView()}

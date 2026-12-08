@@ -38,7 +38,15 @@ const getArticleData = cache(async (slug: string) => {
 
 export async function generateMetadata({ params }: { params: { slug: string } }) {
     const resolvedParams = await params;
-    const article = await getArticleData(resolvedParams.slug);
+    let article;
+    try {
+      article = await getArticleData(resolvedParams.slug);
+    } catch {
+      return {
+        title: 'FactSport story temporarily unavailable',
+        description: 'This published story could not be loaded right now.',
+      };
+    }
 
     if (!article) return { title: 'Article Not Found | FactSport' };
 
@@ -78,18 +86,35 @@ export async function generateMetadata({ params }: { params: { slug: string } })
 
 export default async function ArticlePage({ params }: { params: { slug: string } }) {
   const resolvedParams = await params;
-  const article = await getArticleData(resolvedParams.slug);
+  let article;
+  try {
+    article = await getArticleData(resolvedParams.slug);
+  } catch {
+    return (
+      <main role="status" className="mx-auto flex min-h-[60vh] max-w-3xl flex-col items-center justify-center px-5 py-16 text-center text-slate-900">
+        <h1 className="text-2xl font-black">This story is temporarily unavailable</h1>
+        <p className="mt-3 text-sm text-slate-600">The published article could not be loaded right now. Refresh the page to try again.</p>
+        <Link href="/news" className="mt-6 inline-flex min-h-11 items-center justify-center rounded-xl bg-blue-700 px-5 text-sm font-bold text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 focus-visible:ring-offset-2">
+          Back to the newsroom
+        </Link>
+      </main>
+    );
+  }
     
   if (!article) return notFound();
 
   let matches: any[] = [];
   if (process.env.FACTSPORT_MATCHES_BACKEND === 'postgres') {
-    const now = new Date();
-    const rows = await listPostgresMatchesWindow({
-      from: now.toISOString(),
-      to: new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000).toISOString(),
-    });
-    matches = rows.filter((match: any) => match.status === 'SCHEDULED').slice(0, 3);
+    try {
+      const now = new Date();
+      const rows = await listPostgresMatchesWindow({
+        from: now.toISOString(),
+        to: new Date(now.getTime() + 7 * 24 * 60 * 60 * 1000).toISOString(),
+      });
+      matches = rows.filter((match: any) => match.status === 'SCHEDULED').slice(0, 3);
+    } catch {
+      matches = [];
+    }
   } else if (process.env.NODE_ENV === 'development') {
     const supabase = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!);
     const result = await supabase.from('matches').select('*').eq('status', 'SCHEDULED').limit(3);

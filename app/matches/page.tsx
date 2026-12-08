@@ -37,6 +37,7 @@ export default async function AllMatchesPage({ searchParams }: { searchParams: {
   const teamFilter = resolvedParams?.team || null;
   let validMatches: any[] = [];
   let teamFormArray: string[] = [];
+  let matchesDataUnavailable = false;
   const usePostgres = (env.FACTSPORT_MATCHES_BACKEND ?? process.env.FACTSPORT_MATCHES_BACKEND) === 'postgres';
 
   if (usePostgres) {
@@ -48,11 +49,15 @@ export default async function AllMatchesPage({ searchParams }: { searchParams: {
       from.setDate(from.getDate() - 14);
       to.setDate(to.getDate() + 14);
     }
-    validMatches = await listPostgresMatchesWindow({
-      from: from.toISOString(),
-      to: to.toISOString(),
-      teamFilter,
-    });
+    try {
+      validMatches = await listPostgresMatchesWindow({
+        from: from.toISOString(),
+        to: to.toISOString(),
+        teamFilter,
+      });
+    } catch {
+      matchesDataUnavailable = true;
+    }
     if (teamFilter) {
       try {
         teamFormArray = await getPostgresTeamForm(teamFilter);
@@ -128,7 +133,7 @@ export default async function AllMatchesPage({ searchParams }: { searchParams: {
           </div>
         </section>
       )}
-      <MatchesClientView initialMatches={validMatches} teamFilter={teamFilter} teamFormArray={teamFormArray} />
+      <MatchesClientView initialMatches={validMatches} teamFilter={teamFilter} teamFormArray={teamFormArray} matchesDataUnavailable={matchesDataUnavailable} />
     </div>
   );
 }

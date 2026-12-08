@@ -26,12 +26,13 @@ const COMPETITIONS = [
 
 export default async function TournamentsPage() {
   let currentByCode = new Map<string, any>();
+  let competitionDataUnavailable = false;
   if (process.env.FACTSPORT_COMPETITIONS_BACKEND === 'postgres') {
     try {
       const rows = await listCurrentCompetitionDirectory();
       currentByCode = new Map(rows.map((row: any) => [row.league_code, row]));
     } catch {
-      currentByCode = new Map();
+      competitionDataUnavailable = true;
     }
   }
 
@@ -50,6 +51,11 @@ export default async function TournamentsPage() {
       </section>
 
       <section className="max-w-7xl mx-auto px-4 md:px-6 py-10">
+        {competitionDataUnavailable && (
+          <div role="status" className="mb-5 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm font-semibold text-amber-950">
+            Current competition details are temporarily unavailable. The competition directory remains available; refresh to try again.
+          </div>
+        )}
         <div className="flex items-center justify-between gap-4 mb-6">
           <div>
             <h2 className="text-lg md:text-xl font-black">Competitions</h2>

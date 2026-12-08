@@ -174,6 +174,15 @@ Selected commits in implementation order:
 - Added source regression coverage for all guarded reads and both user-visible states. No database schema, staging deploy or data operation is included.
 - Exact-head isolated verification `47980661722` and native build `47980661760` passed.
 
+## 25. 2026-12-08 — M168 public Media read-failure states
+
+- Guarded the public newsroom listing, search, article, highlights, matches, live coverage/studio and competition readers against PostgreSQL errors. A failed reader now produces a clear unavailable state instead of an empty-results claim or a failed route.
+- Kept independent content reads isolated where possible: live match coverage can fail while studio settings still render, studio settings can fail while the live list still renders, and optional article recommendations do not break the article.
+- Preserved valid empty states and article not-found behavior. A missing article remains a 404; a reader outage is reported as temporary unavailability.
+- Added eight source regression checks, including confirmation that standings already distinguishes unavailable data from a genuine empty table.
+- Local validation: `git diff --check`, `npm run test:engine` (413/413), `npm run typecheck`, and `npm run build:vinext` passed. The build retains existing Vinext optimization, sourcemap, middleware and route-classification warnings. Exact-head CI is pending. No migration, staging deployment or data operation is included.
+- M168 improves route resilience but does not close M74 acceptance or the M119 cutover gates.
+
 ## 10. 2026-11-23 — match-center visual continuation
 
 - Owner reports the Entra callback issue is addressed; this is not by itself evidence of the full editor draft/review/publish/unpublish/logout journey.

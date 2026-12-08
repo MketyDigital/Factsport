@@ -38,16 +38,23 @@ export default async function LiveMediaPage() {
 
   let matches: any[] = [];
   let studioData: any = null;
+  let liveDataUnavailable = false;
+  let studioDataUnavailable = false;
 
   if (matchesBackend && studioBackend) {
-    const [rows, studio] = await Promise.all([
+    const [matchesResult, studioResult] = await Promise.allSettled([
       listPostgresLiveCoverageWindow({ from: lookBack, to: lookForward }),
       getPublicMediaStudioSettings(),
     ]);
-    matches = rows
-      .filter((match: any) => !['FT', 'FINISHED', 'AET', 'PEN', 'AWARDED', 'ABD'].includes(String(match.status || '').toUpperCase()))
-      .map((match: any) => ({ ...match, displayClock: match.display_clock || '' }));
-    studioData = studio;
+    if (matchesResult.status === 'fulfilled') {
+      matches = matchesResult.value
+        .filter((match: any) => !['FT', 'FINISHED', 'AET', 'PEN', 'AWARDED', 'ABD'].includes(String(match.status || '').toUpperCase()))
+        .map((match: any) => ({ ...match, displayClock: match.display_clock || '' }));
+    } else {
+      liveDataUnavailable = true;
+    }
+    if (studioResult.status === 'fulfilled') studioData = studioResult.value;
+    else studioDataUnavailable = true;
   } else if (process.env.NODE_ENV === 'development') {
     const supabase = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!);
     const [matchesResult, studioResult] = await Promise.all([
@@ -99,6 +106,17 @@ export default async function LiveMediaPage() {
 
       <div className="p-4 space-y-6 max-w-7xl mx-auto mt-4">
 
+        {liveDataUnavailable && (
+          <div role="status" className="rounded-xl border border-amber-400/30 bg-amber-400/10 p-4 text-sm font-semibold text-amber-100">
+            Live match coverage could not be loaded right now. Refresh the page to try again.
+          </div>
+        )}
+        {studioDataUnavailable && (
+          <div role="status" className="rounded-xl border border-amber-400/30 bg-amber-400/10 p-4 text-sm font-semibold text-amber-100">
+            Goal Rush Studio details are temporarily unavailable.
+          </div>
+        )}
+
         {isStudioActive && globalMediaUrl && (
             <div className="mb-8 grid grid-cols-1 lg:grid-cols-3 gap-6 motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-4 motion-safe:duration-500">
                 <div className="lg:col-span-2 flex flex-col h-full">
@@ -127,7 +145,11 @@ export default async function LiveMediaPage() {
             </div>
         )}
 
-        <LiveMediaClient matches={matches || []} />
+        {liveDataUnavailable ? (
+          <div role="status" className="rounded-2xl border border-white/10 bg-white/5 p-8 text-center text-sm text-slate-300">
+            Live fixtures and score updates are temporarily unavailable.
+          </div>
+        ) : <LiveMediaClient matches={matches || []} />}
 
         {/* COMPACT LIVE TOURNAMENTS SNIPPETS PANEL (Moved below and made horizontal) */}
         {LIVE_TOURNAMENTS_METADATA.filter(t => (matches || []).some(m => m.league === t.id)).length > 0 && (

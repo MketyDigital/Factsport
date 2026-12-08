@@ -61,7 +61,13 @@ export default async function TournamentDetailsPage({ params }: { params: Promis
     ]);
     if (!supportedMatches.has(leagueName) || process.env.FACTSPORT_MATCHES_BACKEND !== 'postgres') notFound();
     // The adapter selects this exact public match projection; bind the inferred driver rows to the client component contract.
-    const matches = await listPostgresLeagueMatches(leagueName, 1000) as unknown as Parameters<typeof LeagueMatchGroup>[0]['matches'];
+    let matches: Parameters<typeof LeagueMatchGroup>[0]['matches'] = [];
+    let matchesDataUnavailable = false;
+    try {
+        matches = await listPostgresLeagueMatches(leagueName, 1000) as unknown as Parameters<typeof LeagueMatchGroup>[0]['matches'];
+    } catch {
+        matchesDataUnavailable = true;
+    }
 
     const style = LEAGUE_STYLES[leagueName] || {
         themeClass: 'from-[#1e293b] to-[#0f172a]',
@@ -72,7 +78,7 @@ export default async function TournamentDetailsPage({ params }: { params: Promis
     const hasLive = matches.some(m => isLiveMatchStatus(m.status));
     const hasUpcoming = matches.some(m => isScheduledMatchStatus(m.status) &&
         Number.isFinite(Date.parse(m.match_date)) && Date.parse(m.match_date) >= Date.now());
-    const tournamentStatus = hasLive ? 'Live now' : hasUpcoming ? 'Upcoming' :
+    const tournamentStatus = matchesDataUnavailable ? 'Data unavailable' : hasLive ? 'Live now' : hasUpcoming ? 'Upcoming' :
         matches.length > 0 && matches.every(m => isFinishedMatchStatus(m.status)) ? 'Completed' :
         matches.length > 0 ? 'Status unconfirmed' : 'No fixtures yet';
     const fixtureYears = Array.from(new Set(matches.map(m => new Date(m.match_date).getUTCFullYear())
@@ -111,7 +117,7 @@ export default async function TournamentDetailsPage({ params }: { params: Promis
                                 <Trophy className="text-yellow-500 shrink-0" size={32} /> {leagueName}
                             </h1>
                             <p className="text-slate-400 text-xs font-semibold leading-relaxed tracking-wide max-w-xl">
-                                Comprehensive coverage including official standings, live scores, match statistics, and breaking updates from the tournament.
+                                Browse fixtures, standings, live scores and match statistics when verified competition data is available.
                             </p>
                         </div>
 
@@ -119,7 +125,7 @@ export default async function TournamentDetailsPage({ params }: { params: Promis
                         <div className="bg-[#0f1c3a]/80 backdrop-blur-md border border-white/5 rounded-2xl p-4 flex items-center gap-6 shadow-xl shrink-0">
                             <div>
                                 <span className="text-[8px] text-slate-400 font-black tracking-widest uppercase block">Match Count</span>
-                                <span className="text-lg font-black text-white">{matches.length === 1000 ? '1,000+' : matches.length} Records</span>
+                                <span className="text-lg font-black text-white">{matchesDataUnavailable ? 'Unavailable' : `${matches.length === 1000 ? '1,000+' : matches.length} Records`}</span>
                             </div>
                             <div className="w-px h-8 bg-white/10"></div>
                             <div>
@@ -153,7 +159,7 @@ export default async function TournamentDetailsPage({ params }: { params: Promis
                         </div>
                         
                         {matches.length > 0 ? <LeagueMatchGroup leagueName={`${leagueName} Matches`} matches={matches} /> :
-                            <p className="rounded-2xl border border-white/10 bg-white/5 p-6 text-sm text-slate-300">No fixtures are available for this competition yet.</p>}
+                            <p role="status" className="rounded-2xl border border-white/10 bg-white/5 p-6 text-sm text-slate-300">{matchesDataUnavailable ? 'Fixture data could not be loaded right now. Refresh the page to try again.' : 'No fixtures are available for this competition yet.'}</p>}
                     </div>
 
                     {/* RIGHT COLUMN: STANDINGS PREVIEW */}
