@@ -36,7 +36,8 @@ Starting from the branch containing handoff `M73-ACCOUNT-FREE-MEDIA-CHAT-MOTM-PO
 - M162 replaces the home mini-table's guessed top-four/last-three movement colors with neutral rank presentation, semantic table headers and safe count values. It adds explicit standings-unavailable links (including a group/knockout explanation for Champions League) and rejects unsupported league mappings rather than silently rendering Premier League rows. The homepage loading state is announced, and the no-fixture message no longer guesses that a season break caused the empty list.
 - M163 removes the unused client settings fetch from the homepage match-data initialization path; the fetched ID was not used to select featured cards, but delayed or failed settings responses could hold Match Center behind its loading skeleton. Public announcements retain their existing scoped settings read.
 - M164 wires the admin-selected `featured_match_id` into the narrow public featured-match view, orders it first and lets it bypass the normal date window. The staging migration workflow auto-ran on that push and applied one pending schema migration (version 59); it changed the view/grant only and did not deploy the app or write match data. M165 now gates staging migration application to manual dispatch, and its push-triggered run was skipped. No further migration/app staging work is authorized before the consolidated Media window.
-- M166 turns the bottom homepage links into a named navigation region, adds visible keyboard focus, gates press/hover transitions on motion preference, and hides decorative icons from assistive technology.
+- M166 turns the bottom homepage links into a named navigation region, adds visible keyboard focus, gates press/hover transitions on motion preference, and hides decorative icons from assistive technology. Exact-head isolated verification `47978481571` and native build `47978481546` passed.
+- M167 catches failed PostgreSQL reads for homepage editorial/highlight/featured data and the main match window. A failed match-window query now renders an unavailable status, while a successful empty query still renders a neutral no-fixtures message.
 - `CompactMatchRow.tsx`: cohesive elevation and focus treatment for fixture/result cards; same canonical-ID and stale-fallback correction. No new live polling cadence, media permissions or Prediction data path introduced.
 
 ### Standings
@@ -60,7 +61,7 @@ Selected commits in implementation order:
 - M154 adds a newsroom search entry point to the existing V2 published-story search and gives all article cards one accessible visual system with excerpts. M155 applies one accessible card layout to the Highlights grid and keeps incomplete scores unknown. M156 adds keyboard focus and reduced-motion-safe hover behavior to competition-directory cards. M157 labels the team form sequence and improves the H2H disclosure, safe fallbacks and keyboard focus. M158 improves match-detail knockout-stage controls and avoids refetching competition data on every stage selection. M159 removes the invented 0-minute fallback and labels the match timeline as an event list. M160 removes unverified qualification/relegation zones from standings and adds table semantics/focus support. The newsroom, Highlights, competition hub and match details still need responsive/browser, assistive-technology and rights acceptance; deeper standings cards remain in the wider visual review.
 - M161 addresses homepage league-current state, match-center tab semantics and keyboard operation, featured-strip navigation semantics, and the missing live-clock fallback. It does not close responsive/browser or assistive-technology acceptance.
 - M162 addresses mini-standings correctness, empty-state visibility and accessibility. Homepage/fixture browsing still needs the broader visual, responsive, browser, performance, rights and real-data acceptance in M74-B/M74-E.
-- M163 removes a redundant homepage request before match rendering. The admin-selected `featured_match_id` is still not wired into the featured-match read model and remains an open source/data integration question; existing `is_featured`/ranked matches continue to render.
+- M163 removes a redundant homepage request before match rendering. M164 subsequently wires the admin-selected `featured_match_id` into the narrow featured-match read model.
 - Tactical pitch improvements, shot location and momentum require provider-sourced positions/events; no fictitious shot maps or invented metrics.
 - Match tabs (overview, chat/MOTM, H2H, live table and video) need coordinated mobile/desktop UI review. The later M84 owner-approved boundary removes Prediction entry and probability UI from the public Media match page; Prediction remains separate under P9B. Do not restore a Prediction tab to Media without a new owner decision.
 - The article social card is now source-implemented and authorized-staging-smoke-verified (2026-11-20). FT, lineups and verified MOTM templates remain, as do production OG crawler, rights and expiry validation. The article card uses bounded editorial text and does not fetch remote images. The generic OG renderer is not an authorization mechanism for external image URLs; inspect and harden remote image-fetch policy before using rights-sensitive artwork.
@@ -163,7 +164,14 @@ Selected commits in implementation order:
 - Labeled the bottom Matches, Tables, News and YouTube cards as the `Explore FactSport` navigation region.
 - Added visible keyboard focus rings, limited scale/transition effects to motion-enabled visitors, and marked the four icons decorative.
 - Added a regression check for all four destinations, focus treatment, motion preferences and icon semantics.
-- Local validation: `git diff --check`, `npm run test:engine` (404/404), `npm run typecheck`, and `npm run build:vinext` passed. Exact-head CI is pending. No staging deployment or browser review is included.
+- Local validation: `git diff --check`, `npm run test:engine` (404/404), `npm run typecheck`, and `npm run build:vinext` passed. Exact-head isolated verification `47978481571` and native build `47978481546` passed. No staging deployment or browser review is included.
+
+## 24. 2026-12-08 — M167 homepage read-failure states
+
+- Wrapped PostgreSQL-backed editorial, highlight and featured-fixture reads so one unavailable view does not reject the homepage render.
+- Wrapped the main PostgreSQL match-window read and report its failure separately from a successful query that returns no fixtures.
+- Added an accessible retry-oriented message for the unavailable feed; retained a neutral no-fixtures message for a valid empty window.
+- Added source regression coverage for all guarded reads and both user-visible states. No database schema, staging deploy or data operation is included.
 
 ## 10. 2026-11-23 — match-center visual continuation
 

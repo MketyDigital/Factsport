@@ -29,6 +29,17 @@ test('homepage uses PostgreSQL views for featured matches and rights-cleared hig
   assert.match(dashboard, /m\.is_admin_featured === true \|\|/);
 });
 
+test('homepage isolates PostgreSQL read failures and distinguishes unavailable fixtures from an empty schedule', () => {
+  assert.match(home, /const safePostgresList = async/);
+  assert.match(home, /safePostgresList\(\(\) => listPublicEditorialArticles/);
+  assert.match(home, /safePostgresList\(\(\) => listPublicMatchHighlights/);
+  assert.match(home, /safePostgresList\(\(\) => listPublicFeaturedMatches/);
+  assert.match(home, /catch \{\s*matchDataUnavailable = true;/);
+  assert.match(home, /matchDataUnavailable=\{matchDataUnavailable\}/);
+  assert.match(dashboard, /matchDataUnavailable \? \([\s\S]*Fixture data could not be loaded right now/);
+  assert.match(dashboard, /No fixtures available right now/);
+});
+
 test('public Media settings remain scoped while homepage fixtures render independently', () => {
   assert.ok(!dashboard.includes("fetch('/api/settings')"));
   assert.ok(!dashboard.includes('featuredMatchId'));

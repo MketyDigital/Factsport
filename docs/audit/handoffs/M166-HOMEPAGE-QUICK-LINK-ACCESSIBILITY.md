@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-08  
 **Branch:** `refactor/factsport-v2`  
-**Status:** source implementation and local verification complete; exact-head CI pending.
+**Status:** source implementation and exact-head CI complete; browser acceptance remains open.
 
 ## Change
 
@@ -17,7 +17,7 @@
 - `npm run test:engine` passed: 404/404 tests.
 - `npm run typecheck` passed.
 - `npm run build:vinext` passed. Existing optimizer and route-classification warnings remain.
-- Exact-head GitHub CI is pending.
+- Exact-head isolated verification `47978481571` and native build `47978481546` passed.
 
 ## Release boundary
 

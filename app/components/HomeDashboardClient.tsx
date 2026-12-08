@@ -8,9 +8,10 @@ import { fetchLiveScoreSnapshotDeduplicated } from '@/app/utils/liveFetcher';
 import { isFinishedMatchStatus, isLiveMatchStatus } from '@/lib/media/match-phase';
 
 export default function HomeDashboardClient({ 
-    globalMatches, featuredMatches, selectedLeague, headlinesNode, installBannerNode, latestNewsNode, miniStandingsNode 
+    globalMatches, featuredMatches, selectedLeague, matchDataUnavailable = false, headlinesNode, installBannerNode, latestNewsNode, miniStandingsNode
 }: { 
     globalMatches: any[], featuredMatches: any[], selectedLeague?: string, 
+    matchDataUnavailable?: boolean,
     headlinesNode: React.ReactNode, installBannerNode: React.ReactNode, latestNewsNode: React.ReactNode, miniStandingsNode: React.ReactNode 
 }) {
     const [localData, setLocalData] = useState<any>(null);
@@ -313,6 +314,12 @@ export default function HomeDashboardClient({
                                         View Full Fixtures <ArrowRight size={12} className="inline ml-1 -mt-0.5" />
                                     </Link>
                                     </>
+                                ) : matchDataUnavailable ? (
+                                    <div role="status" className="text-center py-10 px-4 bg-white rounded-xl border border-dashed border-amber-300 shadow-sm">
+                                        <Calendar size={24} aria-hidden="true" className="mx-auto mb-2 text-amber-500"/>
+                                        <p className="text-xs font-black text-slate-700 mb-1">Fixture data could not be loaded right now</p>
+                                        <p className="text-[10px] text-slate-500">Refresh the page to try again.</p>
+                                    </div>
                                 ) : (
                                     <div className="text-center py-10 px-4 bg-white rounded-xl border border-dashed border-slate-300 shadow-sm">
                                         <Calendar size={24} className="mx-auto mb-2 text-slate-300"/>

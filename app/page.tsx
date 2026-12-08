@@ -82,7 +82,7 @@ async function getHomepageData(leagueFilter: string | undefined) {
   if (process.env.NODE_ENV !== 'development' && !(usePostgresEditorial && usePostgresMatches && usePostgresHomepage)) {
     // Production Media must never fall back to legacy SELECT * projections,
     // which can include Prediction-only fields and affiliate settings.
-    return { matches: [], news: [], highlights: [], featuredMatches: [] };
+    return { matches: [], news: [], highlights: [], featuredMatches: [], matchDataUnavailable: true };
   }
 
   let supabase: ReturnType<typeof createClient> | undefined;
@@ -101,35 +101,47 @@ async function getHomepageData(leagueFilter: string | undefined) {
       return [];
     }
   };
+  const safePostgresList = async (read: () => Promise<any[]>): Promise<any[]> => {
+    try {
+      return await read();
+    } catch {
+      return [];
+    }
+  };
 
   const [news, highlights, featuredMatches]: [any[], any[], any[]] = await Promise.all([
     usePostgresEditorial
-      ? listPublicEditorialArticles({ limit: 25 }).then(rows => rows.map((row: any) => ({
+      ? safePostgresList(() => listPublicEditorialArticles({ limit: 25 }).then(rows => rows.map((row: any) => ({
           ...row,
           body: row.excerpt || row.body_markdown,
           image_url: row.hero_media_key ? `/api/media/${row.hero_media_key}` : null,
           team_1_logo: null,
           team_2_logo: null,
           created_at: row.original_created_at || row.published_at,
-        })))
+        }))))
       : safeList(getSupabase().from('news').select('*').order('created_at', { ascending: false }).limit(25)),
     usePostgresHomepage
-      ? listPublicMatchHighlights(5)
+      ? safePostgresList(() => listPublicMatchHighlights(5))
       : safeList(getSupabase().from('matches').select('*').not('video_url', 'is', null).neq('video_url', '').order('match_date', { ascending: false }).limit(5)),
     usePostgresHomepage
-      ? listPublicFeaturedMatches({ from: wideWindowStart, to: wideWindowEnd, limit: 10 })
+      ? safePostgresList(() => listPublicFeaturedMatches({ from: wideWindowStart, to: wideWindowEnd, limit: 10 }))
       : safeList(getSupabase().from('matches').select('*').eq('is_featured', true).gte('match_date', wideWindowStart).lte('match_date', wideWindowEnd).order('match_date', { ascending: true }).limit(10)),
   ]);
 
   let matches: any[] = [];
+  let matchDataUnavailable = false;
   if (usePostgresMatches) {
-    const rows = await listPostgresMatchesWindow({
-      from: wideWindowStart,
-      to: wideWindowEnd,
-    });
-    matches = sortMatches(leagueFilter
-      ? rows.filter((match: any) => String(match.league || '').toLowerCase().includes(leagueFilter.toLowerCase()))
-      : rows);
+    try {
+      const rows = await listPostgresMatchesWindow({
+        from: wideWindowStart,
+        to: wideWindowEnd,
+      });
+      matches = sortMatches(leagueFilter
+        ? rows.filter((match: any) => String(match.league || '').toLowerCase().includes(leagueFilter.toLowerCase()))
+        : rows);
+    } catch {
+      matchDataUnavailable = true;
+    }
   } else if (leagueFilter) {
     const nowStr = new Date().toISOString();
     const [upcoming, past] = await Promise.all([
@@ -157,6 +169,7 @@ async function getHomepageData(leagueFilter: string | undefined) {
     news: news || [],
     highlights: highlights || [],
     featuredMatches: featuredMatches || [],
+    matchDataUnavailable,
   };
 }
 
@@ -165,7 +178,7 @@ export default async function Home({ searchParams }: { searchParams: { league?: 
   if (await isPrivateProductRequest()) return <PredictionEntryPage />;
   const selectedLeague = resolvedParams.league;
     
-  const { matches, news, highlights, featuredMatches } = await getHomepageData(selectedLeague);
+  const { matches, news, highlights, featuredMatches, matchDataUnavailable } = await getHomepageData(selectedLeague);
 
   const finalHeadlines = news.filter((n: any) => n.is_headline).slice(0, 3);
   const nonHeadlineNews = news.filter((n: any) => !finalHeadlines.some((h: any) => h.id === n.id));
@@ -182,6 +195,7 @@ export default async function Home({ searchParams }: { searchParams: { league?: 
       <HomeDashboardClient 
           globalMatches={matches} 
           featuredMatches={featuredMatches} 
+          matchDataUnavailable={matchDataUnavailable}
           selectedLeague={selectedLeague} 
           
           /* 🟢 ZERO MARGINS BETWEEN THESE THREE COMPONENTS */
