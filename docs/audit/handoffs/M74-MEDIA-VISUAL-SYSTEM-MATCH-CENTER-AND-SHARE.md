@@ -52,7 +52,7 @@ Selected commits in implementation order:
 ## 4. Not implemented / nonclaims
 
 **NOT** claiming the full visual redesign of the entire site is complete:
-- M154 adds a newsroom search entry point to the existing V2 published-story search and gives all article cards one accessible visual system with excerpts. M155 applies one accessible card layout to the Highlights grid and keeps incomplete scores unknown. M156 adds keyboard focus and reduced-motion-safe hover behavior to competition-directory cards. The newsroom, Highlights and competition hub still need responsive/browser and rights acceptance; match-header scoreboard, team form/H2H and deeper standings cards remain in the wider visual review.
+- M154 adds a newsroom search entry point to the existing V2 published-story search and gives all article cards one accessible visual system with excerpts. M155 applies one accessible card layout to the Highlights grid and keeps incomplete scores unknown. M156 adds keyboard focus and reduced-motion-safe hover behavior to competition-directory cards. M157 labels the team form sequence and improves the H2H disclosure, safe fallbacks and keyboard focus. The newsroom, Highlights, competition hub and match details still need responsive/browser, assistive-technology and rights acceptance; deeper standings cards remain in the wider visual review.
 - Tactical pitch improvements, shot location and momentum require provider-sourced positions/events; no fictitious shot maps or invented metrics.
 - Match tabs (overview, chat/MOTM, H2H, live table and video) need coordinated mobile/desktop UI review. The later M84 owner-approved boundary removes Prediction entry and probability UI from the public Media match page; Prediction remains separate under P9B. Do not restore a Prediction tab to Media without a new owner decision.
 - The article social card is now source-implemented and authorized-staging-smoke-verified (2026-11-20). FT, lineups and verified MOTM templates remain, as do production OG crawler, rights and expiry validation. The article card uses bounded editorial text and does not fetch remote images. The generic OG renderer is not an authorization mechanism for external image URLs; inspect and harden remote image-fetch policy before using rights-sensitive artwork.
@@ -87,6 +87,13 @@ Selected commits in implementation order:
 - Added visible keyboard focus to the League Tables shortcut and every competition card; card lift is now limited to motion-enabled visitors.
 - Removed the empty spacer element between the directory introduction and grid. Competition list, source rows, route targets and data readiness behavior are unchanged.
 - Added a source regression check for keyboard focus, reduced-motion behavior and placeholder removal. Visual/browser acceptance remains open.
+
+## 14. 2026-12-08 — M157 match form and H2H accessibility
+
+- Added a visible keyboard focus ring and expanded/collapsed semantics to the recent-meetings control. The controlled panel stays present while collapsed and is hidden from display until expanded.
+- Labeled team form sequences for assistive technology and made the form markers decorative. H2H counts now reject malformed and negative values; missing outcome totals are stated as unavailable rather than shown as three zero counts.
+- Recent meeting dates and scores use explicit unavailable markers when source values are invalid. H2H bar transitions respect reduced motion.
+- Added source regression checks. Exact-head CI and responsive browser/screen-reader review remain open; no staging deployment is included.
 
 ## 10. 2026-11-23 — match-center visual continuation
 

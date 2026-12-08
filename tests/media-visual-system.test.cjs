@@ -233,6 +233,20 @@ test('remaining public Media entrance and ping effects respect reduced motion', 
   }
 });
 
+test('match head-to-head and recent form are accessible and keep invalid values unknown', () => {
+  const h2h = read('app/components/HeadToHeadStats.tsx');
+  const header = read('app/components/MatchHeaderClient.tsx');
+  assert.match(h2h, /aria-expanded=\{isExpanded\}/);
+  assert.match(h2h, /aria-controls="h2h-recent-meetings-panel"/);
+  assert.match(h2h, /focus-visible:ring-2 focus-visible:ring-blue-700/);
+  assert.match(h2h, /Number\.isSafeInteger\(value\).*value >= 0/);
+  assert.match(h2h, /Date unavailable/);
+  assert.match(h2h, /Outcome totals unavailable\./);
+  assert.match(h2h, /motion-reduce:transition-none/);
+  assert.match(header, /role="img" className="mt-2 flex items-center gap-1 drop-shadow-md" aria-label=\{`\$\{homeTeamName\} recent form:/);
+  assert.match(header, /\$\{awayTeamName\} recent form:/);
+});
+
 test('newsroom exposes published coverage search and one accessible card system', () => {
   const page = read('app/news/page.tsx');
   assert.match(page, /<form role="search" action="\/search" method="get"/);

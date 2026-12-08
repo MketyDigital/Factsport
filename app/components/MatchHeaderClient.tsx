@@ -110,9 +110,9 @@ export default function MatchHeaderClient({ dbData }: any) {
                           </div>
                           <h2 className="line-clamp-2 min-h-10 text-center text-sm font-extrabold leading-tight text-white drop-shadow-md md:min-h-12 md:text-lg">{homeTeamName}</h2>
                           {homeForm.length > 0 && (
-                              <div className="mt-2 flex items-center gap-1 drop-shadow-md" aria-label="Recent form">
+                              <div role="img" className="mt-2 flex items-center gap-1 drop-shadow-md" aria-label={`${homeTeamName} recent form: ${homeForm.join(', ')}`}>
                                   {homeForm.map((f: string, i: number) => (
-                                      <span key={i} className={`flex h-4 w-4 items-center justify-center rounded text-[9px] font-black text-white ${f === 'W' ? 'bg-green-600' : f === 'L' ? 'bg-red-600' : 'bg-slate-500'}`}>{f}</span>
+                                      <span key={i} aria-hidden="true" className={`flex h-4 w-4 items-center justify-center rounded text-[9px] font-black text-white ${f === 'W' ? 'bg-green-600' : f === 'L' ? 'bg-red-600' : 'bg-slate-500'}`}>{f}</span>
                                   ))}
                               </div>
                           )}
@@ -185,9 +185,9 @@ export default function MatchHeaderClient({ dbData }: any) {
                           </div>
                           <h2 className="line-clamp-2 min-h-10 text-center text-sm font-extrabold leading-tight text-white drop-shadow-md md:min-h-12 md:text-lg">{awayTeamName}</h2>
                           {awayForm.length > 0 && (
-                              <div className="mt-2 flex items-center gap-1 drop-shadow-md" aria-label="Recent form">
+                              <div role="img" className="mt-2 flex items-center gap-1 drop-shadow-md" aria-label={`${awayTeamName} recent form: ${awayForm.join(', ')}`}>
                                   {awayForm.map((f: string, i: number) => (
-                                      <span key={i} className={`flex h-4 w-4 items-center justify-center rounded text-[9px] font-black text-white ${f === 'W' ? 'bg-green-600' : f === 'L' ? 'bg-red-600' : 'bg-slate-500'}`}>{f}</span>
+                                      <span key={i} aria-hidden="true" className={`flex h-4 w-4 items-center justify-center rounded text-[9px] font-black text-white ${f === 'W' ? 'bg-green-600' : f === 'L' ? 'bg-red-600' : 'bg-slate-500'}`}>{f}</span>
                                   ))}
                               </div>
                           )}
