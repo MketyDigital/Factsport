@@ -8,6 +8,10 @@ const worker = fs.readFileSync('workers/factsport-espn-live-sync.mjs', 'utf8');
 const resultPolicy = fs.readFileSync('lib/ingestion/factsport-fd-results.mjs', 'utf8');
 const migration = fs.readFileSync('db/migrations/0055_factsport_match_result_verification.sql', 'utf8');
 const finalResultMigration = fs.readFileSync('db/migrations/0056_factsport_verified_final_results.sql', 'utf8');
+const adminResolutionMigration = fs.readFileSync('db/migrations/0060_factsport_admin_gated_result_resolution.sql', 'utf8');
+const reviewRoute = fs.readFileSync('app/api/admin/results-review/[id]/route.ts', 'utf8');
+const reviewPage = fs.readFileSync('app/admin/results-review/page.tsx', 'utf8');
+const reviewActions = fs.readFileSync('app/admin/results-review/ResultReviewActions.tsx', 'utf8');
 const logicApp = JSON.parse(fs.readFileSync('infra/azure/logic-app-media-sports-sync-staging.json', 'utf8'));
 
 test('football-data result endpoint is protected by its dedicated bearer token and restricted writer role', () => {
@@ -34,17 +38,42 @@ test('football-data final disagreements have durable private review receipts', (
   assert.match(migration, /GRANT SELECT ON public\.match_result_verification_cases\s+TO factsport_v2_editorial_writer/);
 });
 
-test('linked Football-data finals require stable confirmation and can update scores only', () => {
+test('linked Football-data finals require stable confirmation and remain unchanged until admin review', () => {
   assert.match(resultPolicy, /Number\(candidate\.observation_count\) < 2/);
   assert.match(worker, /last_observed_at <= now\(\) - interval '4 minutes'/);
-  const linkedFinal = worker.slice(worker.indexOf('// Football-data is not allowed to set status'),
+  const linkedFinal = worker.slice(worker.indexOf('// ESPN remains authoritative on linked matches'),
     worker.indexOf('// Unlinked fixtures retain the legacy FD result/live fallback'));
-  assert.match(linkedFinal, /UPDATE public\.matches SET home_score = \$\{update\.homeScore\}/);
-  assert.match(linkedFinal, /away_score = \$\{update\.awayScore\}/);
-  assert.doesNotMatch(linkedFinal, /SET status =|match_events =|stats =|points_distributed =/);
+  assert.doesNotMatch(linkedFinal, /UPDATE public\.matches/);
   assert.match(linkedFinal, /INSERT INTO public\.match_result_verification_cases/);
+  assert.match(linkedFinal, /resolution_status IN \('accepted_provider', 'kept_canonical', 'dismissed'\)/);
   assert.match(finalResultMigration, /football_data_final_result_candidates/);
   assert.match(finalResultMigration, /final_result_provider/);
+});
+
+test('Football-data history sync is bounded to supported competitions and rejects a truncated page', () => {
+  assert.match(worker, /FOOTBALL_DATA_RESULT_LOOKBACK_DAYS = 45/);
+  assert.match(worker, /FOOTBALL_DATA_RESULT_LIMIT = 500/);
+  assert.match(worker, /url\.searchParams\.set\('competitions', \[\.\.\.RESULT_COMPETITIONS\]\.join\(','\)\)/);
+  assert.match(worker, /url\.searchParams\.set\('limit', String\(FOOTBALL_DATA_RESULT_LIMIT\)\)/);
+  assert.match(worker, /providerPayload\.matches\.length === FOOTBALL_DATA_RESULT_LIMIT/);
+  assert.match(worker, /providerPayload\.resultSet\.count > providerPayload\.matches\.length/);
+});
+
+test('result review is media-admin-only, same-origin, stable-confirmed, and settled-safe', () => {
+  assert.match(reviewRoute, /authorizeMediaEditorialAction\('results_admin'\)/);
+  assert.match(reviewRoute, /isSameOriginRequest\(request\)/);
+  assert.match(reviewRoute, /FOR UPDATE OF c, m/);
+  assert.match(reviewRoute, /observation_count\) >= 2/);
+  assert.match(reviewRoute, /4 \* 60_000/);
+  assert.match(reviewRoute, /points_distributed = false/);
+  assert.match(reviewRoute, /source_updated_at = now\(\), updated_at = now\(\), version = version \+ 1/);
+  assert.match(reviewPage, /Proposed Football-data score/);
+  assert.doesNotMatch(reviewPage, /Enforced Football-data full-time score/);
+  assert.match(reviewActions, /Accept Football-data score/);
+  assert.match(reviewActions, /Keep saved result/);
+  assert.match(adminResolutionMigration, /ADD COLUMN IF NOT EXISTS resolved_by uuid/);
+  assert.match(adminResolutionMigration, /GRANT SELECT ON public\.football_data_final_result_candidates TO factsport_v2_editorial_writer/);
+  assert.match(adminResolutionMigration, /home_score, away_score, final_result_provider, final_result_verified_at,[\s\S]*source_updated_at, updated_at, version/);
 });
 
 test('ESPN final-score disagreements preserve verified ESPN final provenance without copying scores', () => {

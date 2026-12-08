@@ -118,6 +118,11 @@ test('staging preflight inventories competition grants and freshness without ret
   assert.match(preflight, /source_updated_at_is_provider_poll_receipt/);
   assert.match(preflight, /source_updated_at_semantics/);
   assert.match(preflight, /overdue_scheduled_matches/);
+  assert.match(preflight, /overdue_scheduled_espn_linked_matches/);
+  assert.match(preflight, /overdue_scheduled_fd_unlinked_matches/);
+  assert.match(preflight, /overdue_scheduled_linkage_buckets/);
+  assert.match(preflight, /'football_data_unlinked'/);
+  assert.match(preflight, /'other_source_unlinked'/);
   assert.match(preflight, /overdue_scheduled_age_buckets/);
   assert.match(preflight, /overdue_scheduled_by_competition/);
   assert.match(preflight, /'6h_to_48h'/);

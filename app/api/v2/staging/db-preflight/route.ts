@@ -90,6 +90,45 @@ export async function GET() {
             WHERE upper(status) IN ('PRE_MATCH', 'SCHEDULED', 'PRE', 'NS', 'UPCOMING', 'TBD', 'TIMED', 'DELAYED')
               AND match_date < now() - interval '6 hours'
           )::integer AS overdue_scheduled_matches,
+          count(*) FILTER (
+            WHERE upper(status) IN ('PRE_MATCH', 'SCHEDULED', 'PRE', 'NS', 'UPCOMING', 'TBD', 'TIMED', 'DELAYED')
+              AND match_date < now() - interval '6 hours' AND espn_id IS NOT NULL
+          )::integer AS overdue_scheduled_espn_linked_matches,
+          count(*) FILTER (
+            WHERE upper(status) IN ('PRE_MATCH', 'SCHEDULED', 'PRE', 'NS', 'UPCOMING', 'TBD', 'TIMED', 'DELAYED')
+              AND match_date < now() - interval '6 hours'
+              AND source = 'football-data' AND espn_id IS NULL
+          )::integer AS overdue_scheduled_fd_unlinked_matches,
+          (
+            SELECT coalesce(json_agg(json_build_object(
+              'age_bucket', age_bucket,
+              'espn_linked', espn_linked,
+              'football_data_unlinked', football_data_unlinked,
+              'other_source_unlinked', other_source_unlinked,
+              'total', total
+            ) ORDER BY sort_order), '[]'::json)
+            FROM (
+              SELECT
+                CASE
+                  WHEN match_date >= now() - interval '48 hours' THEN '6h_to_48h'
+                  WHEN match_date >= now() - interval '7 days' THEN '48h_to_7d'
+                  ELSE 'over_7d'
+                END AS age_bucket,
+                CASE
+                  WHEN match_date >= now() - interval '48 hours' THEN 1
+                  WHEN match_date >= now() - interval '7 days' THEN 2
+                  ELSE 3
+                END AS sort_order,
+                count(*) FILTER (WHERE espn_id IS NOT NULL)::integer AS espn_linked,
+                count(*) FILTER (WHERE source = 'football-data' AND espn_id IS NULL)::integer AS football_data_unlinked,
+                count(*) FILTER (WHERE source IS DISTINCT FROM 'football-data' AND espn_id IS NULL)::integer AS other_source_unlinked,
+                count(*)::integer AS total
+              FROM public.matches
+              WHERE upper(status) IN ('PRE_MATCH', 'SCHEDULED', 'PRE', 'NS', 'UPCOMING', 'TBD', 'TIMED', 'DELAYED')
+                AND match_date < now() - interval '6 hours'
+              GROUP BY 1, 2
+            ) AS overdue_linkage_buckets
+          ) AS overdue_scheduled_linkage_buckets,
           (
             SELECT coalesce(json_agg(json_build_object('age_bucket', age_bucket, 'matches', matches) ORDER BY sort_order), '[]'::json)
             FROM (

@@ -6,11 +6,13 @@ import postgres from 'postgres';
 import { normalizeEspnScoreboardEvent, FACTSPORT_ESPN_SOCCER_COMPETITIONS } from '../lib/ingestion/factsport-espn-reconciliation.mjs';
 import { planEspnFixtureLinks, decideEspnLiveUpdate, canonicalJson } from '../lib/ingestion/factsport-espn-live-sync.mjs';
 import { normalizeLegacyEspnSummary } from '../lib/live/legacy-espn-summary.mjs';
-import { normalizeFootballDataResult, planFootballDataResult, isConfirmedFootballDataFinal } from '../lib/ingestion/factsport-fd-results.mjs';
+import { normalizeFootballDataResult, planFootballDataResult, isConfirmedFootballDataFinal, RESULT_COMPETITIONS } from '../lib/ingestion/factsport-fd-results.mjs';
 
 const COMPETITIONS = FACTSPORT_ESPN_SOCCER_COMPETITIONS;
 const FINAL = new Set(['FT', 'FINISHED', 'AET', 'PEN', 'AWARDED']);
 const LIVE = new Set(['LIVE', 'HT', '1H', '2H', 'ET', 'P']);
+const FOOTBALL_DATA_RESULT_LOOKBACK_DAYS = 45;
+const FOOTBALL_DATA_RESULT_LIMIT = 500;
 
 async function tokenValid(expected, actual) {
   if (!expected || !actual || expected.length > 4096 || actual.length > 4096) return false;
@@ -88,8 +90,12 @@ async function handleFootballDataResultSync(request, env) {
 
   const now = new Date();
   const url = new URL('https://api.football-data.org/v4/matches');
-  url.searchParams.set('dateFrom', utcDayOffset(now, -2));
+  // The result sweep must cover the entire canonical schedule backlog, not only
+  // yesterday's fixtures. It remains one bounded provider call per five minutes.
+  url.searchParams.set('dateFrom', utcDayOffset(now, -FOOTBALL_DATA_RESULT_LOOKBACK_DAYS));
   url.searchParams.set('dateTo', utcDayOffset(now, 1));
+  url.searchParams.set('competitions', [...RESULT_COMPETITIONS].join(','));
+  url.searchParams.set('limit', String(FOOTBALL_DATA_RESULT_LIMIT));
   let response;
   try {
     response = await fetch(url, {
@@ -111,7 +117,10 @@ async function handleFootballDataResultSync(request, env) {
   } catch {
     return Response.json({ ok: false, error: 'provider_payload_invalid' }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
   }
-  if (!Array.isArray(providerPayload?.matches) || providerPayload.matches.length > 1200) {
+  if (!Array.isArray(providerPayload?.matches) || providerPayload.matches.length > FOOTBALL_DATA_RESULT_LIMIT ||
+      providerPayload.matches.length === FOOTBALL_DATA_RESULT_LIMIT ||
+      (Number.isSafeInteger(providerPayload?.resultSet?.count) &&
+        providerPayload.resultSet.count > providerPayload.matches.length)) {
     return Response.json({ ok: false, error: 'provider_payload_invalid' }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
   }
 
@@ -206,51 +215,48 @@ async function handleFootballDataResultSync(request, env) {
           continue;
         }
         if (match.espn_id) {
-          // Football-data is not allowed to set status or alter any other field
-          // on an ESPN-linked match. It corrects only a verified final score conflict;
-          // matching final scores produce no matches-row write at all.
+          // ESPN remains authoritative on linked matches. A stable Football-data
+          // disagreement is queued for an authorized Media admin; this poll never
+          // changes linked scores or status.
           const decision = planFootballDataResult(match, update, now.getTime(), { finalConfirmed: true });
           if (decision.action !== 'apply') { unchanged++; continue; }
+          const [priorResolution] = await sql`
+            SELECT resolution_status
+            FROM public.match_result_verification_cases
+            WHERE match_id = ${match.id}::uuid
+              AND provider = 'football-data'
+              AND reason = 'final-score-disagreement'
+              AND provider_home_score = ${update.homeScore}
+              AND provider_away_score = ${update.awayScore}
+              AND resolution_status IN ('accepted_provider', 'kept_canonical', 'dismissed')
+            ORDER BY resolved_at DESC, id DESC
+            LIMIT 1
+          `;
+          if (priorResolution?.resolution_status === 'kept_canonical' ||
+              priorResolution?.resolution_status === 'dismissed') {
+            unchanged++;
+            continue;
+          }
           proposed++;
           reviewCases++;
           if (dryRun) continue;
-          const result = await sql.begin(async tx => {
-            const saved = await tx`
-              UPDATE public.matches SET home_score = ${update.homeScore},
-                away_score = ${update.awayScore}, final_result_provider = 'football-data',
-                final_result_verified_at = now()
-              WHERE id = ${match.id}::uuid AND api_id = ${update.apiId}
-                AND source = 'football-data' AND espn_id = ${match.espn_id}
-                AND final_result_provider = 'espn'
-                AND upper(status) IN ('FT','FINISHED','AET','PEN','AWARDED')
-                AND home_score IS NOT DISTINCT FROM ${match.home_score}
-                AND away_score IS NOT DISTINCT FROM ${match.away_score}
-              RETURNING id::text
-            `;
-            if (!saved.length) return false;
-            await tx`
-              INSERT INTO public.match_result_verification_cases (
-                match_id, provider, reason, canonical_status,
-                canonical_home_score, canonical_away_score, provider_status,
-                provider_home_score, provider_away_score,
-                enforced_home_score, enforced_away_score, enforced_at
-              ) VALUES (
-                ${match.id}::uuid, 'football-data', 'final-score-disagreement', ${String(match.status || '')},
-                ${match.home_score}, ${match.away_score}, ${update.providerStatus},
-                ${update.homeScore}, ${update.awayScore}, ${update.homeScore}, ${update.awayScore}, now()
-              )
-              ON CONFLICT (match_id, provider, reason, provider_home_score, provider_away_score)
-                WHERE resolution_status = 'open'
-              DO UPDATE SET last_observed_at = now(), observation_count =
-                public.match_result_verification_cases.observation_count + 1,
-                enforced_home_score = EXCLUDED.enforced_home_score,
-                enforced_away_score = EXCLUDED.enforced_away_score,
-                enforced_at = now()
-            `;
-            return true;
-          });
-          if (result) applied++;
-          else unchanged++;
+          await sql`
+            INSERT INTO public.match_result_verification_cases (
+              match_id, provider, reason, canonical_status,
+              canonical_home_score, canonical_away_score, provider_status,
+              provider_home_score, provider_away_score
+            ) VALUES (
+              ${match.id}::uuid, 'football-data', 'final-score-disagreement', ${String(match.status || '')},
+              ${match.home_score}, ${match.away_score}, ${update.providerStatus},
+              ${update.homeScore}, ${update.awayScore}
+            )
+            ON CONFLICT (match_id, provider, reason, provider_home_score, provider_away_score)
+              WHERE resolution_status = 'open'
+            DO UPDATE SET provider_status = EXCLUDED.provider_status,
+              last_observed_at = now(),
+              observation_count = public.match_result_verification_cases.observation_count + 1
+          `;
+          unchanged++;
           continue;
         }
 
