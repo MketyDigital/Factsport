@@ -35,7 +35,8 @@ test('match detail tabs expose accessible selection and keyboard navigation', ()
   assert.match(mobileHub, /role="tab"/);
   assert.match(mobileHub, /aria-selected=\{selected\}/);
   assert.match(mobileHub, /aria-controls=\{panelId\(tab\)\}/);
-  assert.match(mobileHub, /role="tabpanel" aria-labelledby=\{tabId\(visibleTab\)\}/);
+  assert.match(mobileHub, /id=\{panelId\(tab\)\}[\s\S]*role="tabpanel"[\s\S]*aria-labelledby=\{tabId\(tab\)\}[\s\S]*hidden=\{!selected\}/);
+  assert.equal((mobileHub.match(/availableTabs\.map\(\(tab\) => \{/g) || []).length, 2);
   assert.match(mobileHub, /event\.key === 'ArrowRight'/);
   assert.match(mobileHub, /event\.key === 'ArrowLeft'/);
   assert.match(mobileHub, /event\.key === 'Home'/);

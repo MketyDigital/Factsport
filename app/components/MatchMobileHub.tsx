@@ -78,22 +78,35 @@ export default function MatchMobileHub({ matchId, espnId, dbData, chatEnabled = 
             </div>
 
             <div className="bg-[#F0F2F5] relative min-h-[300px]">
-                <section id={panelId(visibleTab)} role="tabpanel" aria-labelledby={tabId(visibleTab)} tabIndex={0} className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-600">
-                {visibleTab === 'chat' && chatEnabled && (
-                    <div className="p-2 md:p-4 bg-white flex flex-col h-full">
-                        <MOTMVoteWidget matchId={matchId} lineups={liveData?.lineups} />
-                        <FanZoneChat matchId={matchId} espnId={espnId} />
-                    </div>
-                )}
-                
-                {visibleTab === 'stats' && <div className="p-2 md:p-4 bg-white"><StatsLineupsTabs matchId={matchId} dbData={dbData} /></div>}
-                
-                {!isUniversallyFinished && visibleTab === 'table' && (
-                    <div className="p-2 md:p-4 bg-white">
-                        <LiveStandings leagueName={dbData.league} homeTeam={dbData.home_team} awayTeam={dbData.away_team} homeScore={liveData?.home_score} awayScore={liveData?.away_score} status={liveData?.status} />
-                    </div>
-                )}
-                </section>
+                {availableTabs.map((tab) => {
+                    const selected = visibleTab === tab;
+                    return (
+                        <section
+                            key={tab}
+                            id={panelId(tab)}
+                            role="tabpanel"
+                            aria-labelledby={tabId(tab)}
+                            tabIndex={selected ? 0 : -1}
+                            hidden={!selected}
+                            className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-600"
+                        >
+                            {tab === 'chat' && chatEnabled && (
+                                <div className="p-2 md:p-4 bg-white flex flex-col h-full">
+                                    <MOTMVoteWidget matchId={matchId} lineups={liveData?.lineups} />
+                                    <FanZoneChat matchId={matchId} espnId={espnId} />
+                                </div>
+                            )}
+
+                            {tab === 'stats' && <div className="p-2 md:p-4 bg-white"><StatsLineupsTabs matchId={matchId} dbData={dbData} /></div>}
+
+                            {tab === 'table' && !isUniversallyFinished && (
+                                <div className="p-2 md:p-4 bg-white">
+                                    <LiveStandings leagueName={dbData.league} homeTeam={dbData.home_team} awayTeam={dbData.away_team} homeScore={liveData?.home_score} awayScore={liveData?.away_score} status={liveData?.status} />
+                                </div>
+                            )}
+                        </section>
+                    );
+                })}
             </div>
         </div>
     );
