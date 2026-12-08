@@ -5,10 +5,7 @@ import { Video, Radio } from "lucide-react";
 import MatchTime from '@/app/components/MatchTime';
 import { useSmartInterval } from '@/app/hooks/useSmartInterval'; 
 import { fetchLiveScoreSnapshotDeduplicated, subscribeLiveMatch } from '@/app/utils/liveFetcher';
-
-const LIVE_STATUSES = ['LIVE', 'IN_PLAY', 'IN', '1H', '2H', 'HT', 'HALFTIME', 'ET', 'EXTRA TIME', 'P', 'PENALTIES'];
-const SCHEDULED_STATUSES = ['SCHEDULED', 'PRE', 'UPCOMING', 'TBD', 'DELAYED'];
-const FINISHED_STATUSES = ['FT', 'FINISHED', 'POST', 'ENDED', 'FULL TIME', 'AET', 'PEN', 'AWARDED', 'ABD'];
+import { isFinishedMatchStatus, isHalfTimeMatchStatus, isLiveMatchStatus, isScheduledMatchStatus } from '@/lib/media/match-phase';
 
 export default function HeroMatchCards({ heroMatches }: { heroMatches: any[] }) {
     const [liveMatches, setLiveMatches] = useState(heroMatches);
@@ -24,11 +21,11 @@ export default function HeroMatchCards({ heroMatches }: { heroMatches: any[] }) 
     }, [heroMatches]);
 
     const scheduledMatches = useMemo(() => liveMatches.filter(m =>
-        SCHEDULED_STATUSES.includes((m.status || '').toUpperCase()),
+        isScheduledMatchStatus(m.status),
     ), [liveMatches]);
     const scheduledMatchKey = scheduledMatches.map(m => `${m.id}:${m.espn_id || ''}`).sort().join('|');
     const activeMatches = useMemo(() => liveMatches.filter(m =>
-        LIVE_STATUSES.includes((m.status || '').toUpperCase()) && m.id && m.espn_id,
+        isLiveMatchStatus(m.status) && m.id && m.espn_id,
     ), [liveMatches]);
     const activeMatchKey = activeMatches.map(m => `${m.id}:${m.espn_id}`).sort().join('|');
 
@@ -82,7 +79,7 @@ export default function HeroMatchCards({ heroMatches }: { heroMatches: any[] }) 
 
     useEffect(() => { if (scheduledMatchKey) void refreshScheduled(); }, [scheduledMatchKey]);
 
-    const hasActiveMatches = liveMatches.some(m => LIVE_STATUSES.includes((m.status || '').toUpperCase()) || SCHEDULED_STATUSES.includes((m.status || '').toUpperCase()));
+    const hasActiveMatches = liveMatches.some(m => isLiveMatchStatus(m.status) || isScheduledMatchStatus(m.status));
     useSmartInterval(refreshScheduled, hasActiveMatches && scheduledMatches.length > 0 ? 60000 : null);
 
     if (!liveMatches || liveMatches.length === 0) return null;
@@ -96,9 +93,10 @@ export default function HeroMatchCards({ heroMatches }: { heroMatches: any[] }) 
 
             <div className="flex overflow-x-auto snap-x snap-mandatory scrollbar-hide px-3 gap-2 pb-2">
                  {liveMatches.map((match) => {
-                    const rawStatus = (match.status || '').toUpperCase();
-                    const isLive = LIVE_STATUSES.includes(rawStatus);
-                    const isScheduled = SCHEDULED_STATUSES.includes(rawStatus);
+                    const isLive = isLiveMatchStatus(match.status);
+                    const isFinished = isFinishedMatchStatus(match.status);
+                    const isHalfTime = isHalfTimeMatchStatus(match.status);
+                    const isScheduled = isScheduledMatchStatus(match.status);
                     const hasMedia = match.livestream_url || match.audio_url || match.video_url;
 
                     return (
@@ -121,7 +119,7 @@ export default function HeroMatchCards({ heroMatches }: { heroMatches: any[] }) 
                                                     <span className="w-1 h-1 bg-white rounded-full"></span> LIVE
                                                 </div>
                                             ) : (
-                                                <span className="text-[7px] font-bold text-slate-300 uppercase bg-black/30 px-1.5 py-0.5 rounded">{isScheduled ? <MatchTime date={match.match_date} /> : 'FT'}</span>
+                                                <span className="text-[7px] font-bold text-slate-300 uppercase bg-black/30 px-1.5 py-0.5 rounded">{isFinished ? 'FT' : isScheduled ? <MatchTime date={match.match_date} /> : match.status || 'STATUS UNCONFIRMED'}</span>
                                             )}
                                             {hasMedia && (
                                                 <div className="bg-blue-600 border border-blue-500 text-white text-[6px] font-bold px-1 py-0.5 rounded flex items-center gap-1 shadow-sm">
@@ -129,7 +127,7 @@ export default function HeroMatchCards({ heroMatches }: { heroMatches: any[] }) 
                                                 </div>
                                             )}
                                         </div>
-                                        {isLive && <span className="text-[8px] font-black text-red-400">{rawStatus === 'HT' || rawStatus === 'HALFTIME' ? 'HT' : match.displayClock || 'ON GOING'}</span>}
+                                        {isLive && <span className="text-[8px] font-black text-red-400">{isHalfTime ? 'HT' : match.displayClock || 'ON GOING'}</span>}
                                     </div>
                                     
                                     <div className="flex justify-between items-center mt-auto gap-0.5">
@@ -139,7 +137,7 @@ export default function HeroMatchCards({ heroMatches }: { heroMatches: any[] }) 
                                         </div>
                                         <div className="flex flex-col items-center justify-center w-[30%]">
                                             <div className="text-[9px] font-black tabular-nums bg-black/50 px-1 py-0.5 rounded backdrop-blur-md text-white">
-                                                {isScheduled ? <span className="opacity-60 text-[7px]">VS</span> : `${match.home_score}-${match.away_score}`}
+                                                {isScheduled ? <span className="opacity-60 text-[7px]">VS</span> : isLive || isFinished ? `${match.home_score ?? '–'}-${match.away_score ?? '–'}` : match.status || '–'}
                                             </div>
                                         </div>
                                         <div className="flex flex-col items-center w-[35%]">

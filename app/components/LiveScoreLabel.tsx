@@ -4,10 +4,7 @@ import { useState, useEffect, useRef } from 'react';
 import { useSmartInterval } from '@/app/hooks/useSmartInterval'; 
 import MatchTime from '@/app/components/MatchTime'; 
 import { fetchLiveMatchDeduplicated, subscribeLiveMatch } from '@/app/utils/liveFetcher';
-
-const HT_STATUSES = ['HT', 'HALFTIME', 'HALF TIME', 'HALF-TIME'];
-const LIVE_STATUSES = ['LIVE', 'IN_PLAY', 'IN', '1H', '2H', 'ET', 'EXTRA TIME', 'P', 'PENALTIES', ...HT_STATUSES];
-const FINISHED_STATUSES = ['FT', 'FINISHED', 'POST', 'ENDED', 'FULL TIME', 'AET', 'PEN', 'AWARDED', 'ABD'];
+import { isFinishedMatchStatus, isHalfTimeMatchStatus, isLiveMatchStatus } from '@/lib/media/match-phase';
 
 export default function LiveScoreLabel({ 
     matchId, espnId, initialStatus, homeScore, awayScore, displayClock, matchDate, variant = 'small', homeTeam, awayTeam, disablePolling = false 
@@ -16,13 +13,13 @@ export default function LiveScoreLabel({
   
   const hasFetchedLive = useRef(false);
   const isFetching = useRef(false);
-  const currentDataStatus = (initialStatus || '').toUpperCase();
-  const [matchFinished, setMatchFinished] = useState(FINISHED_STATUSES.includes(currentDataStatus));
+  const currentDataStatus = (initialStatus || '').trim().toUpperCase();
+  const [matchFinished, setMatchFinished] = useState(isFinishedMatchStatus(currentDataStatus));
   const finalResultVerified = matchFinished && Boolean(data.final_result_provider && data.final_result_verified_at);
 
   useEffect(() => {
       hasFetchedLive.current = false;
-      setMatchFinished(FINISHED_STATUSES.includes((initialStatus || '').toUpperCase()));
+      setMatchFinished(isFinishedMatchStatus(initialStatus));
       if (disablePolling) {
           setData({ status: initialStatus, home: homeScore, away: awayScore, clock: displayClock || '', stats: null });
       } else if (!hasFetchedLive.current) {
@@ -55,7 +52,7 @@ export default function LiveScoreLabel({
                   };
               });
 
-              setMatchFinished(FINISHED_STATUSES.includes((matchData.status || '').toUpperCase()));
+              setMatchFinished(isFinishedMatchStatus(matchData.status));
           }
       } catch (error) {}
       finally {
@@ -64,11 +61,11 @@ export default function LiveScoreLabel({
   };
 
   useEffect(() => {
-      if (!disablePolling && espnId && !LIVE_STATUSES.includes(currentDataStatus)) fetchLiveScore();
+      if (!disablePolling && espnId && !isLiveMatchStatus(currentDataStatus)) fetchLiveScore();
   }, [disablePolling, espnId, matchId, currentDataStatus]);
 
-  const cleanStatus = (data.status || '').toUpperCase();
-  const isLiveNow = LIVE_STATUSES.includes(cleanStatus);
+  const cleanStatus = (data.status || '').trim().toUpperCase();
+  const isLiveNow = isLiveMatchStatus(cleanStatus);
 
   useEffect(() => {
       if (disablePolling || !isLiveNow || !espnId || !matchId) return;
@@ -83,7 +80,7 @@ export default function LiveScoreLabel({
               clock: matchData.displayClock || '',
               stats: matchData.stats || prev.stats,
           }));
-          setMatchFinished(FINISHED_STATUSES.includes((matchData.status || '').toUpperCase()));
+          setMatchFinished(isFinishedMatchStatus(matchData.status));
       });
   }, [disablePolling, espnId, matchId, isLiveNow]);
   
@@ -95,8 +92,8 @@ export default function LiveScoreLabel({
   useSmartInterval(fetchLiveScore, pollInterval);
 
   const userTime = matchDate ? new Date(matchDate).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'}) : '--:--';
-  const isHT = HT_STATUSES.includes(cleanStatus);
-  const isFinished = FINISHED_STATUSES.includes(cleanStatus);
+  const isHT = isHalfTimeMatchStatus(cleanStatus);
+  const isFinished = isFinishedMatchStatus(cleanStatus);
 
   const homePens = data.stats?.home_penalties;
   const awayPens = data.stats?.away_penalties;

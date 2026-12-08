@@ -17,6 +17,7 @@ import LatestNewsList from '@/app/components/LatestNewsList';
 import HighlightsSlider from '@/app/components/HighlightsSlider'; 
 import MiniStandings from '@/app/components/MiniStandings'; 
 import HomeDashboardClient from '@/app/components/HomeDashboardClient'; 
+import { isFinishedMatchStatus, isLiveMatchStatus } from '@/lib/media/match-phase';
 
 async function isPrivateProductRequest(): Promise<boolean> {
   const rawPrivateHost = (process.env.FACTSPORT_PRIVATE_PRODUCT_HOST || '').trim();
@@ -47,18 +48,12 @@ export async function generateMetadata(): Promise<Metadata> {
   };
 }
 
-const LIVE_STATUSES = ['LIVE', 'IN_PLAY', 'IN', '1H', '2H', 'HT', 'HALFTIME', 'ET', 'EXTRA TIME', 'P', 'PENALTIES'];
-const FINISHED_STATUSES = ['FT', 'FINISHED', 'POST', 'ENDED', 'FULL TIME', 'AET', 'PEN', 'AWARDED', 'ABD'];
-
 const sortMatches = (matches: any[]) => {
   return matches.sort((a, b) => {
-    const rawA = (a.status || '').toUpperCase();
-    const rawB = (b.status || '').toUpperCase();
-
-    const isLiveA = LIVE_STATUSES.includes(rawA);
-    const isLiveB = LIVE_STATUSES.includes(rawB);
-    const isFinishedA = FINISHED_STATUSES.includes(rawA);
-    const isFinishedB = FINISHED_STATUSES.includes(rawB);
+    const isLiveA = isLiveMatchStatus(a.status);
+    const isLiveB = isLiveMatchStatus(b.status);
+    const isFinishedA = isFinishedMatchStatus(a.status);
+    const isFinishedB = isFinishedMatchStatus(b.status);
 
     if (isLiveA && !isLiveB) return -1;
     if (!isLiveA && isLiveB) return 1;

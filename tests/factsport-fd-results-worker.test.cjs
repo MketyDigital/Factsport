@@ -89,7 +89,7 @@ test('competition snapshots refresh every half hour and live ESPN polling is sha
   assert.match(provider, /pollInterval = isLive \|\| finalResultVerified \|\| finalResultCheckWindowComplete \? null/);
   assert.match(badge, /pollInterval = isLiveNow \|\| finalResultVerified \? null/);
   assert.match(provider, /if \(espnId\) \{/);
-  assert.match(badge, /!disablePolling && espnId && !LIVE_STATUSES\.includes\(currentDataStatus\)\) fetchLiveScore\(\)/);
+  assert.match(badge, /!disablePolling && espnId && !isLiveMatchStatus\(currentDataStatus\)\) fetchLiveScore\(\)/);
 });
 
 test('temporary ESPN preview workflow never deploys or deletes the persistent staging writer', () => {

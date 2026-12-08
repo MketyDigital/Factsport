@@ -5,9 +5,7 @@ import { ArrowRight, TrendingUp, Calendar, Info, BarChart2 } from "lucide-react"
 import HeroMatchCards from '@/app/components/HeroMatchCards'; 
 import CompactMatchRow from '@/app/components/CompactMatchRow';
 import { fetchLiveScoreSnapshotDeduplicated } from '@/app/utils/liveFetcher';
-
-const LIVE_STATUSES = ['LIVE', 'IN_PLAY', 'IN', '1H', '2H', 'HT', 'HALFTIME', 'ET', 'EXTRA TIME', 'P', 'PENALTIES'];
-const FINISHED_STATUSES = ['FT', 'FINISHED', 'POST', 'ENDED', 'FULL TIME', 'AET', 'PEN', 'AWARDED', 'ABD'];
+import { isFinishedMatchStatus, isLiveMatchStatus } from '@/lib/media/match-phase';
 
 export default function HomeDashboardClient({ 
     globalMatches, featuredMatches, selectedLeague, headlinesNode, installBannerNode, latestNewsNode, miniStandingsNode 
@@ -50,7 +48,7 @@ export default function HomeDashboardClient({
         if (selectedLeague) {
             const todayLeagueMatches = globalMatches.filter(m => {
                 const matchTime = new Date(m.match_date).getTime();
-                const isLive = LIVE_STATUSES.includes((m.status || '').toUpperCase());
+                const isLive = isLiveMatchStatus(m.status);
                 return isLive || (matchTime >= startOfLocalDay && matchTime <= endOfLocalDay);
             });
             if (todayLeagueMatches.length > 0) {
@@ -62,7 +60,7 @@ export default function HomeDashboardClient({
         } else {
             let localTodayMatches = globalMatches.filter(m => {
                 const matchTime = new Date(m.match_date).getTime();
-                const isLive = LIVE_STATUSES.includes((m.status || '').toUpperCase());
+                const isLive = isLiveMatchStatus(m.status);
                 return isLive || (matchTime >= startOfLocalDay && matchTime <= endOfLocalDay);
             });
             if (localTodayMatches.length === 0) localTodayMatches = globalMatches.slice(0, 10);
@@ -115,7 +113,7 @@ export default function HomeDashboardClient({
 
         if (computedHero.length < 5) {
             const bigTeams = ['Arsenal', 'Chelsea', 'Liverpool', 'Man City', 'Manchester City', 'Man United', 'Manchester United', 'Tottenham', 'Real Madrid', 'Barcelona', 'Atletico', 'Bayern', 'Dortmund', 'Leverkusen', 'Juventus', 'Inter', 'AC Milan', 'Napoli', 'PSG'];
-            const activeMatches = todayMedia.filter(m => !FINISHED_STATUSES.includes((m.status || '').toUpperCase()));
+            const activeMatches = todayMedia.filter(m => !isFinishedMatchStatus(m.status));
             const candidates = activeMatches.length > 0 ? activeMatches : todayMedia;
             
             const bigMatches = candidates.filter(m => { return bigTeams.some(giant => (m.home_team && m.home_team.toLowerCase().includes(giant.toLowerCase())) || (m.away_team && m.away_team.toLowerCase().includes(giant.toLowerCase()))); });
@@ -149,11 +147,11 @@ export default function HomeDashboardClient({
         ...localData.heroMatches,
         ...Object.values(localData.groupedMatches).flat(),
     ].filter((match: any) => {
-        const status = (match.status || '').toUpperCase();
+        const status = match.status;
         const kickoff = new Date(match.match_date).getTime();
         return match.id && Number.isFinite(kickoff) &&
-            !LIVE_STATUSES.includes(status) && !FINISHED_STATUSES.includes(status) &&
-            !['POSTPONED', 'CANCELLED', 'CANCELED'].includes(status) &&
+            !isLiveMatchStatus(status) && !isFinishedMatchStatus(status) &&
+            !['POSTPONED', 'CANCELLED', 'CANCELED'].includes(String(status || '').trim().toUpperCase()) &&
             kickoff >= Date.now() - 3 * 60 * 60 * 1000 &&
             kickoff <= Date.now() + 48 * 60 * 60 * 1000;
     }) : [];

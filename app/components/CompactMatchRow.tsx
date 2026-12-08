@@ -5,19 +5,16 @@ import { Trophy } from 'lucide-react';
 import MatchTime from './MatchTime';
 import LiveScoreLabel from './LiveScoreLabel';
 import { subscribeLiveMatch } from '@/app/utils/liveFetcher';
-
-const LIVE_STATUSES = ['LIVE', 'IN_PLAY', 'IN', '1H', '2H', 'HT', 'HALFTIME', 'ET', 'EXTRA TIME', 'P', 'PENALTIES'];
-const FINISHED_STATUSES = ['FT', 'FINISHED', 'POST', 'ENDED', 'FULL TIME', 'AET', 'PEN', 'AWARDED', 'ABD'];
+import { isFinishedMatchStatus, isLiveMatchStatus, isScheduledMatchStatus } from '@/lib/media/match-phase';
 
 export default function CompactMatchRow({ match: initialMatch, disablePolling = false, showLeague = false }: { match: any, disablePolling?: boolean, showLeague?: boolean }) {
     const [match, setMatch] = useState(initialMatch);
 
     useEffect(() => { setMatch(initialMatch); }, [initialMatch]);
 
-    const status = (match.status || '').toUpperCase();
-    const isLive = LIVE_STATUSES.includes(status);
-    const isFinished = FINISHED_STATUSES.includes(status);
-    const isScheduled = !isLive && !isFinished;
+    const isLive = isLiveMatchStatus(match.status);
+    const isFinished = isFinishedMatchStatus(match.status);
+    const isScheduled = isScheduledMatchStatus(match.status);
 
     useEffect(() => {
         if (disablePolling || !isLive || !match.id || !match.espn_id) return;
@@ -48,8 +45,10 @@ export default function CompactMatchRow({ match: initialMatch, disablePolling = 
                         <span className="text-[8px] md:text-[9px] font-bold text-slate-500 tracking-tighter text-center w-full whitespace-nowrap"><MatchTime date={match.match_date} /></span>
                     ) : isFinished ? (
                         <span className="text-[8px] font-black text-slate-600">FT</span>
-                    ) : (
+                    ) : isLive ? (
                         <LiveScoreLabel matchId={match.id} espnId={match.espn_id} initialStatus={match.status} displayClock={match.displayClock} variant="badge" disablePolling={disablePolling} />
+                    ) : (
+                        <span className="text-[7px] font-bold uppercase text-slate-500 text-center">{match.status || 'STATUS UNCONFIRMED'}</span>
                     )}
                 </div>
 
@@ -59,7 +58,7 @@ export default function CompactMatchRow({ match: initialMatch, disablePolling = 
                             {match.home_logo ? <img src={match.home_logo} className="w-3 h-3 object-contain shrink-0" alt=""/> : <div className="w-3 h-3 bg-slate-200 rounded-full shrink-0"/>}
                             <span className={`text-[9px] md:text-[10px] font-bold truncate ${isFinished && match.home_score > match.away_score ? 'text-slate-900' : 'text-slate-600'}`}>{match.home_team}</span>
                         </div>
-                        {!isScheduled && <span className={`text-[10px] font-black leading-none ${isFinished && match.home_score > match.away_score ? 'text-slate-900' : 'text-slate-500'}`}>{match.home_score}</span>}
+                        {(isLive || isFinished) && <span className={`text-[10px] font-black leading-none ${isFinished && match.home_score > match.away_score ? 'text-slate-900' : 'text-slate-500'}`}>{match.home_score ?? '–'}</span>}
                     </div>
                     
                     <div className="flex items-center justify-between mt-0.5">
@@ -67,7 +66,7 @@ export default function CompactMatchRow({ match: initialMatch, disablePolling = 
                             {match.away_logo ? <img src={match.away_logo} className="w-3 h-3 object-contain shrink-0" alt=""/> : <div className="w-3 h-3 bg-slate-200 rounded-full shrink-0"/>}
                             <span className={`text-[9px] md:text-[10px] font-bold truncate ${isFinished && match.away_score > match.home_score ? 'text-slate-900' : 'text-slate-600'}`}>{match.away_team}</span>
                         </div>
-                        {!isScheduled && <span className={`text-[10px] font-black leading-none ${isFinished && match.away_score > match.home_score ? 'text-slate-900' : 'text-slate-500'}`}>{match.away_score}</span>}
+                        {(isLive || isFinished) && <span className={`text-[10px] font-black leading-none ${isFinished && match.away_score > match.home_score ? 'text-slate-900' : 'text-slate-500'}`}>{match.away_score ?? '–'}</span>}
                     </div>
                 </Link>
 

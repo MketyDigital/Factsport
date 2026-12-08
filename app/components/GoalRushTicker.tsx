@@ -3,9 +3,7 @@ import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { Activity } from 'lucide-react';
 import { subscribeLiveMatch } from '@/app/utils/liveFetcher';
-
-const LIVE_STATUSES = ['LIVE', 'IN_PLAY', 'IN', '1H', '2H', 'HT', 'HALFTIME', 'ET', 'EXTRA TIME', 'P', 'PENALTIES'];
-const FINISHED_STATUSES = ['FT', 'FINISHED', 'POST', 'ENDED', 'FULL TIME', 'AET', 'PEN', 'AWARDED', 'ABD'];
+import { isFinishedMatchStatus, isHalfTimeMatchStatus, isLiveMatchStatus, isScheduledMatchStatus } from '@/lib/media/match-phase';
 
 // 🟢 COMPREHENSIVE PREMIUM BROADCAST DICTIONARY
 const TEAM_ABBREVIATIONS: Record<string, string> = {
@@ -123,10 +121,10 @@ function TickerItem({ initialMatch }: { initialMatch: any }) {
     const [match, setMatch] = useState(initialMatch);
     useEffect(() => { setMatch(initialMatch); }, [initialMatch]);
 
-    const status = (match.status || '').toUpperCase();
-    const isLive = LIVE_STATUSES.includes(status);
-    const isFinished = FINISHED_STATUSES.includes(status);
-    const isScheduled = !isLive && !isFinished;
+    const isLive = isLiveMatchStatus(match.status);
+    const isFinished = isFinishedMatchStatus(match.status);
+    const isScheduled = isScheduledMatchStatus(match.status);
+    const isHalfTime = isHalfTimeMatchStatus(match.status);
 
     useEffect(() => {
         if (!isLive || !match.id || !match.espn_id) return;
@@ -152,17 +150,19 @@ function TickerItem({ initialMatch }: { initialMatch: any }) {
                         <span className="text-slate-400 font-bold text-[7px] md:text-[8px] bg-white/10 px-1 py-0.5 rounded leading-none">
                             {new Date(match.match_date).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                         </span>
-                    ) : (
+                    ) : isLive || isFinished ? (
                         <div className="flex items-center gap-1 bg-black/40 px-1.5 py-0.5 rounded shadow-inner leading-none">
-                            <span className={`font-black text-[9px] md:text-[10px] ${isLive ? 'text-yellow-400' : 'text-white'}`}>{match.home_score}</span>
+                            <span className={`font-black text-[9px] md:text-[10px] ${isLive ? 'text-yellow-400' : 'text-white'}`}>{match.home_score ?? '–'}</span>
                             <span className="text-slate-300 text-[8px]">-</span>
-                            <span className={`font-black text-[9px] md:text-[10px] ${isLive ? 'text-yellow-400' : 'text-white'}`}>{match.away_score}</span>
+                            <span className={`font-black text-[9px] md:text-[10px] ${isLive ? 'text-yellow-400' : 'text-white'}`}>{match.away_score ?? '–'}</span>
                         </div>
+                    ) : (
+                        <span className="text-slate-400 font-bold text-[7px] md:text-[8px] uppercase">{match.status || 'STATUS UNCONFIRMED'}</span>
                     )}
 
                     <span className="text-white font-bold text-[8px] md:text-[9px] uppercase tracking-wider">{getShortName(match.away_team)}</span>
                     
-                    {isLive && <span className="text-red-400 font-black text-[7px] md:text-[8px] ml-1 tracking-tighter">{match.displayClock || 'LIVE'}</span>}
+                    {isLive && <span className="text-red-400 font-black text-[7px] md:text-[8px] ml-1 tracking-tighter">{isHalfTime ? 'HT' : match.displayClock || 'LIVE'}</span>}
                     {isFinished && <span className="text-slate-300 font-black text-[7px] md:text-[8px] ml-1">FT</span>}
                 </div>
             </Link>
@@ -183,13 +183,13 @@ export default function GoalRushTicker({ allMatches, currentMatchId }: { allMatc
         let todaysMatches = allMatches.filter(m => {
             if (m.id === currentMatchId) return false; 
             const matchTime = new Date(m.match_date).getTime();
-            const isLive = LIVE_STATUSES.includes((m.status || '').toUpperCase());
+            const isLive = isLiveMatchStatus(m.status);
             return isLive || (matchTime >= startOfDay && matchTime <= endOfDay);
         });
 
         todaysMatches.sort((a, b) => {
-            const aLive = LIVE_STATUSES.includes((a.status || '').toUpperCase());
-            const bLive = LIVE_STATUSES.includes((b.status || '').toUpperCase());
+            const aLive = isLiveMatchStatus(a.status);
+            const bLive = isLiveMatchStatus(b.status);
             if (aLive && !bLive) return -1;
             if (!aLive && bLive) return 1;
             return new Date(a.match_date).getTime() - new Date(b.match_date).getTime();

@@ -51,10 +51,28 @@ test('match lifecycle only closes live features for explicit terminal provider s
   assert.match(matchHeader, /isLiveMatchStatus\(currentStatus\)/);
   assert.match(matchHeader, /liveData\?\.status \|\| dbData\?\.status/);
   assert.match(matchPhase, /export function isFinishedMatchStatus\(/);
+  assert.match(matchPhase, /export function isHalfTimeMatchStatus\(/);
   assert.match(matchPhase, /'FT'.*'FINISHED'.*'POST'.*'ENDED'/);
   assert.match(matchPhase, /FINISHED_STATUSES\.has\(status\.trim\(\)\.toUpperCase\(\)\)/);
   assert.match(fanChat, /const isUniversallyFinished = isFinished;/);
   assert.doesNotMatch(fanChat, /minutesToKick|matchDateMs/);
+});
+
+test('Media homepage and match lists share the canonical match-status classifier', () => {
+  const mediaViews = [
+    read('app/page.tsx'),
+    read('app/components/HomeDashboardClient.tsx'),
+    read('app/components/CompactMatchRow.tsx'),
+    read('app/components/GoalRushTicker.tsx'),
+    read('app/components/HeroMatchCards.tsx'),
+    read('app/components/LiveScoreLabel.tsx'),
+    matchesView,
+  ];
+  for (const source of mediaViews) {
+    assert.match(source, /from '@\/lib\/media\/match-phase'/);
+    assert.doesNotMatch(source, /const (?:LIVE|FINISHED)_STATUSES = \[/);
+  }
+  assert.match(mediaViews[4], /isScheduledMatchStatus\(match\.status\)/);
 });
 
 test('match-data adapter preserves unknown scores instead of fabricating 0-0', () => {
