@@ -5,6 +5,7 @@ import { Video, Mic, Calendar, Trophy, Activity, PlayCircle, ArrowRight } from '
 import LiveScoreLabel from '@/app/components/LiveScoreLabel'; 
 import MatchTime from '@/app/components/MatchTime'; // 🟢 INJECTED LOCAL TIME COMPONENT
 import { fetchLiveScoreSnapshotDeduplicated } from '@/app/utils/liveFetcher';
+import { isFinishedMatchStatus, isLiveMatchStatus, isScheduledMatchStatus } from '@/lib/media/match-phase';
 
 export default function LiveMediaClient({ matches }: { matches: any[] }) {
     const [localData, setLocalData] = useState<any>(null);
@@ -70,9 +71,8 @@ export default function LiveMediaClient({ matches }: { matches: any[] }) {
 
         liveMatches.forEach(m => {
             const matchTime = new Date(m.match_date).getTime();
-            const status = (m.status || '').toUpperCase();
-            const isLiveNow = ['LIVE','IN_PLAY','IN','1H','2H','HT','HALFTIME','ET','EXTRA TIME','P','PENALTIES'].includes(status);
-            const isFinished = ['FT', 'FINISHED', 'POST', 'ENDED', 'FULL TIME', 'AET', 'PEN', 'AWARDED', 'ABD'].includes(status);
+            const isLiveNow = isLiveMatchStatus(m.status);
+            const isFinished = isFinishedMatchStatus(m.status);
             const isToday = matchTime >= startOfLocalDay && matchTime <= endOfLocalDay;
 
             // Keep the legacy live-page filter as matches transition to final.
@@ -164,10 +164,9 @@ export default function LiveMediaClient({ matches }: { matches: any[] }) {
 }
 
 function MatchCard({ match, hasCoverage }: { match: any, hasCoverage: boolean }) {
-    const rawStatus = (match.status || '').toUpperCase();
-    const isLive = ['LIVE', 'IN_PLAY', 'IN', '1H', '2H', 'HT', 'HALFTIME', 'ET', 'EXTRA TIME', 'P', 'PENALTIES'].includes(rawStatus);
-    const isFinished = ['FT', 'FINISHED', 'POST', 'ENDED', 'FULL TIME', 'AET', 'PEN', 'AWARDED', 'ABD'].includes(rawStatus);
-    const isScheduled = !isLive && !isFinished;
+    const isLive = isLiveMatchStatus(match.status);
+    const isFinished = isFinishedMatchStatus(match.status);
+    const isScheduled = isScheduledMatchStatus(match.status);
 
     if (!hasCoverage) {
         // 🟢 COMPACT DARK-MODE CARD STYLED FOR 2-COLUMN GRID
@@ -188,8 +187,10 @@ function MatchCard({ match, hasCoverage }: { match: any, hasCoverage: boolean })
                             </span>
                         ) : isFinished ? (
                             <span className="text-[8px] font-black text-slate-500 leading-none">FT</span>
-                        ) : (
+                        ) : isLive ? (
                             <LiveScoreLabel matchId={match.id} espnId={match.espn_id} initialStatus={match.status} displayClock={match.displayClock} variant="badge" />
+                        ) : (
+                            <span className="text-[7px] font-black text-amber-300 leading-tight text-center">STATUS UNCONFIRMED</span>
                         )}
                     </div>
 
@@ -200,7 +201,7 @@ function MatchCard({ match, hasCoverage }: { match: any, hasCoverage: boolean })
                                 {match.home_logo ? <img src={match.home_logo} className="w-3 h-3 object-contain shrink-0" alt=""/> : <div className="w-3 h-3 bg-white/10 rounded-full shrink-0 flex items-center justify-center text-[5px] font-bold text-white">H</div>}
                                 <span className="text-[9px] md:text-[10px] font-bold text-white truncate">{match.home_team}</span>
                             </div>
-                            {!isScheduled && <span className={`text-[10px] font-black leading-none ${isLive ? 'text-yellow-400' : 'text-white'}`}>{match.home_score}</span>}
+                            {(isLive || isFinished) && <span className={`text-[10px] font-black leading-none ${isLive ? 'text-yellow-400' : 'text-white'}`}>{match.home_score ?? '–'}</span>}
                         </div>
                         
                         <div className="flex items-center justify-between mt-0.5">
@@ -208,7 +209,7 @@ function MatchCard({ match, hasCoverage }: { match: any, hasCoverage: boolean })
                                 {match.away_logo ? <img src={match.away_logo} className="w-3 h-3 object-contain shrink-0" alt=""/> : <div className="w-3 h-3 bg-white/10 rounded-full shrink-0 flex items-center justify-center text-[5px] font-bold text-white">A</div>}
                                 <span className="text-[9px] md:text-[10px] font-bold text-white truncate">{match.away_team}</span>
                             </div>
-                            {!isScheduled && <span className={`text-[10px] font-black leading-none ${isLive ? 'text-yellow-400' : 'text-white'}`}>{match.away_score}</span>}
+                            {(isLive || isFinished) && <span className={`text-[10px] font-black leading-none ${isLive ? 'text-yellow-400' : 'text-white'}`}>{match.away_score ?? '–'}</span>}
                         </div>
                     </Link>
                 </div>

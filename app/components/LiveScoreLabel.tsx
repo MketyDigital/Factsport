@@ -4,7 +4,7 @@ import { useState, useEffect, useRef } from 'react';
 import { useSmartInterval } from '@/app/hooks/useSmartInterval'; 
 import MatchTime from '@/app/components/MatchTime'; 
 import { fetchLiveMatchDeduplicated, subscribeLiveMatch } from '@/app/utils/liveFetcher';
-import { isFinishedMatchStatus, isHalfTimeMatchStatus, isLiveMatchStatus } from '@/lib/media/match-phase';
+import { isFinishedMatchStatus, isHalfTimeMatchStatus, isLiveMatchStatus, isScheduledMatchStatus } from '@/lib/media/match-phase';
 
 export default function LiveScoreLabel({ 
     matchId, espnId, initialStatus, homeScore, awayScore, displayClock, matchDate, variant = 'small', homeTeam, awayTeam, disablePolling = false 
@@ -68,6 +68,7 @@ export default function LiveScoreLabel({
   const isLiveNow = isLiveMatchStatus(cleanStatus);
   const isPaused = cleanStatus === 'PAUSED' || cleanStatus === 'SUSPENDED';
   const liveStatusLabel = isHalfTimeMatchStatus(cleanStatus) ? 'HT' : isPaused ? cleanStatus : data.clock || 'LIVE';
+  const isScheduled = isScheduledMatchStatus(cleanStatus);
 
   useEffect(() => {
       if (disablePolling || !isLiveNow || !espnId || !matchId) return;
@@ -117,11 +118,11 @@ export default function LiveScoreLabel({
       return (
           <div className="flex justify-between items-center mb-4 bg-slate-50 p-4 rounded-xl border border-slate-100">
               <div className="text-center w-1/3">
-                  <div className="text-3xl font-black text-slate-800 tracking-tighter">{data.home ?? 0}</div>
+                  <div className="text-3xl font-black text-slate-800 tracking-tighter">{data.home ?? '–'}</div>
                   <div className="text-[10px] font-black uppercase text-slate-500 line-clamp-1 mt-1">{homeTeam}</div>
               </div>
               <div className="flex flex-col items-center justify-center">
-                  <div className="text-slate-300 font-black text-lg italic mb-1">VS</div>
+                  <div className="text-slate-300 font-black text-lg italic mb-1">{isFinished ? 'FT' : isScheduled || isLiveNow ? 'VS' : 'STATUS UNCONFIRMED'}</div>
                   {isHT && <span className="bg-amber-100 text-amber-700 text-[9px] px-2 py-0.5 rounded font-black border border-amber-200">HT</span>}
                   {isPaused && <span className="bg-amber-100 text-amber-700 text-[9px] px-2 py-0.5 rounded font-black border border-amber-200">{liveStatusLabel}</span>}
                   {isLiveNow && !isHT && !isPaused && data.clock && <span className="text-red-500 text-[10px] font-black animate-pulse bg-red-50 px-2 py-0.5 rounded">{data.clock}</span>}
@@ -129,7 +130,7 @@ export default function LiveScoreLabel({
                   {hasHT && !isHT && (isLiveNow || isFinished) && <span className="text-[9px] text-slate-400 font-bold mt-1">(HT: {homeHT}-{awayHT})</span>}
               </div>
               <div className="text-center w-1/3">
-                  <div className="text-3xl font-black text-slate-800 tracking-tighter">{data.away ?? 0}</div>
+                  <div className="text-3xl font-black text-slate-800 tracking-tighter">{data.away ?? '–'}</div>
                   <div className="text-[10px] font-black uppercase text-slate-500 line-clamp-1 mt-1">{awayTeam}</div>
               </div>
           </div>

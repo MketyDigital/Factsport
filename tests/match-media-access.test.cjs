@@ -14,6 +14,7 @@ const fanChat = read('app/components/FanZoneChat.tsx');
 const matchHeader = read('app/components/MatchHeaderClient.tsx');
 const statTabs = read('app/components/StatsLineupsTabs.tsx');
 const matchesView = read('app/components/MatchesClientView.tsx');
+const liveMedia = read('app/components/LiveMediaClient.tsx');
 const matchPhase = read('lib/media/match-phase.ts');
 const matchService = read('app/lib/matchService.ts');
 const liveProvider = read('app/providers/MatchLiveProvider.tsx');
@@ -73,6 +74,7 @@ test('Media homepage and match lists share the canonical match-status classifier
     read('app/components/GoalRushTicker.tsx'),
     read('app/components/HeroMatchCards.tsx'),
     read('app/components/LiveScoreLabel.tsx'),
+    liveMedia,
     matchesView,
   ];
   for (const source of mediaViews) {
@@ -80,6 +82,10 @@ test('Media homepage and match lists share the canonical match-status classifier
     assert.doesNotMatch(source, /const (?:LIVE|FINISHED)_STATUSES = \[/);
   }
   assert.match(mediaViews[4], /isScheduledMatchStatus\(match\.status\)/);
+  assert.match(liveMedia, /isLiveMatchStatus\(m\.status\)/);
+  assert.match(liveMedia, /isFinishedMatchStatus\(m\.status\)/);
+  assert.match(liveMedia, /const isScheduled = isScheduledMatchStatus\(match\.status\)/);
+  assert.match(liveMedia, /STATUS UNCONFIRMED/);
 });
 
 test('paused and suspended live states stay distinct from halftime in Media labels', () => {
@@ -95,6 +101,10 @@ test('paused and suspended live states stay distinct from halftime in Media labe
   assert.match(liveScore, /const isPaused = cleanStatus === 'PAUSED' \|\| cleanStatus === 'SUSPENDED'/);
   assert.match(liveScore, /const statusStyle = isHT \|\| isPaused/);
   assert.match(liveScore, /text-amber-700 bg-amber-50 border border-amber-200/);
+  assert.doesNotMatch(liveMedia, /const isLive(?:Now)? = \[/);
+  assert.doesNotMatch(liveScore, /data\.(?:home|away) \?\? 0/);
+  assert.match(liveScore, /data\.home \?\? '–'/);
+  assert.match(liveScore, /data\.away \?\? '–'/);
 });
 
 test('match-data adapter preserves unknown scores instead of fabricating 0-0', () => {
