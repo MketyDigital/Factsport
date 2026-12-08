@@ -6,6 +6,7 @@ import rehypeRaw from 'rehype-raw';
 import rehypeSanitize, { defaultSchema } from 'rehype-sanitize';
 import Link from 'next/link';
 import { ExternalLink, Link as LinkIcon, Trophy, Calendar, ChevronRight } from 'lucide-react';
+import { isFinishedMatchStatus, isHalfTimeMatchStatus, isLiveMatchStatus, isPausedMatchStatus, isScheduledMatchStatus } from '@/lib/media/match-phase';
 
 const articleSanitizeSchema = {
   ...defaultSchema,
@@ -82,8 +83,12 @@ function EmbeddedMatchCard({ matchId }: { matchId: string }) {
 
     if (!match || match.error) return null; 
 
-    const isLive = ['LIVE', 'IN_PLAY', '1H', '2H', 'HT', 'ET', 'P'].includes(match.status);
-    const isFinished = ['FT', 'FINISHED', 'AET', 'PEN', 'AWARDED'].includes(match.status);
+    const isLive = isLiveMatchStatus(match.status);
+    const isFinished = isFinishedMatchStatus(match.status);
+    const isScheduled = isScheduledMatchStatus(match.status);
+    const isPaused = isPausedMatchStatus(match.status);
+    const isHalfTime = isHalfTimeMatchStatus(match.status);
+    const isCalmLiveStatus = isPaused || isHalfTime;
 
     return (
         <Link href={`/match/${match.id}`} className="block my-8 bg-white border border-slate-200 rounded-3xl p-4 md:p-6 hover:shadow-xl hover:border-blue-300 transition-all duration-300 group no-underline">
@@ -92,13 +97,17 @@ function EmbeddedMatchCard({ matchId }: { matchId: string }) {
                     <Trophy size={12} className="text-yellow-500" /> {match.league}
                 </span>
                 {isLive ? (
-                    <span className="bg-red-500 text-white text-[9px] font-black px-2 py-0.5 rounded shadow-sm uppercase tracking-widest animate-pulse flex items-center gap-1">
-                        <span className="w-1 h-1 bg-white rounded-full"></span> LIVE
+                    <span className={`${isCalmLiveStatus ? 'bg-amber-700' : 'bg-red-500'} text-white text-[9px] font-black px-2 py-0.5 rounded shadow-sm uppercase tracking-widest ${isCalmLiveStatus ? '' : 'animate-pulse'} flex items-center gap-1`}>
+                        {!isCalmLiveStatus && <span className="w-1 h-1 bg-white rounded-full"></span>} {isPaused ? String(match.status).trim().toUpperCase() : isHalfTime ? 'HT' : 'LIVE'}
                     </span>
-                ) : (
+                ) : isScheduled ? (
                     <span className="text-[9px] font-bold text-slate-400 uppercase tracking-widest flex items-center gap-1">
                         <Calendar size={12} /> {new Date(match.match_date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}
                     </span>
+                ) : isFinished ? (
+                    <span className="text-[9px] font-bold text-slate-500 uppercase tracking-widest">FT</span>
+                ) : (
+                    <span className="text-[9px] font-bold text-amber-700 uppercase tracking-widest">STATUS UNCONFIRMED</span>
                 )}
             </div>
 
@@ -111,10 +120,12 @@ function EmbeddedMatchCard({ matchId }: { matchId: string }) {
                 <div className="w-[40%] flex flex-col items-center justify-center">
                     {isFinished || isLive ? (
                         <div className="text-3xl md:text-4xl font-black text-slate-800 tracking-tighter drop-shadow-sm">
-                            {match.home_score} <span className="text-slate-300 mx-1">-</span> {match.away_score}
+                            {match.home_score ?? '–'} <span className="text-slate-300 mx-1">-</span> {match.away_score ?? '–'}
                         </div>
-                    ) : (
+                    ) : isScheduled ? (
                         <span className="text-xl md:text-2xl font-black text-slate-300 italic">VS</span>
+                    ) : (
+                        <span className="text-xs font-black text-amber-700 uppercase">Status unconfirmed</span>
                     )}
                     {isFinished && <span className="text-[9px] font-bold text-slate-400 mt-1 uppercase tracking-widest">Full Time</span>}
                 </div>

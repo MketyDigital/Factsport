@@ -83,7 +83,7 @@ test('competition snapshots refresh every half hour and live ESPN polling is sha
   const provider = fs.readFileSync('app/providers/MatchLiveProvider.tsx', 'utf8');
   const badge = fs.readFileSync('app/components/LiveScoreLabel.tsx', 'utf8');
   assert.match(fastRoute, /final_result_provider === 'football-data'/);
-  assert.match(fastRoute, /if \(\['LIVE', 'HT'/);
+  assert.match(fastRoute, /if \(isLiveMatchStatus\(status\)\) return 3/);
   assert.match(streamRoute, /getRoomMatch\(request, params\.id\)/);
   assert.match(fanout, /const POLL_INTERVAL_MS = 3_000/);
   assert.match(provider, /pollInterval = isLive \|\| finalResultVerified \|\| finalResultCheckWindowComplete \? null/);

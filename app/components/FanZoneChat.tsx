@@ -8,7 +8,7 @@ import type { TurnstileInstance } from '@marsidev/react-turnstile';
 
 import { useSmartInterval } from '@/app/hooks/useSmartInterval';
 import { useMatchLive } from '@/app/providers/MatchLiveProvider';
-import { isFinishedMatchStatus } from '@/lib/media/match-phase';
+import { isFinishedMatchStatus, isLiveMatchStatus } from '@/lib/media/match-phase';
 
 const ADMIN_EMAILS = [
     'mkposcosunday@gmail.com', 
@@ -46,7 +46,7 @@ export default function FanZoneChat({ matchId, espnId }: { matchId: string, espn
     // 🟢 DYNAMIC STATUS TRACKING
     const currentStatus = (liveData?.status || '').toUpperCase();
     const isFinished = isFinishedMatchStatus(currentStatus);
-    const isLive = ['LIVE', 'HT', 'IN_PLAY', '1H', '2H', 'ET', 'P'].includes(currentStatus);
+    const isLive = isLiveMatchStatus(currentStatus);
     const isUniversallyFinished = isFinished;
     
     const officialEvents = useMemo(() => {

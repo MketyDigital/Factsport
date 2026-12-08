@@ -3,6 +3,7 @@ import { useEffect, useState, Fragment } from 'react';
 import { Trophy, ChevronUp, ChevronDown, Minus, Calendar, MapPin, Activity } from 'lucide-react';
 import Link from 'next/link';
 import { subscribeLiveMatch } from '@/app/utils/liveFetcher';
+import { isFinishedMatchStatus, isLiveMatchStatus, isScheduledMatchStatus } from '@/lib/media/match-phase';
 
 const LEAGUE_MAP: Record<string, string> = {
     'Premier League': 'PL', 'La Liga': 'PD', 'Bundesliga': 'BL1',
@@ -59,7 +60,7 @@ export default function LiveStandings({ leagueName, homeTeam, awayTeam, homeScor
     const [isLoading, setIsLoading] = useState(true);
     const [selectedStage, setSelectedStage] = useState<string>('');
     const liveRows = matches.filter(m =>
-        m.id && m.espn_id && ['LIVE', 'IN_PLAY', '1H', '2H', 'HT', 'ET', 'P'].includes((m.status || '').toUpperCase()),
+        m.id && m.espn_id && isLiveMatchStatus(m.status),
     );
     const liveRowsKey = liveRows.map(m => `${m.id}:${m.espn_id}`).sort().join('|');
 
@@ -88,8 +89,8 @@ export default function LiveStandings({ leagueName, homeTeam, awayTeam, homeScor
         const updateInitialStage = (currentMatches: any[]) => {
             const knockoutMatches = currentMatches.filter(m => stageOrder.includes(normalizeStage(m.stage)));
             if (knockoutMatches.length > 0 && !selectedStage) {
-                const activeOrLive = knockoutMatches.find(m => ['LIVE', '1H', '2H', 'HT', 'ET', 'P', 'IN_PLAY'].includes(m.status));
-                const scheduled = knockoutMatches.find(m => m.status === 'SCHEDULED');
+                const activeOrLive = knockoutMatches.find(m => isLiveMatchStatus(m.status));
+                const scheduled = knockoutMatches.find(m => isScheduledMatchStatus(m.status));
                 const nextStage = activeOrLive?.stage || scheduled?.stage || knockoutMatches[knockoutMatches.length - 1].stage;
                 if (nextStage) setSelectedStage(normalizeStage(nextStage) || 'FINAL');
             }
@@ -155,8 +156,9 @@ export default function LiveStandings({ leagueName, homeTeam, awayTeam, homeScor
     
     // Determine if knockout stage is active
     const knockoutMatches = matches.filter(m => stageOrder.includes(normalizeStage(m.stage)));
-    const hasStartedKnockout = knockoutMatches.some(m => !['SCHEDULED', 'TIMED', 'POSTPONED', 'CANCELLED'].includes(m.status));
-    const hasActiveGroupMatches = matches.some(m => !stageOrder.includes(normalizeStage(m.stage)) && ['LIVE', '1H', '2H', 'HT', 'ET', 'P', 'SCHEDULED', 'TIMED'].includes(m.status));
+    const hasStartedKnockout = knockoutMatches.some(m => isLiveMatchStatus(m.status) || isFinishedMatchStatus(m.status));
+    const hasActiveGroupMatches = matches.some(m => !stageOrder.includes(normalizeStage(m.stage)) &&
+        (isLiveMatchStatus(m.status) || isScheduledMatchStatus(m.status)));
     
     const isKnockoutActive = stage ? stageOrder.includes(normalizeStage(stage)) : 
         (isCup && knockoutMatches.length > 0 && (hasStartedKnockout || !hasActiveGroupMatches));
@@ -166,7 +168,7 @@ export default function LiveStandings({ leagueName, homeTeam, awayTeam, homeScor
         const activeStages = stageOrder.filter(s => knockoutMatches.some(m => normalizeStage(m.stage) === s));
         const currentStageToRender = selectedStage || activeStages[0] || 'ROUND_OF_16';
         const stageMatches = knockoutMatches.filter(m => normalizeStage(m.stage) === currentStageToRender);
-        const isLive = stageMatches.some(m => ['LIVE', '1H', '2H', 'HT', 'ET', 'P', 'IN_PLAY'].includes(m.status?.toUpperCase()));
+        const isLive = stageMatches.some(m => isLiveMatchStatus(m.status));
 
         const normHome = normalizeName(homeTeam);
         const normAway = normalizeName(awayTeam);
@@ -213,7 +215,7 @@ export default function LiveStandings({ leagueName, homeTeam, awayTeam, homeScor
                         stageMatches.map((m: any) => {
                             const isPlaying = normalizeName(m.home_team) === normHome || normalizeName(m.away_team) === normAway ||
                                               normalizeName(m.home_team).includes(normHome) || normalizeName(m.away_team).includes(normAway);
-                            const isMatchLive = ['LIVE', '1H', '2H', 'HT', 'ET', 'P', 'IN_PLAY'].includes(m.status?.toUpperCase());
+                            const isMatchLive = isLiveMatchStatus(m.status);
 
                             return (
                                 <div 
@@ -288,15 +290,20 @@ export default function LiveStandings({ leagueName, homeTeam, awayTeam, homeScor
         );
     }
 
-    const isLive = ['LIVE', 'IN_PLAY', '1H', '2H', 'HT', 'ET', 'P'].includes(status?.toUpperCase());
+    const isLive = isLiveMatchStatus(status);
+    const hasLiveScores = [homeScore, awayScore].every(score =>
+        typeof score === 'number'
+            ? Number.isFinite(score)
+            : typeof score === 'string' && score.trim() !== '' && Number.isFinite(Number(score)),
+    );
     let liveTable = [...standings].map(team => ({ ...team, original_position: team.position }));
 
     const normHome = normalizeName(homeTeam);
     const normAway = normalizeName(awayTeam);
 
-    if (isLive) {
-        const hScore = parseInt(homeScore) || 0;
-        const aScore = parseInt(awayScore) || 0;
+    if (isLive && hasLiveScores) {
+        const hScore = Number(homeScore);
+        const aScore = Number(awayScore);
 
         const homeRef = liveTable.find(t => normalizeName(t.team_short_name || t.team_name) === normHome || normalizeName(t.team_name).includes(normHome));
         const awayRef = liveTable.find(t => normalizeName(t.team_short_name || t.team_name) === normAway || normalizeName(t.team_name).includes(normAway));

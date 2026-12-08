@@ -4,7 +4,7 @@ import { useState, useEffect, useRef } from 'react';
 import { useSmartInterval } from '@/app/hooks/useSmartInterval'; 
 import MatchTime from '@/app/components/MatchTime'; 
 import { fetchLiveMatchDeduplicated, subscribeLiveMatch } from '@/app/utils/liveFetcher';
-import { isFinishedMatchStatus, isHalfTimeMatchStatus, isLiveMatchStatus, isScheduledMatchStatus } from '@/lib/media/match-phase';
+import { isFinishedMatchStatus, isHalfTimeMatchStatus, isLiveMatchStatus, isPausedMatchStatus, isScheduledMatchStatus } from '@/lib/media/match-phase';
 
 export default function LiveScoreLabel({ 
     matchId, espnId, initialStatus, homeScore, awayScore, displayClock, matchDate, variant = 'small', homeTeam, awayTeam, disablePolling = false 
@@ -66,7 +66,7 @@ export default function LiveScoreLabel({
 
   const cleanStatus = (data.status || '').trim().toUpperCase();
   const isLiveNow = isLiveMatchStatus(cleanStatus);
-  const isPaused = cleanStatus === 'PAUSED' || cleanStatus === 'SUSPENDED';
+  const isPaused = isPausedMatchStatus(cleanStatus);
   const liveStatusLabel = isHalfTimeMatchStatus(cleanStatus) ? 'HT' : isPaused ? cleanStatus : data.clock || 'LIVE';
   const isScheduled = isScheduledMatchStatus(cleanStatus);
 

@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { Trophy, Calendar, MapPin, Play, Tv, ChevronRight, Activity, Award, Star, Compass } from 'lucide-react';
 import Link from 'next/link';
+import { isFinishedMatchStatus, isHalfTimeMatchStatus, isLiveMatchStatus, isPausedMatchStatus, isScheduledMatchStatus } from '@/lib/media/match-phase';
 
 interface Match {
     id?: string;
@@ -119,7 +120,7 @@ export default function LeagueMatchGroup({ leagueName, matches }: LeagueMatchGro
     };
 
     const getWinnerBadge = (m: Match) => {
-        if (!['FT', 'FINISHED', 'AET', 'PEN', 'AWARDED'].includes(m.status)) return null;
+        if (!isFinishedMatchStatus(m.status)) return null;
         if (m.home_score > m.away_score) return 'home';
         if (m.away_score > m.home_score) return 'away';
         return null;
@@ -269,7 +270,12 @@ export default function LeagueMatchGroup({ leagueName, matches }: LeagueMatchGro
 
                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                     {groupedFixtures[groupKey].map((m) => {
-                                        const isLive = ['LIVE', '1H', '2H', 'HT', 'ET', 'P', 'IN_PLAY'].includes(m.status);
+                                        const isLive = isLiveMatchStatus(m.status);
+                                        const isPaused = isPausedMatchStatus(m.status);
+                                        const isHalfTime = isHalfTimeMatchStatus(m.status);
+                                        const isCalmLiveStatus = isPaused || isHalfTime;
+                                        const isFinished = isFinishedMatchStatus(m.status);
+                                        const isScheduled = isScheduledMatchStatus(m.status);
                                         const winner = getWinnerBadge(m);
 
                                         return (
@@ -280,11 +286,15 @@ export default function LeagueMatchGroup({ leagueName, matches }: LeagueMatchGro
                                                 <div className="flex justify-between items-center text-[9px] font-bold text-slate-400 uppercase tracking-wider">
                                                     <span>{m.stage ? STAGE_DISPLAY_MAP[m.stage] || m.stage.replace(/_/g, ' ') : 'Match'}</span>
                                                     {isLive ? (
-                                                        <span className="bg-red-500 text-white text-[8px] font-black tracking-widest px-2 py-0.5 rounded-md flex items-center gap-1 animate-pulse">
-                                                            <Activity size={10} /> LIVE
+                                                        <span className={`${isCalmLiveStatus ? 'bg-amber-700' : 'bg-red-500'} text-white text-[8px] font-black tracking-widest px-2 py-0.5 rounded-md flex items-center gap-1 ${isCalmLiveStatus ? '' : 'animate-pulse'}`}>
+                                                            <Activity size={10} /> {isPaused ? String(m.status).trim().toUpperCase() : isHalfTime ? 'HT' : 'LIVE'}
                                                         </span>
-                                                    ) : (
+                                                    ) : isFinished ? (
+                                                        <span className="text-slate-500 text-[8px] font-black">FT</span>
+                                                    ) : isScheduled ? (
                                                         <span>{m.match_date ? new Date(m.match_date).toLocaleDateString([], { month: 'short', day: 'numeric' }) : ''}</span>
+                                                    ) : (
+                                                        <span className="text-amber-700">STATUS UNCONFIRMED</span>
                                                     )}
                                                 </div>
 
@@ -300,7 +310,7 @@ export default function LeagueMatchGroup({ leagueName, matches }: LeagueMatchGro
                                                                 {m.home_team}
                                                             </span>
                                                         </div>
-                                                        <span className="text-xs font-black text-slate-900">{m.home_score}</span>
+                                                        <span className="text-xs font-black text-slate-900">{isLive || isFinished ? m.home_score ?? '–' : '–'}</span>
                                                     </div>
 
                                                     <div className="flex items-center justify-between">
@@ -314,7 +324,7 @@ export default function LeagueMatchGroup({ leagueName, matches }: LeagueMatchGro
                                                                 {m.away_team}
                                                             </span>
                                                         </div>
-                                                        <span className="text-xs font-black text-slate-900">{m.away_score}</span>
+                                                        <span className="text-xs font-black text-slate-900">{isLive || isFinished ? m.away_score ?? '–' : '–'}</span>
                                                     </div>
                                                 </div>
 
@@ -365,7 +375,12 @@ function BracketPlaceholder({ count, text, isFinal }: { count: number; text: str
 
 // Sub-component: Bracket Match Card
 function BracketMatchCard({ match, getWinnerBadge, formatMatchTime, isFinal }: { match: Match; getWinnerBadge: (m: Match) => string | null; formatMatchTime: (s: string) => string; isFinal?: boolean }) {
-    const isLive = ['LIVE', '1H', '2H', 'HT', 'ET', 'P', 'IN_PLAY'].includes(match.status);
+    const isLive = isLiveMatchStatus(match.status);
+    const isPaused = isPausedMatchStatus(match.status);
+    const isHalfTime = isHalfTimeMatchStatus(match.status);
+    const isCalmLiveStatus = isPaused || isHalfTime;
+    const isFinished = isFinishedMatchStatus(match.status);
+    const isScheduled = isScheduledMatchStatus(match.status);
     const winner = getWinnerBadge(match);
 
     return (
@@ -382,9 +397,13 @@ function BracketMatchCard({ match, getWinnerBadge, formatMatchTime, isFinal }: {
             <div className="flex justify-between items-center text-[7px] font-black text-slate-500 uppercase tracking-widest mb-2.5">
                 <span>{match.match_date ? new Date(match.match_date).toLocaleDateString([], { month: 'short', day: 'numeric' }) : 'Date TBD'}</span>
                 {isLive ? (
-                    <span className="bg-red-600 text-white text-[7px] font-black px-1.5 py-0.5 rounded uppercase tracking-widest animate-pulse">LIVE</span>
-                ) : (
+                    <span className={`${isCalmLiveStatus ? 'bg-amber-700' : 'bg-red-600'} text-white text-[7px] font-black px-1.5 py-0.5 rounded uppercase tracking-widest ${isCalmLiveStatus ? '' : 'animate-pulse'}`}>{isPaused ? String(match.status).trim().toUpperCase() : isHalfTime ? 'HT' : 'LIVE'}</span>
+                ) : isFinished ? (
+                    <span className="text-slate-400">FT</span>
+                ) : isScheduled ? (
                     <span>{match.match_date ? formatMatchTime(match.match_date) : ''}</span>
+                ) : (
+                    <span className="text-amber-300">STATUS UNCONFIRMED</span>
                 )}
             </div>
 
@@ -402,7 +421,7 @@ function BracketMatchCard({ match, getWinnerBadge, formatMatchTime, isFinal }: {
                         </span>
                     </div>
                     <span className={`text-[10px] font-black ${winner === 'home' ? 'text-yellow-400' : 'text-slate-400'}`}>
-                        {match.home_score}
+                        {isLive || isFinished ? match.home_score ?? '–' : '–'}
                     </span>
                 </div>
 
@@ -419,7 +438,7 @@ function BracketMatchCard({ match, getWinnerBadge, formatMatchTime, isFinal }: {
                         </span>
                     </div>
                     <span className={`text-[10px] font-black ${winner === 'away' ? 'text-yellow-400' : 'text-slate-400'}`}>
-                        {match.away_score}
+                        {isLive || isFinished ? match.away_score ?? '–' : '–'}
                     </span>
                 </div>
             </div>

@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { env } from 'cloudflare:workers';
 import { getPostgresMatchById } from '@/lib/adapters/postgres-matches';
 import { normalizeLegacyEspnSummary } from '@/lib/live/legacy-espn-summary.mjs';
+import { isFinishedMatchStatus, isLiveMatchStatus } from '@/lib/media/match-phase';
 
 export const runtime = 'edge';
 export const dynamic = 'force-dynamic';
@@ -12,9 +13,8 @@ const NO_STORE = { 'Cache-Control': 'no-store' };
 type WorkerCache = CacheStorage & { default?: Cache };
 
 function cacheSeconds(status: string) {
-  const state = status.toUpperCase();
-  if (['LIVE', 'HT', 'IN_PLAY', '1H', '2H', 'ET', 'P'].includes(state)) return 3;
-  if (['FT', 'FINISHED', 'POST', 'ENDED', 'AET', 'PEN', 'AWARDED', 'ABD'].includes(state)) return 3600;
+  if (isLiveMatchStatus(status)) return 3;
+  if (isFinishedMatchStatus(status)) return 3600;
   return 60;
 }
 

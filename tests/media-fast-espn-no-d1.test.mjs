@@ -80,7 +80,7 @@ test('fast ESPN route is canonically keyed, gated, cached and D1-free', () => {
   assert.match(route, /stale: true/);
   assert.match(route, /source: 'espn_fast'/);
   assert.match(route, /stale: false/);
-  assert.match(route, /if \(\['LIVE', 'HT'/);
+  assert.match(route, /if \(isLiveMatchStatus\(status\)\) return 3/);
   assert.match(route, /return 3600/);
   assert.match(cloudflareTypes, /FACTSPORT_FAST_LIVE_BACKEND/);
   assert.doesNotMatch(route, /env\.DB|D1Database|d1_databases|\/api\/motm|SUPABASE_SERVICE_ROLE_KEY/);

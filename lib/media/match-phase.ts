@@ -12,6 +12,7 @@ const FINISHED_STATUSES = new Set([
 ]);
 
 const HALF_TIME_STATUSES = new Set(['HT', 'HALFTIME', 'HALF TIME', 'HALF-TIME']);
+const PAUSED_STATUSES = new Set(['PAUSED', 'SUSPENDED']);
 
 /** Normalize common provider states before classifying a match as in progress. */
 export function isLiveMatchStatus(status: string | null | undefined): boolean {
@@ -26,6 +27,11 @@ export function isFinishedMatchStatus(status: string | null | undefined): boolea
 /** Keep halftime-specific labels consistent across Media match widgets. */
 export function isHalfTimeMatchStatus(status: string | null | undefined): boolean {
   return typeof status === 'string' && HALF_TIME_STATUSES.has(status.trim().toUpperCase());
+}
+
+/** Distinguish paused and suspended live fixtures from ordinary play. */
+export function isPausedMatchStatus(status: string | null | undefined): boolean {
+  return typeof status === 'string' && PAUSED_STATUSES.has(status.trim().toUpperCase());
 }
 
 /** A non-stale scheduled state can be shown as an upcoming fixture. */

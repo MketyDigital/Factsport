@@ -15,6 +15,13 @@ const matchHeader = read('app/components/MatchHeaderClient.tsx');
 const statTabs = read('app/components/StatsLineupsTabs.tsx');
 const matchesView = read('app/components/MatchesClientView.tsx');
 const liveMedia = read('app/components/LiveMediaClient.tsx');
+const livePage = read('app/live/page.tsx');
+const tournamentPage = read('app/tournaments/[league]/page.tsx');
+const liveStandings = read('app/components/LiveStandings.tsx');
+const leagueMatches = read('app/components/LeagueMatchGroup.tsx');
+const markdownRenderer = read('app/components/MarkdownRenderer.tsx');
+const liveMatchRoute = read('app/api/media/live/matches/[id]/route.ts');
+const matchDataRoute = read('app/api/match-data/route.ts');
 const matchPhase = read('lib/media/match-phase.ts');
 const matchService = read('app/lib/matchService.ts');
 const liveProvider = read('app/providers/MatchLiveProvider.tsx');
@@ -54,8 +61,8 @@ test('match lifecycle only closes live features for explicit terminal provider s
   assert.match(matchPhase, /'PAUSED', 'SUSPENDED'/);
   assert.match(matchHeader, /isLiveMatchStatus\(currentStatus\)/);
   assert.match(matchHeader, /isHalfTimeMatchStatus\(currentStatus\)/);
-  assert.match(matchHeader, /const isPaused = currentStatus === 'PAUSED' \|\| currentStatus === 'SUSPENDED'/);
-  assert.match(matchHeader, /isPaused \? 'border-amber-300\/30 bg-amber-700'/);
+  assert.match(matchHeader, /const isPaused = isPausedMatchStatus\(currentStatus\)/);
+  assert.match(matchHeader, /isCalmLiveStatus \? 'border-amber-300\/30 bg-amber-700'/);
   assert.doesNotMatch(matchHeader, /'HALF-TIME', 'PAUSED'/);
   assert.match(matchHeader, /liveData\?\.status \|\| dbData\?\.status/);
   assert.match(matchPhase, /export function isFinishedMatchStatus\(/);
@@ -75,6 +82,14 @@ test('Media homepage and match lists share the canonical match-status classifier
     read('app/components/HeroMatchCards.tsx'),
     read('app/components/LiveScoreLabel.tsx'),
     liveMedia,
+    livePage,
+    tournamentPage,
+    liveStandings,
+    leagueMatches,
+    fanChat,
+    markdownRenderer,
+    liveMatchRoute,
+    matchDataRoute,
     matchesView,
   ];
   for (const source of mediaViews) {
@@ -86,6 +101,12 @@ test('Media homepage and match lists share the canonical match-status classifier
   assert.match(liveMedia, /isFinishedMatchStatus\(m\.status\)/);
   assert.match(liveMedia, /const isScheduled = isScheduledMatchStatus\(match\.status\)/);
   assert.match(liveMedia, /STATUS UNCONFIRMED/);
+  for (const source of [livePage, tournamentPage, liveStandings, leagueMatches, fanChat, markdownRenderer, liveMatchRoute, matchDataRoute]) {
+    assert.match(source, /from '@\/lib\/media\/match-phase'/);
+    assert.doesNotMatch(source, /\['LIVE', '1H', '2H', 'HT'/);
+  }
+  assert.match(liveMatchRoute, /if \(isLiveMatchStatus\(status\)\) return 3/);
+  assert.match(matchDataRoute, /const isLive = isLiveMatchStatus\(match\.status\)/);
 });
 
 test('paused and suspended live states stay distinct from halftime in Media labels', () => {
@@ -93,18 +114,22 @@ test('paused and suspended live states stay distinct from halftime in Media labe
   const ticker = read('app/components/GoalRushTicker.tsx');
   const liveScore = read('app/components/LiveScoreLabel.tsx');
   assert.match(matchPhase, /'PAUSED', 'SUSPENDED'/);
+  assert.match(matchPhase, /export function isPausedMatchStatus\(/);
   assert.match(matchHeader, /isHalfTimeMatchStatus\(currentStatus\)/);
+  assert.match(matchHeader, /isPausedMatchStatus\(currentStatus\)/);
   assert.match(hero, /isPaused \? currentStatus/);
-  assert.match(hero, /isPaused \? \(/);
+  assert.match(hero, /isCalmLiveStatus \? \(/);
   assert.match(ticker, /isPaused \? currentStatus/);
-  assert.match(ticker, /isPaused \? 'bg-amber-400'/);
-  assert.match(liveScore, /const isPaused = cleanStatus === 'PAUSED' \|\| cleanStatus === 'SUSPENDED'/);
+  assert.match(ticker, /isCalmLiveStatus \? 'text-amber-400'/);
+  assert.match(liveScore, /const isPaused = isPausedMatchStatus\(cleanStatus\)/);
   assert.match(liveScore, /const statusStyle = isHT \|\| isPaused/);
   assert.match(liveScore, /text-amber-700 bg-amber-50 border border-amber-200/);
   assert.doesNotMatch(liveMedia, /const isLive(?:Now)? = \[/);
   assert.doesNotMatch(liveScore, /data\.(?:home|away) \?\? 0/);
   assert.match(liveScore, /data\.home \?\? '–'/);
   assert.match(liveScore, /data\.away \?\? '–'/);
+  assert.match(leagueMatches, /isPausedMatchStatus\(m\.status\)/);
+  assert.match(markdownRenderer, /isPausedMatchStatus\(match\.status\)/);
 });
 
 test('match-data adapter preserves unknown scores instead of fabricating 0-0', () => {

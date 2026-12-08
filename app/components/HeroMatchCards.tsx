@@ -5,7 +5,7 @@ import { Video, Radio } from "lucide-react";
 import MatchTime from '@/app/components/MatchTime';
 import { useSmartInterval } from '@/app/hooks/useSmartInterval'; 
 import { fetchLiveScoreSnapshotDeduplicated, subscribeLiveMatch } from '@/app/utils/liveFetcher';
-import { isFinishedMatchStatus, isHalfTimeMatchStatus, isLiveMatchStatus, isScheduledMatchStatus } from '@/lib/media/match-phase';
+import { isFinishedMatchStatus, isHalfTimeMatchStatus, isLiveMatchStatus, isPausedMatchStatus, isScheduledMatchStatus } from '@/lib/media/match-phase';
 
 export default function HeroMatchCards({ heroMatches }: { heroMatches: any[] }) {
     const [liveMatches, setLiveMatches] = useState(heroMatches);
@@ -97,7 +97,8 @@ export default function HeroMatchCards({ heroMatches }: { heroMatches: any[] }) 
                     const isLive = isLiveMatchStatus(match.status);
                     const isFinished = isFinishedMatchStatus(match.status);
                     const isHalfTime = isHalfTimeMatchStatus(match.status);
-                    const isPaused = ['PAUSED', 'SUSPENDED'].includes(currentStatus);
+                    const isPaused = isPausedMatchStatus(currentStatus);
+                    const isCalmLiveStatus = isPaused || isHalfTime;
                     const isScheduled = isScheduledMatchStatus(match.status);
                     const hasMedia = match.livestream_url || match.audio_url || match.video_url;
 
@@ -117,9 +118,9 @@ export default function HeroMatchCards({ heroMatches }: { heroMatches: any[] }) 
                                     <div className="flex justify-between items-start">
                                         <div className="flex items-center gap-1">
                                             {isLive ? (
-                                                isPaused ? (
+                                                isCalmLiveStatus ? (
                                                     <div className="bg-amber-700 text-white text-[7px] font-black px-1.5 py-0.5 rounded flex items-center gap-1 shadow-sm">
-                                                        {currentStatus}
+                                                        {isPaused ? currentStatus : 'HALF TIME'}
                                                     </div>
                                                 ) : (
                                                 <div className="bg-red-600 text-white text-[7px] font-black px-1.5 py-0.5 rounded animate-pulse flex items-center gap-1 shadow-sm">

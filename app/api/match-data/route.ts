@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { env } from 'cloudflare:workers';
 import { getPostgresMatchById } from '@/lib/adapters/postgres-matches';
+import { isFinishedMatchStatus, isLiveMatchStatus } from '@/lib/media/match-phase';
 
 export const runtime = 'edge';
 
@@ -26,9 +27,8 @@ export async function GET(request: Request) {
     if (!match) return NextResponse.json({ error: 'Match not found' }, {
       status: 404, headers: { 'Cache-Control': 'no-store' },
     });
-    const currentStatus = String(match.status || '').toUpperCase();
-    const isFinished = ['FT', 'FINISHED', 'AET', 'PEN', 'AWARDED', 'ABD'].includes(currentStatus);
-    const isLive = ['LIVE', 'HT', 'IN_PLAY', '1H', '2H', 'ET', 'P'].includes(currentStatus);
+    const isFinished = isFinishedMatchStatus(match.status);
+    const isLive = isLiveMatchStatus(match.status);
     const cacheSeconds = isFinished ? 3600 : isLive ? 5 : 60;
     const staging = env.FACTSPORT_ENVIRONMENT === 'staging';
     return NextResponse.json({

@@ -8,7 +8,7 @@ import { notFound } from 'next/navigation';
 import { ChevronLeft, Trophy, Calendar, CheckCircle, Search, CalendarDays, BarChart2, Star, Shield, Info, MapPin } from 'lucide-react';
 import LeagueMatchGroup from '@/app/components/LeagueMatchGroup';
 import LiveStandings from '@/app/components/LiveStandings';
-import { isFinishedMatchStatus } from '@/lib/media/match-phase';
+import { isFinishedMatchStatus, isLiveMatchStatus, isScheduledMatchStatus } from '@/lib/media/match-phase';
 
 export async function generateMetadata({ params }: { params: Promise<{ league: string }> }, parent: ResolvingMetadata): Promise<Metadata> {
     const resolvedParams = await params;
@@ -69,10 +69,8 @@ export default async function TournamentDetailsPage({ params }: { params: Promis
         accent: 'text-slate-400 border-slate-700/30 bg-slate-700/10',
     };
 
-    const liveStatuses = new Set(['LIVE', '1H', '2H', 'HT', 'ET', 'P', 'IN_PLAY']);
-    const scheduledStatuses = new Set(['SCHEDULED', 'PRE', 'PRE_MATCH', 'UPCOMING', 'TBD', 'TIMED', 'DELAYED']);
-    const hasLive = matches.some(m => liveStatuses.has(String(m.status || '').toUpperCase()));
-    const hasUpcoming = matches.some(m => scheduledStatuses.has(String(m.status || '').toUpperCase()) &&
+    const hasLive = matches.some(m => isLiveMatchStatus(m.status));
+    const hasUpcoming = matches.some(m => isScheduledMatchStatus(m.status) &&
         Number.isFinite(Date.parse(m.match_date)) && Date.parse(m.match_date) >= Date.now());
     const tournamentStatus = hasLive ? 'Live now' : hasUpcoming ? 'Upcoming' :
         matches.length > 0 && matches.every(m => isFinishedMatchStatus(m.status)) ? 'Completed' :

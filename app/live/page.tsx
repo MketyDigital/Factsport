@@ -12,6 +12,7 @@ import { ChevronLeft, Radio, MessageCircle, Trophy, Sparkles, Activity, ShieldCh
 import FactSportMediaRoom from '@/app/components/FactSportMediaRoom'; 
 import FanZoneChat from '@/app/components/FanZoneChat'; 
 import LiveMediaClient from '@/app/components/LiveMediaClient'; 
+import { isLiveMatchStatus } from '@/lib/media/match-phase';
 
 export const metadata: Metadata = {
     title: 'Live Football Scores, Video & Audio Broadcasts | FactSport',
@@ -70,7 +71,7 @@ export default async function LiveMediaPage() {
   // Calculate real-time live tournament active counts
   const liveCountByLeague = new Map<string, number>();
   (matches || []).forEach(m => {
-      const isLive = ['LIVE', '1H', '2H', 'HT', 'ET', 'P', 'IN_PLAY'].includes(m.status);
+      const isLive = isLiveMatchStatus(m.status);
       if (isLive) {
           liveCountByLeague.set(m.league, (liveCountByLeague.get(m.league) || 0) + 1);
       }
