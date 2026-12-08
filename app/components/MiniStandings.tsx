@@ -12,9 +12,24 @@ const LEAGUE_MAP: Record<string, string> = {
 };
 
 export default async function MiniStandings({ leagueName = 'Premier League' }: { leagueName?: string }) {
-    if (leagueName === 'Champions League') return null; // UCL format doesn't fit mini well
+    const leagueCode = LEAGUE_MAP[leagueName];
+    const tableHref = `/standings?league=${encodeURIComponent(leagueName)}`;
+    const unavailable = (message: string) => (
+        <section aria-label={`${leagueName} standings snapshot`} className="bg-white rounded-xl shadow-sm border border-slate-200 p-4">
+            <h3 className="text-[10px] font-black uppercase text-slate-800 tracking-widest">{leagueName} Table</h3>
+            <p className="mt-2 text-xs text-slate-600">{message}</p>
+            <Link href={tableHref} className="mt-3 inline-flex min-h-10 items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-3 text-[9px] font-black uppercase tracking-widest text-blue-700 hover:bg-blue-50 motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 focus-visible:ring-offset-2">
+                View full standings <ChevronRight size={12} aria-hidden="true" />
+            </Link>
+        </section>
+    );
+    if (!leagueCode) {
+        return unavailable('No standings table is configured for this competition.');
+    }
+    if (leagueName === 'Champions League') {
+        return unavailable('This competition uses group and knockout tables. Open the full standings to choose a group or stage.');
+    }
 
-    const leagueCode = LEAGUE_MAP[leagueName] || 'PL'; 
     let dbStandings: any[] = [];
     try {
         if (process.env.FACTSPORT_COMPETITIONS_BACKEND === 'postgres') {
@@ -22,7 +37,7 @@ export default async function MiniStandings({ leagueName = 'Premier League' }: {
         } else {
             // Match the other public Media readers: legacy data is available
             // for local development only, never as an implicit production fallback.
-            if (process.env.NODE_ENV !== 'development') return null;
+            if (process.env.NODE_ENV !== 'development') return unavailable('Standings are not available right now.');
             const { createClient } = await import('@supabase/supabase-js');
             const supabase = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!);
             const result = await supabase
@@ -33,52 +48,59 @@ export default async function MiniStandings({ leagueName = 'Premier League' }: {
             dbStandings = result.data || [];
         }
     } catch {
-        return null;
+        return unavailable('Standings are not available right now.');
     }
 
-    if (dbStandings.length === 0) return null;
+    if (dbStandings.length === 0) return unavailable('Standings are not available right now.');
 
     const total = dbStandings.length;
     // Get Top 5 and Bottom 3
     const topTeams = dbStandings.slice(0, 5);
     const bottomTeams = dbStandings.slice(Math.max(5, total - 3));
 
-    const renderRow = (team: any, isRelegation: boolean = false) => (
-        <div key={team.team_name} className={`flex items-center justify-between py-1.5 px-2 text-[10px] border-b border-slate-100 last:border-0 ${isRelegation ? 'bg-red-50/30' : ''}`}>
-            <div className="flex items-center gap-2">
-                <span className={`w-4 text-center font-bold ${team.position <= 4 ? 'text-blue-600' : isRelegation ? 'text-red-500' : 'text-slate-400'}`}>{team.position}</span>
-                <span className="font-black text-slate-700 truncate max-w-[100px] uppercase">{team.team_short_name || team.team_name}</span>
-            </div>
-            <div className="flex items-center gap-3 w-16 justify-end">
-                <span className="text-slate-400 font-medium">{team.played_games}</span>
-                <span className="font-black text-slate-900 w-5 text-right">{team.points}</span>
-            </div>
-        </div>
+    const safeCount = (value: unknown) => {
+        const number = typeof value === 'number' ? value : typeof value === 'string' && /^\d+$/.test(value.trim()) ? Number(value) : NaN;
+        return Number.isSafeInteger(number) && number >= 0 ? number : '–';
+    };
+    const renderRow = (team: any) => (
+        <tr key={team.team_id || team.team_name} className="border-b border-slate-100 last:border-0 hover:bg-slate-50">
+            <td className="px-2 py-1.5 text-center font-bold text-slate-500">{safeCount(team.position)}</td>
+            <th scope="row" className="max-w-[100px] truncate px-2 py-1.5 text-left font-black uppercase text-slate-700">{team.team_short_name || team.team_name || 'Team unavailable'}</th>
+            <td className="px-2 py-1.5 text-center font-medium text-slate-500">{safeCount(team.played_games)}</td>
+            <td className="px-2 py-1.5 text-right font-black text-slate-900">{safeCount(team.points)}</td>
+        </tr>
     );
 
     return (
-        <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden flex flex-col h-full">
+        <section aria-label={`${leagueName} standings snapshot`} className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden flex flex-col h-full">
             <div className="bg-[#0a1428] px-3 py-2 flex justify-between items-center">
                 <h3 className="text-[10px] font-black uppercase text-white tracking-widest flex items-center gap-1.5">
-                    <BarChart2 size={12} className="text-blue-400"/> {leagueName === 'Premier League' ? 'EPL' : leagueName} Table
+                    <BarChart2 aria-hidden="true" size={12} className="text-blue-400"/> {leagueName === 'Premier League' ? 'EPL' : leagueName} Table
                 </h3>
             </div>
             <div className="flex-1 p-2 flex flex-col justify-between">
-                <div>
-                    <div className="flex items-center justify-between px-2 pb-1 border-b-2 border-slate-100 text-[8px] font-black text-slate-400 uppercase tracking-widest">
-                        <div className="flex gap-2"><span className="w-4 text-center">#</span><span>Club</span></div>
-                        <div className="flex gap-3 w-16 justify-end"><span>P</span><span className="w-5 text-right">Pts</span></div>
-                    </div>
-                    <div className="mt-1">
+                <div className="overflow-x-auto">
+                    <table className="w-full text-[8px] md:text-[9px]">
+                        <caption className="sr-only">{leagueName} standings snapshot. Showing the first five positions and last three positions where available; movement rules are not shown.</caption>
+                        <thead className="border-b-2 border-slate-100 text-[8px] font-black uppercase tracking-widest text-slate-500">
+                            <tr>
+                                <th scope="col" className="px-2 py-1 text-center">#</th>
+                                <th scope="col" className="px-2 py-1 text-left">Club</th>
+                                <th scope="col" className="px-2 py-1 text-center" title="Played">P</th>
+                                <th scope="col" className="px-2 py-1 text-right" title="Points">Pts</th>
+                            </tr>
+                        </thead>
+                        <tbody>
                         {topTeams.map(t => renderRow(t))}
-                        <div className="py-0.5 text-center text-slate-300 text-[8px] font-black tracking-widest bg-slate-50">•••</div>
-                        {bottomTeams.map(t => renderRow(t, true))}
-                    </div>
+                        {total > topTeams.length + bottomTeams.length && <tr><td colSpan={4} className="bg-slate-50 py-0.5 text-center text-[8px] font-black tracking-widest text-slate-500"><span aria-hidden="true">•••</span><span className="sr-only"> Middle teams are omitted from this summary. </span></td></tr>}
+                        {bottomTeams.map(t => renderRow(t))}
+                        </tbody>
+                    </table>
                 </div>
-                <Link href={`/standings?league=${encodeURIComponent(leagueName)}`} className="block w-full text-center bg-slate-50 border border-slate-200 text-blue-600 font-black text-[9px] uppercase tracking-widest py-2 rounded-lg hover:bg-blue-50 mt-3 transition">
-                    Full Table <ChevronRight size={10} className="inline ml-0.5 -mt-0.5" />
+                <Link href={tableHref} className="mt-3 flex min-h-10 w-full items-center justify-center rounded-lg border border-slate-200 bg-slate-50 py-2 text-[9px] font-black uppercase tracking-widest text-blue-700 hover:bg-blue-50 motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 focus-visible:ring-offset-2">
+                    Full Table <ChevronRight size={12} aria-hidden="true" className="ml-0.5" />
                 </Link>
             </div>
-        </div>
+        </section>
     );
 }

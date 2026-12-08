@@ -33,6 +33,7 @@ Starting from the branch containing handoff `M73-ACCOUNT-FREE-MEDIA-CHAT-MOTM-PO
 ### Homepage and matches
 - `HeroMatchCards.tsx`: deeper, larger and keyboard-focus-visible featured match panels, with existing imagery, crest/media markers and score data retained. Fixed the shared fetcher invocation to pass **canonical match ID** and ignore backend `stale:true` results—important because the M71/M72 V2 ESPN reader deliberately rejects legacy-ID-only calls.
 - M161 adds current-page semantics to homepage league links and a keyboard-operable Matches/Standings tablist with persistent, labeled panel targets. Inactive content remains unmounted, preserving the lazy standings render. The featured match strip is a named keyboard-scrollable region; a missing live clock stays blank instead of being replaced by an invented “ON GOING” value.
+- M162 replaces the home mini-table's guessed top-four/last-three movement colors with neutral rank presentation, semantic table headers and safe count values. It adds explicit standings-unavailable links (including a group/knockout explanation for Champions League) and rejects unsupported league mappings rather than silently rendering Premier League rows. The homepage loading state is announced, and the no-fixture message no longer guesses that a season break caused the empty list.
 - `CompactMatchRow.tsx`: cohesive elevation and focus treatment for fixture/result cards; same canonical-ID and stale-fallback correction. No new live polling cadence, media permissions or Prediction data path introduced.
 
 ### Standings
@@ -55,6 +56,7 @@ Selected commits in implementation order:
 **NOT** claiming the full visual redesign of the entire site is complete:
 - M154 adds a newsroom search entry point to the existing V2 published-story search and gives all article cards one accessible visual system with excerpts. M155 applies one accessible card layout to the Highlights grid and keeps incomplete scores unknown. M156 adds keyboard focus and reduced-motion-safe hover behavior to competition-directory cards. M157 labels the team form sequence and improves the H2H disclosure, safe fallbacks and keyboard focus. M158 improves match-detail knockout-stage controls and avoids refetching competition data on every stage selection. M159 removes the invented 0-minute fallback and labels the match timeline as an event list. M160 removes unverified qualification/relegation zones from standings and adds table semantics/focus support. The newsroom, Highlights, competition hub and match details still need responsive/browser, assistive-technology and rights acceptance; deeper standings cards remain in the wider visual review.
 - M161 addresses homepage league-current state, match-center tab semantics and keyboard operation, featured-strip navigation semantics, and the missing live-clock fallback. It does not close responsive/browser or assistive-technology acceptance.
+- M162 addresses mini-standings correctness, empty-state visibility and accessibility. Homepage/fixture browsing still needs the broader visual, responsive, browser, performance, rights and real-data acceptance in M74-B/M74-E.
 - Tactical pitch improvements, shot location and momentum require provider-sourced positions/events; no fictitious shot maps or invented metrics.
 - Match tabs (overview, chat/MOTM, H2H, live table and video) need coordinated mobile/desktop UI review. The later M84 owner-approved boundary removes Prediction entry and probability UI from the public Media match page; Prediction remains separate under P9B. Do not restore a Prediction tab to Media without a new owner decision.
 - The article social card is now source-implemented and authorized-staging-smoke-verified (2026-11-20). FT, lineups and verified MOTM templates remain, as do production OG crawler, rights and expiry validation. The article card uses bounded editorial text and does not fetch remote images. The generic OG renderer is not an authorization mechanism for external image URLs; inspect and harden remote image-fetch policy before using rights-sensitive artwork.
@@ -123,6 +125,14 @@ Selected commits in implementation order:
 - Replaced the featured-match strip's invalid label on a generic container with a named section and keyboard-focusable labeled scrolling region. A missing live clock no longer displays “ON GOING”; a source-provided clock remains visible.
 - Added source regression checks for league state, tab keyboard behavior and panel semantics, the featured scrolling region, and unknown-clock behavior.
 - Local source checks: `git diff --check`, `npm run test:engine` (401/401), `npm run typecheck`, and `npm run build:vinext` passed. Exact-head CI and browser acceptance remain open. No staging deployment is included.
+
+## 19. 2026-12-08 — M162 homepage standings snapshot accuracy
+
+- Removed top-four and last-three color cues from `MiniStandings`; the data reader has no verified competition movement rules. The compact view now uses a caption, column scopes, team row headers, neutral ranks and safe nonnegative integer display.
+- Replaced the unsupported blank Champions League tab with a message explaining that full group/stage tables are available on the standings page. Empty/error states link to the full standings; an unmapped league no longer falls back to Premier League standings, and production with the PostgreSQL backend disabled no longer renders a blank tab.
+- Added an announced homepage loading state and replaced the guessed “Season Break” empty message with a neutral fixtures-unavailable message.
+- Added regression checks for the mini-table semantics, lack of movement styling, safe league mapping, unavailable states, and homepage loading/empty state copy.
+- Local source checks: `git diff --check`, `npm run test:engine` (402/402), `npm run typecheck`, and `npm run build:vinext` passed. Exact-head CI is pending. No staging deployment or browser acceptance is included.
 
 ## 10. 2026-11-23 — match-center visual continuation
 

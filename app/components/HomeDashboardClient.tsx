@@ -266,7 +266,7 @@ export default function HomeDashboardClient({
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [statusCheckKey]);
 
-    if (!localData) return <div className="w-full h-96 motion-safe:animate-pulse bg-slate-200/50 rounded-2xl max-w-6xl mx-auto mt-8"></div>;
+    if (!localData) return <div role="status" aria-label="Loading match center" aria-busy="true" className="w-full h-96 motion-safe:animate-pulse bg-slate-200/50 rounded-2xl max-w-6xl mx-auto mt-8"><span className="sr-only">Loading match center</span></div>;
 
     return (
         <>
@@ -335,7 +335,8 @@ export default function HomeDashboardClient({
                                 ) : (
                                     <div className="text-center py-10 px-4 bg-white rounded-xl border border-dashed border-slate-300 shadow-sm">
                                         <Calendar size={24} className="mx-auto mb-2 text-slate-300"/>
-                                        <p className="text-xs font-black text-slate-700 mb-1">Season Break</p>
+                                        <p className="text-xs font-black text-slate-700 mb-1">No fixtures available right now</p>
+                                        <p className="text-[10px] text-slate-500">Check back later for verified fixtures.</p>
                                     </div>
                                 )}
                             </>

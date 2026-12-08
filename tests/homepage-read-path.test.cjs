@@ -43,6 +43,24 @@ test('mini standings has a PostgreSQL season-aware read path', () => {
   assert.doesNotMatch(standings, /import \{ createClient \} from '@supabase\/supabase-js'/);
 });
 
+test('homepage standings snapshots do not imply movement rules and retain accessible empty states', () => {
+  assert.match(standings, /<table className=/);
+  assert.match(standings, /<caption className="sr-only">/);
+  assert.match(standings, /<th scope="row"/);
+  assert.match(standings, /scope="col"/);
+  assert.match(standings, /Number\.isSafeInteger\(number\)/);
+  assert.match(standings, /This competition uses group and knockout tables/);
+  assert.match(standings, /No standings table is configured for this competition\./);
+  assert.match(standings, /Standings are not available right now\./);
+  assert.match(standings, /View full standings/);
+  assert.doesNotMatch(standings, /LEAGUE_MAP\[leagueName\] \|\| 'PL'/);
+  assert.doesNotMatch(standings, /process\.env\.NODE_ENV !== 'development'\) return null/);
+  assert.doesNotMatch(standings, /isRelegation|team\.position <= 4|bg-red-50\/30|text-red-500/);
+  assert.match(dashboard, /role="status" aria-label="Loading match center" aria-busy="true"/);
+  assert.match(dashboard, /No fixtures available right now/);
+  assert.doesNotMatch(dashboard, />Season Break</);
+});
+
 test('highlight cards use public R2 thumbnails and stable highlight identifiers', () => {
   assert.ok(highlights.includes('item.thumbnail_url'));
   assert.ok(highlights.includes('item.canonical_url || `/match/${item.id}`'));
