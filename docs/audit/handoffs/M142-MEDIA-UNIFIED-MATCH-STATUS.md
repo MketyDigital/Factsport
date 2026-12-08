@@ -1,7 +1,7 @@
 # M142 — Shared match status across Media surfaces
 
-**Date:** 2026-12-08  
-**Branch:** `refactor/factsport-v2`  
+**Date:** 2026-12-08
+**Branch:** `refactor/factsport-v2`
 **Status:** source change in progress; consolidated staging remains gated on completing Media source work.
 
 ## Change
