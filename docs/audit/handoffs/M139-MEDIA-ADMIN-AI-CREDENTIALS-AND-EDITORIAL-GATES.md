@@ -16,6 +16,12 @@ Status: encrypted admin credential settings and migration 0057 are in staging. T
 - The workflow accepts a 32-byte key in base64url, standard base64, or 64-character hex form and injects only its canonical base64url encoding. The current saved secret is still invalid in all supported forms, so the staging deployment now warns and omits it instead of blocking the rest of Media verification. Encrypted AI provider-key settings stay unavailable until the owner stores a valid key.
 - Retry the consolidated protected staging run on the next exact branch head. Provider API keys remain admin-entered and are not placed in GitHub Actions. The underlying 32-byte encryption key must stay stable across deployments.
 
+## 2026-12-08 Worker deploy binding fix
+
+- Staging run `48032353733` passed the regression, type, and native Worker build checks, then Cloudflare rejected the deploy because `FACTSPORT_LIVE_SYNC_TOKEN` is a required Worker secret binding and the workflow had not supplied it. The Worker was not deployed by that run.
+- The staging workflow now creates and masks a separate random live-sync token for each staging deploy, adds it to the protected secrets file, and leaves `FACTSPORT_LIVE_AZURE_PRIMARY=false`. The ephemeral value is not stored in repository secrets or enabled for an Azure poller.
+- Rerun the protected Media staging workflow on the updated branch head, then capture the browser and accessibility artifacts before owner review. No production domains or routes are changed by this workflow.
+
 ## User-approved configuration model
 
 - A Factsport Media administrator enters either a Mkety Enterprise AI API credential or a Mkety Assist customer workspace `raw_model` credential in the protected Factsport admin UI.

@@ -32,3 +32,13 @@ test('staging deployment masks and injects only the normalized AI credential mas
   assert.match(workflow, /--arg key "\$FACTSPORT_AI_CREDENTIALS_MASTER_KEY_CANONICAL"/);
   assert.match(workflow, /::warning::FACTSPORT_AI_CREDENTIALS_MASTER_KEY is malformed/);
 });
+
+test('staging deploy supplies an ephemeral live-sync secret while Azure polling stays disabled', () => {
+  const workflow = readFileSync('.github/workflows/v2-app-staging.yml', 'utf8');
+  const cloudflareConfig = readFileSync('cloudflare.config.ts', 'utf8');
+  assert.match(workflow, /FACTSPORT_LIVE_SYNC_TOKEN="\$\(openssl rand -hex 32\)"/);
+  assert.match(workflow, /echo "::add-mask::\$FACTSPORT_LIVE_SYNC_TOKEN"/);
+  assert.match(workflow, /'\. \+ \{FACTSPORT_LIVE_SYNC_TOKEN:\$token\}'/);
+  assert.match(workflow, /Azure polling remains disabled/);
+  assert.match(cloudflareConfig, /FACTSPORT_LIVE_AZURE_PRIMARY: bindings\.text\(process\.env\.FACTSPORT_LIVE_AZURE_PRIMARY \|\| "false"\)/);
+});
