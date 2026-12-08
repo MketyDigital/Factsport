@@ -94,7 +94,7 @@ export default function LiveMediaClient({ matches }: { matches: any[] }) {
     }, [liveMatches]);
 
     // Hydration Skeleton
-    if (!localData) return <div className="w-full h-64 animate-pulse bg-white/5 rounded-3xl max-w-5xl mx-auto mt-8 border border-white/10"></div>;
+    if (!localData) return <div className="w-full h-64 motion-safe:animate-pulse bg-white/5 rounded-3xl max-w-5xl mx-auto mt-8 border border-white/10"></div>;
 
     const { coveredMatches, liveUncoveredMatches, nextDateText } = localData;
 
@@ -134,7 +134,7 @@ export default function LiveMediaClient({ matches }: { matches: any[] }) {
                     {/* OTHER LIVE SCORES (2-Column Grid on Mobile) */}
                     <div>
                         <div className="flex items-center gap-2 mb-4 pl-1 mt-4 border-t border-white/10 pt-8">
-                            <Activity size={14} className="text-red-500 animate-pulse"/>
+                            <Activity size={14} className="text-red-500 motion-safe:animate-pulse"/>
                             <h2 className="text-xs font-black uppercase text-slate-400 tracking-widest">Other Live Scores</h2>
                         </div>
                         

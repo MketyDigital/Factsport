@@ -109,7 +109,7 @@ export default function LiveScoreLabel({
   if (variant === 'badge') {
       if (isHT) return <span className="bg-amber-500 text-white text-[9px] font-black px-2 py-0.5 rounded shadow-sm tracking-widest border border-amber-600">HT</span>;
       if (isPaused) return <span className="bg-amber-700 text-white text-[9px] font-black px-2 py-0.5 rounded shadow-sm tracking-widest border border-amber-600">{liveStatusLabel}</span>;
-      if (isLiveNow) return <span className="bg-red-600 text-white text-[9px] font-black px-2 py-0.5 rounded animate-pulse shadow-sm tracking-widest border border-red-50">{liveStatusLabel}</span>;
+      if (isLiveNow) return <span className="bg-red-600 text-white text-[9px] font-black px-2 py-0.5 rounded motion-safe:animate-pulse shadow-sm tracking-widest border border-red-50">{liveStatusLabel}</span>;
       if (isFinished) return <span className="bg-slate-200 text-slate-600 text-[9px] font-black px-2 py-0.5 rounded tracking-widest shadow-inner border border-slate-300">FT</span>;
       return <span className="bg-slate-100 text-slate-500 text-[9px] font-bold px-2 py-0.5 rounded shadow-inner uppercase tracking-widest border border-slate-200">UPCOMING</span>;
   }
@@ -125,7 +125,7 @@ export default function LiveScoreLabel({
                   <div className="text-slate-300 font-black text-lg italic mb-1">{isFinished ? 'FT' : isScheduled || isLiveNow ? 'VS' : 'STATUS UNCONFIRMED'}</div>
                   {isHT && <span className="bg-amber-100 text-amber-700 text-[9px] px-2 py-0.5 rounded font-black border border-amber-200">HT</span>}
                   {isPaused && <span className="bg-amber-100 text-amber-700 text-[9px] px-2 py-0.5 rounded font-black border border-amber-200">{liveStatusLabel}</span>}
-                  {isLiveNow && !isHT && !isPaused && data.clock && <span className="text-red-500 text-[10px] font-black animate-pulse bg-red-50 px-2 py-0.5 rounded">{data.clock}</span>}
+                  {isLiveNow && !isHT && !isPaused && data.clock && <span className="text-red-500 text-[10px] font-black motion-safe:animate-pulse bg-red-50 px-2 py-0.5 rounded">{data.clock}</span>}
                   {hasPens && <span className="text-[9px] font-black text-amber-500 mt-1">(Pens: {homePens}-{awayPens})</span>}
                   {hasHT && !isHT && (isLiveNow || isFinished) && <span className="text-[9px] text-slate-400 font-bold mt-1">(HT: {homeHT}-{awayHT})</span>}
               </div>
@@ -140,7 +140,7 @@ export default function LiveScoreLabel({
   if (isLiveNow) {
     const statusStyle = isHT || isPaused
       ? 'text-amber-700 bg-amber-50 border border-amber-200'
-      : 'text-red-600 bg-red-50 border border-red-100 animate-pulse';
+      : 'text-red-600 bg-red-50 border border-red-100 motion-safe:animate-pulse';
     return (
         <div className="flex flex-col items-center justify-center">
             <span className={`font-black text-xs px-1.5 py-0.5 rounded flex items-center gap-1 ${statusStyle}`}>

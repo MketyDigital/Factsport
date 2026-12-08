@@ -78,7 +78,7 @@ function EmbeddedMatchCard({ matchId }: { matchId: string }) {
     }, [matchId]);
 
     if (isLoading) {
-        return <div className="w-full h-[120px] bg-slate-50 rounded-2xl border border-slate-100 animate-pulse my-6"></div>;
+        return <div className="w-full h-[120px] bg-slate-50 rounded-2xl border border-slate-100 motion-safe:animate-pulse my-6"></div>;
     }
 
     if (!match || match.error) return null; 
@@ -97,7 +97,7 @@ function EmbeddedMatchCard({ matchId }: { matchId: string }) {
                     <Trophy size={12} className="text-yellow-500" /> {match.league}
                 </span>
                 {isLive ? (
-                    <span className={`${isCalmLiveStatus ? 'bg-amber-700' : 'bg-red-500'} text-white text-[9px] font-black px-2 py-0.5 rounded shadow-sm uppercase tracking-widest ${isCalmLiveStatus ? '' : 'animate-pulse'} flex items-center gap-1`}>
+                    <span className={`${isCalmLiveStatus ? 'bg-amber-700' : 'bg-red-500'} text-white text-[9px] font-black px-2 py-0.5 rounded shadow-sm uppercase tracking-widest ${isCalmLiveStatus ? '' : 'motion-safe:animate-pulse'} flex items-center gap-1`}>
                         {!isCalmLiveStatus && <span className="w-1 h-1 bg-white rounded-full"></span>} {isPaused ? String(match.status).trim().toUpperCase() : isHalfTime ? 'HT' : 'LIVE'}
                     </span>
                 ) : isScheduled ? (

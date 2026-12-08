@@ -166,6 +166,41 @@ test('Goal Rush can be paused by keyboard and honors reduced-motion preferences'
   assert.match(ticker, /aria-hidden=\{isDuplicate\}[\s\S]*?inert=\{isDuplicate\}/);
 });
 
+test('public live and media-room indicators animate only when motion is allowed', () => {
+  const sources = [
+    read('app/components/GoalRushTicker.tsx'),
+    read('app/components/LiveScoreLabel.tsx'),
+    read('app/components/LiveStandings.tsx'),
+    read('app/components/LeagueMatchGroup.tsx'),
+    read('app/components/MatchHeaderClient.tsx'),
+    read('app/components/MatchRow.tsx'),
+    read('app/components/HeroMatchCards.tsx'),
+    read('app/components/LiveMediaClient.tsx'),
+    read('app/components/FanZoneChat.tsx'),
+    read('app/components/FactSportPlayer.tsx'),
+    read('app/components/FactSportMediaRoom.tsx'),
+    read('app/components/SecureMatchPlayer.tsx'),
+    read('app/components/MarkdownRenderer.tsx'),
+    read('app/components/LeagueLeaders.tsx'),
+    read('app/components/LatestNewsList.tsx'),
+    read('app/components/StickyAffiliateBanner.tsx'),
+    read('app/components/HomeDashboardClient.tsx'),
+    read('app/components/MediaVideoPlayer.tsx'),
+    read('app/components/MatchesClientView.tsx'),
+    read('app/live/page.tsx'),
+    read('app/news/page.tsx'),
+    read('app/news/[slug]/page.tsx'),
+    read('app/tournaments/[league]/page.tsx'),
+  ];
+  for (const source of sources) {
+    assert.doesNotMatch(source.replaceAll('motion-safe:animate-pulse', ''), /animate-pulse/);
+    assert.doesNotMatch(source.replaceAll('motion-safe:animate-spin', ''), /animate-spin/);
+    assert.doesNotMatch(source.replaceAll('motion-safe:animate-bounce', ''), /animate-bounce/);
+  }
+  const player = read('app/components/FactSportPlayer.tsx');
+  assert.match(player, /@media \(prefers-reduced-motion: reduce\)[\s\S]*?\.animate-fs-marquee \{[\s\S]*?animation: none !important;[\s\S]*?white-space: normal;/);
+});
+
 
 test('editorial article metadata uses the branded text-only Factsport share renderer', () => {
   const page = read('app/news/[slug]/page.tsx');

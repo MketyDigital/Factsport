@@ -1,11 +1,3 @@
-Warning: truncated output (original token count: 12118)
-Total output lines: 334
-
-Warning: truncated output (original token count: 16035)
-Total output lines: 417
-
-
-
 # Factsport modernization — master roadmap
 Status: V2 refactor active; full clean-start database migration chain applied to factsport_v2 on 2026-11-18; broader Media/Prediction acceptance and production remain open | Repository: MketyDigital/Factsport | Branch: refactor/factsport-v2
 Updated: 2026-12-07
@@ -23,6 +15,7 @@ Updated: 2026-12-07
 - **Media tab panel targets (2026-12-08):** M149 keeps a matching, labeled panel target present for each Stats/Lineups and Fixtures/Results tab; inactive panels are hidden and inactive content is not mounted. Keyboard and screen-reader acceptance remains part of the consolidated Media review. See `docs/audit/handoffs/M149-MEDIA-TAB-PANEL-TARGETS.md`.
 - **League tablist semantics (2026-12-08):** M150 moves the standings link outside the Fixtures/Results tablist, so the tablist contains only its tab controls. The link remains visible beside the selected league heading with an explicit accessible name. Full browser acceptance remains open. See `docs/audit/handoffs/M150-LEAGUE-MATCH-TABLIST-SEMANTICS.md`.
 - **Goal Rush motion controls (2026-12-08):** M151 adds a keyboard-accessible pause/play control, honors reduced-motion preferences, and hides the decorative repeated copy from assistive technology. Manual browser acceptance remains open. See `docs/audit/handoffs/M151-GOAL-RUSH-MOTION-ACCESSIBILITY.md`.
+- **Reduced motion across live Media (2026-12-08):** M152 gates live-status pulses/spinners/bounce effects to motion-enabled visitors across match cards, live pages, standings, news, chat, player and studio; the player announcement marquee becomes static and wraps when reduced motion is requested. Browser acceptance remains open. See `docs/audit/handoffs/M152-MEDIA-REDUCED-MOTION.md`.
 
 - Current owner-directed sequence is **Media completion and cutover → Factsport TV completion and cutover → Prediction completion and cutover**. This supersedes the concurrent workstream direction in M93 and the older ordering in M78. Factsport TV becomes the active delivery focus only after Media cutover; Prediction work resumes only after TV cutover. Keep the current Prediction service and host behavior through both earlier releases.
 - The current free-play Prediction service and `predict.factsport.com` must remain operational and unchanged during Media and TV releases. Do not add Prediction UI/API or monetization to the public Media surface. Prediction work resumes after TV cutover.

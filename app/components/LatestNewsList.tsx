@@ -29,7 +29,7 @@ export default function LatestNewsList({ latestNews }: { latestNews: any[] }) {
                     <div className="flex-1 pr-6 py-1">
                         {index === 0 && (
                             <span className="flex items-center gap-1 text-[8px] font-black text-orange-600 bg-orange-50 px-1.5 py-0.5 rounded-sm uppercase tracking-widest mb-1.5 w-max border border-orange-100">
-                                <Flame size={8} className="animate-pulse" /> Trending
+                                <Flame size={8} className="motion-safe:animate-pulse" /> Trending
                             </span>
                         )}
                         

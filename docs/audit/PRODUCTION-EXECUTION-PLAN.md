@@ -1,10 +1,3 @@
-Warning: truncated output (original token count: 12046)
-Total output lines: 331
-
-Warning: truncated output (original token count: 13403)
-Total output lines: 364
-
-
 # Factsport v2 — production execution plan and cutover gates
 
 **Branch:** `refactor/factsport-v2`  

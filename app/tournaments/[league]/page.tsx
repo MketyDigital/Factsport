@@ -96,7 +96,7 @@ export default async function TournamentDetailsPage({ params }: { params: Promis
                             <ChevronLeft size={13} className="text-blue-500" /> Tournaments Hub
                         </Link>
                         {hasLive && (
-                            <span className="bg-red-600 text-white text-[8px] md:text-[9px] font-black px-2.5 py-1 rounded-md tracking-[0.15em] uppercase flex items-center gap-1 animate-pulse border border-red-500 shadow-lg">
+                            <span className="bg-red-600 text-white text-[8px] md:text-[9px] font-black px-2.5 py-1 rounded-md tracking-[0.15em] uppercase flex items-center gap-1 motion-safe:animate-pulse border border-red-500 shadow-lg">
                                 <span className="w-1.5 h-1.5 bg-white rounded-full"></span> Matches Live Now
                             </span>
                         )}
@@ -125,7 +125,7 @@ export default async function TournamentDetailsPage({ params }: { params: Promis
                             <div>
                                 <span className="text-[8px] text-slate-400 font-black tracking-widest uppercase block">Tournament Status</span>
                                 {hasLive ? (
-                                    <span className="text-xs font-black text-red-500 uppercase tracking-wider flex items-center gap-1 mt-1 animate-pulse">
+                                    <span className="text-xs font-black text-red-500 uppercase tracking-wider flex items-center gap-1 mt-1 motion-safe:animate-pulse">
                                         <span className="w-1.5 h-1.5 bg-red-500 rounded-full"></span> {tournamentStatus}
                                     </span>
                                 ) : (

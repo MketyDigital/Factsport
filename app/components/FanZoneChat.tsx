@@ -229,7 +229,7 @@ export default function FanZoneChat({ matchId, espnId }: { matchId: string, espn
             {pinnedMessage && (
                 <div className="bg-[#0a1428] px-3 py-2.5 flex flex-col sm:flex-row items-start sm:items-center justify-between border-b border-blue-900 shrink-0 shadow-lg relative z-20 gap-3">
                     <div className="flex items-center gap-2 overflow-hidden w-full">
-                        <span className="bg-red-600 text-white text-[9px] font-black px-1.5 py-0.5 rounded shadow shrink-0 flex items-center gap-1 animate-pulse">
+                        <span className="bg-red-600 text-white text-[9px] font-black px-1.5 py-0.5 rounded shadow shrink-0 flex items-center gap-1 motion-safe:animate-pulse">
                             <Pin size={10} fill="currentColor" /> PINNED
                         </span>
                         <span className="text-[10px] md:text-xs font-bold text-white pr-2 whitespace-normal break-words">
@@ -325,7 +325,7 @@ export default function FanZoneChat({ matchId, espnId }: { matchId: string, espn
             </div>
 
             {showScrollBottom && (
-                <button onClick={() => scrollToBottom(true)} className="absolute bottom-[70px] right-4 bg-blue-600 text-white p-2 rounded-full shadow-[0_4px_15px_rgba(0,0,0,0.3)] animate-bounce active:scale-95 flex items-center justify-center z-40">
+                <button onClick={() => scrollToBottom(true)} aria-label="Scroll to latest chat message" className="absolute bottom-[70px] right-4 bg-blue-600 text-white p-2 rounded-full shadow-[0_4px_15px_rgba(0,0,0,0.3)] motion-safe:animate-bounce active:scale-95 flex items-center justify-center z-40">
                     <ArrowDown size={16} />
                 </button>
             )}

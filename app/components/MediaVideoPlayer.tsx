@@ -34,7 +34,7 @@ export default function MediaVideoPlayer({ videoId, title }: { videoId: string; 
       allowFullScreen
       referrerPolicy="strict-origin-when-cross-origin"
       sandbox="allow-scripts allow-same-origin allow-presentation allow-popups"
-    /> : error ? <div className="flex aspect-video items-center justify-center bg-slate-950 px-4 text-center text-xs text-slate-300">This video is temporarily unavailable.</div> : <div className="relative aspect-video animate-pulse bg-slate-900">
+    /> : error ? <div className="flex aspect-video items-center justify-center bg-slate-950 px-4 text-center text-xs text-slate-300">This video is temporarily unavailable.</div> : <div className="relative aspect-video motion-safe:animate-pulse bg-slate-900">
       {thumbnailUrl && <img src={thumbnailUrl} alt="" className="absolute inset-0 h-full w-full object-cover opacity-30" />}
       <div className="absolute inset-0 flex items-center justify-center text-xs font-semibold text-white">Preparing secure video playback…</div>
     </div>}

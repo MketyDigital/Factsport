@@ -123,7 +123,7 @@ export default function HeroMatchCards({ heroMatches }: { heroMatches: any[] }) 
                                                         {isPaused ? currentStatus : 'HALF TIME'}
                                                     </div>
                                                 ) : (
-                                                <div className="bg-red-600 text-white text-[7px] font-black px-1.5 py-0.5 rounded animate-pulse flex items-center gap-1 shadow-sm">
+                                                <div className="bg-red-600 text-white text-[7px] font-black px-1.5 py-0.5 rounded motion-safe:animate-pulse flex items-center gap-1 shadow-sm">
                                                     <span className="w-1 h-1 bg-white rounded-full"></span> LIVE
                                                 </div>
                                                 )

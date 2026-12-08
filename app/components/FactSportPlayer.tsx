@@ -317,7 +317,7 @@ export default function FactSportPlayer({
           </div>
           <div className="absolute top-3 left-3 flex items-center gap-1.5 z-20">
              <span className="bg-red-600/90 backdrop-blur-md text-white text-[8px] font-black px-1.5 py-0.5 rounded shadow-lg uppercase tracking-widest flex items-center gap-1">
-                <span className="w-1 h-1 bg-white rounded-full animate-pulse shadow-[0_0_5px_white]"></span> FACTSPORT
+                <span className="w-1 h-1 bg-white rounded-full motion-safe:animate-pulse shadow-[0_0_5px_white]"></span> FACTSPORT
              </span>
           </div>
       </div>
@@ -334,9 +334,20 @@ export default function FactSportPlayer({
                 }
                 .animate-fs-marquee {
                   animation: fs-marquee 20s linear infinite;
+                  white-space: nowrap;
+                }
+                @media (prefers-reduced-motion: reduce) {
+                  .animate-fs-marquee {
+                    animation: none !important;
+                    width: 100%;
+                    justify-content: center;
+                    white-space: normal;
+                    text-align: center;
+                  }
+                  .animate-fs-marquee a { white-space: normal; }
                 }
               `}} />
-              <div className="whitespace-nowrap animate-fs-marquee py-2 flex items-center inline-block">
+              <div className="animate-fs-marquee py-2 flex items-center">
                   {announcement.link ? (
                       <a href={announcement.link} target="_blank" rel="noreferrer" className="text-white font-bold text-xs md:text-sm uppercase hover:text-blue-400 px-4 transition-colors">
                           {announcement.text}
@@ -355,7 +366,7 @@ export default function FactSportPlayer({
               <div className="absolute inset-0 bg-[url('/tournaments/default-bg.jpg')] bg-cover opacity-20 blur-md grayscale"></div>
               <div className="relative z-10 flex flex-col items-center gap-2 animate-in fade-in zoom-in duration-500">
                   <div className="w-10 h-10 bg-white/5 rounded-full flex items-center justify-center border border-white/10 shadow-lg backdrop-blur-sm">
-                     <Clock className="text-slate-400 w-4 h-4 animate-pulse" />
+                     <Clock className="text-slate-400 w-4 h-4 motion-safe:animate-pulse" />
                   </div>
                   <div className="flex flex-col items-center gap-1 px-4">
                       {/* EDIT HERE: Locked state title text */}
@@ -386,7 +397,7 @@ export default function FactSportPlayer({
             </button>
             {/* EDIT HERE: Player controls brand text */}
             <span className="text-white text-[10px] font-black tracking-widest uppercase flex items-center gap-1.5 drop-shadow-md">
-                <span className="text-red-500 animate-pulse w-1.5 h-1.5 bg-red-500 rounded-full shadow-[0_0_5px_red]"></span> FACTSPORT {mode === 'audio' ? 'RADIO' : 'PLAYER'}
+                <span className="text-red-500 motion-safe:animate-pulse w-1.5 h-1.5 bg-red-500 rounded-full shadow-[0_0_5px_red]"></span> FACTSPORT {mode === 'audio' ? 'RADIO' : 'PLAYER'}
             </span>
           </div>
           {!(mode === 'audio' || isRawAudio) && (
@@ -418,10 +429,10 @@ export default function FactSportPlayer({
       return (
         <div ref={playerWrapperRef} className="w-full h-[100px] md:h-[120px] bg-[#0a1428] relative overflow-hidden border-b border-slate-800 shadow-inner group">
             <div className="absolute inset-0 bg-[url('/tournaments/default-bg.jpg')] bg-cover opacity-10 blur-sm pointer-events-none"></div>
-            <Radio className="absolute left-6 text-red-500 w-8 h-8 animate-pulse drop-shadow-[0_0_10px_rgba(239,68,68,0.5)] z-10 pointer-events-none" />
+            <Radio className="absolute left-6 text-red-500 w-8 h-8 motion-safe:animate-pulse drop-shadow-[0_0_10px_rgba(239,68,68,0.5)] z-10 pointer-events-none" />
             <div className="absolute top-3 left-16 z-10 pointer-events-none">
                 <span className="text-white text-[9px] font-black tracking-widest uppercase bg-black/60 px-2 py-0.5 rounded shadow-md border border-white/10 flex items-center gap-1.5">
-                    <span className="w-1 h-1 bg-red-500 rounded-full animate-pulse"></span> Radio Station
+                    <span className="w-1 h-1 bg-red-500 rounded-full motion-safe:animate-pulse"></span> Radio Station
                 </span>
             </div>
             
@@ -492,7 +503,7 @@ export default function FactSportPlayer({
         {(mode === 'audio' || isRawAudio) && (
             <div className="absolute inset-0 flex flex-col items-center justify-center bg-[#0a1428]">
                 <div className="absolute inset-0 bg-[url('/tournaments/default-bg.jpg')] bg-cover opacity-20 blur-sm"></div>
-                <Radio className="text-red-500 w-12 h-12 animate-pulse drop-shadow-lg mb-2 z-10" />
+                <Radio className="text-red-500 w-12 h-12 motion-safe:animate-pulse drop-shadow-lg mb-2 z-10" />
                 <span className="text-white text-xs font-black tracking-widest uppercase z-10 bg-black/50 px-3 py-1 rounded">FactSport Audio</span>
             </div>
         )}
@@ -505,7 +516,7 @@ export default function FactSportPlayer({
              <video ref={mediaRef as React.RefObject<HTMLVideoElement>} src={isHls ? undefined : mediaUrl} className="w-full h-full object-contain pointer-events-none z-10" onTimeUpdate={handleTimeUpdate} onWaiting={() => setIsBuffering(true)} onPlaying={() => { setIsBuffering(false); setIsPlaying(true); setHasStarted(true); }} onPause={() => setIsPlaying(false)} onEnded={() => setIsPlaying(false)} />
         )}
 
-        {isBuffering && <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-30"><Loader2 className="text-white animate-spin w-10 h-10 drop-shadow-lg" /></div>}
+        {isBuffering && <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-30"><Loader2 className="text-white motion-safe:animate-spin w-10 h-10 drop-shadow-lg" /></div>}
 
         <AnnouncementMarquee />
         {!hasStarted && <PlayOverlay />}
@@ -522,7 +533,7 @@ export default function FactSportPlayer({
                   <button onClick={toggleMute} className="text-white hover:text-slate-300 transition shadow-sm bg-white/10 p-1.5 rounded-full backdrop-blur-md">
                     {isMuted ? <VolumeX size={16} /> : <Volume2 size={16} />}
                   </button>
-                  <span className="text-white text-[10px] font-bold tracking-widest"><span className="text-red-600 animate-pulse">●</span> FACTSPORT PLAYER</span>
+                  <span className="text-white text-[10px] font-bold tracking-widest"><span className="text-red-600 motion-safe:animate-pulse">●</span> FACTSPORT PLAYER</span>
                 </div>
                 {!(mode === 'audio' || isRawAudio) && (
                     <button onClick={handleFullscreen} className="text-white hover:text-blue-500 transition shadow-sm bg-white/10 p-1.5 rounded-full backdrop-blur-md"><Maximize size={16} /></button>
@@ -546,7 +557,7 @@ export default function FactSportPlayer({
          <AnnouncementMarquee />
          <div className="absolute bottom-0 left-0 w-full h-[30px] bg-[#0a1428] border-t border-slate-800 z-40 flex items-center justify-between px-3 pointer-events-none">
              <div className="flex items-center gap-1.5">
-                 <div className="w-1.5 h-1.5 bg-red-500 rounded-full animate-pulse shadow-[0_0_8px_red]"></div>
+                 <div className="w-1.5 h-1.5 bg-red-500 rounded-full motion-safe:animate-pulse shadow-[0_0_8px_red]"></div>
                  <span className="text-[9px] font-black text-white uppercase tracking-widest">{mode === 'audio' ? 'Live Radio' : 'Match Tracker'}</span>
              </div>
              <div className="text-[8px] font-bold text-slate-500 uppercase tracking-widest flex items-center gap-1">

@@ -242,7 +242,7 @@ export default function HomeDashboardClient({
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [statusCheckKey]);
 
-    if (!localData) return <div className="w-full h-96 animate-pulse bg-slate-200/50 rounded-2xl max-w-6xl mx-auto mt-8"></div>;
+    if (!localData) return <div className="w-full h-96 motion-safe:animate-pulse bg-slate-200/50 rounded-2xl max-w-6xl mx-auto mt-8"></div>;
 
     return (
         <>

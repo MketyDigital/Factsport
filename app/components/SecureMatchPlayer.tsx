@@ -95,7 +95,7 @@ export default function SecureMatchPlayer(props: {
     <div className={`w-full ${props.initialMode === 'audio' ? 'h-[120px]' : 'aspect-video'} bg-[#0a1428] relative flex flex-col items-center justify-center overflow-hidden border-b border-slate-800 shadow-inner`}>
       <div className="absolute inset-0 bg-[url('/tournaments/default-bg.jpg')] bg-cover opacity-20 blur-md grayscale" />
       <div className="relative z-10 flex flex-col items-center gap-2 px-4 text-center">
-        {state === 'loading' ? <Loader2 className="w-8 h-8 text-slate-300 animate-spin" /> : state === 'locked' ? <Clock className="w-8 h-8 text-slate-300 animate-pulse" /> : <Radio className="w-8 h-8 text-red-500" />}
+        {state === 'loading' ? <Loader2 className="w-8 h-8 text-slate-300 motion-safe:animate-spin" /> : state === 'locked' ? <Clock className="w-8 h-8 text-slate-300 motion-safe:animate-pulse" /> : <Radio className="w-8 h-8 text-red-500" />}
         <span className="text-white font-black uppercase tracking-widest text-[10px]">
           {state === 'loading' ? 'Checking broadcast availability' : state === 'locked' ? 'Live coverage is locked' : 'Broadcast currently unavailable'}
         </span>

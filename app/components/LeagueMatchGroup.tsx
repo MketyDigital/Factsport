@@ -154,7 +154,7 @@ export default function LeagueMatchGroup({ leagueName, matches }: LeagueMatchGro
             {activeTab === 'bracket' && isCup && (
                 <div className="w-full overflow-x-auto pb-6 scrollbar-hide select-none rounded-3xl bg-[#0b1329] border border-slate-800 p-4 md:p-6 shadow-2xl">
                     <div className="flex items-center gap-2 mb-6 px-1 border-b border-slate-800 pb-3">
-                        <Compass className="text-blue-500 animate-spin" size={16} style={{ animationDuration: '8s' }} />
+                        <Compass className="text-blue-500 motion-safe:animate-spin" size={16} style={{ animationDuration: '8s' }} />
                         <span className="text-[10px] font-black uppercase tracking-widest text-slate-400">
                             Tournament Bracket Explorer &bull; Scroll Horizontally
                         </span>
@@ -286,7 +286,7 @@ export default function LeagueMatchGroup({ leagueName, matches }: LeagueMatchGro
                                                 <div className="flex justify-between items-center text-[9px] font-bold text-slate-400 uppercase tracking-wider">
                                                     <span>{m.stage ? STAGE_DISPLAY_MAP[m.stage] || m.stage.replace(/_/g, ' ') : 'Match'}</span>
                                                     {isLive ? (
-                                                        <span className={`${isCalmLiveStatus ? 'bg-amber-700' : 'bg-red-500'} text-white text-[8px] font-black tracking-widest px-2 py-0.5 rounded-md flex items-center gap-1 ${isCalmLiveStatus ? '' : 'animate-pulse'}`}>
+                                                        <span className={`${isCalmLiveStatus ? 'bg-amber-700' : 'bg-red-500'} text-white text-[8px] font-black tracking-widest px-2 py-0.5 rounded-md flex items-center gap-1 ${isCalmLiveStatus ? '' : 'motion-safe:animate-pulse'}`}>
                                                             <Activity size={10} /> {isPaused ? String(m.status).trim().toUpperCase() : isHalfTime ? 'HT' : 'LIVE'}
                                                         </span>
                                                     ) : isFinished ? (
@@ -397,7 +397,7 @@ function BracketMatchCard({ match, getWinnerBadge, formatMatchTime, isFinal }: {
             <div className="flex justify-between items-center text-[7px] font-black text-slate-500 uppercase tracking-widest mb-2.5">
                 <span>{match.match_date ? new Date(match.match_date).toLocaleDateString([], { month: 'short', day: 'numeric' }) : 'Date TBD'}</span>
                 {isLive ? (
-                    <span className={`${isCalmLiveStatus ? 'bg-amber-700' : 'bg-red-600'} text-white text-[7px] font-black px-1.5 py-0.5 rounded uppercase tracking-widest ${isCalmLiveStatus ? '' : 'animate-pulse'}`}>{isPaused ? String(match.status).trim().toUpperCase() : isHalfTime ? 'HT' : 'LIVE'}</span>
+                    <span className={`${isCalmLiveStatus ? 'bg-amber-700' : 'bg-red-600'} text-white text-[7px] font-black px-1.5 py-0.5 rounded uppercase tracking-widest ${isCalmLiveStatus ? '' : 'motion-safe:animate-pulse'}`}>{isPaused ? String(match.status).trim().toUpperCase() : isHalfTime ? 'HT' : 'LIVE'}</span>
                 ) : isFinished ? (
                     <span className="text-slate-400">FT</span>
                 ) : isScheduled ? (

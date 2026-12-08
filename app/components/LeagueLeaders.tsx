@@ -92,7 +92,7 @@ export default function LeagueLeaders({ leagueName }: { leagueName: string }) {
             <div className="divide-y divide-slate-100 min-h-[150px] relative">
                 {isLoading ? (
                     <div className="absolute inset-0 flex items-center justify-center">
-                        <div className="text-slate-400 text-[10px] font-bold uppercase tracking-widest animate-pulse flex items-center gap-2">
+                        <div className="text-slate-400 text-[10px] font-bold uppercase tracking-widest motion-safe:animate-pulse flex items-center gap-2">
                             <Activity size={12} /> Loading Stats...
                         </div>
                     </div>

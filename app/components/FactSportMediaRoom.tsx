@@ -39,7 +39,7 @@ const PremiumListenerUI = ({ role }: { role: string }) => {
                             <span className="text-white font-black tracking-widest text-[10px] uppercase">FactSport Radio</span>
                         </div>
                         <div className="flex items-center gap-1.5 px-2.5 py-1 bg-red-500/10 border border-red-500/20 rounded shadow-sm">
-                            <div className="w-1.5 h-1.5 bg-red-500 rounded-full animate-pulse shadow-[0_0_8px_red]"></div>
+                            <div className="w-1.5 h-1.5 bg-red-500 rounded-full motion-safe:animate-pulse shadow-[0_0_8px_red]"></div>
                             <span className="text-red-500 text-[8px] font-black tracking-widest uppercase">Live</span>
                         </div>
                     </div>
@@ -62,7 +62,7 @@ const PremiumListenerUI = ({ role }: { role: string }) => {
 
             {canRequestCallIn ? (
                 <button onClick={raiseHand} disabled={handRaised} className={`flex items-center gap-2 px-8 py-3.5 rounded-full shadow-xl transition-all active:scale-95 mt-2 ${handRaised ? 'bg-yellow-500/20 text-yellow-500 border border-yellow-500/30' : 'bg-slate-800 text-white hover:bg-slate-700 border border-slate-600'}`}>
-                    <Hand size={18} className={handRaised ? "animate-bounce" : ""} />
+                    <Hand size={18} className={handRaised ? "motion-safe:animate-bounce" : ""} />
                     <span className="text-xs font-black uppercase tracking-widest">{handRaised ? 'Hand Raised (Waiting...)' : 'Raise Hand to Call In'}</span>
                 </button>
             ) : (
@@ -149,7 +149,7 @@ const StudioUI = ({ role, matchId }: { role: string, matchId: string }) => {
             {(role === 'admin' || role === 'moderator') && (
                 <div className="w-full flex flex-col items-center gap-4">
                     {role === 'admin' ? (!isLive ? (
-                        <button onClick={() => call.goLive()} className="flex items-center gap-2 px-10 py-3.5 rounded-full bg-green-600 hover:bg-green-500 text-white font-black tracking-widest uppercase shadow-[0_0_20px_rgba(34,197,94,0.4)] transition-all animate-pulse active:scale-95 w-full max-w-sm justify-center">
+                        <button onClick={() => call.goLive()} className="flex items-center gap-2 px-10 py-3.5 rounded-full bg-green-600 hover:bg-green-500 text-white font-black tracking-widest uppercase shadow-[0_0_20px_rgba(34,197,94,0.4)] transition-all motion-safe:animate-pulse active:scale-95 w-full max-w-sm justify-center">
                             <Play size={18} fill="currentColor" /> Go Live Now
                         </button>
                     ) : (
@@ -160,7 +160,7 @@ const StudioUI = ({ role, matchId }: { role: string, matchId: string }) => {
 
                     <div className="flex flex-wrap items-center justify-center gap-3 bg-slate-900/90 p-2.5 rounded-full border border-slate-700 shadow-xl w-full max-w-sm">
                         <button onClick={toggleMic} className={`p-4 rounded-full transition-all flex-1 flex justify-center ${isMute ? 'bg-red-500/20 text-red-500' : 'bg-slate-700 text-white hover:bg-slate-600 shadow-md'}`}>{isMute ? <MicOff size={20} /> : <Mic size={20} />}</button>
-                        {role === 'admin' && <button onClick={toggleRecording} className={`p-4 rounded-full transition-all flex-1 flex justify-center ${isRecording ? 'bg-red-600 text-white animate-pulse shadow-[0_0_15px_red]' : 'bg-slate-700 text-white hover:bg-slate-600 shadow-md'}`}><Circle size={20} fill={isRecording ? "white" : "none"} /></button>}
+                        {role === 'admin' && <button onClick={toggleRecording} className={`p-4 rounded-full transition-all flex-1 flex justify-center ${isRecording ? 'bg-red-600 text-white motion-safe:animate-pulse shadow-[0_0_15px_red]' : 'bg-slate-700 text-white hover:bg-slate-600 shadow-md'}`}><Circle size={20} fill={isRecording ? "white" : "none"} /></button>}
                         <button onClick={() => setShowManager(!showManager)} className={`p-4 rounded-full transition-all flex-1 flex justify-center ${showManager ? 'bg-blue-600 text-white shadow-[0_0_15px_rgba(37,99,235,0.5)]' : 'bg-slate-700 text-white hover:bg-slate-600 shadow-md'}`}><Users size={20} /></button>
                         <button onClick={stopMedia} className="p-4 rounded-full bg-slate-700 text-red-400 hover:bg-red-900/80 transition-all shadow-md flex-1 flex justify-center"><LogOut size={20} /></button>
                     </div>
@@ -170,7 +170,7 @@ const StudioUI = ({ role, matchId }: { role: string, matchId: string }) => {
                             <div className="flex items-center justify-between border-b border-slate-700 pb-3 mb-1">
                                 <span className="text-[10px] font-black text-slate-300 uppercase tracking-widest">Manage Callers</span>
                                 {role === 'admin' && <button onClick={generateVIPLink} disabled={isGenerating} className="text-blue-400 hover:text-blue-300 text-[9px] uppercase font-bold flex items-center gap-1.5 bg-blue-900/40 px-3 py-1.5 rounded-full transition-all">
-                                    {isGenerating ? <Loader2 size={12} className="animate-spin"/> : <LinkIcon size={12}/>} {copied ? 'Copied' : 'Copy VIP Link'}
+                                    {isGenerating ? <Loader2 size={12} className="motion-safe:animate-spin"/> : <LinkIcon size={12}/>} {copied ? 'Copied' : 'Copy VIP Link'}
                                 </button>}
                             </div>
                             {participants.map(p => (
@@ -196,7 +196,7 @@ const StudioUI = ({ role, matchId }: { role: string, matchId: string }) => {
             {(role === 'guest' || role === 'user') && (
                 <div className="flex flex-col items-center gap-4">
                     {role === 'guest' && <span className="text-[10px] font-black text-purple-400 uppercase tracking-widest bg-purple-900/30 px-4 py-1.5 rounded-full border border-purple-500/30 shadow-md">VIP Studio Guest</span>}
-                    {role === 'user' && <span className="text-[10px] font-black text-white uppercase tracking-widest bg-red-600 px-4 py-1.5 rounded-full shadow-[0_0_15px_red] animate-pulse">Live on Air</span>}
+                    {role === 'user' && <span className="text-[10px] font-black text-white uppercase tracking-widest bg-red-600 px-4 py-1.5 rounded-full shadow-[0_0_15px_red] motion-safe:animate-pulse">Live on Air</span>}
                     
                     <div className="flex items-center gap-4 bg-slate-900/90 p-2.5 rounded-full border border-slate-700 shadow-xl">
                         <button onClick={toggleMic} className={`p-4 rounded-full transition-all ${isMute ? 'bg-red-500/20 text-red-500' : 'bg-green-600 text-white shadow-md'}`}>{isMute ? <MicOff size={20} /> : <Mic size={20} />}</button>
@@ -246,7 +246,7 @@ export default function FactSportMediaRoom({ matchId, mediaUrl = 'streamio', tit
                         <p className="text-slate-400 text-xs font-bold uppercase tracking-widest mt-1.5">Live Broadcast</p>
                     </div>
                     <button onClick={() => isVideo ? tuneInVideo(matchId, embedUrl) : tuneInAudio(matchId)} disabled={isConnecting} className="mt-2 flex items-center gap-3 px-10 py-3.5 bg-blue-600 hover:bg-blue-500 text-white font-black tracking-widest uppercase rounded-full shadow-[0_10px_30px_rgba(37,99,235,0.4)] transition-all active:scale-95 disabled:opacity-50">
-                        {isConnecting ? <Loader2 className="animate-spin" size={18} /> : <Play fill="currentColor" size={18} />} 
+                    {isConnecting ? <Loader2 className="motion-safe:animate-spin" size={18} /> : <Play fill="currentColor" size={18} />}
                         {isConnecting ? 'Connecting...' : (isVideo ? 'Watch Live TV' : 'Tune In Live')}
                     </button>
                 </div>
@@ -259,7 +259,7 @@ export default function FactSportMediaRoom({ matchId, mediaUrl = 'streamio', tit
             <div className="w-full aspect-video bg-black relative overflow-hidden rounded-2xl shadow-2xl border border-slate-800 group">
                 <div className="absolute top-0 left-0 w-full h-24 bg-gradient-to-b from-[#0a1428] via-[#0a1428]/80 to-transparent z-10 pointer-events-none"></div>
                 <div className="absolute top-4 left-4 z-20 pointer-events-none flex items-center gap-2">
-                    <span className="bg-red-600 text-white text-[10px] font-black px-2 py-1 rounded shadow-lg uppercase tracking-widest flex items-center gap-1.5"><span className="w-1.5 h-1.5 bg-white rounded-full animate-pulse"></span> LIVE</span>
+                    <span className="bg-red-600 text-white text-[10px] font-black px-2 py-1 rounded shadow-lg uppercase tracking-widest flex items-center gap-1.5"><span className="w-1.5 h-1.5 bg-white rounded-full motion-safe:animate-pulse"></span> LIVE</span>
                     <span className="bg-black/80 backdrop-blur-md text-white text-[10px] font-black px-2 py-1 rounded border border-white/10 shadow-lg uppercase tracking-widest flex items-center gap-1.5"><Tv size={12} className="text-blue-400"/> FactSport TV</span>
                 </div>
                 <iframe src={`${videoUrl}?autoplay=1&mute=0`} className="w-full h-full relative z-0" allowFullScreen allow="autoplay; encrypted-media"></iframe>
@@ -275,14 +275,14 @@ export default function FactSportMediaRoom({ matchId, mediaUrl = 'streamio', tit
                     {isWaitingForHost ? (
                         <>
                             <div className="w-16 h-16 bg-yellow-500/10 rounded-full flex items-center justify-center border border-yellow-500/30 mb-4 shadow-[0_0_30px_rgba(234,179,8,0.2)]">
-                                <Radio className="text-yellow-500 animate-pulse" size={28} />
+                                <Radio className="text-yellow-500 motion-safe:animate-pulse" size={28} />
                             </div>
                             <h3 className="text-white font-black text-sm uppercase tracking-widest">Host is Backstage</h3>
                             <p className="text-slate-400 text-[10px] font-bold uppercase tracking-widest mt-2">Broadcast begins shortly...</p>
                         </>
                     ) : (
                         <div className="flex flex-col items-center gap-4">
-                            <Loader2 className="animate-spin text-blue-500" size={32} />
+                            <Loader2 className="motion-safe:animate-spin text-blue-500" size={32} />
                             <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest">Connecting...</span>
                         </div>
                     )}

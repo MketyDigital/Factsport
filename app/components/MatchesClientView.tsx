@@ -455,7 +455,7 @@ export default function MatchesClientView({ initialMatches, teamFilter, teamForm
                     {showLoadMoreButton && (
                         <div className="p-4 border-t border-slate-200 bg-slate-50">
                             <button onClick={() => handleLoadMore(activeList)} disabled={isLoadingMore} className="w-full bg-white border border-slate-200 hover:bg-blue-50 hover:text-blue-600 hover:border-blue-200 text-slate-600 font-black text-[10px] md:text-xs uppercase tracking-widest py-3 md:py-4 rounded-xl transition-all shadow-sm flex items-center justify-center gap-2 disabled:opacity-50">
-                                <RefreshCcw size={14} className={`text-blue-500 ${isLoadingMore ? 'animate-spin' : ''}`} /> 
+                                <RefreshCcw size={14} className={`text-blue-500 ${isLoadingMore ? 'motion-safe:animate-spin' : ''}`} />
                                 {isLoadingMore ? 'Fetching Data...' : `Load More ${activeTab === 'fixtures' ? 'Fixtures' : 'Results'}`}
                             </button>
                         </div>

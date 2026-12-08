@@ -56,7 +56,7 @@ export default function MatchRow({ match }: { match: any }) {
                 <div className="flex flex-col items-center justify-center w-12 border-r border-slate-100 pr-3 mr-3 shrink-0">
                     {['LIVE', 'in'].includes(data.status) ? (
                         <div className="text-center">
-                            <span className="text-[9px] font-black text-red-600 animate-pulse block mb-1">LIVE</span>
+                            <span className="text-[9px] font-black text-red-600 motion-safe:animate-pulse block mb-1">LIVE</span>
                             <span className="text-[9px] font-bold text-red-600 block">{data.clock ? `${data.clock}'` : 'ON'}</span>
                         </div>
                     ) : (['FT', 'post', 'FINISHED'].includes(data.status)) ? (

@@ -146,7 +146,7 @@ export default function LiveStandings({ leagueName, homeTeam, awayTeam, homeScor
     if (isLoading) {
         return (
             <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden h-[200px] flex items-center justify-center">
-                <div className="text-slate-400 text-[10px] font-bold uppercase tracking-widest animate-pulse">Loading Live Table...</div>
+                <div className="text-slate-400 text-[10px] font-bold uppercase tracking-widest motion-safe:animate-pulse">Loading Live Table...</div>
             </div>
         );
     }
@@ -180,7 +180,7 @@ export default function LiveStandings({ leagueName, homeTeam, awayTeam, homeScor
                         <Trophy size={14} className="text-yellow-500" /> Knockout Stages
                     </h3>
                     {isLive && (
-                        <span className="bg-red-500/20 border border-red-500/30 text-red-400 text-[8px] font-black px-2 py-0.5 rounded shadow-sm uppercase tracking-widest animate-pulse flex items-center gap-1">
+                        <span className="bg-red-500/20 border border-red-500/30 text-red-400 text-[8px] font-black px-2 py-0.5 rounded shadow-sm uppercase tracking-widest motion-safe:animate-pulse flex items-center gap-1">
                             <span className="w-1.5 h-1.5 bg-red-500 rounded-full"></span> Live Updates
                         </span>
                     )}
@@ -225,7 +225,7 @@ export default function LiveStandings({ leagueName, homeTeam, awayTeam, homeScor
                                     <div className="flex justify-between items-center text-[8px] font-black text-slate-400 uppercase tracking-widest mb-1.5">
                                         <span>{m.match_date ? new Date(m.match_date).toLocaleDateString([], { month: 'short', day: 'numeric' }) : ''}</span>
                                         {isMatchLive ? (
-                                            <span className="bg-red-500 text-white text-[7px] font-black px-1.5 py-0.5 rounded uppercase tracking-widest animate-pulse flex items-center gap-0.5">
+                                            <span className="bg-red-500 text-white text-[7px] font-black px-1.5 py-0.5 rounded uppercase tracking-widest motion-safe:animate-pulse flex items-center gap-0.5">
                                                 <span className="w-1 h-1 bg-white rounded-full animate-ping"></span> LIVE
                                             </span>
                                         ) : (
@@ -381,7 +381,7 @@ export default function LiveStandings({ leagueName, homeTeam, awayTeam, homeScor
                     <Trophy size={14} className="text-yellow-500" /> As It Stands
                 </h3>
                 {isLive && (
-                    <span className="bg-red-500/20 border border-red-500/30 text-red-400 text-[8px] font-black px-2 py-0.5 rounded shadow-sm uppercase tracking-widest animate-pulse flex items-center gap-1">
+                    <span className="bg-red-500/20 border border-red-500/30 text-red-400 text-[8px] font-black px-2 py-0.5 rounded shadow-sm uppercase tracking-widest motion-safe:animate-pulse flex items-center gap-1">
                         <span className="w-1.5 h-1.5 bg-red-500 rounded-full"></span> Live Updates
                     </span>
                 )}

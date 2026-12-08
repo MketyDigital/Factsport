@@ -115,7 +115,7 @@ export default function StickyAffiliateBanner() {
                 <div className="bg-[#0a1428]/95 backdrop-blur-xl border border-white/10 shadow-[0_20px_50px_rgba(0,0,0,0.9)] rounded-full px-5 py-2.5 flex items-center justify-between gap-4 max-w-[240px] pointer-events-auto animate-in slide-in-from-bottom-10 mx-auto">
                     <Link href={activeMatchId === 'global-goal-rush' ? '/live' : `/match/${activeMatchId}`} className="flex flex-col hover:opacity-70 transition-opacity">
                         <span className="text-[10px] text-red-500 font-black uppercase tracking-widest flex items-center gap-1.5 drop-shadow-md">
-                            <span className="w-2 h-2 bg-red-500 rounded-full animate-pulse shadow-[0_0_8px_red]"></span> LIVE RADIO
+                            <span className="w-2 h-2 bg-red-500 rounded-full motion-safe:animate-pulse shadow-[0_0_8px_red]"></span> LIVE RADIO
                         </span>
                         <div className="flex items-end gap-[2px] h-3 mt-1 opacity-80 justify-center">
                             {isPlaying ? (

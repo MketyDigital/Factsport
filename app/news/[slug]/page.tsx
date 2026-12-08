@@ -140,7 +140,7 @@ export default async function ArticlePage({ params }: { params: { slug: string }
 
         <div className="absolute bottom-0 left-0 w-full p-6 md:p-12 z-20 max-w-7xl mx-auto">
             <div className="flex flex-wrap gap-2 mb-4">
-                {article.is_breaking && <span className="bg-red-600 text-white text-[10px] font-black px-3 py-1 rounded-md uppercase tracking-widest shadow-lg animate-pulse flex items-center gap-1"><Flame size={12}/> Breaking</span>}
+                {article.is_breaking && <span className="bg-red-600 text-white text-[10px] font-black px-3 py-1 rounded-md uppercase tracking-widest shadow-lg motion-safe:animate-pulse flex items-center gap-1"><Flame size={12}/> Breaking</span>}
                 <span className="bg-blue-600 text-white text-[10px] font-black px-3 py-1 rounded-md uppercase tracking-widest shadow-lg border border-blue-500 flex items-center gap-1">
                     <Tag size={12} /> {article.category || 'Football'}
                 </span>

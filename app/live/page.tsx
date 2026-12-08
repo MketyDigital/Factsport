@@ -86,7 +86,7 @@ export default async function LiveMediaPage() {
               <Link href="/" aria-label="Back to FactSport home" className="p-1.5 bg-white/5 rounded-full hover:bg-white/10 transition border border-white/5"><ChevronLeft size={20} aria-hidden="true" /></Link>
               <div>
                 <h1 className="font-black text-lg leading-none italic uppercase flex items-center gap-2 tracking-tight">
-                    <Radio className="text-red-500 animate-pulse"/> Live Center
+                    <Radio className="text-red-500 motion-safe:animate-pulse"/> Live Center
                 </h1>
                 <p className="text-[10px] text-slate-400 font-bold tracking-widest mt-0.5">VIDEO|AUDIO COVERAGE & LIVE SCORES</p>
               </div>
@@ -158,7 +158,7 @@ export default async function LiveMediaPage() {
                                 <div className="flex justify-between items-start gap-2">
                                     <span className="text-2xl drop-shadow-md">{t.icon}</span>
                                     {isLive ? (
-                                        <span className="bg-red-600 text-white text-[8px] font-black px-2 py-0.5 rounded tracking-widest uppercase animate-pulse shrink-0">
+                                        <span className="bg-red-600 text-white text-[8px] font-black px-2 py-0.5 rounded tracking-widest uppercase motion-safe:animate-pulse shrink-0">
                                             {activeLiveCount} LIVE
                                         </span>
                                     ) : (

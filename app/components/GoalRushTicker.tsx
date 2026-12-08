@@ -144,7 +144,7 @@ function TickerItem({ initialMatch }: { initialMatch: any }) {
     return (
         <div className="flex items-center mx-3 md:mx-4 shrink-0">
             <Link href={`/match/${match.id}`} className="flex items-center group hover:opacity-75 transition-opacity">
-                {isLive && <span className={`w-1 h-1 rounded-full mr-1.5 ${isCalmLiveStatus ? 'bg-amber-400' : 'bg-red-500 animate-pulse shadow-[0_0_5px_rgba(239,68,68,0.8)]'}`}></span>}
+                {isLive && <span className={`w-1 h-1 rounded-full mr-1.5 ${isCalmLiveStatus ? 'bg-amber-400' : 'bg-red-500 motion-safe:animate-pulse shadow-[0_0_5px_rgba(239,68,68,0.8)]'}`}></span>}
                 
                 <div className="flex items-center gap-1.5">
                     <span className="text-white font-bold text-[8px] md:text-[9px] uppercase tracking-wider">{getShortName(match.home_team)}</span>
