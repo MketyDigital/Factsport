@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useState, Fragment } from 'react';
+import { useEffect, useState, Fragment, useRef } from 'react';
 import { Trophy, ChevronUp, ChevronDown, Minus, Calendar, MapPin, Activity } from 'lucide-react';
 import Link from 'next/link';
 import { subscribeLiveMatch } from '@/app/utils/liveFetcher';
@@ -19,6 +19,26 @@ const STAGE_DISPLAY: Record<string, string> = {
 };
 
 const stageOrder = ['ROUND_OF_32', 'ROUND_OF_16', 'QUARTER_FINALS', 'SEMI_FINALS', 'FINAL'];
+
+const parseSafeScore = (value: unknown) => {
+    const score = typeof value === 'number'
+        ? value
+        : typeof value === 'string' && /^\d+$/.test(value.trim()) ? Number(value) : NaN;
+    return Number.isSafeInteger(score) && score >= 0 ? score : null;
+};
+
+const safeScoreLabel = (value: unknown) => {
+    const score = parseSafeScore(value);
+    return score === null ? '—' : String(score);
+};
+
+const formatShortMatchDate = (value: unknown) => {
+    if (typeof value !== 'string') return 'Date unavailable';
+    const date = new Date(value);
+    return Number.isFinite(date.getTime())
+        ? date.toLocaleDateString([], { month: 'short', day: 'numeric' })
+        : 'Date unavailable';
+};
 
 const normalizeStage = (stage: string) => {
     if (!stage) return '';
@@ -44,8 +64,8 @@ const normalizeStage = (stage: string) => {
     return norm;
 };
 
-const normalizeName = (name: string) => {
-    if (!name) return "";
+const normalizeName = (name: unknown) => {
+    if (typeof name !== 'string' || !name.trim()) return "";
     return name.toLowerCase()
         .normalize("NFD").replace(/[\u0300-\u036f]/g, "") 
         .replace(/[^a-z0-9 ]/g, '') 
@@ -54,11 +74,23 @@ const normalizeName = (name: string) => {
         .trim();
 };
 
+const teamsMatch = (candidate: unknown, target: unknown) => {
+    const normalizedCandidate = normalizeName(candidate);
+    const normalizedTarget = normalizeName(target);
+    return Boolean(normalizedCandidate && normalizedTarget) && (
+        normalizedCandidate === normalizedTarget ||
+        normalizedCandidate.includes(normalizedTarget) ||
+        normalizedTarget.includes(normalizedCandidate)
+    );
+};
+
 export default function LiveStandings({ leagueName, homeTeam, awayTeam, homeScore, awayScore, status, matchGroup, stage }: any) {
     const [standings, setStandings] = useState<any[]>([]);
     const [matches, setMatches] = useState<any[]>([]);
     const [isLoading, setIsLoading] = useState(true);
     const [selectedStage, setSelectedStage] = useState<string>('');
+    const selectedStageRef = useRef<string>('');
+    const selectedStageLeagueRef = useRef(leagueName);
     const liveRows = matches.filter(m =>
         m.id && m.espn_id && isLiveMatchStatus(m.status),
     );
@@ -86,13 +118,23 @@ export default function LiveStandings({ leagueName, homeTeam, awayTeam, homeScor
         let isMounted = true;
         let requestInFlight = false;
 
+        if (selectedStageLeagueRef.current !== leagueName) {
+            selectedStageLeagueRef.current = leagueName;
+            selectedStageRef.current = '';
+            setSelectedStage('');
+        }
+
         const updateInitialStage = (currentMatches: any[]) => {
             const knockoutMatches = currentMatches.filter(m => stageOrder.includes(normalizeStage(m.stage)));
-            if (knockoutMatches.length > 0 && !selectedStage) {
+            if (knockoutMatches.length > 0 && !selectedStageRef.current) {
                 const activeOrLive = knockoutMatches.find(m => isLiveMatchStatus(m.status));
                 const scheduled = knockoutMatches.find(m => isScheduledMatchStatus(m.status));
                 const nextStage = activeOrLive?.stage || scheduled?.stage || knockoutMatches[knockoutMatches.length - 1].stage;
-                if (nextStage) setSelectedStage(normalizeStage(nextStage) || 'FINAL');
+                if (nextStage) {
+                    const normalized = normalizeStage(nextStage) || 'FINAL';
+                    selectedStageRef.current = normalized;
+                    setSelectedStage(normalized);
+                }
             }
         };
 
@@ -141,7 +183,7 @@ export default function LiveStandings({ leagueName, homeTeam, awayTeam, homeScor
             isMounted = false;
             clearInterval(refresh);
         };
-    }, [leagueName, selectedStage]);
+    }, [leagueName]);
 
     if (isLoading) {
         return (
@@ -170,9 +212,6 @@ export default function LiveStandings({ leagueName, homeTeam, awayTeam, homeScor
         const stageMatches = knockoutMatches.filter(m => normalizeStage(m.stage) === currentStageToRender);
         const isLive = stageMatches.some(m => isLiveMatchStatus(m.status));
 
-        const normHome = normalizeName(homeTeam);
-        const normAway = normalizeName(awayTeam);
-
         return (
             <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden w-full flex flex-col motion-safe:animate-in motion-safe:fade-in motion-safe:duration-500">
                 <div className="bg-[#0a1428] px-4 py-3 flex items-center justify-between">
@@ -188,12 +227,17 @@ export default function LiveStandings({ leagueName, homeTeam, awayTeam, homeScor
 
                 {/* Sub-tabs for each knockout stage */}
                 {activeStages.length > 1 && (
-                    <div className="flex px-3 py-2 gap-1.5 overflow-x-auto scrollbar-hide border-b border-slate-100 bg-slate-50/50">
+                    <div role="group" aria-label="Select knockout stage" className="flex px-3 py-2 gap-1.5 overflow-x-auto scrollbar-hide border-b border-slate-100 bg-slate-50/50">
                         {activeStages.map(stg => (
                             <button
                                 key={stg}
-                                onClick={() => setSelectedStage(stg)}
-                                className={`px-3 py-1 rounded-full text-[9px] font-black uppercase tracking-wider transition-all cursor-pointer whitespace-nowrap ${
+                                type="button"
+                                aria-pressed={currentStageToRender === stg}
+                                onClick={() => {
+                                    selectedStageRef.current = stg;
+                                    setSelectedStage(stg);
+                                }}
+                                className={`px-3 py-1 rounded-full text-[9px] font-black uppercase tracking-wider motion-safe:transition-colors motion-reduce:transition-none cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 focus-visible:ring-offset-2 ${
                                     currentStageToRender === stg 
                                         ? 'bg-blue-600 text-white shadow-sm' 
                                         : 'bg-white text-slate-500 hover:bg-slate-100 border border-slate-200'
@@ -213,17 +257,20 @@ export default function LiveStandings({ leagueName, homeTeam, awayTeam, homeScor
                         </div>
                     ) : (
                         stageMatches.map((m: any) => {
-                            const isPlaying = normalizeName(m.home_team) === normHome || normalizeName(m.away_team) === normAway ||
-                                              normalizeName(m.home_team).includes(normHome) || normalizeName(m.away_team).includes(normAway);
+                            const isPlaying = [m.home_team, m.away_team].some(candidate =>
+                                teamsMatch(candidate, homeTeam) || teamsMatch(candidate, awayTeam),
+                            );
+                            const isHomeSide = teamsMatch(m.home_team, homeTeam);
+                            const isAwaySide = teamsMatch(m.away_team, awayTeam);
                             const isMatchLive = isLiveMatchStatus(m.status);
 
                             return (
                                 <div 
                                     key={m.id || m.api_id} 
-                                    className={`p-3 transition-colors ${isPlaying ? 'bg-blue-50/60' : 'hover:bg-slate-50'}`}
+                                    className={`p-3 motion-safe:transition-colors motion-reduce:transition-none ${isPlaying ? 'bg-blue-50/60' : 'hover:bg-slate-50'}`}
                                 >
                                     <div className="flex justify-between items-center text-[8px] font-black text-slate-400 uppercase tracking-widest mb-1.5">
-                                        <span>{m.match_date ? new Date(m.match_date).toLocaleDateString([], { month: 'short', day: 'numeric' }) : ''}</span>
+                                        <span>{formatShortMatchDate(m.match_date)}</span>
                                         {isMatchLive ? (
                                             <span className="bg-red-500 text-white text-[7px] font-black px-1.5 py-0.5 rounded uppercase tracking-widest motion-safe:animate-pulse flex items-center gap-0.5">
                                                 <span className="w-1 h-1 bg-white rounded-full motion-safe:animate-ping"></span> LIVE
@@ -241,11 +288,11 @@ export default function LiveStandings({ leagueName, homeTeam, awayTeam, homeScor
                                                 ) : (
                                                     <div className="w-4 h-4 bg-slate-200 rounded-full flex items-center justify-center text-[7px] font-black">H</div>
                                                 )}
-                                                <span className={`${isPlaying && normalizeName(m.home_team) === normHome ? 'text-blue-700 font-black' : 'text-slate-700'} font-bold truncate max-w-[120px] md:max-w-[160px]`}>
+                                            <span className={`${isPlaying && isHomeSide ? 'text-blue-700 font-black' : 'text-slate-700'} font-bold truncate max-w-[120px] md:max-w-[160px]`}>
                                                     {m.home_team}
                                                 </span>
                                             </div>
-                                            <span className={`font-black ${isPlaying && normalizeName(m.home_team) === normHome ? 'text-blue-700' : 'text-slate-900'}`}>{m.home_score}</span>
+                                            <span className={`font-black ${isPlaying && isHomeSide ? 'text-blue-700' : 'text-slate-900'}`}>{safeScoreLabel(m.home_score)}</span>
                                         </div>
 
                                         <div className="flex items-center justify-between">
@@ -255,19 +302,19 @@ export default function LiveStandings({ leagueName, homeTeam, awayTeam, homeScor
                                                 ) : (
                                                     <div className="w-4 h-4 bg-slate-200 rounded-full flex items-center justify-center text-[7px] font-black">A</div>
                                                 )}
-                                                <span className={`${isPlaying && normalizeName(m.away_team) === normAway ? 'text-blue-700 font-black' : 'text-slate-700'} font-bold truncate max-w-[120px] md:max-w-[160px]`}>
+                                            <span className={`${isPlaying && isAwaySide ? 'text-blue-700 font-black' : 'text-slate-700'} font-bold truncate max-w-[120px] md:max-w-[160px]`}>
                                                     {m.away_team}
                                                 </span>
                                             </div>
-                                            <span className={`font-black ${isPlaying && normalizeName(m.away_team) === normAway ? 'text-blue-700' : 'text-slate-900'}`}>{m.away_score}</span>
+                                            <span className={`font-black ${isPlaying && isAwaySide ? 'text-blue-700' : 'text-slate-900'}`}>{safeScoreLabel(m.away_score)}</span>
                                         </div>
                                     </div>
 
                                     <div className="flex justify-between items-center mt-2 pt-1.5 border-t border-slate-100/50 text-[8px] text-slate-400 font-semibold">
-                                        <span className="truncate max-w-[120px]">{m.venue || 'Stadium Arena'}</span>
+                                        <span className="truncate max-w-[120px]">{typeof m.venue === 'string' && m.venue.trim() ? m.venue.trim() : 'Venue unavailable'}</span>
                                         <Link 
                                             href={`/matches?id=${m.api_id || m.id}`}
-                                            className="text-blue-600 hover:text-blue-700 font-black uppercase tracking-wider"
+                                            className="rounded text-blue-600 hover:text-blue-700 font-black uppercase tracking-wider focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 focus-visible:ring-offset-2"
                                         >
                                             Details &rarr;
                                         </Link>
@@ -291,22 +338,17 @@ export default function LiveStandings({ leagueName, homeTeam, awayTeam, homeScor
     }
 
     const isLive = isLiveMatchStatus(status);
-    const hasLiveScores = [homeScore, awayScore].every(score =>
-        typeof score === 'number'
-            ? Number.isFinite(score)
-            : typeof score === 'string' && score.trim() !== '' && Number.isFinite(Number(score)),
-    );
+    const liveHomeScore = parseSafeScore(homeScore);
+    const liveAwayScore = parseSafeScore(awayScore);
+    const hasLiveScores = liveHomeScore !== null && liveAwayScore !== null;
     let liveTable = [...standings].map(team => ({ ...team, original_position: team.position }));
 
-    const normHome = normalizeName(homeTeam);
-    const normAway = normalizeName(awayTeam);
-
     if (isLive && hasLiveScores) {
-        const hScore = Number(homeScore);
-        const aScore = Number(awayScore);
+        const hScore = liveHomeScore!;
+        const aScore = liveAwayScore!;
 
-        const homeRef = liveTable.find(t => normalizeName(t.team_short_name || t.team_name) === normHome || normalizeName(t.team_name).includes(normHome));
-        const awayRef = liveTable.find(t => normalizeName(t.team_short_name || t.team_name) === normAway || normalizeName(t.team_name).includes(normAway));
+        const homeRef = liveTable.find(t => teamsMatch(t.team_short_name || t.team_name, homeTeam));
+        const awayRef = liveTable.find(t => teamsMatch(t.team_short_name || t.team_name, awayTeam));
 
         if (homeRef && awayRef) {
             homeRef.played_games += 1;
@@ -350,14 +392,8 @@ export default function LiveStandings({ leagueName, homeTeam, awayTeam, homeScor
     if (homeTeam || awayTeam) {
         let detectedGroup = '';
         for (const groupKey of groupKeys) {
-            const hasHome = groupedStandings[groupKey].some((t: any) => {
-                const tName = normalizeName(t.team_short_name || t.team_name);
-                return tName === normHome || tName.includes(normHome);
-            });
-            const hasAway = groupedStandings[groupKey].some((t: any) => {
-                const tName = normalizeName(t.team_short_name || t.team_name);
-                return tName === normAway || tName.includes(normAway);
-            });
+            const hasHome = groupedStandings[groupKey].some((t: any) => teamsMatch(t.team_short_name || t.team_name, homeTeam));
+            const hasAway = groupedStandings[groupKey].some((t: any) => teamsMatch(t.team_short_name || t.team_name, awayTeam));
             if (hasHome || hasAway) {
                 detectedGroup = groupKey;
                 break;
@@ -392,8 +428,8 @@ export default function LiveStandings({ leagueName, homeTeam, awayTeam, homeScor
                 
                 // Only run snippet logic for giant 20-team domestic leagues
                 if (groupKey === 'League' && displayTable.length > 8) {
-                    const homeIndex = displayTable.findIndex((t: any) => normalizeName(t.team_short_name || t.team_name) === normHome || normalizeName(t.team_name).includes(normHome));
-                    const awayIndex = displayTable.findIndex((t: any) => normalizeName(t.team_short_name || t.team_name) === normAway || normalizeName(t.team_name).includes(normAway));
+                    const homeIndex = displayTable.findIndex((t: any) => teamsMatch(t.team_short_name || t.team_name, homeTeam));
+                    const awayIndex = displayTable.findIndex((t: any) => teamsMatch(t.team_short_name || t.team_name, awayTeam));
 
                     if (homeIndex !== -1 && awayIndex !== -1) {
                         const minIdx = Math.min(homeIndex, awayIndex);
@@ -441,8 +477,8 @@ export default function LiveStandings({ leagueName, homeTeam, awayTeam, homeScor
                                 </thead>
                                 <tbody>
                                     {displayTable.map((team: any, index: number) => {
-                                        const isPlaying = normalizeName(team.team_short_name || team.team_name) === normHome || normalizeName(team.team_short_name || team.team_name) === normAway ||
-                                                          normalizeName(team.team_name).includes(normHome) || normalizeName(team.team_name).includes(normAway);
+                                        const isPlaying = teamsMatch(team.team_short_name || team.team_name, homeTeam) ||
+                                            teamsMatch(team.team_short_name || team.team_name, awayTeam);
                                         const posChange = team.original_position - team.live_position;
                                         const showGap = index > 0 && (team.live_position - displayTable[index - 1].live_position > 1);
 

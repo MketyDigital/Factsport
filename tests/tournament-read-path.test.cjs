@@ -40,6 +40,14 @@ test('live standings obtains matches and standings from same-origin APIs without
   assert.ok(!liveStandings.includes('createClient'));
   assert.ok(!liveStandings.includes('NEXT_PUBLIC_SUPABASE_URL'));
   assert.ok(liveStandings.includes('setInterval'));
+  assert.match(liveStandings, /const selectedStageRef = useRef<string>\(''\)/);
+  assert.match(liveStandings, /aria-pressed=\{currentStageToRender === stg\}/);
+  assert.match(liveStandings, /focus-visible:ring-2 focus-visible:ring-blue-700/);
+  assert.match(liveStandings, /const parseSafeScore =/);
+  assert.match(liveStandings, /Date unavailable/);
+  assert.match(liveStandings, /Venue unavailable/);
+  assert.doesNotMatch(liveStandings, /Stadium Arena/);
+  assert.match(liveStandings, /\}, \[leagueName\]\);/);
 });
 
 test('competition endpoints expose bounded, narrow public projections', () => {
