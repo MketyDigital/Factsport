@@ -36,6 +36,7 @@ Starting from the branch containing handoff `M73-ACCOUNT-FREE-MEDIA-CHAT-MOTM-PO
 - M162 replaces the home mini-table's guessed top-four/last-three movement colors with neutral rank presentation, semantic table headers and safe count values. It adds explicit standings-unavailable links (including a group/knockout explanation for Champions League) and rejects unsupported league mappings rather than silently rendering Premier League rows. The homepage loading state is announced, and the no-fixture message no longer guesses that a season break caused the empty list.
 - M163 removes the unused client settings fetch from the homepage match-data initialization path; the fetched ID was not used to select featured cards, but delayed or failed settings responses could hold Match Center behind its loading skeleton. Public announcements retain their existing scoped settings read.
 - M164 wires the admin-selected `featured_match_id` into the narrow public featured-match view, orders it first and lets it bypass the normal date window. The staging migration workflow auto-ran on that push and applied one pending schema migration (version 59); it changed the view/grant only and did not deploy the app or write match data. M165 now gates staging migration application to manual dispatch, and its push-triggered run was skipped. No further migration/app staging work is authorized before the consolidated Media window.
+- M166 turns the bottom homepage links into a named navigation region, adds visible keyboard focus, gates press/hover transitions on motion preference, and hides decorative icons from assistive technology.
 - `CompactMatchRow.tsx`: cohesive elevation and focus treatment for fixture/result cards; same canonical-ID and stale-fallback correction. No new live polling cadence, media permissions or Prediction data path introduced.
 
 ### Standings
@@ -156,6 +157,13 @@ Selected commits in implementation order:
 - Changed `.github/workflows/v2-db-migrate-staging.yml` so staging migration application requires `workflow_dispatch`; push-triggered runs skip the database job. The concurrency group now cancels an active migration run if a later commit enters the same group.
 - M165 isolated verification `47977468852` passed. Its push-triggered staging migration run `47977469082` was skipped. The M164 run completed before this guard was committed, so this change did not cancel it retroactively.
 - Future migration pushes will not apply to staging automatically. Migration 0059 is already in the staging schema; no further staging operations are included here.
+
+## 23. 2026-12-08 — M166 homepage quick-link accessibility
+
+- Labeled the bottom Matches, Tables, News and YouTube cards as the `Explore FactSport` navigation region.
+- Added visible keyboard focus rings, limited scale/transition effects to motion-enabled visitors, and marked the four icons decorative.
+- Added a regression check for all four destinations, focus treatment, motion preferences and icon semantics.
+- Local validation: `git diff --check`, `npm run test:engine` (404/404), `npm run typecheck`, and `npm run build:vinext` passed. Exact-head CI is pending. No staging deployment or browser review is included.
 
 ## 10. 2026-11-23 — match-center visual continuation
 

@@ -67,3 +67,18 @@ test('featured matches use a named section and do not invent a missing live cloc
   assert.match(hero, /isLive && !isCalmLiveStatus && match\.displayClock/);
   assert.doesNotMatch(hero, /ON GOING/);
 });
+
+test('homepage quick links form a named, keyboard-visible and reduced-motion-safe navigation region', () => {
+  const homePage = read('app/page.tsx');
+  const start = homePage.indexOf('<nav aria-label="Explore FactSport"');
+  const end = homePage.indexOf('</nav>', start);
+  assert.ok(start >= 0 && end > start);
+  const quickLinks = homePage.slice(start, end);
+  for (const href of ['href="/matches"', 'href="/standings"', 'href="/news"', 'href="https://youtube.com/@factsportlive"']) {
+    assert.ok(quickLinks.includes(href), `expected homepage quick link ${href}`);
+  }
+  assert.equal((quickLinks.match(/focus-visible:ring-2/g) || []).length, 4);
+  assert.equal((quickLinks.match(/motion-safe:active:scale-95/g) || []).length, 4);
+  assert.equal((quickLinks.match(/motion-reduce:transition-none/g) || []).length, 4);
+  assert.equal((quickLinks.match(/aria-hidden="true" className=/g) || []).length, 4);
+});

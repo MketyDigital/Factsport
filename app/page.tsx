@@ -204,24 +204,24 @@ export default async function Home({ searchParams }: { searchParams: { league?: 
       </div>
 
 
-      <div className="grid grid-cols-4 gap-3 px-4 py-6 max-w-4xl mx-auto">
-          <Link href="/matches" className="bg-white p-3 rounded-2xl shadow-sm border border-slate-200 flex flex-col items-center justify-center gap-1.5 active:scale-95 transition hover:shadow-md">
-              <Trophy className="text-yellow-500" size={20} />
+      <nav aria-label="Explore FactSport" className="grid grid-cols-4 gap-3 px-4 py-6 max-w-4xl mx-auto">
+          <Link href="/matches" className="bg-white p-3 rounded-2xl shadow-sm border border-slate-200 flex flex-col items-center justify-center gap-1.5 motion-safe:active:scale-95 motion-safe:transition-shadow motion-safe:hover:shadow-md motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 focus-visible:ring-offset-2">
+              <Trophy aria-hidden="true" className="text-yellow-500" size={20} />
               <span className="text-[10px] font-bold text-slate-700">Matches</span>
           </Link>
-          <Link href="/standings" className="bg-white p-3 rounded-2xl shadow-sm border border-slate-200 flex flex-col items-center justify-center gap-1.5 active:scale-95 transition hover:shadow-md">
-              <Award className="text-yellow-500" size={20} />
+          <Link href="/standings" className="bg-white p-3 rounded-2xl shadow-sm border border-slate-200 flex flex-col items-center justify-center gap-1.5 motion-safe:active:scale-95 motion-safe:transition-shadow motion-safe:hover:shadow-md motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 focus-visible:ring-offset-2">
+              <Award aria-hidden="true" className="text-yellow-500" size={20} />
               <span className="text-[10px] font-bold text-slate-700">Tables</span>
           </Link>
-          <Link href="/news" className="bg-white p-3 rounded-2xl shadow-sm border border-slate-200 flex flex-col items-center justify-center gap-1.5 active:scale-95 transition hover:shadow-md">
-              <Newspaper className="text-blue-500" size={20} />
+          <Link href="/news" className="bg-white p-3 rounded-2xl shadow-sm border border-slate-200 flex flex-col items-center justify-center gap-1.5 motion-safe:active:scale-95 motion-safe:transition-shadow motion-safe:hover:shadow-md motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 focus-visible:ring-offset-2">
+              <Newspaper aria-hidden="true" className="text-blue-500" size={20} />
               <span className="text-[10px] font-bold text-slate-700">News</span>
           </Link>
-          <a href="https://youtube.com/@factsportlive" target="_blank" rel="noopener noreferrer" className="bg-white p-3 rounded-2xl shadow-sm border border-slate-200 flex flex-col items-center justify-center gap-1.5 active:scale-95 transition hover:shadow-md">
-              <Youtube className="text-red-600" size={20} />
+          <a href="https://youtube.com/@factsportlive" target="_blank" rel="noopener noreferrer" className="bg-white p-3 rounded-2xl shadow-sm border border-slate-200 flex flex-col items-center justify-center gap-1.5 motion-safe:active:scale-95 motion-safe:transition-shadow motion-safe:hover:shadow-md motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 focus-visible:ring-offset-2">
+              <Youtube aria-hidden="true" className="text-red-600" size={20} />
               <span className="text-[10px] font-bold text-slate-700">YouTube</span>
           </a>
-      </div>
+      </nav>
     </div>
   );
 }
