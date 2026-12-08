@@ -42,3 +42,28 @@ test('team match filter clear control is named and date headers meet contrast th
   assert.match(matchesClient, /href="\/matches" aria-label="Clear team filter"[^>]*><X[^>]*aria-hidden="true"/);
   assert.match(matchesClient, /text-slate-600 uppercase tracking-widest">\{dateKey\}/);
 });
+
+test('homepage league controls expose the current league and keyboard-operable tabs', () => {
+  const dashboard = read('app/components/HomeDashboardClient.tsx');
+  assert.match(dashboard, /<nav aria-label="Match center leagues"/);
+  assert.match(dashboard, /aria-current=\{!selectedLeague \? 'page' : undefined\}/);
+  assert.match(dashboard, /aria-current=\{selectedLeague === league \? 'page' : undefined\}/);
+  assert.match(dashboard, /role="tablist" aria-label=\{`\$\{selectedLeague\} match center`\}/);
+  assert.equal((dashboard.match(/role="tab"/g) || []).length, 2);
+  assert.match(dashboard, /aria-selected=\{leagueTab === 'matches'\} aria-controls=\{matchesPanelId\}/);
+  assert.match(dashboard, /aria-selected=\{leagueTab === 'table'\} aria-controls=\{standingsPanelId\}/);
+  assert.match(dashboard, /event\.key === 'ArrowRight'/);
+  assert.match(dashboard, /event\.key === 'ArrowLeft'/);
+  assert.match(dashboard, /event\.key === 'Home'/);
+  assert.match(dashboard, /event\.key === 'End'/);
+  assert.match(dashboard, /role=\{selectedLeague \? 'tabpanel' : undefined\}/);
+  assert.match(dashboard, /focus-visible:outline/);
+});
+
+test('featured matches use a named section and do not invent a missing live clock', () => {
+  const hero = read('app/components/HeroMatchCards.tsx');
+  assert.match(hero, /<section className=.*aria-labelledby=\{featuredMatchesHeadingId\}/);
+  assert.match(hero, /role="region" aria-label="Featured match cards" tabIndex=\{0\}/);
+  assert.match(hero, /isLive && !isCalmLiveStatus && match\.displayClock/);
+  assert.doesNotMatch(hero, /ON GOING/);
+});

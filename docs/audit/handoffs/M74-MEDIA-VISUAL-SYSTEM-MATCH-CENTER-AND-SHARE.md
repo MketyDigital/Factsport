@@ -32,6 +32,7 @@ Starting from the branch containing handoff `M73-ACCOUNT-FREE-MEDIA-CHAT-MOTM-PO
 
 ### Homepage and matches
 - `HeroMatchCards.tsx`: deeper, larger and keyboard-focus-visible featured match panels, with existing imagery, crest/media markers and score data retained. Fixed the shared fetcher invocation to pass **canonical match ID** and ignore backend `stale:true` results—important because the M71/M72 V2 ESPN reader deliberately rejects legacy-ID-only calls.
+- M161 adds current-page semantics to homepage league links and a keyboard-operable Matches/Standings tablist with persistent, labeled panel targets. Inactive content remains unmounted, preserving the lazy standings render. The featured match strip is a named keyboard-scrollable region; a missing live clock stays blank instead of being replaced by an invented “ON GOING” value.
 - `CompactMatchRow.tsx`: cohesive elevation and focus treatment for fixture/result cards; same canonical-ID and stale-fallback correction. No new live polling cadence, media permissions or Prediction data path introduced.
 
 ### Standings
@@ -53,6 +54,7 @@ Selected commits in implementation order:
 
 **NOT** claiming the full visual redesign of the entire site is complete:
 - M154 adds a newsroom search entry point to the existing V2 published-story search and gives all article cards one accessible visual system with excerpts. M155 applies one accessible card layout to the Highlights grid and keeps incomplete scores unknown. M156 adds keyboard focus and reduced-motion-safe hover behavior to competition-directory cards. M157 labels the team form sequence and improves the H2H disclosure, safe fallbacks and keyboard focus. M158 improves match-detail knockout-stage controls and avoids refetching competition data on every stage selection. M159 removes the invented 0-minute fallback and labels the match timeline as an event list. M160 removes unverified qualification/relegation zones from standings and adds table semantics/focus support. The newsroom, Highlights, competition hub and match details still need responsive/browser, assistive-technology and rights acceptance; deeper standings cards remain in the wider visual review.
+- M161 addresses homepage league-current state, match-center tab semantics and keyboard operation, featured-strip navigation semantics, and the missing live-clock fallback. It does not close responsive/browser or assistive-technology acceptance.
 - Tactical pitch improvements, shot location and momentum require provider-sourced positions/events; no fictitious shot maps or invented metrics.
 - Match tabs (overview, chat/MOTM, H2H, live table and video) need coordinated mobile/desktop UI review. The later M84 owner-approved boundary removes Prediction entry and probability UI from the public Media match page; Prediction remains separate under P9B. Do not restore a Prediction tab to Media without a new owner decision.
 - The article social card is now source-implemented and authorized-staging-smoke-verified (2026-11-20). FT, lineups and verified MOTM templates remain, as do production OG crawler, rights and expiry validation. The article card uses bounded editorial text and does not fetch remote images. The generic OG renderer is not an authorization mechanism for external image URLs; inspect and harden remote image-fetch policy before using rights-sensitive artwork.
@@ -112,7 +114,15 @@ Selected commits in implementation order:
 
 - Removed unverified generic top-four Champions League and bottom-three relegation bands. No season/competition rule input exists in this page, so standings now display the provider position and facts without implying qualification outcomes.
 - Added table captions, column scopes, team row headers, visible link focus, and a keyboard-focusable horizontal scroll region. Recent form markers receive explicit assistive names; navigation announces the selected league.
-- Updated metadata to describe provider-sourced standings/form without generic race or relegation claims. Source regression checks cover no guessed zones and table semantics. Exact-head CI and browser review remain open; no staging deployment is included.
+- Updated metadata to describe provider-sourced standings/form without generic race or relegation claims. Source regression checks cover no guessed zones and table semantics. Exact-head isolated verification and native build passed; browser review remains open. No staging deployment is included.
+
+## 18. 2026-12-08 — M161 homepage match-center accessibility
+
+- Marked the current For You or selected-league link with `aria-current="page"`, added visible keyboard focus and reduced-motion transition handling, and named the league navigation and Match Center section.
+- Implemented a two-tab Matches/Standings widget with `tablist`, `tab`, and `tabpanel` relationships, selected and roving-tabindex state, and Arrow Left/Right plus Home/End keyboard navigation. Both panel targets remain present, while only the selected panel's content mounts to preserve the lazy standings render.
+- Replaced the featured-match strip's invalid label on a generic container with a named section and keyboard-focusable labeled scrolling region. A missing live clock no longer displays “ON GOING”; a source-provided clock remains visible.
+- Added source regression checks for league state, tab keyboard behavior and panel semantics, the featured scrolling region, and unknown-clock behavior.
+- Local source checks: `git diff --check`, `npm run test:engine` (401/401), `npm run typecheck`, and `npm run build:vinext` passed. Exact-head CI and browser acceptance remain open. No staging deployment is included.
 
 ## 10. 2026-11-23 — match-center visual continuation
 

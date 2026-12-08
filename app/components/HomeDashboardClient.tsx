@@ -1,5 +1,5 @@
 'use client';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useId, type KeyboardEvent } from 'react';
 import Link from "next/link";
 import { ArrowRight, TrendingUp, Calendar, Info, BarChart2 } from "lucide-react";
 import HeroMatchCards from '@/app/components/HeroMatchCards'; 
@@ -16,6 +16,30 @@ export default function HomeDashboardClient({
     const [localData, setLocalData] = useState<any>(null);
     const [leagueTab, setLeagueTab] = useState<'matches'|'table'>('matches');
     const [featuredMatchId, setFeaturedMatchId] = useState<string | null>(null);
+    const leagueTabsId = useId();
+    const matchCenterHeadingId = useId();
+    const matchesTabId = `${leagueTabsId}-matches`;
+    const standingsTabId = `${leagueTabsId}-standings`;
+    const matchesPanelId = `${leagueTabsId}-matches-panel`;
+    const standingsPanelId = `${leagueTabsId}-standings-panel`;
+
+    const handleLeagueTabKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
+        const tabs = ['matches', 'table'] as const;
+        const currentIndex = tabs.indexOf(leagueTab);
+        const nextTab = event.key === 'Home'
+            ? tabs[0]
+            : event.key === 'End'
+                ? tabs[tabs.length - 1]
+                : event.key === 'ArrowRight'
+                    ? tabs[(currentIndex + 1) % tabs.length]
+                    : event.key === 'ArrowLeft'
+                        ? tabs[(currentIndex + tabs.length - 1) % tabs.length]
+                        : null;
+        if (!nextTab) return;
+        event.preventDefault();
+        setLeagueTab(nextTab);
+        document.getElementById(nextTab === 'matches' ? matchesTabId : standingsTabId)?.focus();
+    };
 
     useEffect(() => { setLeagueTab('matches'); }, [selectedLeague]);
 
@@ -252,33 +276,34 @@ export default function HomeDashboardClient({
             {installBannerNode}
             {latestNewsNode}
 
-            <section className="mt-6 max-w-6xl mx-auto">
+            <section className="mt-6 max-w-6xl mx-auto" aria-labelledby={matchCenterHeadingId}>
                 <div className="px-4 flex justify-between items-center mb-3">
-                    <h3 className="text-xs font-black uppercase text-slate-700 tracking-wider flex items-center gap-2"><TrendingUp className="text-red-600" size={14}/> Match Center</h3>
+                    <h3 id={matchCenterHeadingId} className="text-xs font-black uppercase text-slate-700 tracking-wider flex items-center gap-2"><TrendingUp aria-hidden="true" className="text-red-600" size={14}/> Match Center</h3>
                     <Link href="/matches" className="text-[10px] font-black bg-[#0a1428] text-white px-4 py-2 rounded-lg flex items-center gap-1 shadow-md active:scale-95 transition hover:bg-slate-900">
                         All Fixtures <ArrowRight size={10} />
                     </Link>
                 </div>
                 
-                <div className="bg-white border-y border-slate-200 sticky top-0 z-30 overflow-x-auto scrollbar-hide py-2 shadow-sm mb-3">
+                <nav aria-label="Match center leagues" className="bg-white border-y border-slate-200 sticky top-0 z-30 overflow-x-auto scrollbar-hide py-2 shadow-sm mb-3">
                     <div className="flex px-3 space-x-2 min-w-max">
-                        <Link href="/" scroll={false} className={`px-4 py-1.5 rounded-full text-[10px] font-bold uppercase tracking-wide transition-all ${!selectedLeague ? 'bg-[#0a1428] text-white shadow-md' : 'bg-slate-50 text-slate-500 border border-slate-200 hover:bg-slate-100'}`}>For You</Link>
+                        <Link href="/" scroll={false} aria-current={!selectedLeague ? 'page' : undefined} className={`px-4 py-1.5 rounded-full text-[10px] font-bold uppercase tracking-wide transition-all motion-reduce:transition-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 ${!selectedLeague ? 'bg-[#0a1428] text-white shadow-md' : 'bg-slate-50 text-slate-500 border border-slate-200 hover:bg-slate-100'}`}>For You</Link>
                         {['Premier League', 'La Liga', 'Bundesliga', 'Serie A', 'Champions League'].map((league) => (
-                            <Link key={league} href={`/?league=${league}`} scroll={false} className={`px-4 py-1.5 rounded-full text-[10px] font-bold uppercase tracking-wide transition-all ${selectedLeague === league ? 'bg-[#0a1428] text-white shadow-md' : 'bg-slate-50 text-slate-500 border border-slate-200 hover:bg-slate-100'}`}>{league === 'Premier League' ? 'EPL' : league}</Link>
+                            <Link key={league} href={`/?league=${league}`} scroll={false} aria-current={selectedLeague === league ? 'page' : undefined} className={`px-4 py-1.5 rounded-full text-[10px] font-bold uppercase tracking-wide transition-all motion-reduce:transition-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 ${selectedLeague === league ? 'bg-[#0a1428] text-white shadow-md' : 'bg-slate-50 text-slate-500 border border-slate-200 hover:bg-slate-100'}`}>{league === 'Premier League' ? 'EPL' : league}</Link>
                         ))}
                     </div>
-                </div>
+                </nav>
 
                 {selectedLeague && (
-                    <div className="mx-3 mb-4 bg-slate-100 p-1 rounded-lg flex shadow-inner">
-                        <button onClick={() => setLeagueTab('matches')} className={`flex-1 py-1.5 text-[10px] font-black uppercase tracking-widest rounded-md transition-all ${leagueTab === 'matches' ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-500'}`}>Matches</button>
-                        <button onClick={() => setLeagueTab('table')} className={`flex-1 py-1.5 text-[10px] font-black uppercase tracking-widest rounded-md transition-all flex items-center justify-center gap-1 ${leagueTab === 'table' ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-500'}`}><BarChart2 size={12}/> Standings</button>
+                    <div role="tablist" aria-label={`${selectedLeague} match center`} className="mx-3 mb-4 bg-slate-100 p-1 rounded-lg flex shadow-inner">
+                        <button id={matchesTabId} type="button" role="tab" aria-selected={leagueTab === 'matches'} aria-controls={matchesPanelId} tabIndex={leagueTab === 'matches' ? 0 : -1} onKeyDown={handleLeagueTabKeyDown} onClick={() => setLeagueTab('matches')} className={`flex-1 py-1.5 text-[10px] font-black uppercase tracking-widest rounded-md transition-all motion-reduce:transition-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 ${leagueTab === 'matches' ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-500'}`}>Matches</button>
+                        <button id={standingsTabId} type="button" role="tab" aria-selected={leagueTab === 'table'} aria-controls={standingsPanelId} tabIndex={leagueTab === 'table' ? 0 : -1} onKeyDown={handleLeagueTabKeyDown} onClick={() => setLeagueTab('table')} className={`flex-1 py-1.5 text-[10px] font-black uppercase tracking-widest rounded-md transition-all motion-reduce:transition-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 flex items-center justify-center gap-1 ${leagueTab === 'table' ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-500'}`}><BarChart2 aria-hidden="true" size={12}/> Standings</button>
                     </div>
                 )}
 
                 <div className="px-2 md:px-4 py-0 flex flex-col lg:flex-row gap-4 mt-2">
                     <div className="flex-1 space-y-3">
-                        {leagueTab === 'matches' ? (
+                        <div id={selectedLeague ? matchesPanelId : undefined} role={selectedLeague ? 'tabpanel' : undefined} aria-labelledby={selectedLeague ? matchesTabId : undefined} tabIndex={selectedLeague ? 0 : undefined} hidden={Boolean(selectedLeague && leagueTab !== 'matches')}>
+                            {(!selectedLeague || leagueTab === 'matches') && (
                             <>
                                 {selectedLeague && localData.fallbackTriggered && (
                                     <div className="mb-3 bg-amber-50 border border-amber-200 rounded-lg p-2.5 shadow-sm">
@@ -314,11 +339,11 @@ export default function HomeDashboardClient({
                                     </div>
                                 )}
                             </>
-                        ) : (
-                            <div className="w-full animation-fade-in">
-                                {miniStandingsNode}
-                            </div>
-                        )}
+                            )}
+                        </div>
+                        <div id={selectedLeague ? standingsPanelId : undefined} role={selectedLeague ? 'tabpanel' : undefined} aria-labelledby={selectedLeague ? standingsTabId : undefined} tabIndex={selectedLeague ? 0 : undefined} hidden={!selectedLeague || leagueTab !== 'table'}>
+                            {selectedLeague && leagueTab === 'table' && <div className="w-full motion-safe:animate-in motion-safe:fade-in motion-safe:duration-300">{miniStandingsNode}</div>}
+                        </div>
                     </div>
                 </div>
             </section>

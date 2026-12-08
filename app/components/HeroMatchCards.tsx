@@ -1,5 +1,5 @@
 'use client';
-import { useState, useEffect, useMemo, useRef } from 'react';
+import { useState, useEffect, useMemo, useRef, useId } from 'react';
 import Link from "next/link";
 import { Video, Radio } from "lucide-react";
 import MatchTime from '@/app/components/MatchTime';
@@ -10,6 +10,7 @@ import { isFinishedMatchStatus, isHalfTimeMatchStatus, isLiveMatchStatus, isPaus
 export default function HeroMatchCards({ heroMatches }: { heroMatches: any[] }) {
     const [liveMatches, setLiveMatches] = useState(heroMatches);
     const isFetching = useRef(false);
+    const featuredMatchesHeadingId = useId();
 
     useEffect(() => {
         setLiveMatches(prev => {
@@ -85,13 +86,13 @@ export default function HeroMatchCards({ heroMatches }: { heroMatches: any[] }) 
     if (!liveMatches || liveMatches.length === 0) return null;
 
     return (
-        <div className="w-full overflow-hidden bg-[#0f1c3a]" aria-label="Featured matches">
+        <section className="w-full overflow-hidden bg-[#0f1c3a]" aria-labelledby={featuredMatchesHeadingId}>
             {/* 🟢 Tiny Title, No extra margins */}
             <div className="px-3 pt-2 pb-1">
-                <h3 className="text-[9px] md:text-[11px] font-black uppercase tracking-widest text-slate-400">Top Matches</h3>
+                <h3 id={featuredMatchesHeadingId} className="text-[9px] md:text-[11px] font-black uppercase tracking-widest text-slate-400">Top Matches</h3>
             </div>
 
-            <div className="flex overflow-x-auto snap-x snap-mandatory scrollbar-hide px-3 gap-2 pb-2">
+            <div role="region" aria-label="Featured match cards" tabIndex={0} className="flex overflow-x-auto snap-x snap-mandatory scrollbar-hide px-3 gap-2 pb-2 focus-visible:outline focus-visible:outline-2 focus-visible:outline-inset focus-visible:outline-sky-400">
                  {liveMatches.map((match) => {
                     const currentStatus = String(match.status || '').trim().toUpperCase();
                     const isLive = isLiveMatchStatus(match.status);
@@ -136,7 +137,7 @@ export default function HeroMatchCards({ heroMatches }: { heroMatches: any[] }) 
                                                 </div>
                                             )}
                                         </div>
-                                        {isLive && <span className={`text-[8px] font-black ${isPaused ? 'text-amber-300' : 'text-red-400'}`}>{isHalfTime ? 'HT' : isPaused ? currentStatus : match.displayClock || 'ON GOING'}</span>}
+                                        {isLive && !isCalmLiveStatus && match.displayClock !== null && match.displayClock !== undefined && match.displayClock !== '' && <span className="text-[8px] font-black text-red-400">{match.displayClock}</span>}
                                     </div>
                                     
                                     <div className="flex justify-between items-center mt-auto gap-0.5">
@@ -161,6 +162,6 @@ export default function HeroMatchCards({ heroMatches }: { heroMatches: any[] }) 
                  })}
             </div>
             <style dangerouslySetInnerHTML={{__html: `.scrollbar-hide::-webkit-scrollbar { display: none; } .scrollbar-hide { -ms-overflow-style: none; scrollbar-width: none; }`}} />
-        </div>
+        </section>
     );
 }
