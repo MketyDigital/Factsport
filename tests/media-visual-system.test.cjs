@@ -143,8 +143,15 @@ test('homepage news rotators stop automatic movement and transitions for reduced
   assert.match(ticker, /motion-reduce:animate-none/);
   assert.match(slider, /matchMedia\('\(prefers-reduced-motion: reduce\)'\)/);
   assert.match(slider, /userPaused \?\? reducedMotion/);
+  assert.match(slider, /headlines\.length < 2 \|\| paused/);
+  assert.match(slider, /Math\.min\(index, Math\.max\(0, headlines\.length - 1\)\)/);
   assert.match(slider, /motion-reduce:transition-none/);
   assert.match(slider, /motion-reduce:transform-none/);
+  const highlights = read('app/components/HighlightsSlider.tsx');
+  assert.match(highlights, /aria-label="Match highlights"/);
+  assert.match(highlights, /opens in a new tab/);
+  assert.match(highlights, /motion-safe:group-hover:-translate-y-1/);
+  assert.match(highlights, /motion-safe:group-hover:scale-110/);
 });
 
 

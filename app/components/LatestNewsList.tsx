@@ -23,7 +23,7 @@ export default function LatestNewsList({ latestNews }: { latestNews: any[] }) {
                     
                     {/* 🟢 BIGGER THUMBNAILS: Increased to w-28 h-24 (mobile) and w-36 h-28 (desktop) */}
                     <div className="w-28 h-24 md:w-36 md:h-28 bg-slate-100 rounded-xl shrink-0 overflow-hidden relative shadow-sm border border-slate-200/50">
-                        <NewsArtwork image={item.image_url} team1Logo={item.team_1_logo} team2Logo={item.team_2_logo} title={item.title} className="w-full h-full object-cover group-hover:scale-105 transition duration-700 ease-out" />
+                        <NewsArtwork image={item.image_url} team1Logo={item.team_1_logo} team2Logo={item.team_2_logo} title={item.title} className="w-full h-full object-cover motion-safe:group-hover:scale-105 motion-safe:transition motion-safe:duration-700 motion-safe:ease-out" />
                     </div>
                     
                     <div className="flex-1 pr-6 py-1">

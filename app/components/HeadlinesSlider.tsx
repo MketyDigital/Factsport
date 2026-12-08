@@ -22,7 +22,13 @@ export default function HeadlinesSlider({ headlines }: { headlines: any[] }) {
   }, []);
 
   useEffect(() => {
-    if (!headlines.length || paused) return;
+    setCurrentIndex((index) => Math.min(index, Math.max(0, headlines.length - 1)));
+  }, [headlines.length]);
+
+  const activeIndex = Math.min(currentIndex, Math.max(0, headlines.length - 1));
+
+  useEffect(() => {
+    if (headlines.length < 2 || paused) return;
 
     const id = window.setInterval(() => {
       setCurrentIndex((prev) => (prev + 1) % headlines.length);
@@ -49,11 +55,11 @@ export default function HeadlinesSlider({ headlines }: { headlines: any[] }) {
         {headlines.map((item, index) => (
           <div
             key={`headline-image-${item.id}`}
-            aria-hidden={index !== currentIndex}
-            inert={index !== currentIndex}
+            aria-hidden={index !== activeIndex}
+            inert={index !== activeIndex}
             aria-roledescription="slide"
             aria-label={`${index + 1} of ${headlines.length}`}
-            className={`absolute inset-0 w-full h-full transition-opacity duration-1000 ease-in-out motion-reduce:transition-none ${index === currentIndex ? 'opacity-100 z-10' : 'opacity-0 z-0 pointer-events-none'}`}
+            className={`absolute inset-0 w-full h-full transition-opacity duration-1000 ease-in-out motion-reduce:transition-none ${index === activeIndex ? 'opacity-100 z-10' : 'opacity-0 z-0 pointer-events-none'}`}
           >
             <Link href={`/news/${item.slug || '#'}`} className="block w-full h-full relative">
               <NewsArtwork
@@ -75,9 +81,9 @@ export default function HeadlinesSlider({ headlines }: { headlines: any[] }) {
         {headlines.map((item, index) => (
           <div
             key={`headline-text-${item.id}`}
-            aria-hidden={index !== currentIndex}
-            inert={index !== currentIndex}
-            className={`absolute left-0 right-0 px-5 md:px-8 transition-all duration-700 ease-in-out motion-reduce:transition-none motion-reduce:transform-none ${index === currentIndex ? 'opacity-100 translate-y-0 z-10' : 'opacity-0 translate-y-4 z-0 pointer-events-none'}`}
+            aria-hidden={index !== activeIndex}
+            inert={index !== activeIndex}
+            className={`absolute left-0 right-0 px-5 md:px-8 transition-all duration-700 ease-in-out motion-reduce:transition-none motion-reduce:transform-none ${index === activeIndex ? 'opacity-100 translate-y-0 z-10' : 'opacity-0 translate-y-4 z-0 pointer-events-none'}`}
           >
             <Link href={`/news/${item.slug || '#'}`} className="block w-full group">
               <span className="bg-blue-600 text-white text-[9px] md:text-[10px] font-black px-2.5 py-1 rounded uppercase tracking-widest mb-3 inline-block shadow-md">
@@ -94,14 +100,14 @@ export default function HeadlinesSlider({ headlines }: { headlines: any[] }) {
         <div className="absolute bottom-4 right-4 z-20 flex items-center gap-2">
           <button
             type="button"
-            onClick={() => setCurrentIndex((currentIndex - 1 + headlines.length) % headlines.length)}
+            onClick={() => setCurrentIndex((activeIndex - 1 + headlines.length) % headlines.length)}
             aria-label="Show previous top story"
             className="grid h-10 w-10 place-items-center rounded-full border border-white/25 bg-slate-950/80 text-lg text-white shadow-lg backdrop-blur transition hover:bg-blue-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300 motion-reduce:transition-none"
           >
             ‹
           </button>
           <span className="rounded-full border border-white/15 bg-slate-950/80 px-3 py-2 text-xs font-bold tabular-nums text-white backdrop-blur" aria-hidden="true">
-            {currentIndex + 1} / {headlines.length}
+            {activeIndex + 1} / {headlines.length}
           </span>
           <button
             type="button"
@@ -113,7 +119,7 @@ export default function HeadlinesSlider({ headlines }: { headlines: any[] }) {
           </button>
           <button
             type="button"
-            onClick={() => setCurrentIndex((currentIndex + 1) % headlines.length)}
+            onClick={() => setCurrentIndex((activeIndex + 1) % headlines.length)}
             aria-label="Show next top story"
             className="grid h-10 w-10 place-items-center rounded-full border border-white/25 bg-slate-950/80 text-lg text-white shadow-lg backdrop-blur transition hover:bg-blue-600 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-300 motion-reduce:transition-none"
           >
