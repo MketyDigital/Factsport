@@ -3,6 +3,7 @@
 import { createContext, useContext, useState, useRef, useEffect } from 'react';
 import { useSmartInterval } from '@/app/hooks/useSmartInterval';
 import { fetchLiveMatchDeduplicated, subscribeLiveMatch } from '@/app/utils/liveFetcher';
+import { isFinishedMatchStatus, isLiveMatchStatus } from '@/lib/media/match-phase';
 
 const MatchLiveContext = createContext<any>(null);
 
@@ -11,9 +12,9 @@ export function MatchLiveProvider({ matchId, espnId, source, initialData, childr
     const [finalResultChecks, setFinalResultChecks] = useState(0);
     const isFetching = useRef(false);
     
-    const currentStatus = (liveData?.status || '').toUpperCase();
-    const isFinished = ['FT', 'FINISHED', 'AET', 'PEN', 'AWARDED', 'ABD'].includes(currentStatus);
-    const isLive = ['LIVE', 'HT', 'IN_PLAY', '1H', '2H', 'ET', 'P'].includes(currentStatus);
+    const currentStatus = (liveData?.status || '').trim().toUpperCase();
+    const isFinished = isFinishedMatchStatus(currentStatus);
+    const isLive = isLiveMatchStatus(currentStatus);
     const finalResultVerified = isFinished && liveData?.final_result_provider === 'football-data' && Boolean(liveData?.final_result_verified_at);
     const finalResultCheckWindowComplete = isFinished && finalResultChecks >= 3;
     const isUnlinkedFootballData = !espnId && source === 'football-data';
