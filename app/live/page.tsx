@@ -13,19 +13,19 @@ import FactSportMediaRoom from '@/app/components/FactSportMediaRoom';
 import FanZoneChat from '@/app/components/FanZoneChat'; 
 import LiveMediaClient from '@/app/components/LiveMediaClient'; 
 import { isLiveMatchStatus } from '@/lib/media/match-phase';
+import { PUBLIC_MEDIA_COMPETITIONS } from '@/lib/media/competition-catalog';
 
 export const metadata: Metadata = {
     title: 'Live Football Scores, Video & Audio Broadcasts | FactSport',
     description: 'Follow live football matches with real-time scores, live audio commentary, and video broadcasts. Don\'t miss a minute of the action.',
 };
 
-const LIVE_TOURNAMENTS_METADATA = [
-    { name: 'World Cup', id: 'World Cup', icon: '🌍', bg: 'from-amber-600/10 to-amber-900/15 border-amber-500/20' },
-    { name: 'Euros', id: 'Euros', icon: '🇪🇺', bg: 'from-blue-600/10 to-blue-900/15 border-blue-500/20' },
-    { name: 'Champions League', id: 'Champions League', icon: '⭐', bg: 'from-slate-800/20 to-indigo-950/20 border-indigo-500/20' },
-    { name: 'Copa America', id: 'Copa America', icon: '🌎', bg: 'from-emerald-600/10 to-emerald-900/15 border-emerald-500/20' },
-    { name: 'AFCON', id: 'AFCON', icon: '🦁', bg: 'from-orange-600/10 to-orange-950/15 border-orange-500/20' },
-];
+const LIVE_TOURNAMENTS_METADATA = PUBLIC_MEDIA_COMPETITIONS.map(competition => ({
+    name: competition.name,
+    id: competition.name,
+    icon: competition.icon,
+    bg: 'from-blue-600/10 to-cyan-900/15 border-blue-500/20',
+}));
 
 export default async function LiveMediaPage() {
   const matchesBackend = process.env.FACTSPORT_MATCHES_BACKEND === 'postgres';

@@ -1,18 +1,14 @@
 import { NextResponse } from 'next/server';
 import { env } from 'cloudflare:workers';
 import { listPostgresLeagueMatches } from '@/lib/adapters/postgres-matches';
+import { PUBLIC_MEDIA_COMPETITION_NAMES } from '@/lib/media/competition-catalog';
 
 export const runtime = 'edge';
 export const revalidate = 15;
 
-const ALLOWED_LEAGUES = new Set([
-  'Premier League', 'La Liga', 'Bundesliga', 'Serie A', 'Ligue 1',
-  'Champions League', 'World Cup', 'Euros', 'Copa America', 'AFCON',
-]);
-
 export async function GET(request: Request) {
   const league = new URL(request.url).searchParams.get('league') || '';
-  if (!ALLOWED_LEAGUES.has(league)) {
+  if (!PUBLIC_MEDIA_COMPETITION_NAMES.has(league)) {
     return NextResponse.json({ error: 'Invalid league' }, {
       status: 400, headers: { 'Cache-Control': 'no-store' },
     });

@@ -9,14 +9,17 @@ import { ChevronLeft, Trophy, Calendar, CheckCircle, Search, CalendarDays, BarCh
 import LeagueMatchGroup from '@/app/components/LeagueMatchGroup';
 import LiveStandings from '@/app/components/LiveStandings';
 import { isFinishedMatchStatus, isLiveMatchStatus, isScheduledMatchStatus } from '@/lib/media/match-phase';
+import { getPublicMediaCompetition, PUBLIC_MEDIA_STANDINGS_NAMES } from '@/lib/media/competition-catalog';
 
 export async function generateMetadata({ params }: { params: Promise<{ league: string }> }, parent: ResolvingMetadata): Promise<Metadata> {
     const resolvedParams = await params;
     const leagueName = decodeURIComponent(resolvedParams.league);
-    
+    const competition = getPublicMediaCompetition(leagueName);
+    if (!competition) return { title: 'Competition Not Found | FactSport', robots: { index: false, follow: false } };
+
     return {
-        title: `${leagueName} Live Scores, Standings & Results | FactSport`,
-        description: `Follow ${leagueName} fixtures, live scores, results and standings when competition data is available.`,
+        title: `${competition.name} Fixtures & Results | FactSport`,
+        description: `Follow ${competition.name} fixtures, results and match stages when verified competition data is available.`,
     };
 }
 
@@ -55,11 +58,8 @@ export default async function TournamentDetailsPage({ params }: { params: Promis
     const resolvedParams = await params;
     const leagueName = decodeURIComponent(resolvedParams.league);
 
-    const supportedMatches = new Set([
-        'Premier League', 'La Liga', 'Bundesliga', 'Serie A', 'Ligue 1',
-        'Champions League', 'World Cup', 'Euros', 'Copa America', 'AFCON',
-    ]);
-    if (!supportedMatches.has(leagueName) || process.env.FACTSPORT_MATCHES_BACKEND !== 'postgres') notFound();
+    const competition = getPublicMediaCompetition(leagueName);
+    if (!competition || process.env.FACTSPORT_MATCHES_BACKEND !== 'postgres') notFound();
     // The adapter selects this exact public match projection; bind the inferred driver rows to the client component contract.
     let matches: Parameters<typeof LeagueMatchGroup>[0]['matches'] = [];
     let matchesDataUnavailable = false;
@@ -117,7 +117,7 @@ export default async function TournamentDetailsPage({ params }: { params: Promis
                                 <Trophy className="text-yellow-500 shrink-0" size={32} /> {leagueName}
                             </h1>
                             <p className="text-slate-400 text-xs font-semibold leading-relaxed tracking-wide max-w-xl">
-                                Browse fixtures, standings, live scores and match statistics when verified competition data is available.
+                                Browse fixtures, results and competition stages when verified match data is available.
                             </p>
                         </div>
 
@@ -167,26 +167,32 @@ export default async function TournamentDetailsPage({ params }: { params: Promis
                         <div className="flex items-center gap-2 border-b border-white/5 pb-2">
                             <BarChart2 size={16} className="text-yellow-500" />
                             <h3 className="text-xs font-black uppercase tracking-widest text-slate-300">
-                                Tournament Standings
+                                {PUBLIC_MEDIA_STANDINGS_NAMES.has(leagueName) ? 'League Standings' : 'Competition Tables'}
                             </h3>
                         </div>
 
-                        <div className="bg-[#0f1c3a]/80 backdrop-blur-md rounded-3xl shadow-2xl border border-white/5 overflow-hidden">
-                             <div className="p-4 border-b border-white/5 flex justify-between items-center bg-[#0a1428]/80">
-                                 <h3 className="text-white font-black uppercase tracking-widest text-[10px] flex items-center gap-1.5">
-                                     <Star size={12} className="text-yellow-500" /> Group Table
-                                 </h3>
-                                 <Link 
-                                     href={`/standings?league=${encodeURIComponent(leagueName)}`} 
-                                     className="text-[9px] text-blue-400 font-black uppercase tracking-wider hover:text-blue-300 bg-white/5 px-2.5 py-1 rounded-md border border-white/5 transition-colors"
-                                 >
-                                     Full Standings
-                                 </Link>
-                             </div>
-                             <div className="p-3">
-                                 <LiveStandings leagueName={leagueName} />
-                             </div>
-                        </div>
+                        {PUBLIC_MEDIA_STANDINGS_NAMES.has(leagueName) ? (
+                            <div className="bg-[#0f1c3a]/80 backdrop-blur-md rounded-3xl shadow-2xl border border-white/5 overflow-hidden">
+                                 <div className="p-4 border-b border-white/5 flex justify-between items-center bg-[#0a1428]/80">
+                                     <h3 className="text-white font-black uppercase tracking-widest text-[10px] flex items-center gap-1.5">
+                                         <Star size={12} className="text-yellow-500" /> League Table
+                                     </h3>
+                                     <Link
+                                         href={`/standings?league=${encodeURIComponent(leagueName)}`}
+                                         className="text-[9px] text-blue-400 font-black uppercase tracking-wider hover:text-blue-300 bg-white/5 px-2.5 py-1 rounded-md border border-white/5 transition-colors"
+                                     >
+                                         Full Standings
+                                     </Link>
+                                 </div>
+                                 <div className="p-3">
+                                     <LiveStandings leagueName={leagueName} />
+                                 </div>
+                            </div>
+                        ) : (
+                            <section role="status" className="rounded-3xl border border-white/10 bg-white/5 p-5 text-sm leading-6 text-slate-300">
+                                A verified standings table is not available for this competition route. Check the fixture stages and results for current competition information.
+                            </section>
+                        )}
 
                         {/* Competition data note */}
                         <div className="bg-blue-600/10 border border-blue-500/20 rounded-2xl p-4 flex gap-3">

@@ -7,6 +7,7 @@ import { ChevronLeft, BarChart2, AlertTriangle } from 'lucide-react';
 import { listCurrentCompetitionStandings } from '@/lib/adapters/postgres-homepage';
 import { serializeJsonLd } from '@/lib/seo/json-ld';
 import LeagueLeaders from '@/app/components/LeagueLeaders'; 
+import { notFound } from 'next/navigation';
 
 const LEAGUE_MAP: Record<string, string> = {
     'Premier League': 'PL',
@@ -19,8 +20,12 @@ const LEAGUE_MAP: Record<string, string> = {
 export async function generateMetadata({ searchParams }: { searchParams: Promise<any> }): Promise<Metadata> {
     const resolvedParams = await searchParams;
     const requestedLeague = typeof resolvedParams?.league === 'string' ? resolvedParams.league : '';
-    const league = Object.prototype.hasOwnProperty.call(LEAGUE_MAP, requestedLeague)
-      ? requestedLeague : 'Premier League';
+    const hasRequestedLeague = resolvedParams?.league !== undefined;
+    const isSupportedLeague = Object.prototype.hasOwnProperty.call(LEAGUE_MAP, requestedLeague);
+    if (hasRequestedLeague && !isSupportedLeague) {
+        return { title: 'Standings Unavailable | FactSport', robots: { index: false, follow: false } };
+    }
+    const league = hasRequestedLeague ? requestedLeague : 'Premier League';
     const title = `${league} Table & Standings | FactSport`;
     const description = `Check the latest ${league} table, points, and provider-sourced recent team form.`;
     // Reuse the existing branded Media Open Graph renderer, with approved
@@ -89,8 +94,10 @@ async function getStandings(leagueName: string) {
 export default async function StandingsPage({ searchParams }: { searchParams: Promise<any> }) {
     const resolvedParams = await searchParams;
     const requestedLeague = typeof resolvedParams?.league === 'string' ? resolvedParams.league : '';
-    const validLeague = Object.prototype.hasOwnProperty.call(LEAGUE_MAP, requestedLeague)
-      ? requestedLeague : 'Premier League';
+    const hasRequestedLeague = resolvedParams?.league !== undefined;
+    const isSupportedLeague = Object.prototype.hasOwnProperty.call(LEAGUE_MAP, requestedLeague);
+    if (hasRequestedLeague && !isSupportedLeague) notFound();
+    const validLeague = hasRequestedLeague ? requestedLeague : 'Premier League';
     const { error, data: standings } = await getStandings(validLeague);
 
     const hasFormData = standings.some((entry: any) => entry.form && entry.form.length > 0);

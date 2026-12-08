@@ -1,33 +1,32 @@
 import Link from 'next/link';
 import { listCurrentCompetitionStandings } from '@/lib/adapters/postgres-homepage';
 import { ChevronRight, BarChart2 } from 'lucide-react';
-
-const LEAGUE_MAP: Record<string, string> = {
-    'Premier League': 'PL',
-    'La Liga': 'PD',
-    'Bundesliga': 'BL1',
-    'Serie A': 'SA',
-    'Ligue 1': 'FL1',
-    'Champions League': 'CL'
-};
+import { getPublicMediaCompetition } from '@/lib/media/competition-catalog';
 
 export default async function MiniStandings({ leagueName = 'Premier League' }: { leagueName?: string }) {
-    const leagueCode = LEAGUE_MAP[leagueName];
-    const tableHref = `/standings?league=${encodeURIComponent(leagueName)}`;
-    const unavailable = (message: string) => (
-        <section aria-label={`${leagueName} standings snapshot`} className="bg-white rounded-xl shadow-sm border border-slate-200 p-4">
-            <h3 className="text-[10px] font-black uppercase text-slate-800 tracking-widest">{leagueName} Table</h3>
+    const competition = getPublicMediaCompetition(leagueName);
+    const leagueCode = competition?.standingsCode;
+    const tableHref = leagueCode
+        ? `/standings?league=${encodeURIComponent(leagueName)}`
+        : competition
+            ? `/tournaments/${encodeURIComponent(competition.name)}`
+            : '/tournaments';
+    const unavailable = (message: string, actionLabel = 'View full standings') => (
+        <section aria-label={`${leagueName} ${leagueCode ? 'standings snapshot' : 'coverage'}`} className="bg-white rounded-xl shadow-sm border border-slate-200 p-4">
+            <h3 className="text-[10px] font-black uppercase text-slate-800 tracking-widest">{leagueName} {leagueCode ? 'Table' : 'Coverage'}</h3>
             <p className="mt-2 text-xs text-slate-600">{message}</p>
             <Link href={tableHref} className="mt-3 inline-flex min-h-10 items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-3 text-[9px] font-black uppercase tracking-widest text-blue-700 hover:bg-blue-50 motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 focus-visible:ring-offset-2">
-                View full standings <ChevronRight size={12} aria-hidden="true" />
+                {actionLabel} <ChevronRight size={12} aria-hidden="true" />
             </Link>
         </section>
     );
     if (!leagueCode) {
-        return unavailable('No standings table is configured for this competition.');
-    }
-    if (leagueName === 'Champions League') {
-        return unavailable('This competition uses group and knockout tables. Open the full standings to choose a group or stage.');
+        return unavailable(
+            competition?.knockoutBracket
+                ? 'This competition uses groups and knockout stages. View its fixtures and results for available competition information.'
+                : 'No standings table is configured for this competition.',
+            competition ? 'View competition' : 'Browse competitions',
+        );
     }
 
     let dbStandings: any[] = [];

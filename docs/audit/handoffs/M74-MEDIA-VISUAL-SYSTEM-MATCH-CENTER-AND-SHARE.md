@@ -192,6 +192,22 @@ Selected commits in implementation order:
 - Added seven focused source regression checks. Local validation: `git diff --check`, `npm run test:engine` (420/420), `npm run typecheck`, and `npm run build:vinext` passed. The build keeps existing Vinext import-optimization, sourcemap, middleware and route-classification warnings. Exact-head isolated verification `48023365722` and native build `48023365440` passed. No migration, staging deployment or data operation is included.
 - M169 hardens rendering but does not establish player-stream availability, provider freshness, M74 browser acceptance or M119 cutover readiness.
 
+## 27. 2026-12-08 — M170 runtime Worker and D1 boundary audit
+
+- Scanned active `app/`, `lib/`, `workers/` source and the root Wrangler JSONC/TOML configs for direct calls to the archived `live-api.factsport.com`, `chat-api.factsport.com`, and `fse.mkpoikankes.workers.dev` endpoints, plus D1 runtime bindings/client APIs.
+- The active source/config tree contains no matches. The active fast-live path remains same-origin V2 WebSocket/Durable Object plus the canonical PostgreSQL snapshot; public chat and MOTM use same-origin PostgreSQL routes.
+- Added two repository-wide regression tests so a future runtime or Worker-config change cannot silently reintroduce those legacy endpoints or D1.
+- This is a source-tree audit only. It does not inspect previous Git objects, live Cloudflare account scripts, deployed routes, bindings or D1 databases.
+- Local validation: `git diff --check`, `npm run test:engine` (422/422), typecheck and Vinext build passed. Exact-head CI is pending. No staging deployment or Cloudflare account operation is included.
+
+## 28. 2026-12-08 — M171 competition coverage and standings routes
+
+- Replaced the tournament hub's separate ten-entry list with a shared catalog containing all 26 competitions accepted by the ESPN reconciliation source. The directory, detail routes, matches API and live directory now use the same supported names; match groups use the catalog's knockout-format classification.
+- The directory badge now appears only when a competition has both provider-backed table data and a supported standings route. The five supported league tables remain Premier League, La Liga, Bundesliga, Serie A and Ligue 1. Cups and international competitions show fixtures/results without a dead or misleading table link.
+- The homepage mini-standings uses the shared catalog and links unsupported tables to their competition pages. Unknown competitions link to the directory. `/standings?league=<unsupported>` now returns 404 and noindex metadata; `/standings` still opens the default Premier League table.
+- Added regression coverage for exact catalog parity with ESPN reconciliation, shared route usage, the five standings routes, unsupported mini-table navigation and unknown standings rejection. Exact-head CI and the consolidated browser/staging review remain pending.
+- No staging deployment, database migration, scheduler change or Cloudflare account operation is included.
+
 ## 10. 2026-11-23 — match-center visual continuation
 
 - Owner reports the Entra callback issue is addressed; this is not by itself evidence of the full editor draft/review/publish/unpublish/logout journey.

@@ -4,6 +4,7 @@ import React, { useState, useEffect } from 'react';
 import { Trophy, Calendar, MapPin, Play, Tv, ChevronRight, Activity, Award, Star, Compass } from 'lucide-react';
 import Link from 'next/link';
 import { isFinishedMatchStatus, isHalfTimeMatchStatus, isLiveMatchStatus, isPausedMatchStatus, isScheduledMatchStatus } from '@/lib/media/match-phase';
+import { hasPublicMediaKnockoutBracket } from '@/lib/media/competition-catalog';
 
 interface Match {
     id?: string;
@@ -38,7 +39,7 @@ const STAGE_DISPLAY_MAP: Record<string, string> = {
 
 export default function LeagueMatchGroup({ leagueName, matches }: LeagueMatchGroupProps) {
     const cleanLeagueName = leagueName.replace(' Matches', '');
-    const isCup = ['World Cup', 'Euros', 'Champions League', 'Copa America', 'AFCON'].includes(cleanLeagueName);
+    const isCup = hasPublicMediaKnockoutBracket(cleanLeagueName);
     
     const normalizeStage = (stage: string) => {
         if (!stage) return '';

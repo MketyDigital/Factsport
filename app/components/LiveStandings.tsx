@@ -4,11 +4,7 @@ import { Trophy, ChevronUp, ChevronDown, Minus, Calendar, MapPin, Activity } fro
 import Link from 'next/link';
 import { subscribeLiveMatch } from '@/app/utils/liveFetcher';
 import { isFinishedMatchStatus, isLiveMatchStatus, isScheduledMatchStatus } from '@/lib/media/match-phase';
-
-const LEAGUE_MAP: Record<string, string> = {
-    'Premier League': 'PL', 'La Liga': 'PD', 'Bundesliga': 'BL1',
-    'Serie A': 'SA', 'Ligue 1': 'FL1'
-};
+import { getPublicMediaCompetition, hasPublicMediaKnockoutBracket } from '@/lib/media/competition-catalog';
 
 const STAGE_DISPLAY: Record<string, string> = {
     'ROUND_OF_32': 'Round of 32',
@@ -144,7 +140,7 @@ export default function LiveStandings({ leagueName, homeTeam, awayTeam, homeScor
             if (initial) setIsLoading(true);
 
             const cleanLeague = leagueName.replace(' Matches', '');
-            const leagueCode = LEAGUE_MAP[cleanLeague];
+            const leagueCode = getPublicMediaCompetition(cleanLeague)?.standingsCode;
 
             try {
                 const requests: Promise<Response>[] = [
@@ -194,7 +190,7 @@ export default function LiveStandings({ leagueName, homeTeam, awayTeam, homeScor
     }
 
     const cleanLeagueName = leagueName.replace(' Matches', '');
-    const isCup = ['World Cup', 'Euros', 'Champions League', 'Copa America', 'AFCON'].includes(cleanLeagueName);
+    const isCup = hasPublicMediaKnockoutBracket(cleanLeagueName);
     
     // Determine if knockout stage is active
     const knockoutMatches = matches.filter(m => stageOrder.includes(normalizeStage(m.stage)));

@@ -5,24 +5,12 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { ArrowRight, CalendarDays, Trophy } from 'lucide-react';
 import { listCurrentCompetitionDirectory } from '@/lib/adapters/postgres-homepage';
+import { PUBLIC_MEDIA_COMPETITIONS } from '@/lib/media/competition-catalog';
 
 export const metadata: Metadata = {
   title: 'Football Tournaments & Competitions | FactSport',
   description: 'Explore football leagues and international tournaments, with fixtures, results, live standings and competition coverage.',
 };
-
-const COMPETITIONS = [
-  { code: 'PL', name: 'Premier League', region: 'England', description: 'English top-flight football' },
-  { code: 'PD', name: 'La Liga', region: 'Spain', description: 'Spanish top-flight football' },
-  { code: 'BL1', name: 'Bundesliga', region: 'Germany', description: 'German top-flight football' },
-  { code: 'SA', name: 'Serie A', region: 'Italy', description: 'Italian top-flight football' },
-  { code: 'FL1', name: 'Ligue 1', region: 'France', description: 'French top-flight football' },
-  { code: 'CL', name: 'Champions League', region: 'Europe', description: 'Europe’s premier club competition' },
-  { code: 'WC', name: 'World Cup', region: 'International', description: 'International football’s global tournament' },
-  { code: 'EC', name: 'Euros', region: 'Europe', description: 'European national-team championship' },
-  { code: 'CLI', name: 'Copa America', region: 'South America', description: 'South American national-team championship' },
-  { code: 'AFCON', name: 'AFCON', region: 'Africa', description: 'Africa Cup of Nations' },
-];
 
 export default async function TournamentsPage() {
   let currentByCode = new Map<string, any>();
@@ -45,7 +33,7 @@ export default async function TournamentsPage() {
           </div>
           <h1 className="text-3xl md:text-5xl font-black tracking-tight">Football tournaments</h1>
           <p className="text-slate-300 text-sm md:text-base max-w-2xl mt-4 leading-relaxed">
-            Follow league campaigns and international competitions. Open a competition for fixtures, results, standings, match stages and player statistics.
+            Explore all configured league, cup and international competition pages. Fixture, result and validated table data appears when its source feed is available.
           </p>
         </div>
       </section>
@@ -67,22 +55,22 @@ export default async function TournamentsPage() {
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {COMPETITIONS.map((competition) => {
-            const current = currentByCode.get(competition.code);
+          {PUBLIC_MEDIA_COMPETITIONS.map((competition) => {
+            const current = competition.standingsCode ? currentByCode.get(competition.standingsCode) : null;
             return (
               <Link
-                key={competition.code}
+                key={competition.name}
                 href={`/tournaments/${encodeURIComponent(competition.name)}`}
-                aria-label={`${competition.name}: ${competition.description}. Explore fixtures, results and standings.`}
+                aria-label={`${competition.name}: ${competition.description}. Explore fixtures and results.`}
                 className="group rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition-[transform,box-shadow,border-color] duration-200 hover:border-blue-300 hover:shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 focus-visible:ring-offset-2 motion-safe:hover:-translate-y-0.5 motion-reduce:transition-none"
               >
                 <div className="flex items-start justify-between gap-4">
                   <div className="w-11 h-11 rounded-xl bg-[#0a1428] text-white flex items-center justify-center shrink-0">
-                    <Trophy size={19} className="text-yellow-400" aria-hidden="true" />
+                    <span aria-hidden="true" className="text-2xl">{competition.icon}</span>
                   </div>
                   {current && (
                     <span className="rounded-full border border-emerald-100 bg-emerald-50 px-2.5 py-1 text-[9px] font-black uppercase tracking-wider text-emerald-700">
-                      Current data
+                      Table available
                     </span>
                   )}
                 </div>

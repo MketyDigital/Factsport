@@ -67,7 +67,9 @@ test('homepage standings snapshots do not imply movement rules and retain access
   assert.match(standings, /<th scope="row"/);
   assert.match(standings, /scope="col"/);
   assert.match(standings, /Number\.isSafeInteger\(number\)/);
-  assert.match(standings, /This competition uses group and knockout tables/);
+  assert.match(standings, /This competition uses groups and knockout stages/);
+  assert.match(standings, /getPublicMediaCompetition\(leagueName\)/);
+  assert.match(standings, /View competition/);
   assert.match(standings, /No standings table is configured for this competition\./);
   assert.match(standings, /Standings are not available right now\./);
   assert.match(standings, /View full standings/);
