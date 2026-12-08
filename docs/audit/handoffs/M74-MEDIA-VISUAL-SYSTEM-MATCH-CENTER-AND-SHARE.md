@@ -180,7 +180,7 @@ Selected commits in implementation order:
 - Kept independent content reads isolated where possible: live match coverage can fail while studio settings still render, studio settings can fail while the live list still renders, and optional article recommendations do not break the article.
 - Preserved valid empty states and article not-found behavior. A missing article remains a 404; a reader outage is reported as temporary unavailability.
 - Added eight source regression checks, including confirmation that standings already distinguishes unavailable data from a genuine empty table.
-- Local validation: `git diff --check`, `npm run test:engine` (413/413), `npm run typecheck`, and `npm run build:vinext` passed. The build retains existing Vinext optimization, sourcemap, middleware and route-classification warnings. Exact-head CI is pending. No migration, staging deployment or data operation is included.
+- Local validation: `git diff --check`, `npm run test:engine` (413/413), `npm run typecheck`, and `npm run build:vinext` passed. The build retains existing Vinext optimization, sourcemap, middleware and route-classification warnings. Exact-head isolated verification `48006676043` and native build `48006676020` passed. No migration, staging deployment or data operation is included.
 - M168 improves route resilience but does not close M74 acceptance or the M119 cutover gates.
 
 ## 10. 2026-11-23 — match-center visual continuation

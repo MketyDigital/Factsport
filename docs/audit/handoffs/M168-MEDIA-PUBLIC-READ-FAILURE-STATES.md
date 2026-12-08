@@ -19,7 +19,7 @@
 - `npm run test:engine`: 413 passed, 0 failed.
 - `npm run typecheck`: passed.
 - `npm run build:vinext`: passed. Existing import optimization, sourcemap, middleware deprecation and route-classification warnings remain.
-- Exact-head CI: pending.
+- Exact-head isolated verification `48006676043` and native build `48006676020` passed on source commit `e2eb5d6f2c7404853b9995a991a657b177d933b4`.
 
 ## Release boundary
 
