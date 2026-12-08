@@ -84,10 +84,52 @@ export async function GET() {
           count(*) FILTER (WHERE source_updated_at >= now() - interval '6 hours')::integer AS source_updated_within_6h,
           count(*) FILTER (WHERE source_updated_at IS NULL)::integer AS source_update_missing,
           count(*) FILTER (WHERE source_updated_at < now() - interval '24 hours')::integer AS source_update_older_24h,
+          false AS source_updated_at_is_provider_poll_receipt,
+          'last match-row source/content write; not a provider polling receipt'::text AS source_updated_at_semantics,
           count(*) FILTER (
             WHERE upper(status) IN ('PRE_MATCH', 'SCHEDULED', 'PRE', 'NS', 'UPCOMING', 'TBD', 'TIMED', 'DELAYED')
               AND match_date < now() - interval '6 hours'
           )::integer AS overdue_scheduled_matches,
+          (
+            SELECT coalesce(json_agg(json_build_object('age_bucket', age_bucket, 'matches', matches) ORDER BY sort_order), '[]'::json)
+            FROM (
+              SELECT 1 AS sort_order, '6h_to_48h'::text AS age_bucket,
+                count(*) FILTER (WHERE match_date >= now() - interval '48 hours' AND match_date < now() - interval '6 hours')::integer AS matches
+              FROM public.matches
+              WHERE upper(status) IN ('PRE_MATCH', 'SCHEDULED', 'PRE', 'NS', 'UPCOMING', 'TBD', 'TIMED', 'DELAYED')
+              UNION ALL
+              SELECT 2, '48h_to_7d',
+                count(*) FILTER (WHERE match_date >= now() - interval '7 days' AND match_date < now() - interval '48 hours')::integer
+              FROM public.matches
+              WHERE upper(status) IN ('PRE_MATCH', 'SCHEDULED', 'PRE', 'NS', 'UPCOMING', 'TBD', 'TIMED', 'DELAYED')
+              UNION ALL
+              SELECT 3, 'over_7d',
+                count(*) FILTER (WHERE match_date < now() - interval '7 days')::integer
+              FROM public.matches
+              WHERE upper(status) IN ('PRE_MATCH', 'SCHEDULED', 'PRE', 'NS', 'UPCOMING', 'TBD', 'TIMED', 'DELAYED')
+            ) AS age_buckets
+          ) AS overdue_scheduled_age_buckets,
+          (
+            SELECT coalesce(json_agg(json_build_object(
+              'competition', competition,
+              '6h_to_48h', six_hours_to_48_hours,
+              '48h_to_7d', forty_eight_hours_to_7_days,
+              'over_7d', over_7_days,
+              'total', total
+            ) ORDER BY total DESC, competition), '[]'::json)
+            FROM (
+              SELECT
+                coalesce(nullif(btrim(league), ''), '(blank)') AS competition,
+                count(*) FILTER (WHERE match_date >= now() - interval '48 hours' AND match_date < now() - interval '6 hours')::integer AS six_hours_to_48_hours,
+                count(*) FILTER (WHERE match_date >= now() - interval '7 days' AND match_date < now() - interval '48 hours')::integer AS forty_eight_hours_to_7_days,
+                count(*) FILTER (WHERE match_date < now() - interval '7 days')::integer AS over_7_days,
+                count(*)::integer AS total
+              FROM public.matches
+              WHERE upper(status) IN ('PRE_MATCH', 'SCHEDULED', 'PRE', 'NS', 'UPCOMING', 'TBD', 'TIMED', 'DELAYED')
+                AND match_date < now() - interval '6 hours'
+              GROUP BY 1
+            ) AS overdue_by_competition
+          ) AS overdue_scheduled_by_competition,
           min(match_date) AS earliest_match_date,
           max(match_date) AS latest_match_date,
           max(source_updated_at) AS latest_source_updated_at,

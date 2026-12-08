@@ -115,7 +115,14 @@ test('staging preflight inventories competition grants and freshness without ret
   assert.match(preflight, /phase = 'sports_data_coverage_inventory'/);
   assert.match(preflight, /count\(DISTINCT nullif\(btrim\(league\), ''\)\)::integer AS competitions_total/);
   assert.match(preflight, /source_updated_within_6h/);
+  assert.match(preflight, /source_updated_at_is_provider_poll_receipt/);
+  assert.match(preflight, /source_updated_at_semantics/);
   assert.match(preflight, /overdue_scheduled_matches/);
+  assert.match(preflight, /overdue_scheduled_age_buckets/);
+  assert.match(preflight, /overdue_scheduled_by_competition/);
+  assert.match(preflight, /'6h_to_48h'/);
+  assert.match(preflight, /'48h_to_7d'/);
+  assert.match(preflight, /'over_7d'/);
   assert.match(preflight, /latest_source_age_seconds/);
   assert.match(preflight, /sportsDataProbe,/);
   assert.match(preflight, /competitionReadModel/);
