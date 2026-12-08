@@ -11,6 +11,80 @@ import { PlayCircle, Calendar, ArrowLeft, Tv, ShieldCheck, Trophy, ArrowRight, C
 
 const ITEMS_PER_PAGE = 12;
 
+type PublicHighlight = {
+  id: string;
+  highlight_id?: string | null;
+  canonical_url?: string | null;
+  thumbnail_url?: string | null;
+  title?: string | null;
+  home_team?: string | null;
+  away_team?: string | null;
+  home_logo?: string | null;
+  away_logo?: string | null;
+  league?: string | null;
+  home_score?: number | null;
+  away_score?: number | null;
+  match_date?: string | null;
+};
+
+function PublicHighlightCard({ item }: { item: PublicHighlight }) {
+  const homeTeam = item.home_team?.trim() || 'Home';
+  const awayTeam = item.away_team?.trim() || 'Away';
+  const title = item.title?.trim() || `${homeTeam} vs ${awayTeam}`;
+  const hasScore = Number.isSafeInteger(item.home_score) && item.home_score! >= 0 &&
+    Number.isSafeInteger(item.away_score) && item.away_score! >= 0;
+  const matchDate = item.match_date ? new Date(item.match_date) : null;
+  const dateLabel = matchDate && Number.isFinite(matchDate.getTime())
+    ? matchDate.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
+    : 'Date unavailable';
+  const opensNewTab = Boolean(item.canonical_url);
+  const href = item.canonical_url || `/match/${encodeURIComponent(item.id)}`;
+
+  return (
+    <Link
+      href={href}
+      target={opensNewTab ? '_blank' : undefined}
+      rel={opensNewTab ? 'noopener noreferrer' : undefined}
+      aria-label={`${opensNewTab ? 'Play highlight' : 'Open match center'}: ${title}${opensNewTab ? ' (opens in a new tab)' : ''}`}
+      className="group flex flex-col overflow-hidden rounded-2xl border border-slate-800 bg-slate-900 shadow-xl fs-editorial-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0a1428]"
+    >
+      <div className="relative aspect-video overflow-hidden border-b border-slate-800 bg-black">
+        {item.thumbnail_url && <img src={item.thumbnail_url} alt="" loading="lazy" decoding="async" className="fs-editorial-artwork absolute inset-0 h-full w-full object-cover" />}
+        <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-tr from-slate-900/90 via-slate-900/50 to-slate-800/30" />
+        <div aria-hidden="true" className="absolute inset-0 flex items-center justify-center gap-6 opacity-90 transition-opacity duration-500 group-hover:opacity-50 motion-reduce:transition-none">
+          <div className="flex h-12 w-12 items-center justify-center md:h-16 md:w-16">
+            {item.home_logo ? <img src={item.home_logo} alt="" loading="lazy" decoding="async" className="h-full w-full object-contain drop-shadow-2xl" /> : <span className="text-xs font-bold text-white">{homeTeam.slice(0, 3)}</span>}
+          </div>
+          <span className="text-xl font-black italic text-slate-300 drop-shadow-lg">VS</span>
+          <div className="flex h-12 w-12 items-center justify-center md:h-16 md:w-16">
+            {item.away_logo ? <img src={item.away_logo} alt="" loading="lazy" decoding="async" className="h-full w-full object-contain drop-shadow-2xl" /> : <span className="text-xs font-bold text-white">{awayTeam.slice(0, 3)}</span>}
+          </div>
+        </div>
+        <div aria-hidden="true" className="pointer-events-none absolute inset-0 flex items-center justify-center">
+          <div className="flex h-14 w-14 scale-90 items-center justify-center rounded-full bg-red-600/90 shadow-[0_0_25px_rgba(220,38,38,0.7)] backdrop-blur-sm transition-transform duration-300 group-hover:scale-110 motion-reduce:transform-none motion-reduce:transition-none">
+            <PlayCircle className="ml-1 text-white" size={28} />
+          </div>
+        </div>
+        <div className="absolute left-3 top-3">
+          <span className="rounded-md border border-white/10 bg-black/60 px-2 py-1 text-[9px] font-black uppercase tracking-widest text-white shadow-lg backdrop-blur-md">{item.league || 'Football'}</span>
+        </div>
+        {hasScore && (
+          <div className="absolute right-3 top-3">
+            <span aria-label={`Score ${item.home_score} to ${item.away_score}`} className="rounded-md border border-white/10 bg-slate-900/80 px-2 py-1 text-[10px] font-black tracking-widest text-white shadow-lg backdrop-blur-md">{item.home_score} - {item.away_score}</span>
+          </div>
+        )}
+      </div>
+      <div className="flex flex-1 flex-col justify-between gap-4 bg-slate-900 p-4 md:p-5">
+        <h2 className="line-clamp-2 text-sm font-black leading-snug text-white transition-colors group-hover:text-blue-400 md:text-base">{title}</h2>
+        <div className="mt-auto flex items-center justify-between border-t border-slate-800 pt-3">
+          <div className="flex items-center gap-1.5 text-slate-400"><Calendar size={12} aria-hidden="true" /><span className="text-[10px] font-bold uppercase tracking-widest">{dateLabel}</span></div>
+          <span className="flex items-center gap-1 text-[10px] font-black uppercase tracking-widest text-slate-300 transition-colors group-hover:text-red-400">Play <PlayCircle size={10} aria-hidden="true" /></span>
+        </div>
+      </div>
+    </Link>
+  );
+}
+
 export const metadata: Metadata = {
   title: 'Football Highlights & Goal Replays | FactSport',
   description: 'Watch the latest football highlights, goal replays, and match recaps from the top leagues worldwide.',
@@ -79,10 +153,6 @@ export default async function HighlightsPage({ searchParams }: { searchParams: {
     totalPages = result.count ? Math.ceil(result.count / ITEMS_PER_PAGE) : 1;
   }
 
-  const midIndex = Math.floor(safeHighlights.length / 2);
-  const firstHalf = safeHighlights.slice(0, midIndex);
-  const secondHalf = safeHighlights.slice(midIndex);
-
   const jsonLd = {
       '@context': 'https://schema.org',
       '@type': 'CollectionPage',
@@ -134,86 +204,7 @@ export default async function HighlightsPage({ searchParams }: { searchParams: {
         {safeHighlights.length > 0 ? (
             <>
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 md:gap-6">
-                    {firstHalf.map((item) => (
-                        <Link href={item.canonical_url || `/match/${item.id}`} target={item.canonical_url ? "_blank" : undefined} rel={item.canonical_url ? "noopener noreferrer" : undefined} key={item.highlight_id || item.id} className="group flex flex-col bg-slate-900 rounded-2xl shadow-xl border border-slate-800 overflow-hidden fs-editorial-card focus-visible:outline-none">
-                            <div className="relative aspect-video bg-black overflow-hidden border-b border-slate-800">
-                                {item.thumbnail_url && <img src={item.thumbnail_url} alt={item.title || `${item.home_team} vs ${item.away_team}`} loading="lazy" className="fs-editorial-artwork absolute inset-0 w-full h-full object-cover" />}
-                                <div className="absolute inset-0 bg-gradient-to-tr from-slate-900/90 via-slate-900/50 to-slate-800/30"></div>
-                                <div className="absolute inset-0 flex items-center justify-center gap-6 opacity-90 group-hover:opacity-50 transition-opacity duration-500 motion-reduce:transition-none">
-                                    <div className="w-12 h-12 md:w-16 md:h-16 flex items-center justify-center">
-                                        {item.home_logo ? <img src={item.home_logo} alt={item.home_team} className="w-full h-full object-contain drop-shadow-2xl"/> : <span className="text-white text-xs font-bold">{item.home_team.substring(0,3)}</span>}
-                                    </div>
-                                    <span className="text-slate-600 font-black italic text-xl drop-shadow-lg">VS</span>
-                                    <div className="w-12 h-12 md:w-16 md:h-16 flex items-center justify-center">
-                                        {item.away_logo ? <img src={item.away_logo} alt={item.away_team} className="w-full h-full object-contain drop-shadow-2xl"/> : <span className="text-white text-xs font-bold">{item.away_team.substring(0,3)}</span>}
-                                    </div>
-                                </div>
-                                <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-                                    <div className="bg-red-600/90 w-14 h-14 rounded-full flex items-center justify-center shadow-[0_0_25px_rgba(220,38,38,0.7)] transform scale-90 group-hover:scale-110 transition-all duration-300 backdrop-blur-sm motion-reduce:transform-none motion-reduce:transition-none">
-                                        <PlayCircle className="text-white ml-1" size={28} />
-                                    </div>
-                                </div>
-                                <div className="absolute top-3 left-3">
-                                    <span className="bg-black/60 backdrop-blur-md text-white text-[9px] font-black px-2 py-1 rounded-md uppercase tracking-widest border border-white/10 shadow-lg">{item.league}</span>
-                                </div>
-                                {(item.home_score !== null && item.away_score !== null) && (
-                                    <div className="absolute top-3 right-3">
-                                        <span className="bg-slate-900/80 backdrop-blur-md text-white text-[10px] font-black px-2 py-1 rounded-md border border-white/10 shadow-lg tracking-widest">{item.home_score} - {item.away_score}</span>
-                                    </div>
-                                )}
-                            </div>
-                            <div className="p-4 md:p-5 flex flex-col flex-1 justify-between gap-4 bg-slate-900">
-                                <h2 className="text-sm md:text-base font-black text-white leading-snug group-hover:text-blue-400 transition-colors line-clamp-2">{item.title || `${item.home_team} vs ${item.away_team}`}</h2>
-                                <div className="flex items-center justify-between border-t border-slate-800 pt-3 mt-auto">
-                                    <div className="flex items-center gap-1.5 text-slate-400"><Calendar size={12} /><span className="text-[10px] font-bold uppercase tracking-widest">{new Date(item.match_date).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}</span></div>
-                                    <span className="text-[10px] font-black text-slate-300 group-hover:text-red-400 flex items-center gap-1 transition-colors uppercase tracking-widest">Play <PlayCircle size={10}/></span>
-                                </div>
-                            </div>
-                        </Link>
-                    ))}
-                    
-                    {safeHighlights.length > 0 && (
-                        <div className="col-span-1 sm:col-span-2 lg:col-span-3 xl:col-span-4 py-4">
-                        </div>
-                    )}
-
-                    {secondHalf.map((item) => (
-                        <Link href={item.canonical_url || `/match/${item.id}`} target={item.canonical_url ? "_blank" : undefined} rel={item.canonical_url ? "noopener noreferrer" : undefined} key={item.highlight_id || item.id} className="group flex flex-col bg-slate-900 rounded-2xl shadow-xl border border-slate-800 overflow-hidden fs-editorial-card focus-visible:outline-none">
-                             <div className="relative aspect-video bg-black overflow-hidden border-b border-slate-800">
-                                {item.thumbnail_url && <img src={item.thumbnail_url} alt={item.title || `${item.home_team} vs ${item.away_team}`} loading="lazy" className="absolute inset-0 w-full h-full object-cover" />}
-                                <div className="absolute inset-0 bg-gradient-to-tr from-slate-900/90 via-slate-900/50 to-slate-800/30 group-hover:scale-110 transition-transform duration-700 ease-out"></div>
-                                <div className="absolute inset-0 flex items-center justify-center gap-6 opacity-90 group-hover:opacity-50 transition-opacity duration-500">
-                                    <div className="w-12 h-12 md:w-16 md:h-16 flex items-center justify-center">
-                                        {item.home_logo ? <img src={item.home_logo} alt={item.home_team} className="w-full h-full object-contain drop-shadow-2xl"/> : <span className="text-white text-xs font-bold">{item.home_team.substring(0,3)}</span>}
-                                    </div>
-                                    <span className="text-slate-600 font-black italic text-xl drop-shadow-lg">VS</span>
-                                    <div className="w-12 h-12 md:w-16 md:h-16 flex items-center justify-center">
-                                        {item.away_logo ? <img src={item.away_logo} alt={item.away_team} className="w-full h-full object-contain drop-shadow-2xl"/> : <span className="text-white text-xs font-bold">{item.away_team.substring(0,3)}</span>}
-                                    </div>
-                                </div>
-                                <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-                                    <div className="bg-red-600/90 w-14 h-14 rounded-full flex items-center justify-center shadow-[0_0_25px_rgba(220,38,38,0.7)] transform scale-90 group-hover:scale-110 transition-all duration-300 backdrop-blur-sm">
-                                        <PlayCircle className="text-white ml-1" size={28} />
-                                    </div>
-                                </div>
-                                <div className="absolute top-3 left-3">
-                                    <span className="bg-black/60 backdrop-blur-md text-white text-[9px] font-black px-2 py-1 rounded-md uppercase tracking-widest border border-white/10 shadow-lg">{item.league}</span>
-                                </div>
-                                {(item.home_score !== null && item.away_score !== null) && (
-                                    <div className="absolute top-3 right-3">
-                                        <span className="bg-slate-900/80 backdrop-blur-md text-white text-[10px] font-black px-2 py-1 rounded-md border border-white/10 shadow-lg tracking-widest">{item.home_score} - {item.away_score}</span>
-                                    </div>
-                                )}
-                            </div>
-                            <div className="p-4 md:p-5 flex flex-col flex-1 justify-between gap-4 bg-slate-900">
-                                <h2 className="text-sm md:text-base font-black text-white leading-snug group-hover:text-blue-400 transition-colors line-clamp-2">{item.title || `${item.home_team} vs ${item.away_team}`}</h2>
-                                <div className="flex items-center justify-between border-t border-slate-800 pt-3 mt-auto">
-                                    <div className="flex items-center gap-1.5 text-slate-400"><Calendar size={12} /><span className="text-[10px] font-bold uppercase tracking-widest">{new Date(item.match_date).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}</span></div>
-                                    <span className="text-[10px] font-black text-slate-300 group-hover:text-red-400 flex items-center gap-1 transition-colors uppercase tracking-widest">Play <PlayCircle size={10}/></span>
-                                </div>
-                            </div>
-                        </Link>
-                    ))}
+                    {safeHighlights.map((item: PublicHighlight) => <PublicHighlightCard key={item.highlight_id || item.id} item={item} />)}
                 </div>
 
                 {totalPages > 1 && (

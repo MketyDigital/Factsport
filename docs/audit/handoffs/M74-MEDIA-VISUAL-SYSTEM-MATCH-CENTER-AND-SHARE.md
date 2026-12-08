@@ -52,7 +52,7 @@ Selected commits in implementation order:
 ## 4. Not implemented / nonclaims
 
 **NOT** claiming the full visual redesign of the entire site is complete:
-- M154 adds a newsroom search entry point to the existing V2 published-story search and gives all article cards one accessible visual system with excerpts. The newsroom still needs responsive/browser acceptance; highlights, match-header scoreboard, team form/H2H, league hubs and deeper standings cards remain in the wider visual review.
+- M154 adds a newsroom search entry point to the existing V2 published-story search and gives all article cards one accessible visual system with excerpts. M155 applies one accessible card layout to the Highlights grid and keeps incomplete scores unknown. The newsroom and Highlights still need responsive/browser and rights acceptance; match-header scoreboard, team form/H2H, league hubs and deeper standings cards remain in the wider visual review.
 - Tactical pitch improvements, shot location and momentum require provider-sourced positions/events; no fictitious shot maps or invented metrics.
 - Match tabs (overview, chat/MOTM, H2H, live table and video) need coordinated mobile/desktop UI review. The later M84 owner-approved boundary removes Prediction entry and probability UI from the public Media match page; Prediction remains separate under P9B. Do not restore a Prediction tab to Media without a new owner decision.
 - The article social card is now source-implemented and authorized-staging-smoke-verified (2026-11-20). FT, lineups and verified MOTM templates remain, as do production OG crawler, rights and expiry validation. The article card uses bounded editorial text and does not fetch remote images. The generic OG renderer is not an authorization mechanism for external image URLs; inspect and harden remote image-fetch policy before using rights-sensitive artwork.
@@ -75,6 +75,12 @@ Selected commits in implementation order:
 - Added a labeled search form on `/news` that routes to the existing server-side published editorial search. The search remains limited to the V2 public editorial projection and honors its backend readiness gate.
 - Unified the remaining article cards under the same responsive editorial card treatment, visible keyboard focus ring and excerpt layout; removed the split first-half/second-half markup.
 - Added regression coverage for the search entry and shared card structure. This closes the source-level newsroom search/card consistency slice only; mobile/desktop screenshots, keyboard review and actual published-data acceptance remain open.
+
+## 12. 2026-12-08 — M155 Highlights card consistency
+
+- Replaced the duplicated first-half/second-half highlight markup with one responsive card component and removed the empty grid row between them.
+- Added a visible keyboard focus ring, an accessible new-tab name for approved external highlight links, decorative logo treatment, and safe date display.
+- Scores render only when both values are complete nonnegative safe integers; missing/undefined values remain undisclosed. Rights provenance, actual published-data behavior and browser visual acceptance remain open.
 
 ## 10. 2026-11-23 — match-center visual continuation
 

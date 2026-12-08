@@ -244,6 +244,18 @@ test('newsroom exposes published coverage search and one accessible card system'
   assert.match(page, /item\.body\.slice\(0, 150\)/);
 });
 
+test('highlights use one accessible card and never display incomplete scores', () => {
+  const page = read('app/highlights/page.tsx');
+  assert.match(page, /function PublicHighlightCard/);
+  assert.match(page, /safeHighlights\.map\(\(item: PublicHighlight\) => <PublicHighlightCard/);
+  assert.doesNotMatch(page, /firstHalf|secondHalf/);
+  assert.match(page, /focus-visible:ring-2 focus-visible:ring-red-400/);
+  assert.match(page, /Number\.isSafeInteger\(item\.home_score\)[\s\S]*?Number\.isSafeInteger\(item\.away_score\)/);
+  assert.match(page, /Date unavailable/);
+  assert.match(page, /opens in a new tab/);
+  assert.doesNotMatch(page, /safeHighlights\.length > 0 &&\s*\(\s*<div className="col-span/);
+});
+
 
 test('editorial article metadata uses the branded text-only Factsport share renderer', () => {
   const page = read('app/news/[slug]/page.tsx');
