@@ -5,6 +5,7 @@ import { createClient as createPublicClient } from '@supabase/supabase-js';
 import { Metadata, ResolvingMetadata } from 'next';
 import { notFound } from 'next/navigation';
 import EmbedPlayerClient from '@/app/components/EmbedPlayerClient';
+import MatchTemporarilyUnavailable from '@/app/components/MatchTemporarilyUnavailable';
 import { getPostgresMatchById, getPostgresMatchPlaybackById } from '@/lib/adapters/postgres-matches';
 import { getPublicHomepageSettings } from '@/lib/adapters/postgres-homepage';
 
@@ -58,7 +59,15 @@ export async function generateMetadata(
   _parent: ResolvingMetadata
 ): Promise<Metadata> {
   const resolved = await params;
-  const match = await getMatchData(resolved.id);
+  let match: any;
+  try {
+    match = await getMatchData(resolved.id);
+  } catch {
+    return {
+      title: 'Match player temporarily unavailable | FactSport',
+      robots: { index: false, follow: false, noarchive: true },
+    };
+  }
   if (!match) return { title: 'Match Not Found | FactSport', robots: { index: false, follow: false } };
 
   const appUrl = process.env.NEXT_PUBLIC_APP_URL || process.env.APP_URL || 'https://factsport.com';
@@ -91,12 +100,25 @@ export default async function EmbedPage({ params }: { params: Promise<{ id: stri
   if (!resolved?.id) return notFound();
   if (process.env.NODE_ENV !== 'development' && process.env.FACTSPORT_MATCH_DETAIL_BACKEND !== 'postgres') return notFound();
 
-  const [match, playback, announcement] = await Promise.all([
-    getMatchData(resolved.id),
+  let match: any;
+  try {
+    match = await getMatchData(resolved.id);
+  } catch {
+    return <MatchTemporarilyUnavailable
+      title="Match player temporarily unavailable"
+      description="The match could not be loaded right now. Refresh the page or open the match centre later."
+    />;
+  }
+  if (!match) return notFound();
+
+  const [playbackResult, announcementResult] = await Promise.allSettled([
     getPlaybackProjection(resolved.id),
     getAnnouncement(),
   ]);
-  if (!match) return notFound();
+  const playback = playbackResult.status === 'fulfilled' ? playbackResult.value : null;
+  const announcement = announcementResult.status === 'fulfilled'
+    ? announcementResult.value
+    : { text: '', link: null, enabled: false };
 
   const initialMode: 'video' | 'audio' =
     !playback?.video_url && !playback?.livestream_url && playback?.audio_url ? 'audio' : 'video';

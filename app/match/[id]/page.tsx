@@ -14,6 +14,7 @@ import { cache } from 'react';
 import { ChevronLeft } from 'lucide-react';
 
 import SecureMatchPlayer from '@/app/components/SecureMatchPlayer';
+import MatchTemporarilyUnavailable from '@/app/components/MatchTemporarilyUnavailable';
 import ShareButton from '@/app/components/ShareButton';
 import MatchHeaderClient from '@/app/components/MatchHeaderClient'; 
 import MatchMobileHub from '@/app/components/MatchMobileHub'; 
@@ -96,7 +97,15 @@ type Props = {
 export async function generateMetadata({ params, searchParams }: Props, parent: ResolvingMetadata): Promise<Metadata> {
     const resolvedParams = await params;
     const resolvedSearchParams = await searchParams;
-    const [match, playback]: [any, any] = await Promise.all([getMatchData(resolvedParams.id), getMatchPlayback(resolvedParams.id)]);
+    const [matchResult, playbackResult] = await Promise.allSettled([getMatchData(resolvedParams.id), getMatchPlayback(resolvedParams.id)]);
+    if (matchResult.status === 'rejected') {
+        return {
+            title: 'Match details temporarily unavailable | FactSport',
+            robots: { index: false, follow: false },
+        };
+    }
+    const match = matchResult.value;
+    const playback = playbackResult.status === 'fulfilled' ? playbackResult.value : null;
     
     if (!match) return { title: 'Match Not Found | FactSport' };
 
@@ -273,8 +282,18 @@ export default async function MatchDetailsPage({ params, searchParams }: Props) 
   const resolvedParams = await params;
   if (!resolvedParams?.id) return notFound();
 
-  const [dbData, playback]: [any, any] = await Promise.all([getMatchData(resolvedParams.id), getMatchPlayback(resolvedParams.id)]);
+  const [matchResult, playbackResult] = await Promise.allSettled([
+      getMatchData(resolvedParams.id),
+      getMatchPlayback(resolvedParams.id),
+  ]);
+  if (matchResult.status === 'rejected') {
+    return <MatchTemporarilyUnavailable />;
+  }
+  const dbData = matchResult.value;
   if (!dbData) return notFound();
+
+  const playback = playbackResult.status === 'fulfilled' ? playbackResult.value : null;
+  let matchSupplementUnavailable = playbackResult.status === 'rejected';
 
   // Only the safe public match projection crosses into client components.
   // Raw stream URLs stay server-side and VIP analysis is fetched through an
@@ -305,18 +324,34 @@ export default async function MatchDetailsPage({ params, searchParams }: Props) 
       displayClock: dbData.displayClock || dbData.display_clock || '',
   };
 
-  const rawData = await getExternalData(clientMatchData);
+  let rawData: any = null;
+  try {
+      rawData = await getExternalData(clientMatchData);
+  } catch {
+      matchSupplementUnavailable = true;
+      rawData = await getExternalData({ ...clientMatchData, espn_id: null });
+  }
   const data: any = rawData ? { ...rawData } : {};
   // Prediction probabilities belong to the separate private product and must not
   // be serialized through the public Media match page or its live context.
   delete data.predictor;
   
   if (isPostgresMatchDetail()) {
-      data.home_form = await getPostgresTeamForm(dbData.home_team);
-      data.away_form = await getPostgresTeamForm(dbData.away_team);
+      const [homeFormResult, awayFormResult] = await Promise.allSettled([
+          getPostgresTeamForm(dbData.home_team),
+          getPostgresTeamForm(dbData.away_team),
+      ]);
+      data.home_form = homeFormResult.status === 'fulfilled' ? homeFormResult.value : [];
+      data.away_form = awayFormResult.status === 'fulfilled' ? awayFormResult.value : [];
+      if (homeFormResult.status === 'rejected' || awayFormResult.status === 'rejected') matchSupplementUnavailable = true;
   } else {
-      data.home_form = await getTeamForm(dbData.home_team);
-      data.away_form = await getTeamForm(dbData.away_team);
+      const [homeFormResult, awayFormResult] = await Promise.allSettled([
+          getTeamForm(dbData.home_team),
+          getTeamForm(dbData.away_team),
+      ]);
+      data.home_form = homeFormResult.status === 'fulfilled' ? homeFormResult.value : [];
+      data.away_form = awayFormResult.status === 'fulfilled' ? awayFormResult.value : [];
+      if (homeFormResult.status === 'rejected' || awayFormResult.status === 'rejected') matchSupplementUnavailable = true;
   }
   
   const currentStatus = (dbData.status || '').trim().toUpperCase();
@@ -337,6 +372,9 @@ export default async function MatchDetailsPage({ params, searchParams }: Props) 
   const hasAudioSource = !isStaleScheduled && !isUniversallyFinished && !!sanitizeUrl(playback?.audio_url);
   const hasPlayerSource = hasVideoSource || hasAudioSource;
   const initialPlayerMode: 'video' | 'audio' = hasVideoSource ? 'video' : 'audio';
+  const matchStartMs = new Date(dbData.match_date).getTime();
+  const matchStartDate = Number.isFinite(matchStartMs) ? new Date(matchStartMs).toISOString() : null;
+  if (!matchStartDate) matchSupplementUnavailable = true;
 
   const hasWidget = !!dbData.widget_id; 
 
@@ -345,7 +383,7 @@ export default async function MatchDetailsPage({ params, searchParams }: Props) 
       '@type': 'SportsEvent',
       name: `${dbData.home_team} vs ${dbData.away_team}`,
       description: `Live scores, H2H stats, and match information for ${dbData.home_team} vs ${dbData.away_team} in the ${dbData.league}.`,
-      startDate: new Date(dbData.match_date).toISOString(),
+      ...(matchStartDate ? { startDate: matchStartDate } : {}),
       ...(structuredEventStatus ? { eventStatus: `https://schema.org/${structuredEventStatus}` } : {}),
       sport: 'Soccer',
       competitor: [
@@ -360,12 +398,16 @@ export default async function MatchDetailsPage({ params, searchParams }: Props) 
   
   let tickerMatches: any[] = [];
   if (isPostgresMatchDetail()) {
-      const rows = await listPostgresMatchesWindow({ from: windowStart, to: windowEnd });
-      tickerMatches = rows.slice(0, 50).map((row: any) => ({
-          id: row.id, espn_id: row.espn_id, home_team: row.home_team, away_team: row.away_team,
-          status: row.status, home_score: row.home_score, away_score: row.away_score,
-          match_date: row.match_date, displayClock: row.display_clock || '',
-      }));
+      try {
+          const rows = await listPostgresMatchesWindow({ from: windowStart, to: windowEnd });
+          tickerMatches = rows.slice(0, 50).map((row: any) => ({
+              id: row.id, espn_id: row.espn_id, home_team: row.home_team, away_team: row.away_team,
+              status: row.status, home_score: row.home_score, away_score: row.away_score,
+              match_date: row.match_date, displayClock: row.display_clock || '',
+          }));
+      } catch {
+          matchSupplementUnavailable = true;
+      }
   } else if (process.env.NODE_ENV === 'development') {
       const publicSupabase = createPublicClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!);
       const { data } = await publicSupabase.from('matches')
@@ -376,7 +418,11 @@ export default async function MatchDetailsPage({ params, searchParams }: Props) 
 
   let siteSettings: { announcement_text?: string | null; announcement_link?: string | null; announcement_enabled?: boolean | null } = {};
   if (process.env.FACTSPORT_HOMEPAGE_BACKEND === 'postgres') {
-      siteSettings = (await getPublicHomepageSettings()) || {};
+      try {
+          siteSettings = (await getPublicHomepageSettings()) || {};
+      } catch {
+          matchSupplementUnavailable = true;
+      }
   } else if (process.env.NODE_ENV === 'development') {
       const publicSupabase = createPublicClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!);
       const result = await publicSupabase.from('site_settings')
@@ -392,6 +438,12 @@ export default async function MatchDetailsPage({ params, searchParams }: Props) 
   return (
     <div className="min-h-screen bg-[#F0F2F5] text-slate-900 pb-24 font-sans">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(jsonLd) }} />
+
+      {matchSupplementUnavailable && (
+          <div role="status" className="mx-auto mt-3 max-w-4xl rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-semibold text-amber-950">
+              Some live media or supporting match details are temporarily unavailable. Refresh the page to try again.
+          </div>
+      )}
 
       <GoalRushTicker allMatches={tickerMatches || []} currentMatchId={dbData.id} />
 
