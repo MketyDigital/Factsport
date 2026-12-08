@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-08  
 **Branch:** `refactor/factsport-v2`  
-**Status:** source/config audit and regression coverage complete; exact-head CI and live account inventory remain separate.
+**Status:** source/config audit and regression coverage complete; exact-head source CI passed; live account inventory remains separate.
 
 ## Scope and finding
 
@@ -27,6 +27,6 @@ This does not inspect historical Git objects, live Cloudflare account scripts, d
 - `npm run test:engine`: 422 passed, 0 failed.
 - `npm run typecheck`: passed.
 - `npm run build:vinext`: passed, with the existing Vinext import-optimization, sourcemap, middleware and route-classification warnings.
-- Exact-head CI: pending.
+- The combined M170/M171 source commit `d611032c1ad7e8aff64f7fe3436d0ac1a5884602` passed exact-head isolated verification `48027878363` and native Vinext build `48027878366`.
 
 No staging or production resource was changed.

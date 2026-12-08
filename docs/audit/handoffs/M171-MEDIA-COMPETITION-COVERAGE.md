@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-08  
 **Branch:** `refactor/factsport-v2`  
-**Status:** source implementation complete; exact-head CI and consolidated staging review pending.
+**Status:** source implementation and exact-head CI complete; consolidated staging review pending.
 
 ## Changes
 
@@ -15,6 +15,6 @@
 
 ## Verification and limits
 
-- Exact-head CI is pending on the consolidated source commit.
+- Local validation on the consolidated source commit: `git diff --check`, `npm run test:engine` (425/425), `npm run typecheck` and `npm run build:vinext` passed. Exact-head isolated verification `48027878363` and native Vinext build `48027878366` passed for commit `d611032c1ad7e8aff64f7fe3436d0ac1a5884602`.
 - The catalog proves route-name parity with the ESPN reconciliation source; it does not prove every competition has current fixtures, provider freshness, a standings feed, live coverage or complete knockout brackets.
 - No staging deployment, database migration, scheduler change or Cloudflare account operation is included. This source milestone does not close the M74 visual/accessibility/browser acceptance or the M119 cutover gates.

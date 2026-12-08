@@ -198,14 +198,14 @@ Selected commits in implementation order:
 - The active source/config tree contains no matches. The active fast-live path remains same-origin V2 WebSocket/Durable Object plus the canonical PostgreSQL snapshot; public chat and MOTM use same-origin PostgreSQL routes.
 - Added two repository-wide regression tests so a future runtime or Worker-config change cannot silently reintroduce those legacy endpoints or D1.
 - This is a source-tree audit only. It does not inspect previous Git objects, live Cloudflare account scripts, deployed routes, bindings or D1 databases.
-- Local validation: `git diff --check`, `npm run test:engine` (422/422), typecheck and Vinext build passed. Exact-head CI is pending. No staging deployment or Cloudflare account operation is included.
+- M170-only local validation recorded 422/422 engine tests, typecheck and Vinext build. The combined M170/M171 source commit `d611032c` passed engine tests (425/425), typecheck, Vinext build and diff checks; exact-head isolated verification `48027878363` and native build `48027878366` passed. No staging deployment or Cloudflare account operation is included.
 
 ## 28. 2026-12-08 — M171 competition coverage and standings routes
 
 - Replaced the tournament hub's separate ten-entry list with a shared catalog containing all 26 competitions accepted by the ESPN reconciliation source. The directory, detail routes, matches API and live directory now use the same supported names; match groups use the catalog's knockout-format classification.
 - The directory badge now appears only when a competition has both provider-backed table data and a supported standings route. The five supported league tables remain Premier League, La Liga, Bundesliga, Serie A and Ligue 1. Cups and international competitions show fixtures/results without a dead or misleading table link.
 - The homepage mini-standings uses the shared catalog and links unsupported tables to their competition pages. Unknown competitions link to the directory. `/standings?league=<unsupported>` now returns 404 and noindex metadata; `/standings` still opens the default Premier League table.
-- Added regression coverage for exact catalog parity with ESPN reconciliation, shared route usage, the five standings routes, unsupported mini-table navigation and unknown standings rejection. Exact-head CI and the consolidated browser/staging review remain pending.
+- Added regression coverage for exact catalog parity with ESPN reconciliation, shared route usage, the five standings routes, unsupported mini-table navigation and unknown standings rejection. Source commit `d611032c` passed engine tests (425/425), typecheck and Vinext build; exact-head isolated verification `48027878363` and native build `48027878366` passed. The consolidated browser/staging review remains pending.
 - No staging deployment, database migration, scheduler change or Cloudflare account operation is included.
 
 ## 10. 2026-11-23 — match-center visual continuation
