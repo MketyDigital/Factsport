@@ -14,6 +14,14 @@ test('AI provider keys round-trip with AES-GCM and unique IVs', async () => {
   assert.equal(await decryptCredential(first.ciphertext, first.iv, first.keyVersion, keyA), 'mka_test_private_credential_123');
 });
 
+test('AI provider encryption preserves legacy base64, base64url and hex master-key bytes', async () => {
+  const raw = Buffer.from('factsport-ai-master-key-test-001');
+  for (const masterSecret of [raw.toString('base64url'), raw.toString('base64'), raw.toString('hex')]) {
+    const sealed = await encryptCredential('mka_test_private_credential_123', masterSecret);
+    assert.equal(await decryptCredential(sealed.ciphertext, sealed.iv, sealed.keyVersion, masterSecret), 'mka_test_private_credential_123');
+  }
+});
+
 test('AI provider keys reject tampering, a different master key, and invalid versions', async () => {
   const sealed = await encryptCredential('enterprise_test_private_credential', keyA);
   await assert.rejects(decryptCredential(sealed.ciphertext, sealed.iv, sealed.keyVersion, keyB), /credential_decryption_failed/);

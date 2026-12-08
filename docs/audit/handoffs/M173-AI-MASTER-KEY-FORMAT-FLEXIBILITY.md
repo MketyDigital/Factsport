@@ -18,8 +18,8 @@ Allow the configured `FACTSPORT_AI_CREDENTIALS_MASTER_KEY` value to work without
 
 ## Verification
 
-- Focused key/crypto tests: 10/10 passed.
-- Full engine suite: 435/435 passed.
+- Focused key/crypto tests: 11/11 passed.
+- Full engine suite: 436/436 passed.
 - `npm run typecheck`: passed.
 - `git diff --check`: passed.
 - Guarded staging migration run `48072146015`: success; migration version 0060 applied to `factsport_v2`, 61 migrations present (0–60), connected as `mketydbadmin`, and the temporary migration Worker was deleted.
