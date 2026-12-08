@@ -13,8 +13,8 @@ Status: encrypted admin credential settings and migration 0057 are in staging. T
 ## 2026-12-08 consolidated staging retry
 
 - The source-complete staging run `48029272323` reached the Worker deploy step but stopped before deploying because the saved `FACTSPORT_AI_CREDENTIALS_MASTER_KEY` did not match the workflow's former canonical-base64url-only check. No staging Worker was deployed by that attempt.
-- The workflow now accepts a 32-byte key in base64url, standard base64, or 64-character hex form and injects only its canonical base64url encoding. It rejects wrong-length or malformed values without printing the secret. The underlying 32-byte key must stay stable across deployments.
-- Retry the consolidated protected staging run on the next exact branch head. Provider API keys remain admin-entered and are not placed in GitHub Actions.
+- The workflow accepts a 32-byte key in base64url, standard base64, or 64-character hex form and injects only its canonical base64url encoding. The current saved secret is still invalid in all supported forms, so the staging deployment now warns and omits it instead of blocking the rest of Media verification. Encrypted AI provider-key settings stay unavailable until the owner stores a valid key.
+- Retry the consolidated protected staging run on the next exact branch head. Provider API keys remain admin-entered and are not placed in GitHub Actions. The underlying 32-byte encryption key must stay stable across deployments.
 
 ## User-approved configuration model
 

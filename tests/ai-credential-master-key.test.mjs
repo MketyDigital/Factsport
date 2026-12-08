@@ -27,7 +27,8 @@ test('rejects malformed or non-32-byte AI credential master keys without echoing
 
 test('staging deployment masks and injects only the normalized AI credential master key', () => {
   const workflow = readFileSync('.github/workflows/v2-app-staging.yml', 'utf8');
-  assert.match(workflow, /FACTSPORT_AI_CREDENTIALS_MASTER_KEY_CANONICAL="\$\(node scripts\/media\/normalize-ai-master-key\.mjs\)"/);
+  assert.match(workflow, /if FACTSPORT_AI_CREDENTIALS_MASTER_KEY_CANONICAL="\$\(node scripts\/media\/normalize-ai-master-key\.mjs 2>\/dev\/null\)"; then/);
   assert.match(workflow, /echo "::add-mask::\$FACTSPORT_AI_CREDENTIALS_MASTER_KEY_CANONICAL"/);
   assert.match(workflow, /--arg key "\$FACTSPORT_AI_CREDENTIALS_MASTER_KEY_CANONICAL"/);
+  assert.match(workflow, /::warning::FACTSPORT_AI_CREDENTIALS_MASTER_KEY is malformed/);
 });
