@@ -263,7 +263,7 @@ export default function GoalRushTicker({ allMatches, currentMatchId }: { allMatc
 
             <button
                 type="button"
-                aria-label={isPaused ? 'Resume Goal Rush scrolling' : 'Pause Goal Rush scrolling'}
+                aria-label={isPaused ? 'Play Goal Rush scrolling' : 'Pause Goal Rush scrolling'}
                 aria-pressed={isPaused}
                 onClick={() => setMotionOverride(!isPaused)}
                 className="absolute right-0 top-0 z-30 inline-flex h-full min-w-12 items-center justify-center border-l border-white/15 bg-[#050a14] px-2 text-[8px] font-black uppercase tracking-wide text-white hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-cyan-300"

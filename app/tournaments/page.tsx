@@ -61,7 +61,6 @@ export default async function TournamentsPage() {
               <Link
                 key={competition.name}
                 href={`/tournaments/${encodeURIComponent(competition.name)}`}
-                aria-label={`${competition.name}: ${competition.description}. Explore fixtures and results.`}
                 className="group rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition-[transform,box-shadow,border-color] duration-200 hover:border-blue-300 hover:shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 focus-visible:ring-offset-2 motion-safe:hover:-translate-y-0.5 motion-reduce:transition-none"
               >
                 <div className="flex items-start justify-between gap-4">

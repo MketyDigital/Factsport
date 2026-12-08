@@ -22,6 +22,12 @@ Status: encrypted admin credential settings and migration 0057 are in staging. T
 - The staging workflow now creates and masks a separate random live-sync token for each staging deploy, adds it to the protected secrets file, and leaves `FACTSPORT_LIVE_AZURE_PRIMARY=false`. The ephemeral value is not stored in repository secrets or enabled for an Azure poller.
 - Rerun the protected Media staging workflow on the updated branch head, then capture the browser and accessibility artifacts before owner review. No production domains or routes are changed by this workflow.
 
+## 2026-12-08 staging browser audit findings
+
+- Staging run `48033976576` deployed the Worker, passed the deny-by-default route check, captured all 40 viewport/page states, and passed the four match/team keyboard-navigation checks. The visual artifact bundle is `16155788489`.
+- Axe reported one serious label/content-name mismatch on each tournament card (26 links per audit) at 320px and 1440px because a manually supplied `aria-label` omitted visible card content. The match centre also exposed a mismatch on the Goal Rush motion toggle in reduced-motion mode: its visible label was “Play” while its accessible name began “Resume”. No other axe violations were present in the audited routes.
+- The tournament links now use their full visible content as the native link name, and the Goal Rush toggle's accessible name now includes its visible “Play”/“Pause” text. Regression coverage was added; the local suite passed 431/431 and TypeScript passed. Rerun the exact-head staging workflow and require a clean browser audit before owner acceptance.
+
 ## User-approved configuration model
 
 - A Factsport Media administrator enters either a Mkety Enterprise AI API credential or a Mkety Assist customer workspace `raw_model` credential in the protected Factsport admin UI.

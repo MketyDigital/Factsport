@@ -162,7 +162,7 @@ test('Goal Rush can be paused by keyboard and honors reduced-motion preferences'
   assert.match(ticker, /data-motion-override=\{/);
   assert.match(ticker, /@media \(prefers-reduced-motion: reduce\)/);
   assert.match(ticker, /\.goal-rush-duplicate \{ display: none; \}/);
-  assert.match(ticker, /aria-label=\{isPaused \? 'Resume Goal Rush scrolling' : 'Pause Goal Rush scrolling'\}/);
+  assert.match(ticker, /aria-label=\{isPaused \? 'Play Goal Rush scrolling' : 'Pause Goal Rush scrolling'\}/);
   assert.match(ticker, /aria-pressed=\{isPaused\}/);
   assert.match(ticker, /motion-safe:animate-pulse/);
   assert.match(ticker, /aria-hidden=\{isDuplicate\}[\s\S]*?inert=\{isDuplicate\}/);
