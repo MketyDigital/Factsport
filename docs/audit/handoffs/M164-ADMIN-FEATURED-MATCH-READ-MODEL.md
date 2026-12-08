@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-08  
 **Branch:** `refactor/factsport-v2`  
-**Status:** source implementation and local verification complete; exact-head CI pending.
+**Status:** source implementation and exact-head verification complete; migration 0059 applied to staging by the automatic push workflow.
 
 ## Change
 
@@ -17,8 +17,11 @@
 - `npm run test:engine` passed: 403/403 tests.
 - `npm run typecheck` passed.
 - `npm run build:vinext` passed. Existing optimizer and route-classification warnings remain.
-- Exact-head GitHub CI is pending.
+- Exact-head disposable PostgreSQL migration verification passed: run `47977016779`.
+- Exact-head isolated verification passed: run `47977016845`.
+- Exact-head native Vinext build passed: run `47977016857`.
+- Staging migration run `47977016915` completed successfully and reports `appliedCount=1`, `totalMigrations=60`, `firstVersion=0`, `lastVersion=59`.
 
 ## Release boundary
 
-This is source-only. Migration 0059 is not applied. Apply and verify it only in the consolidated staging window after the Media source-review gate; production remains unchanged. Browser review, real-data verification and M74-B acceptance remain open.
+Migration 0059 was applied to staging because the repository workflow ran automatically on the migration-file push. It replaces the public featured-match view and restores its SELECT grant; it does not write fixture data. The workflow's temporary migration Worker was removed after success. No app deployment or production operation occurred. M165 changes future staging migration pushes to no-op and gates actual application on manual dispatch. Browser review, real-data verification and M74-B acceptance remain open.
