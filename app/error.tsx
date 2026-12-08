@@ -37,9 +37,9 @@ export default function GlobalError({
       {/* VAR Screen Graphic */}
       <div className="bg-black p-1 rounded-2xl shadow-2xl mb-8 rotate-1">
           <div className="bg-slate-900 border-4 border-slate-800 rounded-xl p-8 w-64 md:w-80">
-                <MonitorPlay size={48} className="text-red-500 mx-auto mb-4 animate-pulse" />
+                <MonitorPlay size={48} className="text-red-500 mx-auto mb-4 motion-safe:animate-pulse" />
                 <h2 className="text-red-500 font-black text-2xl uppercase tracking-widest mb-1">VAR CHECK</h2>
-                <p className="text-white text-[10px] font-mono uppercase animate-pulse">Reviewing Server Error...</p>
+                <p className="text-white text-[10px] font-mono uppercase motion-safe:animate-pulse">Reviewing Server Error...</p>
           </div>
       </div>
 

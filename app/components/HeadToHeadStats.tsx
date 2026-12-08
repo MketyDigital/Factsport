@@ -134,7 +134,7 @@ export default function HeadToHeadStats({ dbData }: { dbData: any }) {
                     </button>
 
                     {isExpanded && (
-                        <div className="flex flex-col gap-1.5 mt-1 animate-in fade-in slide-in-from-top-2 duration-300">
+                        <div className="flex flex-col gap-1.5 mt-1 motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-top-2 motion-safe:duration-300">
                             {stats.recentMeetings.map((match: any, idx: number) => {
                                 const mDate = new Date(match.utcDate || match.match_date);
                                 const formattedDate = mDate.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: '2-digit' });

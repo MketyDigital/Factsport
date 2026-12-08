@@ -57,7 +57,7 @@ export default function StickyAffiliateBanner() {
             )}
 
             {showFloatingVideo && (
-                <div className="w-full max-w-[320px] md:max-w-[400px] aspect-video bg-black rounded-xl shadow-[0_20px_50px_rgba(0,0,0,0.9)] border border-blue-500/50 overflow-hidden pointer-events-auto relative animate-in slide-in-from-bottom-10 group self-end md:self-center flex flex-col">
+                <div className="w-full max-w-[320px] md:max-w-[400px] aspect-video bg-black rounded-xl shadow-[0_20px_50px_rgba(0,0,0,0.9)] border border-blue-500/50 overflow-hidden pointer-events-auto relative motion-safe:animate-in motion-safe:slide-in-from-bottom-10 group self-end md:self-center flex flex-col">
                     <div className="absolute top-0 left-0 w-full h-12 bg-gradient-to-b from-black/80 to-transparent opacity-0 group-hover:opacity-100 transition-opacity flex items-start justify-end gap-2 p-2 z-40 pointer-events-none">
                         <Link 
                             href={activeMatchId === 'global-goal-rush' ? '/live' : `/match/${activeMatchId}`} 
@@ -112,7 +112,7 @@ export default function StickyAffiliateBanner() {
             )}
 
             {showFloatingAudio && (
-                <div className="bg-[#0a1428]/95 backdrop-blur-xl border border-white/10 shadow-[0_20px_50px_rgba(0,0,0,0.9)] rounded-full px-5 py-2.5 flex items-center justify-between gap-4 max-w-[240px] pointer-events-auto animate-in slide-in-from-bottom-10 mx-auto">
+                <div className="bg-[#0a1428]/95 backdrop-blur-xl border border-white/10 shadow-[0_20px_50px_rgba(0,0,0,0.9)] rounded-full px-5 py-2.5 flex items-center justify-between gap-4 max-w-[240px] pointer-events-auto motion-safe:animate-in motion-safe:slide-in-from-bottom-10 mx-auto">
                     <Link href={activeMatchId === 'global-goal-rush' ? '/live' : `/match/${activeMatchId}`} className="flex flex-col hover:opacity-70 transition-opacity">
                         <span className="text-[10px] text-red-500 font-black uppercase tracking-widest flex items-center gap-1.5 drop-shadow-md">
                             <span className="w-2 h-2 bg-red-500 rounded-full motion-safe:animate-pulse shadow-[0_0_8px_red]"></span> LIVE RADIO

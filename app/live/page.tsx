@@ -100,7 +100,7 @@ export default async function LiveMediaPage() {
       <div className="p-4 space-y-6 max-w-7xl mx-auto mt-4">
 
         {isStudioActive && globalMediaUrl && (
-            <div className="mb-8 grid grid-cols-1 lg:grid-cols-3 gap-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
+            <div className="mb-8 grid grid-cols-1 lg:grid-cols-3 gap-6 motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-4 motion-safe:duration-500">
                 <div className="lg:col-span-2 flex flex-col h-full">
                     <FactSportMediaRoom matchId="global-goal-rush" mediaUrl={globalMediaUrl} title={studioTitle} />
                 </div>
@@ -116,7 +116,7 @@ export default async function LiveMediaPage() {
                               </div>
                           </div>
                           <span className="flex h-2 w-2 relative mr-2">
-                              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75"></span>
+                              <span className="motion-safe:animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75"></span>
                               <span className="relative inline-flex rounded-full h-2 w-2 bg-red-500"></span>
                           </span>
                      </div>

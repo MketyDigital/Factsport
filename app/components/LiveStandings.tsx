@@ -174,7 +174,7 @@ export default function LiveStandings({ leagueName, homeTeam, awayTeam, homeScor
         const normAway = normalizeName(awayTeam);
 
         return (
-            <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden w-full flex flex-col animate-in fade-in duration-500">
+            <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden w-full flex flex-col motion-safe:animate-in motion-safe:fade-in motion-safe:duration-500">
                 <div className="bg-[#0a1428] px-4 py-3 flex items-center justify-between">
                     <h3 className="text-white text-[10px] md:text-xs font-black uppercase tracking-widest flex items-center gap-2">
                         <Trophy size={14} className="text-yellow-500" /> Knockout Stages
@@ -226,7 +226,7 @@ export default function LiveStandings({ leagueName, homeTeam, awayTeam, homeScor
                                         <span>{m.match_date ? new Date(m.match_date).toLocaleDateString([], { month: 'short', day: 'numeric' }) : ''}</span>
                                         {isMatchLive ? (
                                             <span className="bg-red-500 text-white text-[7px] font-black px-1.5 py-0.5 rounded uppercase tracking-widest motion-safe:animate-pulse flex items-center gap-0.5">
-                                                <span className="w-1 h-1 bg-white rounded-full animate-ping"></span> LIVE
+                                                <span className="w-1 h-1 bg-white rounded-full motion-safe:animate-ping"></span> LIVE
                                             </span>
                                         ) : (
                                             <span>{m.status}</span>
@@ -375,7 +375,7 @@ export default function LiveStandings({ leagueName, homeTeam, awayTeam, homeScor
     }
 
     return (
-        <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden w-full flex flex-col animate-in fade-in duration-500">
+        <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden w-full flex flex-col motion-safe:animate-in motion-safe:fade-in motion-safe:duration-500">
             <div className="bg-[#0a1428] px-4 py-3 flex items-center justify-between">
                 <h3 className="text-white text-[10px] md:text-xs font-black uppercase tracking-widest flex items-center gap-2">
                     <Trophy size={14} className="text-yellow-500" /> As It Stands

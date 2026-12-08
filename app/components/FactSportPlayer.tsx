@@ -296,7 +296,7 @@ export default function FactSportPlayer({
   const DefaultPreview = () => (
       <div ref={playerWrapperRef} className="w-full aspect-video bg-[#0a1428] relative flex flex-col items-center justify-center overflow-hidden border-b border-slate-800 shadow-inner group">
           <div className="absolute inset-0 bg-[url('/tournaments/default-bg.jpg')] bg-cover bg-center opacity-20 blur-md"></div>
-          <div className="relative z-10 flex flex-col items-center gap-6 animate-in fade-in zoom-in duration-500">
+          <div className="relative z-10 flex flex-col items-center gap-6 motion-safe:animate-in motion-safe:fade-in motion-safe:zoom-in motion-safe:duration-500">
               <div className="flex items-center gap-6 md:gap-10">
                   <div className="flex flex-col items-center gap-2">
                       {homeLogo ? <img src={homeLogo} className="w-16 h-16 md:w-20 md:h-20 object-contain drop-shadow-xl" alt={homeTeam} /> : <div className="w-16 h-16 bg-slate-800 rounded-full border border-white/10 shadow-lg"></div>}
@@ -364,7 +364,7 @@ export default function FactSportPlayer({
       return (
           <div className={`w-full ${mode === 'audio' ? 'h-[120px]' : 'aspect-video'} bg-[#0a1428] relative flex flex-col items-center justify-center overflow-hidden border-b border-slate-800 shadow-inner group`}>
               <div className="absolute inset-0 bg-[url('/tournaments/default-bg.jpg')] bg-cover opacity-20 blur-md grayscale"></div>
-              <div className="relative z-10 flex flex-col items-center gap-2 animate-in fade-in zoom-in duration-500">
+              <div className="relative z-10 flex flex-col items-center gap-2 motion-safe:animate-in motion-safe:fade-in motion-safe:zoom-in motion-safe:duration-500">
                   <div className="w-10 h-10 bg-white/5 rounded-full flex items-center justify-center border border-white/10 shadow-lg backdrop-blur-sm">
                      <Clock className="text-slate-400 w-4 h-4 motion-safe:animate-pulse" />
                   </div>
@@ -451,7 +451,7 @@ export default function FactSportPlayer({
 
     if (!isEmbed && !isFinished && activeMatchId !== matchId && tuneInVideo) {
         return (
-            <div className="w-full aspect-video bg-[#0a1428] relative flex flex-col items-center justify-center border-b border-slate-800 animate-in fade-in duration-500">
+            <div className="w-full aspect-video bg-[#0a1428] relative flex flex-col items-center justify-center border-b border-slate-800 motion-safe:animate-in motion-safe:fade-in motion-safe:duration-500">
                 <div className="absolute inset-0 bg-[url('/tournaments/default-bg.jpg')] bg-cover opacity-20 blur-sm"></div>
                 <button onClick={() => tuneInVideo(matchId, mediaUrl)} className="relative z-10 flex items-center gap-2 px-8 py-3 bg-red-600 hover:bg-red-500 text-white font-black tracking-widest uppercase rounded-full shadow-lg transition-all active:scale-95">
                     <Play size={18} fill="currentColor" /> Watch Live TV
@@ -547,7 +547,7 @@ export default function FactSportPlayer({
 
   const renderGenericIframe = () => {
     return (
-      <div ref={playerWrapperRef} className={`w-full ${mode === 'audio' ? 'h-[120px]' : 'aspect-video'} bg-[#0a1428] relative border-b border-slate-800 overflow-hidden shadow-xl animate-in fade-in duration-500`}>
+      <div ref={playerWrapperRef} className={`w-full ${mode === 'audio' ? 'h-[120px]' : 'aspect-video'} bg-[#0a1428] relative border-b border-slate-800 overflow-hidden shadow-xl motion-safe:animate-in motion-safe:fade-in motion-safe:duration-500`}>
          {mode === 'audio' && (
              <div className="absolute inset-0 bg-[url('/tournaments/default-bg.jpg')] bg-cover opacity-20 blur-sm pointer-events-none"></div>
          )}

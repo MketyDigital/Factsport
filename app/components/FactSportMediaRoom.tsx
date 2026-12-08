@@ -29,7 +29,7 @@ const PremiumListenerUI = ({ role }: { role: string }) => {
     const raiseHand = async () => { await call.requestPermissions({ permissions: ['send-audio'] }); setHandRaised(true); };
 
     return (
-        <div className="flex flex-col items-center w-full gap-6 relative z-30 animate-in fade-in zoom-in-95">
+        <div className="flex flex-col items-center w-full gap-6 relative z-30 motion-safe:animate-in motion-safe:fade-in motion-safe:zoom-in-95">
             <div className="w-full max-w-sm bg-gradient-to-b from-slate-900 to-black border border-slate-800 rounded-3xl p-6 shadow-[0_10px_40px_rgba(0,0,0,0.8)] relative overflow-hidden">
                 <div className="absolute -top-10 -left-10 w-40 h-40 bg-blue-600/20 blur-[60px] rounded-full pointer-events-none"></div>
                 <div className="relative z-10 flex flex-col items-center">
@@ -46,7 +46,7 @@ const PremiumListenerUI = ({ role }: { role: string }) => {
                     
                     <div className="h-16 flex items-center justify-center gap-1.5 mb-8">
                         {eqLevels.map((level, i) => (
-                            <div key={i} className="w-2.5 bg-blue-500 rounded-full transition-all duration-150 shadow-[0_0_10px_rgba(59,130,246,0.5)]" style={{ height: `${level}%` }}></div>
+                            <div key={i} className="w-2.5 bg-blue-500 rounded-full motion-safe:transition-all motion-safe:duration-150 shadow-[0_0_10px_rgba(59,130,246,0.5)]" style={{ height: `${level}%` }}></div>
                         ))}
                     </div>
                     
@@ -84,7 +84,7 @@ const CustomAudioLayout = () => {
             {participants.map((p) => {
                 const isMuted = !hasAudio(p); 
                 return (
-                    <div key={p.sessionId} className="flex flex-col items-center gap-3 animate-in fade-in zoom-in">
+                    <div key={p.sessionId} className="flex flex-col items-center gap-3 motion-safe:animate-in motion-safe:fade-in motion-safe:zoom-in">
                         <div className={`relative w-16 h-16 md:w-20 md:h-20 rounded-full flex items-center justify-center border-4 bg-slate-800 transition-all duration-300 ${p.isSpeaking ? 'border-green-500 shadow-[0_0_30px_rgba(34,197,94,0.4)] scale-110' : 'border-slate-700'}`}>
                             {p.image ? <img src={p.image} alt={p.name} className="w-full h-full rounded-full object-cover" /> : <span className="text-2xl font-black text-white">{p.name?.charAt(0) || 'U'}</span>}
                             <div className="absolute -bottom-2 -right-2 bg-[#0a1428] p-1.5 rounded-full border border-slate-600 shadow-md">
@@ -166,7 +166,7 @@ const StudioUI = ({ role, matchId }: { role: string, matchId: string }) => {
                     </div>
 
                     {showManager && (
-                        <div className="w-full max-w-sm bg-slate-900 border border-slate-700 rounded-xl p-4 flex flex-col gap-3 shadow-2xl animate-in slide-in-from-top-4">
+                        <div className="w-full max-w-sm bg-slate-900 border border-slate-700 rounded-xl p-4 flex flex-col gap-3 shadow-2xl motion-safe:animate-in motion-safe:slide-in-from-top-4">
                             <div className="flex items-center justify-between border-b border-slate-700 pb-3 mb-1">
                                 <span className="text-[10px] font-black text-slate-300 uppercase tracking-widest">Manage Callers</span>
                                 {role === 'admin' && <button onClick={generateVIPLink} disabled={isGenerating} className="text-blue-400 hover:text-blue-300 text-[9px] uppercase font-bold flex items-center gap-1.5 bg-blue-900/40 px-3 py-1.5 rounded-full transition-all">
@@ -238,7 +238,7 @@ export default function FactSportMediaRoom({ matchId, mediaUrl = 'streamio', tit
                 <div className="absolute inset-0 bg-[url('https://images.unsplash.com/photo-1518605368461-1e1e1a8a29a6?q=80')] bg-cover opacity-10 blur-sm mix-blend-overlay"></div>
                 <div className="relative z-10 flex flex-col items-center gap-5 text-center">
                     <div className="w-20 h-20 bg-blue-600/20 rounded-full flex items-center justify-center border border-blue-500/50 shadow-[0_0_40px_rgba(37,99,235,0.4)] relative">
-                        <div className="absolute inset-0 border-2 border-blue-400 rounded-full animate-ping opacity-20"></div>
+                        <div className="absolute inset-0 border-2 border-blue-400 rounded-full motion-safe:animate-ping opacity-20"></div>
                         {isVideo ? <Tv size={36} className="text-blue-400" /> : <Radio size={36} className="text-blue-400" />}
                     </div>
                     <div>
@@ -271,7 +271,7 @@ export default function FactSportMediaRoom({ matchId, mediaUrl = 'streamio', tit
         return (
             <div className="w-full min-h-[250px] bg-gradient-to-b from-[#0a1428] to-black relative overflow-hidden flex flex-col items-center justify-center p-6 border border-slate-800 rounded-2xl shadow-xl">
                 <div className="absolute inset-0 bg-[url('https://images.unsplash.com/photo-1518605368461-1e1e1a8a29a6?q=80')] bg-cover opacity-10 blur-sm mix-blend-overlay"></div>
-                <div className="relative z-10 flex flex-col items-center text-center animate-in fade-in">
+                <div className="relative z-10 flex flex-col items-center text-center motion-safe:animate-in motion-safe:fade-in">
                     {isWaitingForHost ? (
                         <>
                             <div className="w-16 h-16 bg-yellow-500/10 rounded-full flex items-center justify-center border border-yellow-500/30 mb-4 shadow-[0_0_30px_rgba(234,179,8,0.2)]">

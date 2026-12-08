@@ -251,7 +251,7 @@ export default function LeagueMatchGroup({ leagueName, matches }: LeagueMatchGro
 
             {/* NORMAL CHRONOLOGICAL MATCH LISTINGS / FIXTURES */}
             {(activeTab === 'fixtures' || !isCup || knockoutMatches.length === 0) && (
-                <div className="space-y-8 animate-in fade-in duration-300">
+                <div className="space-y-8 motion-safe:animate-in motion-safe:fade-in motion-safe:duration-300">
                     {Object.keys(groupedFixtures).length === 0 ? (
                         <div className="bg-white rounded-3xl p-12 text-center border border-slate-200 flex flex-col items-center">
                             <Calendar size={48} className="text-slate-400 mb-4 opacity-50" />

@@ -201,6 +201,38 @@ test('public live and media-room indicators animate only when motion is allowed'
   assert.match(player, /@media \(prefers-reduced-motion: reduce\)[\s\S]*?\.animate-fs-marquee \{[\s\S]*?animation: none !important;[\s\S]*?white-space: normal;/);
 });
 
+test('remaining public Media entrance and ping effects respect reduced motion', () => {
+  const sources = [
+    read('app/live/page.tsx'),
+    read('app/components/FactSportMediaRoom.tsx'),
+    read('app/components/FactSportPlayer.tsx'),
+    read('app/components/FanZoneChat.tsx'),
+    read('app/components/HeadToHeadStats.tsx'),
+    read('app/components/LiveStandings.tsx'),
+    read('app/components/LeagueMatchGroup.tsx'),
+    read('app/components/MOTMVoteWidget.tsx'),
+    read('app/components/StickyAffiliateBanner.tsx'),
+    read('app/components/Footer.tsx'),
+    read('app/components/InstallAppBanner.tsx'),
+    read('app/not-found.tsx'),
+    read('app/error.tsx'),
+  ];
+  const motionSafeClasses = [
+    'animate-in',
+    'animate-ping',
+    'animate-bounce',
+    'animate-pulse',
+    'animate-spin',
+  ];
+  for (const source of sources) {
+    const withoutMotionSafeClasses = motionSafeClasses.reduce(
+      (result, className) => result.replaceAll(`motion-safe:${className}`, ''),
+      source,
+    );
+    assert.doesNotMatch(withoutMotionSafeClasses, /\banimate-(?:in|ping|bounce|pulse|spin)\b/);
+  }
+});
+
 
 test('editorial article metadata uses the branded text-only Factsport share renderer', () => {
   const page = read('app/news/[slug]/page.tsx');

@@ -134,7 +134,7 @@ export default function MOTMVoteWidget({ matchId, lineups }: { matchId: string, 
                     </button>
                 </div>
             ) : (
-                <div className="relative z-10 flex flex-col gap-1.5 w-full animate-in fade-in duration-500">
+                <div className="relative z-10 flex flex-col gap-1.5 w-full motion-safe:animate-in motion-safe:fade-in motion-safe:duration-500">
                     <div className="flex items-center justify-between w-full">
                         <div className="flex items-center gap-1">
                             {isVotingClosed ? (

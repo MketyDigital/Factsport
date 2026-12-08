@@ -285,7 +285,7 @@ export default function FanZoneChat({ matchId, espnId }: { matchId: string, espn
                         const displayMessage = isAlert ? msg.message.replace('[ADMIN_ALERT] ', '') : msg.message;
 
                         return (
-                            <div key={msg.id} className={`flex gap-2 animate-in fade-in slide-in-from-bottom-1 pr-8 group ${isAlert ? 'my-3' : ''}`}>
+                            <div key={msg.id} className={`flex gap-2 motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-1 pr-8 group ${isAlert ? 'my-3' : ''}`}>
                                 {msg.avatar_url ? (
                                     <img src={msg.avatar_url} className="w-6 h-6 md:w-8 md:h-8 rounded-full object-cover border border-slate-200 shrink-0" alt="" />
                                 ) : (

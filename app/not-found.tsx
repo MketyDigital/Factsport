@@ -24,7 +24,7 @@ export default function NotFound() {
       <div className="relative z-10 text-center max-w-md">
         
         {/* Animated Icon */}
-        <div className="bg-red-600 w-24 h-24 rounded-full flex items-center justify-center mx-auto mb-6 shadow-[0_0_30px_rgba(220,38,38,0.5)] animate-bounce">
+        <div className="bg-red-600 w-24 h-24 rounded-full flex items-center justify-center mx-auto mb-6 shadow-[0_0_30px_rgba(220,38,38,0.5)] motion-safe:animate-bounce">
             <Flag size={48} className="text-white fill-white" />
         </div>
 
@@ -39,7 +39,7 @@ export default function NotFound() {
             
             {result ? (
                 <div className="mb-4">
-                    <div className={`text-3xl font-black ${result.includes("GOAL") ? "text-green-400" : "text-red-400"} animate-in zoom-in duration-300`}>
+                    <div className={`text-3xl font-black ${result.includes("GOAL") ? "text-green-400" : "text-red-400"} motion-safe:animate-in motion-safe:zoom-in motion-safe:duration-300`}>
                         {result}
                     </div>
                     {result.includes("GOAL") && <p className="text-xs text-yellow-400 mt-1">What a finish! 🏆</p>}

@@ -36,7 +36,7 @@ export default function Footer() {
                 <a href="https://facebook.com/Factsportfootball" target="_blank" rel="noopener noreferrer" aria-label="FactSport Football on Facebook" title="Football Updates Only" className="bg-white/5 hover:bg-blue-600 text-white p-2 rounded-lg transition active:scale-95 relative">
                     <Facebook size={16} />
                     <span className="absolute -top-1 -right-1 flex h-2 w-2">
-                      <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-blue-400 opacity-75"></span>
+                      <span className="motion-safe:animate-ping absolute inline-flex h-full w-full rounded-full bg-blue-400 opacity-75"></span>
                       <span className="relative inline-flex rounded-full h-2 w-2 bg-blue-500"></span>
                     </span>
                 </a>
