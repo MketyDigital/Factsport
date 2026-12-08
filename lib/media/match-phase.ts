@@ -2,13 +2,28 @@ const SCHEDULED_STATUSES = new Set([
   'PRE_MATCH', 'SCHEDULED', 'PRE', 'NS', 'UPCOMING', 'TBD', 'TIMED', 'DELAYED',
 ]);
 
+const LIVE_STATUSES = new Set([
+  'LIVE', 'IN_PLAY', 'IN', '1H', '2H', 'HT', 'HALFTIME', 'HALF TIME', 'HALF-TIME',
+  'ET', 'EXTRA TIME', 'P', 'PENALTIES', 'PAUSED', 'SUSPENDED',
+]);
+
 const FINISHED_STATUSES = new Set([
   'FT', 'FINISHED', 'POST', 'ENDED', 'FULL TIME', 'AET', 'PEN', 'AWARDED', 'ABD',
 ]);
 
+/** Normalize common provider states before classifying a match as in progress. */
+export function isLiveMatchStatus(status: string | null | undefined): boolean {
+  return typeof status === 'string' && LIVE_STATUSES.has(status.trim().toUpperCase());
+}
+
 /** A match is finished only when a provider reports a terminal match status. */
 export function isFinishedMatchStatus(status: string | null | undefined): boolean {
   return typeof status === 'string' && FINISHED_STATUSES.has(status.trim().toUpperCase());
+}
+
+/** A non-stale scheduled state can be shown as an upcoming fixture. */
+export function isScheduledMatchStatus(status: string | null | undefined): boolean {
+  return typeof status === 'string' && SCHEDULED_STATUSES.has(status.trim().toUpperCase());
 }
 
 // A scheduled match that has been stale for this long needs a confirmed status

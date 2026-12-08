@@ -7,7 +7,7 @@ import { getLeagueAssets } from '@/app/lib/league-assets';
 import MatchTime from '@/app/components/MatchTime';
 import { MapPin, Trophy, Calendar, Flag, Zap } from 'lucide-react';
 import { useMatchLive } from '@/app/providers/MatchLiveProvider'; 
-import { isStaleScheduledMatch } from '@/lib/media/match-phase';
+import { isFinishedMatchStatus, isLiveMatchStatus, isScheduledMatchStatus, isStaleScheduledMatch } from '@/lib/media/match-phase';
 
 const formatGoals = (goals: any[]) => {
     const grouped: Record<string, string[]> = {};
@@ -48,12 +48,12 @@ export default function MatchHeaderClient({ dbData }: any) {
 
   if (hasPremiumWidget) return <><h1 className="sr-only">{matchHeading}</h1><ScoreAxisWidget matchId={dbData.widget_id} /></>;
 
-  const currentStatus = liveData?.status?.toUpperCase() || '';
-  const isHT = ['HT', 'HALFTIME', 'HALF TIME', 'HALF-TIME'].includes(currentStatus);
-  const isLive = ['LIVE', 'IN_PLAY', '1H', '2H', 'ET', 'EXTRA TIME', 'P', 'PENALTIES'].includes(currentStatus) || isHT;
-  const isFinished = ['FT', 'FINISHED', 'AET', 'PEN', 'AWARDED'].includes(currentStatus);
+  const currentStatus = String(liveData?.status || dbData?.status || '').trim().toUpperCase();
+  const isHT = ['HT', 'HALFTIME', 'HALF TIME', 'HALF-TIME', 'PAUSED'].includes(currentStatus);
+  const isLive = isLiveMatchStatus(currentStatus);
+  const isFinished = isFinishedMatchStatus(currentStatus);
   const isStaleScheduled = isStaleScheduledMatch(currentStatus, dbData?.match_date);
-  const isUpcoming = ['SCHEDULED', 'PRE', 'PRE_MATCH', 'UPCOMING', 'TBD', 'TIMED', 'DELAYED'].includes(currentStatus) && !isStaleScheduled;
+  const isUpcoming = isScheduledMatchStatus(currentStatus) && !isStaleScheduled;
   const leagueData = getLeagueAssets(dbData?.league);
 
   const homeTeamName = dbData?.home_team || '';
@@ -130,7 +130,7 @@ export default function MatchHeaderClient({ dbData }: any) {
                       {isLive && (
                           <div className="mb-2 flex flex-wrap items-center justify-center gap-2">
                               <div className="inline-flex items-center gap-2 rounded-full border border-red-300/30 bg-red-600 px-3 py-1 text-[10px] font-black tracking-wider text-white shadow-[0_0_18px_rgba(220,38,38,0.3)] md:text-xs">
-                                  <span className="h-2 w-2 animate-pulse rounded-full bg-white"></span> {isHT ? 'HALF TIME' : 'LIVE'} {liveData?.displayClock && !isHT && <span className="text-red-100">{liveData.displayClock}</span>}
+                                  <span className="h-2 w-2 animate-pulse rounded-full bg-white"></span> {currentStatus === 'SUSPENDED' ? 'SUSPENDED' : isHT ? 'HALF TIME' : currentStatus === 'PAUSED' ? 'PAUSED' : 'LIVE'} {liveData?.displayClock && !isHT && currentStatus !== 'SUSPENDED' && <span className="text-red-100">{liveData.displayClock}</span>}
                               </div>
                               {!dbData?.espn_id && dbData?.source === 'football-data' && (
                                   <span className="rounded-full border border-sky-200/25 bg-sky-950/70 px-2.5 py-1 text-[9px] font-bold tracking-wide text-sky-100 md:text-[10px]">

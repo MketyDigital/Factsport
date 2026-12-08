@@ -26,7 +26,7 @@ import { MatchLiveProvider } from '@/app/providers/MatchLiveProvider';
 import GoalRushTicker from '@/app/components/GoalRushTicker';
 import PredictMatchSubmission from '@/app/components/PredictMatchSubmission';
 import { serializeJsonLd } from '@/lib/seo/json-ld';
-import { isStaleScheduledMatch } from '@/lib/media/match-phase';
+import { isFinishedMatchStatus, isLiveMatchStatus, isStaleScheduledMatch } from '@/lib/media/match-phase';
 
 const sanitizeUrl = (url: string | null | undefined) => {
     if (!url) return null;
@@ -50,9 +50,6 @@ const sanitizeUrl = (url: string | null | undefined) => {
         return null;
     }
 };
-
-const LIVE_STATUSES = ['LIVE', 'IN_PLAY', 'IN', '1H', '2H', 'HT', 'HALFTIME', 'HALF TIME', 'ET', 'EXTRA TIME', 'P', 'PENALTIES', 'PAUSED', 'SUSPENDED'];
-const FINISHED_STATUSES = ['FT', 'FINISHED', 'POST', 'ENDED', 'FULL TIME', 'AET', 'PEN', 'AWARDED', 'ABD'];
 
 const isPostgresMatchDetail = () => process.env.FACTSPORT_MATCH_DETAIL_BACKEND === 'postgres';
 
@@ -103,9 +100,9 @@ export async function generateMetadata({ params, searchParams }: Props, parent: 
     
     if (!match) return { title: 'Match Not Found | FactSport' };
 
-    const status = (match.status || '').toUpperCase();
-    const isLive = LIVE_STATUSES.includes(status);
-    const isFinished = FINISHED_STATUSES.includes(status);
+    const status = (match.status || '').trim().toUpperCase();
+    const isLive = isLiveMatchStatus(status);
+    const isFinished = isFinishedMatchStatus(status);
     const isStaleScheduled = isStaleScheduledMatch(status, match.match_date);
     
     // Never contact the archived D1-capable external live Worker from V2.
@@ -322,9 +319,9 @@ export default async function MatchDetailsPage({ params, searchParams }: Props) 
       data.away_form = await getTeamForm(dbData.away_team);
   }
   
-  const currentStatus = (dbData.status || '').toUpperCase();
-  const isFinishedApi = FINISHED_STATUSES.includes(currentStatus);
-  const isLive = LIVE_STATUSES.includes(currentStatus);
+  const currentStatus = (dbData.status || '').trim().toUpperCase();
+  const isFinishedApi = isFinishedMatchStatus(currentStatus);
+  const isLive = isLiveMatchStatus(currentStatus);
   const isStaleScheduled = isStaleScheduledMatch(data.status || currentStatus, dbData.match_date);
   const structuredEventStatus = currentStatus === 'CANCELLED' || currentStatus === 'CANCELED'
       ? 'EventCancelled'

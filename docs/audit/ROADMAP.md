@@ -37,8 +37,7 @@ Updated: 2026-12-07
 - **Fresh operational data, full system retained:** do not import old matches/events/scores, predictions, rankings, accumulated points, generated stats or operational logs. Recreate their database structures and re-enable all the systems that generate them so new data starts from zero.
 - Recreate schema, constraints, functions, triggers, permissions, engines, providers, cron jobs, news tooling and integrations. Bootstrap new fixtures from ESPN/football-data.org safely; no mass social blast.
 - Independently decide retention/migration of accounts, paid VIP entitlements, authored news/media and legal obligations; do not accidentally delete or invalidate them. Never delete old Supabase data during audit.
-- See `docs/audit/DB-002-clean-reset-policy.md` for class-by-class rules, risks and acceptance gate.
-## Evidence labels
+- See `docs/audit/DB-002-clean-reset-policy.md` for class-by-class rules, risks and acceptance gate.## Evidence labels
 - VERIFIED SOURCE: read implementation and record file paths, function names and behavioral evidence.
 - INVENTORIED: path exists but implementation not fully reviewed.
 - DB VERIFIED: confirmed by Supabase SQL metadata, redacted.
@@ -77,8 +76,7 @@ Gate: signed-off data contract and zero-loss migration approach.
 - [ ] Integration tests: fixtures/results, leaderboards, prediction limit, 3/10-point rules, VIP checklist, campaign bonus, settlement idempotency and monthly resets.
 - [ ] E2E: public editorial flows, admin security, logged-in user journeys.
 Gate: old baseline behavior reproducible.
-### M5 — framework/toolchain modernization
-- [ ] Upgrade Next.js/React/TS/Tailwind/lint/test dependencies in small groups; remove deprecated scripts.
+### M5 — framework/toolchain modernization- [ ] Upgrade Next.js/React/TS/Tailwind/lint/test dependencies in small groups; remove deprecated scripts.
 - [ ] Run typecheck, build, tests and browser parity after each batch.
 - [ ] Capture framework/runtime compatibility exceptions.
 Gate: Next.js baseline checks passing.
@@ -108,7 +106,7 @@ Gate: no data loss, auth and settlement parity.
 - [ ] Generate and review original rights-cleared editorial 2D/3D match artwork for news; keep team marks as supporting details, not the whole composition.
 - [x] **M74 visual foundation — SOURCE COMMITTED, NOT RELEASE VERIFIED:** reuse existing match/pitch/timeline/OG UI; add lightweight shared CSS 2.5D elevation, accessible statistics cards that preserve missing data, higher-quality homepage hero/fixture cards, visual standings rank/points/form, and branded standings Open Graph preview using the existing generator. See `docs/audit/handoffs/M74-MEDIA-VISUAL-SYSTEM-MATCH-CENTER-AND-SHARE.md`.
 - [ ] **M74-A match center:** enhance scoreboard hero/competition and match status presentation, 2D pitch positioning/responsive bench, event timeline, momentum only where source data is independently available, and stat comparisons; preserve live polling, clock semantics, Stream.io, chat and MOTM. Prediction entry/account actions remain on the separate Prediction surface under M84/P9B and are not a Media match tab.
-  - M141 removed the guessed 4-3-3 fallback and made pitch placement conditional on a valid source formation plus a complete XI; missing lineups now fail into a player-list state. This is one accuracy/accessibility increment, not M74-A completion.
+  - M141 removed the guessed 4-3-3 fallback and made pitch placement conditional on a valid source formation plus a complete XI; missing lineups now fail into a player-list state. It also aligned match-detail live/scheduled/terminal status classification. This is one accuracy/accessibility increment, not M74-A completion.
 - Source correction in progress: explicitly terminal statuses control finished UI state; ESPN-linked matches use the fast three-second feed; unlinked Football-data match pages refresh from canonical snapshots on a five-minute cadence and disclose their delayed feed.
 - [ ] **M74-B homepage and fixture browsing:** image-led editorial hero, featured live fixtures, responsive 2.5D match cards, compact scores/form, highlights, league snapshots, loading/empty states; preserve canonical match IDs, SEO text and AdSense-safe placement.
 - [ ] **M74-C standings/league pages:** real rank/points/form chips, promotion/relegation state only from verified competition rules, group/knockout support, mobile readable layout, optional real trend visuals; never imply verified movements without data.
@@ -117,8 +115,7 @@ Gate: no data loss, auth and settlement parity.
 - [ ] **M74-E quality:** responsive 320px to desktop, keyboard/screen reader labels, reduced motion, color contrast, image alt, no layout shift, measured Core Web Vitals, CDN/OG crawler compatibility, cache/version/expiry, rights revocation, no autoplay/heavy WebGL by default.
 Gate: full route-to-component acceptance on homepage, matches, standings, match-details (every tab), news, previews/social and mobile, with screenshot review and controlled staging, alongside editorial/AdSense compliance.
 ### M9 — games, community, VIP enhancement
-- [ ] Preserve existing prediction engines and documented How-to-Play requirements.
-- [ ] Expose transparent rule progress; qualify rewards correctly; protect admin operations.
+- [ ] Preserve existing prediction engines and documented How-to-Play requirements.- [ ] Expose transparent rule progress; qualify rewards correctly; protect admin operations.
 Gate: score reconciliation and eligibility tests passing.
 
 ### M75 — guest fan-rating completion and CI source-repair milestone
@@ -157,8 +154,7 @@ Gate: veri…21838 tokens truncated… (
 }
 export default {
   async fetch(request, env) {
-    try { return await handle(request, env); }
-    catch (error) {
+    try { return await handle(request, env); }    catch (error) {
       const name = error && typeof error === 'object' && 'name' in error ? String(error.name) : 'UnknownError';
       console.error('Factsport ESPN cup fixture handler escaped guarded path', name);
       return Response.json({ ok: false, error: 'espn_cup_fixture_sync_unhandled' },

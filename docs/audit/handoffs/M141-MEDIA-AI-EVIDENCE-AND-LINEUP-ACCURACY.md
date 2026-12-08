@@ -11,6 +11,7 @@ Status: source changes verified locally; no staging deployment or production cut
 - This establishes that the cited value existed in the canonical generation snapshot. It does not prove natural-language entailment, overall accuracy, or stylistic quality. Drafts stay unpublished and require human review.
 - Match lineup rendering no longer assumes a 4-3-3 when formation data is missing or invalid. A pitch is drawn only when a valid ten-player formation and exactly eleven source-marked starters are present. Otherwise the page identifies positions as unconfirmed and displays the source-ordered player list. Missing home/away rosters no longer break the selector.
 - Team selectors now have accessible names, disabled unavailable sides, and keyboard navigation. Starter/substitute lists preserve available shirt numbers and source positions.
+- Match-detail status labels now use one shared live/scheduled/terminal classifier. While the stream initializes, the scoreboard uses the canonical database status; paused and suspended states remain distinguishable instead of appearing as an ordinary live match.
 
 ## Verification
 

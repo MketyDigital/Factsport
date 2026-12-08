@@ -46,6 +46,10 @@ test('match detail tabs expose accessible selection and keyboard navigation', ()
 });
 
 test('match lifecycle only closes live features for explicit terminal provider statuses', () => {
+  assert.match(matchPhase, /export function isLiveMatchStatus\(/);
+  assert.match(matchPhase, /'PAUSED', 'SUSPENDED'/);
+  assert.match(matchHeader, /isLiveMatchStatus\(currentStatus\)/);
+  assert.match(matchHeader, /liveData\?\.status \|\| dbData\?\.status/);
   assert.match(matchPhase, /export function isFinishedMatchStatus\(/);
   assert.match(matchPhase, /'FT'.*'FINISHED'.*'POST'.*'ENDED'/);
   assert.match(matchPhase, /FINISHED_STATUSES\.has\(status\.trim\(\)\.toUpperCase\(\)\)/);
@@ -124,7 +128,8 @@ test('match page does not serialize raw stream or VIP analysis data into client 
   assert.doesNotMatch(page, /mediaUrl=\{activeVideoUrl\}|mediaUrl=\{activeAudioUrl\}/);
   assert.doesNotMatch(page, /pro_analysis|campaign_id/);
   assert.match(page, /mediaUnlocked = !isStaleScheduled && \(isFinished \|\| isLive/);
-  assert.match(page, /const LIVE_STATUSES = \[/);
+  assert.match(page, /isLiveMatchStatus\(status\)/);
+  assert.doesNotMatch(page, /const LIVE_STATUSES = \[/);
   assert.doesNotMatch(page, /!SCHEDULED_STATUSES\.includes/);
   assert.match(page, /trimmed\.toLowerCase\(\) === 'streamio'/);
   assert.match(page, /new URL\(trimmed, 'https:\/\/factsport\.invalid'\)/);
