@@ -181,4 +181,4 @@ export default {
         { status: 503, headers: { 'Cache-Control': 'no-store' } });
     }
   },
-};
+};\n\n- **M172 result-review hardening (2026-12-08):** the `media_admin` review route uses no row lock on the read-only Football-data candidate ledger, keeps its least-privilege grants intact, and pages the full open queue in 100-row keyset pages with visible keyboard focus. Local engine suite (433/433), typecheck and native Vinext build passed; exact-head isolated verification `48046037845` and native build `48046037806` passed on `740d6a3162dafd123e313085cc809ba7b5ee4db6`. Migration 0060 is still unapplied; staging run `48042250027` was on prior head `f5d5ee7` and its migration job was skipped. The latest staging probe showed 354 matches in six competitions, 21 FT, and 217 overdue scheduled rows, all Football-data sourced and unlinked to ESPN (8 aged 6–48h, 31 aged 48h–7d, 178 older than 7d). Source timestamp reports row-content writes, not provider poll receipts. See M139 for the workflow-dispatch and AI-secret gates.\n
