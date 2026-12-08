@@ -61,7 +61,7 @@ export default function StatsLineupsTabs({ matchId, dbData }: { matchId: string,
         </button>
       </div>
 
-      <div id={panelId(activeTab)} role="tabpanel" aria-labelledby={tabId(activeTab)} tabIndex={0} className="p-4 min-h-[250px] bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-600">
+      <div id={panelId('stats')} role="tabpanel" aria-labelledby={tabId('stats')} hidden={activeTab !== 'stats'} tabIndex={activeTab === 'stats' ? 0 : -1} className="p-4 min-h-[250px] bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-600">
         {activeTab === 'stats' && (
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 {!hasStats ? <div className="text-center py-10"><p className="text-xs font-bold tracking-widest uppercase text-slate-700">Stats updating...</p></div> : <>
@@ -75,6 +75,8 @@ export default function StatsLineupsTabs({ matchId, dbData }: { matchId: string,
                 <div className="col-span-full"><MatchTimeline events={events} /></div>
             </div>
         )}
+      </div>
+      <div id={panelId('lineups')} role="tabpanel" aria-labelledby={tabId('lineups')} hidden={activeTab !== 'lineups'} tabIndex={activeTab === 'lineups' ? 0 : -1} className="p-4 min-h-[250px] bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-600">
         {activeTab === 'lineups' && (
             <div className="motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-4 motion-safe:duration-500 -m-4">
                 <PitchLineup data={{ lineups: lineups }} dbData={dbData} />

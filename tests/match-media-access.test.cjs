@@ -178,7 +178,8 @@ test('match stats and lineup tabs expose roving focus, labelled panels and reduc
   assert.match(statTabs, /role="tab" aria-selected=\{activeTab === 'lineups'\}/);
   assert.match(statTabs, /aria-controls=\{panelId\('stats'\)\}/);
   assert.match(statTabs, /aria-controls=\{panelId\('lineups'\)\}/);
-  assert.match(statTabs, /role="tabpanel" aria-labelledby=\{tabId\(activeTab\)\}/);
+  assert.match(statTabs, /id=\{panelId\('stats'\)\} role="tabpanel" aria-labelledby=\{tabId\('stats'\)\} hidden=\{activeTab !== 'stats'\}/);
+  assert.match(statTabs, /id=\{panelId\('lineups'\)\} role="tabpanel" aria-labelledby=\{tabId\('lineups'\)\} hidden=\{activeTab !== 'lineups'\}/);
   assert.match(statTabs, /\['ArrowRight', 'ArrowLeft', 'Home', 'End'\]\.includes\(event\.key\)/);
   assert.match(statTabs, /event\.key === 'ArrowRight' \? \(tab === 'stats' \? 'lineups' : 'stats'\)/);
   assert.match(statTabs, /: \(tab === 'stats' \? 'lineups' : 'stats'\);/);
@@ -189,7 +190,8 @@ test('match stats and lineup tabs expose roving focus, labelled panels and reduc
 test('fixture and result switches are accessible tabs with keyboard navigation', () => {
   assert.equal((matchesView.match(/role="tablist" aria-label=\{`\$\{(?:selectedLeague|teamFilter)\} matches`\}/g) || []).length, 2);
   assert.equal((matchesView.match(/role="tab" aria-selected=\{activeTab === '(?:fixtures|results)'\}/g) || []).length, 4);
-  assert.match(matchesView, /role="tabpanel" aria-labelledby=\{`\$\{activeTab\}-tab`\}/);
+  assert.equal((matchesView.match(/id="fixtures-panel" role="tabpanel" aria-labelledby="fixtures-tab" hidden=\{activeTab !== 'fixtures'\}/g) || []).length, 2);
+  assert.equal((matchesView.match(/id="results-panel" role="tabpanel" aria-labelledby="results-tab" hidden=\{activeTab !== 'results'\}/g) || []).length, 2);
   assert.match(matchesView, /event\.key === 'Home'/);
   assert.match(matchesView, /event\.key === 'End'/);
   assert.match(matchesView, /event\.key === 'ArrowRight' \|\| event\.key === 'ArrowDown'/);

@@ -402,6 +402,27 @@ export default function MatchesClientView({ initialMatches, teamFilter, teamForm
             groupedData[dateKey].push(m);
         });
 
+        const activePanelContent = displayMatches.length === 0 && !isLoadingMore ? (
+            <div className="flex flex-col items-center justify-center py-16 text-slate-400">
+                <CalendarIcon size={32} className="mb-2 opacity-30"/>
+                <p className="text-xs font-bold uppercase tracking-widest text-slate-500">No {activeTab} available.</p>
+            </div>
+        ) : (
+            Object.keys(groupedData).map((dateKey) => (
+                <div key={dateKey}>
+                    <div className="bg-slate-100/80 backdrop-blur-sm px-4 py-1.5 border-b border-slate-50 sticky top-[52px] md:top-[60px] z-10 flex items-center gap-1.5">
+                        <Clock size={12} className="text-slate-400"/>
+                        <span className="text-[10px] font-black text-slate-500 uppercase tracking-widest">{dateKey}</span>
+                    </div>
+                    <div className="flex flex-col bg-white">
+                        {groupedData[dateKey].map((match) => (
+                            <CompactMatchRow key={match.id} match={match} disablePolling={true} />
+                        ))}
+                    </div>
+                </div>
+            ))
+        );
+
         return (
             <div className="w-full p-2 md:p-4 max-w-4xl mx-auto min-h-[600px]">
                 <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden mb-6 flex flex-col">
@@ -424,27 +445,11 @@ export default function MatchesClientView({ initialMatches, teamFilter, teamForm
                         </Link>
                     </div>
 
-                    <div id={`${activeTab}-panel`} role="tabpanel" aria-labelledby={`${activeTab}-tab`} tabIndex={0} className="divide-y divide-slate-50 min-h-[200px] bg-slate-50/30 focus:outline-none">
-                        {displayMatches.length === 0 && !isLoadingMore ? (
-                            <div className="flex flex-col items-center justify-center py-16 text-slate-400">
-                                <CalendarIcon size={32} className="mb-2 opacity-30"/>
-                                <p className="text-xs font-bold uppercase tracking-widest text-slate-500">No {activeTab} available.</p>
-                            </div>
-                        ) : (
-                            Object.keys(groupedData).map((dateKey) => (
-                                <div key={dateKey}>
-                                    <div className="bg-slate-100/80 backdrop-blur-sm px-4 py-1.5 border-b border-slate-50 sticky top-[52px] md:top-[60px] z-10 flex items-center gap-1.5">
-                                        <Clock size={12} className="text-slate-400"/>
-                                        <span className="text-[10px] font-black text-slate-500 uppercase tracking-widest">{dateKey}</span>
-                                    </div>
-                                    <div className="flex flex-col bg-white">
-                                        {groupedData[dateKey].map((match) => (
-                                            <CompactMatchRow key={match.id} match={match} disablePolling={true} />
-                                        ))}
-                                    </div>
-                                </div>
-                            ))
-                        )}
+                    <div id="fixtures-panel" role="tabpanel" aria-labelledby="fixtures-tab" hidden={activeTab !== 'fixtures'} tabIndex={activeTab === 'fixtures' ? 0 : -1} className="divide-y divide-slate-50 min-h-[200px] bg-slate-50/30 focus:outline-none">
+                        {activeTab === 'fixtures' ? activePanelContent : null}
+                    </div>
+                    <div id="results-panel" role="tabpanel" aria-labelledby="results-tab" hidden={activeTab !== 'results'} tabIndex={activeTab === 'results' ? 0 : -1} className="divide-y divide-slate-50 min-h-[200px] bg-slate-50/30 focus:outline-none">
+                        {activeTab === 'results' ? activePanelContent : null}
                     </div>
 
                     {showLoadMoreButton && (
@@ -475,6 +480,27 @@ export default function MatchesClientView({ initialMatches, teamFilter, teamForm
             groupedData[dateKey].push(m);
         });
 
+        const activePanelContent = displayMatches.length === 0 ? (
+            <div className="flex flex-col items-center justify-center py-16 text-slate-400">
+                <HistoryIcon size={32} className="mb-2 opacity-30"/>
+                <p className="text-xs font-bold uppercase tracking-widest text-slate-500">No {activeTab} found.</p>
+            </div>
+        ) : (
+            Object.keys(groupedData).map((dateKey) => (
+                <div key={dateKey}>
+                    <div className="bg-slate-100/80 backdrop-blur-sm px-4 py-1.5 border-b border-slate-50 sticky top-[52px] md:top-[60px] z-10 flex items-center gap-1.5">
+                        <Clock size={12} className="text-slate-400"/>
+                        <span className="text-[10px] font-black text-slate-600 uppercase tracking-widest">{dateKey}</span>
+                    </div>
+                    <div className="flex flex-col bg-white">
+                        {groupedData[dateKey].map((match) => (
+                            <CompactMatchRow key={match.id} match={match} disablePolling={true} showLeague={true} />
+                        ))}
+                    </div>
+                </div>
+            ))
+        );
+
         return (
             <div className="w-full p-2 md:p-4 max-w-4xl mx-auto min-h-[600px]">
                 <div className="bg-gradient-to-r from-blue-600 to-blue-800 rounded-xl p-4 shadow-md flex items-center justify-between text-white mb-4">
@@ -503,27 +529,11 @@ export default function MatchesClientView({ initialMatches, teamFilter, teamForm
                             <CheckCircle size={14} /> Results <span className={`px-1.5 rounded-full text-[9px] ${activeTab === 'results' ? 'bg-blue-50 text-blue-600' : 'bg-slate-100 text-slate-500'}`}>{results.length}</span>
                         </button>
                     </div>
-                    <div id={`${activeTab}-panel`} role="tabpanel" aria-labelledby={`${activeTab}-tab`} tabIndex={0} className="divide-y divide-slate-50 min-h-[200px] bg-slate-50/30 focus:outline-none">
-                        {displayMatches.length === 0 ? (
-                            <div className="flex flex-col items-center justify-center py-16 text-slate-400">
-                                <HistoryIcon size={32} className="mb-2 opacity-30"/>
-                                <p className="text-xs font-bold uppercase tracking-widest text-slate-500">No {activeTab} found.</p>
-                            </div>
-                        ) : (
-                            Object.keys(groupedData).map((dateKey) => (
-                                <div key={dateKey}>
-                                    <div className="bg-slate-100/80 backdrop-blur-sm px-4 py-1.5 border-b border-slate-50 sticky top-[52px] md:top-[60px] z-10 flex items-center gap-1.5">
-                                        <Clock size={12} className="text-slate-400"/>
-                                        <span className="text-[10px] font-black text-slate-600 uppercase tracking-widest">{dateKey}</span>
-                                    </div>
-                                    <div className="flex flex-col bg-white">
-                                        {groupedData[dateKey].map((match) => (
-                                            <CompactMatchRow key={match.id} match={match} disablePolling={true} showLeague={true} />
-                                        ))}
-                                    </div>
-                                </div>
-                            ))
-                        )}
+                    <div id="fixtures-panel" role="tabpanel" aria-labelledby="fixtures-tab" hidden={activeTab !== 'fixtures'} tabIndex={activeTab === 'fixtures' ? 0 : -1} className="divide-y divide-slate-50 min-h-[200px] bg-slate-50/30 focus:outline-none">
+                        {activeTab === 'fixtures' ? activePanelContent : null}
+                    </div>
+                    <div id="results-panel" role="tabpanel" aria-labelledby="results-tab" hidden={activeTab !== 'results'} tabIndex={activeTab === 'results' ? 0 : -1} className="divide-y divide-slate-50 min-h-[200px] bg-slate-50/30 focus:outline-none">
+                        {activeTab === 'results' ? activePanelContent : null}
                     </div>
                     {hasMore && (
                         <div className="p-4 border-t border-slate-200 bg-slate-50">
