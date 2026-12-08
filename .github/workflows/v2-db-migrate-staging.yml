@@ -1,7 +1,8 @@
 name: Factsport v2 staging migration apply (guarded)
 
 # Applies only the reviewed V2 SQL chain to factsport_v2 through the exact admin
-# Hyperdrive identity. Legacy data is not imported; current V2 fixtures are preserved.
+# Hyperdrive identity. Dispatch manually after the Media staging gate; pushes must
+# never apply migrations automatically. Legacy data is not imported.
 on:
   workflow_dispatch:
   push:
@@ -20,11 +21,11 @@ permissions:
 
 concurrency:
   group: factsport-v2-staging-migrations
-  cancel-in-progress: false
+  cancel-in-progress: true
 
 jobs:
   migrate:
-    if: github.ref == 'refs/heads/refactor/factsport-v2'
+    if: github.ref == 'refs/heads/refactor/factsport-v2' && github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
