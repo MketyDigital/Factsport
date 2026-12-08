@@ -16,6 +16,9 @@ test('tournaments root is a directory rather than a route expecting a missing le
   assert.ok(hub.includes('listCurrentCompetitionDirectory'));
   assert.ok(hub.includes('encodeURIComponent(competition.name)'));
   assert.ok(!hub.includes('createClient'));
+  assert.match(hub, /focus-visible:ring-2 focus-visible:ring-blue-700/);
+  assert.match(hub, /motion-safe:hover:-translate-y-0\.5/);
+  assert.doesNotMatch(hub, /<div className="mb-6">\s*<\/div>/);
 });
 
 test('tournament detail uses the base PostgreSQL match reader when enabled', () => {

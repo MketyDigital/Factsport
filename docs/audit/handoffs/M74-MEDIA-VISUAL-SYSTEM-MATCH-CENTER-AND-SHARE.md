@@ -52,7 +52,7 @@ Selected commits in implementation order:
 ## 4. Not implemented / nonclaims
 
 **NOT** claiming the full visual redesign of the entire site is complete:
-- M154 adds a newsroom search entry point to the existing V2 published-story search and gives all article cards one accessible visual system with excerpts. M155 applies one accessible card layout to the Highlights grid and keeps incomplete scores unknown. The newsroom and Highlights still need responsive/browser and rights acceptance; match-header scoreboard, team form/H2H, league hubs and deeper standings cards remain in the wider visual review.
+- M154 adds a newsroom search entry point to the existing V2 published-story search and gives all article cards one accessible visual system with excerpts. M155 applies one accessible card layout to the Highlights grid and keeps incomplete scores unknown. M156 adds keyboard focus and reduced-motion-safe hover behavior to competition-directory cards. The newsroom, Highlights and competition hub still need responsive/browser and rights acceptance; match-header scoreboard, team form/H2H and deeper standings cards remain in the wider visual review.
 - Tactical pitch improvements, shot location and momentum require provider-sourced positions/events; no fictitious shot maps or invented metrics.
 - Match tabs (overview, chat/MOTM, H2H, live table and video) need coordinated mobile/desktop UI review. The later M84 owner-approved boundary removes Prediction entry and probability UI from the public Media match page; Prediction remains separate under P9B. Do not restore a Prediction tab to Media without a new owner decision.
 - The article social card is now source-implemented and authorized-staging-smoke-verified (2026-11-20). FT, lineups and verified MOTM templates remain, as do production OG crawler, rights and expiry validation. The article card uses bounded editorial text and does not fetch remote images. The generic OG renderer is not an authorization mechanism for external image URLs; inspect and harden remote image-fetch policy before using rights-sensitive artwork.
@@ -81,6 +81,12 @@ Selected commits in implementation order:
 - Replaced the duplicated first-half/second-half highlight markup with one responsive card component and removed the empty grid row between them.
 - Added a visible keyboard focus ring, an accessible new-tab name for approved external highlight links, decorative logo treatment, and safe date display.
 - Scores render only when both values are complete nonnegative safe integers; missing/undefined values remain undisclosed. Rights provenance, actual published-data behavior and browser visual acceptance remain open.
+
+## 13. 2026-12-08 — M156 competition directory focus and motion
+
+- Added visible keyboard focus to the League Tables shortcut and every competition card; card lift is now limited to motion-enabled visitors.
+- Removed the empty spacer element between the directory introduction and grid. Competition list, source rows, route targets and data readiness behavior are unchanged.
+- Added a source regression check for keyboard focus, reduced-motion behavior and placeholder removal. Visual/browser acceptance remains open.
 
 ## 10. 2026-11-23 — match-center visual continuation
 

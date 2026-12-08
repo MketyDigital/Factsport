@@ -55,12 +55,9 @@ export default async function TournamentsPage() {
             <h2 className="text-lg md:text-xl font-black">Competitions</h2>
             <p className="text-xs text-slate-700 mt-1">Competition pages show verified data when current-season feeds are available.</p>
           </div>
-          <Link href="/standings" className="text-xs font-bold text-blue-700 hover:text-blue-900 inline-flex items-center gap-1">
-            League tables <ArrowRight size={14} />
+          <Link href="/standings" className="inline-flex items-center gap-1 rounded-lg text-xs font-bold text-blue-700 hover:text-blue-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 focus-visible:ring-offset-2">
+            League tables <ArrowRight size={14} aria-hidden="true" />
           </Link>
-        </div>
-
-        <div className="mb-6">
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -70,14 +67,15 @@ export default async function TournamentsPage() {
               <Link
                 key={competition.code}
                 href={`/tournaments/${encodeURIComponent(competition.name)}`}
-                className="group bg-white rounded-2xl border border-slate-200 p-5 shadow-sm hover:shadow-lg hover:border-blue-300 transition-all"
+                aria-label={`${competition.name}: ${competition.description}. Explore fixtures, results and standings.`}
+                className="group rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition-[transform,box-shadow,border-color] duration-200 hover:border-blue-300 hover:shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 focus-visible:ring-offset-2 motion-safe:hover:-translate-y-0.5 motion-reduce:transition-none"
               >
                 <div className="flex items-start justify-between gap-4">
                   <div className="w-11 h-11 rounded-xl bg-[#0a1428] text-white flex items-center justify-center shrink-0">
-                    <Trophy size={19} className="text-yellow-400" />
+                    <Trophy size={19} className="text-yellow-400" aria-hidden="true" />
                   </div>
                   {current && (
-                    <span className="text-[9px] font-black uppercase tracking-wider text-emerald-700 bg-emerald-50 border border-emerald-100 rounded-full px-2.5 py-1">
+                    <span className="rounded-full border border-emerald-100 bg-emerald-50 px-2.5 py-1 text-[9px] font-black uppercase tracking-wider text-emerald-700">
                       Current data
                     </span>
                   )}
@@ -89,7 +87,7 @@ export default async function TournamentsPage() {
                 </div>
                 <div className="flex items-center justify-between border-t border-slate-100 mt-5 pt-4 text-[10px] font-bold text-slate-500">
                   <span className="inline-flex items-center gap-1.5">
-                    <CalendarDays size={13} />
+                    <CalendarDays size={13} aria-hidden="true" />
                     {current ? current.season : 'Fixtures & coverage'}
                   </span>
                   <span className="inline-flex items-center gap-1 text-blue-700 group-hover:gap-2 transition-all">
