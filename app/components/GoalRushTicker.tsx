@@ -121,10 +121,12 @@ function TickerItem({ initialMatch }: { initialMatch: any }) {
     const [match, setMatch] = useState(initialMatch);
     useEffect(() => { setMatch(initialMatch); }, [initialMatch]);
 
+    const currentStatus = String(match.status || '').trim().toUpperCase();
     const isLive = isLiveMatchStatus(match.status);
     const isFinished = isFinishedMatchStatus(match.status);
     const isScheduled = isScheduledMatchStatus(match.status);
     const isHalfTime = isHalfTimeMatchStatus(match.status);
+    const isPaused = ['PAUSED', 'SUSPENDED'].includes(currentStatus);
 
     useEffect(() => {
         if (!isLive || !match.id || !match.espn_id) return;
@@ -141,7 +143,7 @@ function TickerItem({ initialMatch }: { initialMatch: any }) {
     return (
         <div className="flex items-center mx-3 md:mx-4 shrink-0">
             <Link href={`/match/${match.id}`} className="flex items-center group hover:opacity-75 transition-opacity">
-                {isLive && <span className="w-1 h-1 bg-red-500 rounded-full animate-pulse mr-1.5 shadow-[0_0_5px_rgba(239,68,68,0.8)]"></span>}
+                {isLive && <span className={`w-1 h-1 rounded-full mr-1.5 ${isPaused ? 'bg-amber-400' : 'bg-red-500 animate-pulse shadow-[0_0_5px_rgba(239,68,68,0.8)]'}`}></span>}
                 
                 <div className="flex items-center gap-1.5">
                     <span className="text-white font-bold text-[8px] md:text-[9px] uppercase tracking-wider">{getShortName(match.home_team)}</span>
@@ -162,7 +164,7 @@ function TickerItem({ initialMatch }: { initialMatch: any }) {
 
                     <span className="text-white font-bold text-[8px] md:text-[9px] uppercase tracking-wider">{getShortName(match.away_team)}</span>
                     
-                    {isLive && <span className="text-red-400 font-black text-[7px] md:text-[8px] ml-1 tracking-tighter">{isHalfTime ? 'HT' : match.displayClock || 'LIVE'}</span>}
+                    {isLive && <span className={`font-black text-[7px] md:text-[8px] ml-1 tracking-tighter ${isPaused ? 'text-amber-400' : 'text-red-400'}`}>{isHalfTime ? 'HT' : isPaused ? currentStatus : match.displayClock || 'LIVE'}</span>}
                     {isFinished && <span className="text-slate-300 font-black text-[7px] md:text-[8px] ml-1">FT</span>}
                 </div>
             </Link>

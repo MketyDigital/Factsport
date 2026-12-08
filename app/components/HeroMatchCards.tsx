@@ -93,9 +93,11 @@ export default function HeroMatchCards({ heroMatches }: { heroMatches: any[] }) 
 
             <div className="flex overflow-x-auto snap-x snap-mandatory scrollbar-hide px-3 gap-2 pb-2">
                  {liveMatches.map((match) => {
+                    const currentStatus = String(match.status || '').trim().toUpperCase();
                     const isLive = isLiveMatchStatus(match.status);
                     const isFinished = isFinishedMatchStatus(match.status);
                     const isHalfTime = isHalfTimeMatchStatus(match.status);
+                    const isPaused = ['PAUSED', 'SUSPENDED'].includes(currentStatus);
                     const isScheduled = isScheduledMatchStatus(match.status);
                     const hasMedia = match.livestream_url || match.audio_url || match.video_url;
 
@@ -115,9 +117,15 @@ export default function HeroMatchCards({ heroMatches }: { heroMatches: any[] }) 
                                     <div className="flex justify-between items-start">
                                         <div className="flex items-center gap-1">
                                             {isLive ? (
+                                                isPaused ? (
+                                                    <div className="bg-amber-700 text-white text-[7px] font-black px-1.5 py-0.5 rounded flex items-center gap-1 shadow-sm">
+                                                        {currentStatus}
+                                                    </div>
+                                                ) : (
                                                 <div className="bg-red-600 text-white text-[7px] font-black px-1.5 py-0.5 rounded animate-pulse flex items-center gap-1 shadow-sm">
                                                     <span className="w-1 h-1 bg-white rounded-full"></span> LIVE
                                                 </div>
+                                                )
                                             ) : (
                                                 <span className="text-[7px] font-bold text-slate-300 uppercase bg-black/30 px-1.5 py-0.5 rounded">{isFinished ? 'FT' : isScheduled ? <MatchTime date={match.match_date} /> : match.status || 'STATUS UNCONFIRMED'}</span>
                                             )}
@@ -127,7 +135,7 @@ export default function HeroMatchCards({ heroMatches }: { heroMatches: any[] }) 
                                                 </div>
                                             )}
                                         </div>
-                                        {isLive && <span className="text-[8px] font-black text-red-400">{isHalfTime ? 'HT' : match.displayClock || 'ON GOING'}</span>}
+                                        {isLive && <span className={`text-[8px] font-black ${isPaused ? 'text-amber-300' : 'text-red-400'}`}>{isHalfTime ? 'HT' : isPaused ? currentStatus : match.displayClock || 'ON GOING'}</span>}
                                     </div>
                                     
                                     <div className="flex justify-between items-center mt-auto gap-0.5">

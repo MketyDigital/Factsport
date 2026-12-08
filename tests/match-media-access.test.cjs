@@ -49,6 +49,10 @@ test('match lifecycle only closes live features for explicit terminal provider s
   assert.match(matchPhase, /export function isLiveMatchStatus\(/);
   assert.match(matchPhase, /'PAUSED', 'SUSPENDED'/);
   assert.match(matchHeader, /isLiveMatchStatus\(currentStatus\)/);
+  assert.match(matchHeader, /isHalfTimeMatchStatus\(currentStatus\)/);
+  assert.match(matchHeader, /const isPaused = currentStatus === 'PAUSED' \|\| currentStatus === 'SUSPENDED'/);
+  assert.match(matchHeader, /isPaused \? 'border-amber-300\/30 bg-amber-700'/);
+  assert.doesNotMatch(matchHeader, /'HALF-TIME', 'PAUSED'/);
   assert.match(matchHeader, /liveData\?\.status \|\| dbData\?\.status/);
   assert.match(matchPhase, /export function isFinishedMatchStatus\(/);
   assert.match(matchPhase, /export function isHalfTimeMatchStatus\(/);
@@ -73,6 +77,21 @@ test('Media homepage and match lists share the canonical match-status classifier
     assert.doesNotMatch(source, /const (?:LIVE|FINISHED)_STATUSES = \[/);
   }
   assert.match(mediaViews[4], /isScheduledMatchStatus\(match\.status\)/);
+});
+
+test('paused and suspended live states stay distinct from halftime in Media labels', () => {
+  const hero = read('app/components/HeroMatchCards.tsx');
+  const ticker = read('app/components/GoalRushTicker.tsx');
+  const liveScore = read('app/components/LiveScoreLabel.tsx');
+  assert.match(matchPhase, /'PAUSED', 'SUSPENDED'/);
+  assert.match(matchHeader, /isHalfTimeMatchStatus\(currentStatus\)/);
+  assert.match(hero, /isPaused \? currentStatus/);
+  assert.match(hero, /isPaused \? \(/);
+  assert.match(ticker, /isPaused \? currentStatus/);
+  assert.match(ticker, /isPaused \? 'bg-amber-400'/);
+  assert.match(liveScore, /const isPaused = cleanStatus === 'PAUSED' \|\| cleanStatus === 'SUSPENDED'/);
+  assert.match(liveScore, /const statusStyle = isHT \|\| isPaused/);
+  assert.match(liveScore, /text-amber-700 bg-amber-50 border border-amber-200/);
 });
 
 test('match-data adapter preserves unknown scores instead of fabricating 0-0', () => {

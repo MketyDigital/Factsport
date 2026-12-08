@@ -66,6 +66,8 @@ export default function LiveScoreLabel({
 
   const cleanStatus = (data.status || '').trim().toUpperCase();
   const isLiveNow = isLiveMatchStatus(cleanStatus);
+  const isPaused = cleanStatus === 'PAUSED' || cleanStatus === 'SUSPENDED';
+  const liveStatusLabel = isHalfTimeMatchStatus(cleanStatus) ? 'HT' : isPaused ? cleanStatus : data.clock || 'LIVE';
 
   useEffect(() => {
       if (disablePolling || !isLiveNow || !espnId || !matchId) return;
@@ -105,7 +107,8 @@ export default function LiveScoreLabel({
 
   if (variant === 'badge') {
       if (isHT) return <span className="bg-amber-500 text-white text-[9px] font-black px-2 py-0.5 rounded shadow-sm tracking-widest border border-amber-600">HT</span>;
-      if (isLiveNow) return <span className="bg-red-600 text-white text-[9px] font-black px-2 py-0.5 rounded animate-pulse shadow-sm tracking-widest border border-red-50">{data.clock || 'LIVE'}</span>;
+      if (isPaused) return <span className="bg-amber-700 text-white text-[9px] font-black px-2 py-0.5 rounded shadow-sm tracking-widest border border-amber-600">{liveStatusLabel}</span>;
+      if (isLiveNow) return <span className="bg-red-600 text-white text-[9px] font-black px-2 py-0.5 rounded animate-pulse shadow-sm tracking-widest border border-red-50">{liveStatusLabel}</span>;
       if (isFinished) return <span className="bg-slate-200 text-slate-600 text-[9px] font-black px-2 py-0.5 rounded tracking-widest shadow-inner border border-slate-300">FT</span>;
       return <span className="bg-slate-100 text-slate-500 text-[9px] font-bold px-2 py-0.5 rounded shadow-inner uppercase tracking-widest border border-slate-200">UPCOMING</span>;
   }
@@ -120,7 +123,8 @@ export default function LiveScoreLabel({
               <div className="flex flex-col items-center justify-center">
                   <div className="text-slate-300 font-black text-lg italic mb-1">VS</div>
                   {isHT && <span className="bg-amber-100 text-amber-700 text-[9px] px-2 py-0.5 rounded font-black border border-amber-200">HT</span>}
-                  {isLiveNow && !isHT && data.clock && <span className="text-red-500 text-[10px] font-black animate-pulse bg-red-50 px-2 py-0.5 rounded">{data.clock}</span>}
+                  {isPaused && <span className="bg-amber-100 text-amber-700 text-[9px] px-2 py-0.5 rounded font-black border border-amber-200">{liveStatusLabel}</span>}
+                  {isLiveNow && !isHT && !isPaused && data.clock && <span className="text-red-500 text-[10px] font-black animate-pulse bg-red-50 px-2 py-0.5 rounded">{data.clock}</span>}
                   {hasPens && <span className="text-[9px] font-black text-amber-500 mt-1">(Pens: {homePens}-{awayPens})</span>}
                   {hasHT && !isHT && (isLiveNow || isFinished) && <span className="text-[9px] text-slate-400 font-bold mt-1">(HT: {homeHT}-{awayHT})</span>}
               </div>
@@ -133,15 +137,19 @@ export default function LiveScoreLabel({
   }
 
   if (isLiveNow) {
+    const statusStyle = isHT || isPaused
+      ? 'text-amber-700 bg-amber-50 border border-amber-200'
+      : 'text-red-600 bg-red-50 border border-red-100 animate-pulse';
     return (
         <div className="flex flex-col items-center justify-center">
-            <span className={`font-black text-xs px-1.5 py-0.5 rounded flex items-center gap-1 ${isHT ? 'text-amber-600 bg-amber-50 border border-amber-200' : 'text-red-600 bg-red-50 border border-red-100 animate-pulse'}`}>
-                {isHT ? <span className="text-[8px] mr-1">HT</span> : null} 
+            <span className={`font-black text-xs px-1.5 py-0.5 rounded flex items-center gap-1 ${statusStyle}`}>
+                {liveStatusLabel === 'HT' ? <span className="text-[8px] mr-1">HT</span> : null}
                 {data.home} - {data.away}
             </span>
+            {isPaused && <span className="mt-0.5 text-[8px] font-bold uppercase text-amber-700">{liveStatusLabel}</span>}
             {hasPens && <span className="text-[9px] text-amber-500 font-black mt-0.5">(Pens: {homePens}-{awayPens})</span>}
             {hasHT && <span className="text-[8px] text-slate-400 font-bold mt-0.5">(HT: {homeHT}-{awayHT})</span>}
-            {data.clock && !isHT && <span className="text-[9px] text-red-500 font-bold mt-1">{data.clock}</span>}
+            {data.clock && !isHT && !isPaused && <span className="text-[9px] text-red-500 font-bold mt-1">{data.clock}</span>}
         </div>
     );
   }
