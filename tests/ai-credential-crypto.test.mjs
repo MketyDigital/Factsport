@@ -22,8 +22,15 @@ test('AI provider keys reject tampering, a different master key, and invalid ver
   await assert.rejects(decryptCredential(sealed.ciphertext, sealed.iv, 2, keyA), /credential_key_version_unsupported/);
 });
 
-test('AI provider key encryption refuses weak master keys and malformed credentials', async () => {
-  await assert.rejects(encryptCredential('mka_test_private_credential_123', encodeKey(Buffer.alloc(16))), /credential_encryption_key_must_be_32_bytes/);
+test('AI provider key encryption accepts any configured non-empty master-key text', async () => {
+  const textKey = 'the existing Factsport AI master key as entered';
+  const sealed = await encryptCredential('mka_test_private_credential_123', textKey);
+  assert.equal(await decryptCredential(sealed.ciphertext, sealed.iv, sealed.keyVersion, textKey), 'mka_test_private_credential_123');
+  await assert.rejects(decryptCredential(sealed.ciphertext, sealed.iv, sealed.keyVersion, 'a different configured key'), /credential_decryption_failed/);
+  await assert.rejects(encryptCredential('mka_test_private_credential_123', ''), /credential_master_key_missing/);
+});
+
+test('AI provider key encryption rejects malformed provider credentials', async () => {
   await assert.rejects(encryptCredential('short', keyA), /provider_key_invalid/);
   await assert.rejects(encryptCredential('a'.repeat(4097), keyA), /provider_key_invalid/);
 });

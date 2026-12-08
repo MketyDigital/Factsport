@@ -13,8 +13,8 @@ Status: encrypted admin credential settings and migration 0057 are in staging. T
 ## 2026-12-08 consolidated staging retry
 
 - The source-complete staging run `48029272323` reached the Worker deploy step but stopped before deploying because the saved `FACTSPORT_AI_CREDENTIALS_MASTER_KEY` did not match the workflow's former canonical-base64url-only check. No staging Worker was deployed by that attempt.
-- The workflow accepts a 32-byte key in base64url, standard base64, or 64-character hex form and injects only its canonical base64url encoding. The current saved secret is still invalid in all supported forms, so the staging deployment now warns and omits it instead of blocking the rest of Media verification. Encrypted AI provider-key settings stay unavailable until the owner stores a valid key.
-- Retry the consolidated protected staging run on the next exact branch head. Provider API keys remain admin-entered and are not placed in GitHub Actions. The underlying 32-byte encryption key must stay stable across deployments.
+- The staging workflow now passes the configured value through without an encoding requirement. Existing 32-byte base64url, base64, and hex values retain their original key bytes; other non-empty text is deterministically derived by the runtime. This setting is optional for deployment, but must be present and stable before an admin can save provider credentials.
+- Retry the consolidated protected staging run on the next exact branch head. Provider API keys remain admin-entered and are not placed in GitHub Actions. Keep the configured master-key value unchanged across deployments so saved ciphertext remains decryptable.
 
 ## 2026-12-08 Worker deploy binding fix
 
@@ -40,7 +40,7 @@ Status: encrypted admin credential settings and migration 0057 are in staging. T
 
 - Added migration `0057_factsport_media_ai_credentials.sql` for encrypted credential metadata, active-provider uniqueness, least-privilege DB access and audit event names.
 - Added `media_admin`-only `/admin/settings/ai` UI/actions, masked last-four display, no key readback, audit receipts, and encrypted key helpers.
-- Added `FACTSPORT_AI_CREDENTIALS_MASTER_KEY` validation to the manual staging app deployment path. The workflow accepts a stable 32-byte key encoded as canonical base64url, standard base64, or 64-character hex, then normalizes it to canonical base64url before injecting it into the staging Worker. Keep the underlying 32-byte key unchanged across deployments so saved ciphertext remains decryptable.
+- The manual staging app deployment passes `FACTSPORT_AI_CREDENTIALS_MASTER_KEY` as configured and no longer rejects it based on encoding. The runtime preserves established 32-byte encodings and derives key material from other non-empty text. Keep the configured value unchanged across deployments so saved ciphertext remains decryptable.
 - Rebuilt the generated ordered migration chain to include migration 0057.
 - Added migration `0058_factsport_media_ai_generation_runs.sql`: private idempotency/reconciliation ledger, narrow canonical match read grants and an audit event for AI-created drafts.
 - Added a token-protected internal generation endpoint for fixture previews, recently verified final-match analysis and verified-results roundups. It selects canonical `matches` rows, checks freshness/verified final state, rechecks the same source fingerprint after generation and writes only `draft` + `pending` editorial records with revision-scoped sources. Daily generation limits and a lease prevent repeated provider spend; ambiguous results require operator reconciliation rather than blind retries.
@@ -71,7 +71,7 @@ Status: encrypted admin credential settings and migration 0057 are in staging. T
 - `git diff --check` passed.
 - The pushed exact head `9fb6826e92f2148939fd7cef958a47d325623bb1` passed GitHub isolated verification, disposable PostgreSQL migration verification and native Vinext build. The guarded staging migration applied version 57 (`totalMigrations=58`, `appliedCount=1`) successfully.
 - The current continuation's source checks are complete as listed above; do not treat the draft automation as staging verified until migration 0058 and current-head protected staging complete.
-- No live AI provider key, public publication, production cutover, or AI provider access test has been performed. The AI master secret is optional in the workflow but must be set durably before an admin can save a provider key.
+- No live AI provider key, public publication, production cutover, or AI provider access test has been performed. The master key remains optional for deployment; if it is absent, admin key storage is unavailable. Any configured value must remain stable across deployments.
 
 ## 2026-12-08 result-review least-privilege and queue completion
 
@@ -79,4 +79,4 @@ Status: encrypted admin credential settings and migration 0057 are in staging. T
 - The open review queue now uses 100-row keyset pagination so older conflicts remain reachable, and its decision buttons have visible keyboard focus.
 - Local verification passed: engine suite 433/433, TypeScript, and the native Vinext build. Exact-head isolated verification `48046037845` and native build `48046037806` passed on commit `740d6a3162dafd123e313085cc809ba7b5ee4db6`.
 - Staging run `48042250027` succeeded on the previous source head `f5d5ee7`; it did not test migration 0060 because migration workflow run `48042073221` was skipped. Draft PR [#292](https://github.com/MketyDigital/Factsport/pull/292) now exposes the protected dispatch workflow and sets `cancel-in-progress: false`. It must be merged before the workflow can be manually dispatched on `refactor/factsport-v2`.
-- The preflight found 354 matches across six competitions, 21 finished matches, and 217 overdue scheduled rows; all overdue rows were `source='football-data'` with no ESPN link. The encryption master-key secret remains malformed, so staging continues without AI key storage until a valid stable 32-byte key is configured.
+- The preflight found 354 matches across six competitions, 21 finished matches, and 217 overdue scheduled rows; all overdue rows were `source='football-data'` with no ESPN link. The master-key format restriction has since been removed: any configured non-empty text is accepted, while a missing value does not block deployment but leaves admin key storage unavailable.

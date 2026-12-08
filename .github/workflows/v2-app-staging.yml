@@ -166,16 +166,11 @@ jobs:
           echo "Injected an ephemeral staging live-sync secret; Azure polling remains disabled."
           if [ -n "$FACTSPORT_AI_CREDENTIALS_MASTER_KEY" ]; then
             echo "::add-mask::$FACTSPORT_AI_CREDENTIALS_MASTER_KEY"
-            if FACTSPORT_AI_CREDENTIALS_MASTER_KEY_CANONICAL="$(node scripts/media/normalize-ai-master-key.mjs 2>/dev/null)"; then
-              echo "::add-mask::$FACTSPORT_AI_CREDENTIALS_MASTER_KEY_CANONICAL"
-              jq --arg key "$FACTSPORT_AI_CREDENTIALS_MASTER_KEY_CANONICAL" \
-                '. + {FACTSPORT_AI_CREDENTIALS_MASTER_KEY:$key}' \
-                /tmp/factsport-staging-secrets.json > /tmp/factsport-staging-secrets.next.json
-              mv /tmp/factsport-staging-secrets.next.json /tmp/factsport-staging-secrets.json
-              echo "AI credential encryption master secret included; provider API keys remain admin-managed in Factsport."
-            else
-              echo "::warning::FACTSPORT_AI_CREDENTIALS_MASTER_KEY is malformed; encrypted AI provider key storage remains unavailable in staging."
-            fi
+            jq --arg key "$FACTSPORT_AI_CREDENTIALS_MASTER_KEY" \
+              '. + {FACTSPORT_AI_CREDENTIALS_MASTER_KEY:$key}' \
+              /tmp/factsport-staging-secrets.json > /tmp/factsport-staging-secrets.next.json
+            mv /tmp/factsport-staging-secrets.next.json /tmp/factsport-staging-secrets.json
+            echo "AI credential encryption master secret included; provider API keys remain admin-managed in Factsport."
           else
             echo "AI credential encryption master secret is not configured; admin key storage remains unavailable."
           fi

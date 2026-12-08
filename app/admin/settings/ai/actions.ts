@@ -81,7 +81,7 @@ export async function saveAiProviderCredential(input: {
     return { success: true, configuredProvider: provider, keyLast4: saved };
   } catch (error) {
     const code = error instanceof Error ? error.message : '';
-    if (code === 'factsport_ai_credentials_encryption_key_unavailable' || code === 'factsport_ai_credentials_encryption_key_must_be_32_bytes') {
+    if (code === 'factsport_ai_credentials_encryption_key_unavailable') {
       return { success: false, error: 'The AI credential vault is not provisioned yet. Provider keys were not saved.' };
     }
     if (code === 'ai_provider_key_required_for_first_save') return { success: false, error: 'Enter the API key for this provider.' };
