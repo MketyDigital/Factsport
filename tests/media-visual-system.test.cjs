@@ -233,6 +233,17 @@ test('remaining public Media entrance and ping effects respect reduced motion', 
   }
 });
 
+test('newsroom exposes published coverage search and one accessible card system', () => {
+  const page = read('app/news/page.tsx');
+  assert.match(page, /<form role="search" action="\/search" method="get"/);
+  assert.match(page, /name="q" type="search" maxLength=\{100\}/);
+  assert.match(page, /<label htmlFor="newsroom-search" className="sr-only">Search published FactSport coverage<\/label>/);
+  assert.match(page, /rest\.map\(\(item\) =>/);
+  assert.doesNotMatch(page, /firstHalf|secondHalf/);
+  assert.match(page, /fs-editorial-card flex flex-col h-full focus-visible:outline-none focus-visible:ring-2/);
+  assert.match(page, /item\.body\.slice\(0, 150\)/);
+});
+
 
 test('editorial article metadata uses the branded text-only Factsport share renderer', () => {
   const page = read('app/news/[slug]/page.tsx');

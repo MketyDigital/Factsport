@@ -7,7 +7,7 @@ import { serializeJsonLd } from '@/lib/seo/json-ld';
 import Link from 'next/link';
 import { Metadata } from 'next';
 import { notFound } from 'next/navigation';
-import { Calendar, ChevronRight, Zap, Trophy, Youtube, Newspaper, ArrowRight, Flame, Radio, BarChart2, ChevronLeft } from 'lucide-react';
+import { Calendar, ChevronRight, Zap, Trophy, Youtube, Newspaper, ArrowRight, Flame, Radio, BarChart2, ChevronLeft, Search } from 'lucide-react';
 import NewsArtwork from '@/app/components/NewsArtwork'; 
 
 const CATEGORIES = ['All', 'Football', 'Transfers', 'Sports Update', 'Champions League', 'Euros', 'World Cup', 'AFCON', 'Copa America'];
@@ -74,10 +74,6 @@ export default async function NewsListingPage({ searchParams }: { searchParams: 
   const featured = isFirstPage ? (news.find(n => n.is_headline) || news[0]) : null;
   const rest = featured ? (news.filter(n => n.id !== featured.id) || []) : news;
 
-  const midIndex = Math.floor(rest.length / 2);
-  const firstHalf = rest.slice(0, midIndex);
-  const secondHalf = rest.slice(midIndex);
-
   const jsonLd = {
       '@context': 'https://schema.org',
       '@type': 'CollectionPage',
@@ -98,7 +94,18 @@ export default async function NewsListingPage({ searchParams }: { searchParams: 
                  <Newspaper className="text-blue-500" size={36} /> The Newsroom
              </h1>
              <p className="text-slate-400 font-medium tracking-wide mt-2 mb-6 text-sm max-w-md">Breaking stories, tactical Football analysis, and the latest from the world of Sport.</p>
-             
+             <form role="search" action="/search" method="get" className="max-w-xl">
+                 <label htmlFor="newsroom-search" className="sr-only">Search published FactSport coverage</label>
+                 <div className="flex flex-col gap-2 sm:flex-row">
+                     <div className="flex min-h-12 flex-1 items-center gap-3 rounded-xl border border-white/15 bg-white px-4 text-slate-700 shadow-inner focus-within:ring-2 focus-within:ring-cyan-300">
+                         <Search size={18} className="shrink-0 text-blue-600" aria-hidden="true" />
+                         <input id="newsroom-search" name="q" type="search" maxLength={100} placeholder="Search teams, competitions or stories" className="min-w-0 flex-1 bg-transparent text-sm font-semibold outline-none placeholder:font-normal placeholder:text-slate-400" />
+                     </div>
+                     <button type="submit" className="inline-flex min-h-12 items-center justify-center gap-2 rounded-xl bg-cyan-300 px-6 text-sm font-black text-[#0a1428] transition hover:bg-cyan-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white motion-reduce:transition-none">
+                         <Search size={16} aria-hidden="true" /> Search coverage
+                     </button>
+                 </div>
+             </form>
         </div>
       </div>
 
@@ -144,8 +151,8 @@ export default async function NewsListingPage({ searchParams }: { searchParams: 
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
             
-            {firstHalf.map((item) => (
-                <Link key={item.id} href={`/news/${item.slug}`} className="group bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden fs-editorial-card flex flex-col h-full focus-visible:outline-none">
+            {rest.map((item) => (
+                <Link key={item.id} href={`/news/${item.slug}`} className="group bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden fs-editorial-card flex flex-col h-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 focus-visible:ring-offset-2">
                     <div className="aspect-[16/10] relative overflow-hidden bg-slate-900 border-b border-slate-100">
                         <NewsArtwork image={item.image_url} team1Logo={item.team_1_logo} team2Logo={item.team_2_logo} title={item.title} className="fs-editorial-artwork w-full h-full object-cover opacity-90 group-hover:opacity-100 motion-reduce:transform-none motion-reduce:transition-none" />
                         <div className="absolute top-3 left-3 flex flex-col gap-1.5 items-start">
@@ -156,24 +163,8 @@ export default async function NewsListingPage({ searchParams }: { searchParams: 
                     <div className="p-5 flex flex-col flex-1">
                         <div className="text-[9px] text-slate-400 font-black mb-3 uppercase tracking-widest flex items-center gap-1.5"><Calendar size={12} className="text-blue-500" /> {new Date(item.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric'})}</div>
                         <h3 className="font-black text-slate-800 text-lg leading-snug group-hover:text-blue-600 transition-colors line-clamp-3 mb-4">{item.title}</h3>
-                        <div className="mt-auto pt-4 border-t border-slate-50 flex items-center text-[10px] font-black uppercase tracking-widest text-slate-400 group-hover:text-blue-600 transition-colors">Read Article <ArrowRight size={12} className="ml-1 opacity-0 -translate-x-2 group-hover:opacity-100 group-hover:translate-x-0 transition-all duration-300" /></div>
-                    </div>
-                </Link>
-            ))}
-
-            {secondHalf.map((item) => (
-                <Link key={item.id} href={`/news/${item.slug}`} className="group bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden hover:shadow-xl hover:border-blue-200 transition-all duration-300 flex flex-col h-full">
-                    <div className="aspect-[16/10] relative overflow-hidden bg-slate-900 border-b border-slate-100">
-                        <NewsArtwork image={item.image_url} team1Logo={item.team_1_logo} team2Logo={item.team_2_logo} title={item.title} className="w-full h-full object-cover transition duration-700 group-hover:scale-110 opacity-90 group-hover:opacity-100 motion-reduce:transform-none motion-reduce:transition-none" />
-                        <div className="absolute top-3 left-3 flex flex-col gap-1.5 items-start">
-                            {item.category && <span className="bg-black/60 backdrop-blur-md text-white text-[8px] font-black px-2 py-1 rounded shadow-sm uppercase tracking-widest">{item.category}</span>}
-                            {item.is_breaking && <span className="bg-red-600 text-white text-[8px] font-black tracking-widest px-2 py-1 rounded shadow-lg flex items-center gap-1"><Flame size={10} className="motion-safe:animate-pulse"/> BREAKING</span>}
-                        </div>
-                    </div>
-                    <div className="p-5 flex flex-col flex-1">
-                        <div className="text-[9px] text-slate-400 font-black mb-3 uppercase tracking-widest flex items-center gap-1.5"><Calendar size={12} className="text-blue-500" /> {new Date(item.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric'})}</div>
-                        <h3 className="font-black text-slate-800 text-lg leading-snug group-hover:text-blue-600 transition-colors line-clamp-3 mb-4">{item.title}</h3>
-                        <div className="mt-auto pt-4 border-t border-slate-50 flex items-center text-[10px] font-black uppercase tracking-widest text-slate-400 group-hover:text-blue-600 transition-colors">Read Article <ArrowRight size={12} className="ml-1 opacity-0 -translate-x-2 group-hover:opacity-100 group-hover:translate-x-0 transition-all duration-300" /></div>
+                        {item.body && <p className="mb-4 line-clamp-3 text-xs leading-5 text-slate-500">{item.body.length > 150 ? `${item.body.slice(0, 150).trimEnd()}…` : item.body}</p>}
+                        <div className="mt-auto pt-4 border-t border-slate-50 flex items-center text-[10px] font-black uppercase tracking-widest text-slate-400 group-hover:text-blue-600 transition-colors">Read Article <ArrowRight size={12} className="ml-1 transition-transform duration-300 group-hover:translate-x-1" /></div>
                     </div>
                 </Link>
             ))}

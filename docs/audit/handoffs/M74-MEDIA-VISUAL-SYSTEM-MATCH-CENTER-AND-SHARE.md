@@ -52,7 +52,7 @@ Selected commits in implementation order:
 ## 4. Not implemented / nonclaims
 
 **NOT** claiming the full visual redesign of the entire site is complete:
-- News/editorial hero, article cards/search and highlights, match-header scoreboard, team form/H2H, league hubs and deeper standings cards remain to be applied consistently.
+- M154 adds a newsroom search entry point to the existing V2 published-story search and gives all article cards one accessible visual system with excerpts. The newsroom still needs responsive/browser acceptance; highlights, match-header scoreboard, team form/H2H, league hubs and deeper standings cards remain in the wider visual review.
 - Tactical pitch improvements, shot location and momentum require provider-sourced positions/events; no fictitious shot maps or invented metrics.
 - Match tabs (overview, chat/MOTM, H2H, live table and video) need coordinated mobile/desktop UI review. The later M84 owner-approved boundary removes Prediction entry and probability UI from the public Media match page; Prediction remains separate under P9B. Do not restore a Prediction tab to Media without a new owner decision.
 - The article social card is now source-implemented and authorized-staging-smoke-verified (2026-11-20). FT, lineups and verified MOTM templates remain, as do production OG crawler, rights and expiry validation. The article card uses bounded editorial text and does not fetch remote images. The generic OG renderer is not an authorization mechanism for external image URLs; inspect and harden remote image-fetch policy before using rights-sensitive artwork.
@@ -69,6 +69,12 @@ Selected commits in implementation order:
 6. Rollback individual M74 source commits or restore previous components/OG template; no migration or data rollback is required for this UI slice.
 
 **Next actions:** finish remaining M74-A/B/C/D source integrations, run real test/build/staging checks, then review all Media/Predict feature parity and production cutover with explicit owner approval.
+
+## 11. 2026-12-08 — M154 newsroom search and card consistency
+
+- Added a labeled search form on `/news` that routes to the existing server-side published editorial search. The search remains limited to the V2 public editorial projection and honors its backend readiness gate.
+- Unified the remaining article cards under the same responsive editorial card treatment, visible keyboard focus ring and excerpt layout; removed the split first-half/second-half markup.
+- Added regression coverage for the search entry and shared card structure. This closes the source-level newsroom search/card consistency slice only; mobile/desktop screenshots, keyboard review and actual published-data acceptance remain open.
 
 ## 10. 2026-11-23 — match-center visual continuation
 
