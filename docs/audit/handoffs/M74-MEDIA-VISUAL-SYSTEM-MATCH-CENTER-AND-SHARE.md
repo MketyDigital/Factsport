@@ -189,7 +189,7 @@ Selected commits in implementation order:
 - Playback, ESPN enrichment, recent form, ticker fixtures and announcement settings are isolated from the core match render. A failed supplemental read is announced, and canonical match data remains available if optional ESPN enrichment unexpectedly throws.
 - Invalid fixture timestamps no longer throw while building SportsEvent JSON-LD; the invalid start date is omitted and the page surfaces its degraded-data message.
 - `/embed/{id}` now distinguishes a failed match lookup from a missing match, and playback/announcement lookups run independently.
-- Added seven focused source regression checks. Local validation: `git diff --check`, `npm run test:engine` (420/420), `npm run typecheck`, and `npm run build:vinext` passed. The build keeps existing Vinext import-optimization, sourcemap, middleware and route-classification warnings. Exact-head CI is pending. No migration, staging deployment or data operation is included.
+- Added seven focused source regression checks. Local validation: `git diff --check`, `npm run test:engine` (420/420), `npm run typecheck`, and `npm run build:vinext` passed. The build keeps existing Vinext import-optimization, sourcemap, middleware and route-classification warnings. Exact-head isolated verification `48023365722` and native build `48023365440` passed. No migration, staging deployment or data operation is included.
 - M169 hardens rendering but does not establish player-stream availability, provider freshness, M74 browser acceptance or M119 cutover readiness.
 
 ## 10. 2026-11-23 — match-center visual continuation
