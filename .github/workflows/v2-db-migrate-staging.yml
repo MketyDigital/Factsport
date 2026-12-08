@@ -21,7 +21,7 @@ permissions:
 
 concurrency:
   group: factsport-v2-staging-migrations
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   migrate:
