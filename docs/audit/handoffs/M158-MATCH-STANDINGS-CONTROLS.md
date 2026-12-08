@@ -22,4 +22,4 @@ This remains a source-only match-detail improvement. It does not verify current 
 - `npm run test:engine` passed: 398/398 tests.
 - `npm run typecheck` passed.
 - `npm run build:vinext` passed. Existing optimizer, middleware deprecation, sourcemap and route-classification warnings remain.
-- Exact-head GitHub CI is pending.
+- Both exact-head GitHub workflows passed.

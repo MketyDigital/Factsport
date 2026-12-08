@@ -21,4 +21,4 @@ This is a source-only accessibility and layout correction. It does not verify th
 - `npm run test:engine` passed: 397/397 tests.
 - `npm run typecheck` passed.
 - `npm run build:vinext` passed. The build reported existing Vinext/Lucide import-map and middleware deprecation warnings.
-- GitHub exact-head CI is pending.
+- Both exact-head GitHub workflows passed.

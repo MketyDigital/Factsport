@@ -189,7 +189,12 @@ export async function fetchEspnDetails(gameId: string) {
             .map((c: any) => {
                 const text = c.text || '';
                 const lowerText = text.toLowerCase();
-                const time = c.time?.displayValue || "0'";
+                const timeDisplay = c.time?.displayValue;
+                const time = typeof timeDisplay === 'string' && timeDisplay.trim()
+                    ? timeDisplay.trim()
+                    : typeof timeDisplay === 'number' && Number.isSafeInteger(timeDisplay) && timeDisplay >= 0
+                        ? timeDisplay
+                        : null;
                 const metaType = c.play?.type?.text?.toLowerCase() || '';
 
                 let type = 'event'; let actionName = 'Event'; let player = ''; let matchedPlayerName = ''; let matchedTeamName = ''; let matchedSide = '';

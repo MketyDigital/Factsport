@@ -20,4 +20,4 @@
 
 ## Release boundary
 
-This is a source-only accessibility pass. Live scores, status text, chat, playback, voting and audio levels keep their data and behavior. Reduced-motion and visual behavior still require manual browser review in the consolidated Media acceptance window. No staging deployment is included.
+This is a source-only accessibility pass. Live scores, status text, chat, playback, voting and audio levels keep their data and behavior. Both exact-head GitHub workflows passed; reduced-motion and visual behavior still require manual browser review in the consolidated Media acceptance window. No staging deployment is included.

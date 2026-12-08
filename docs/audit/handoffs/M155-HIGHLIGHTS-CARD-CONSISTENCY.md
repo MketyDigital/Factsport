@@ -21,4 +21,4 @@
 
 ## Release boundary
 
-This is a source-only visual/accessibility pass. Existing rights-filtered read adapters and approved external-host policy remain the source of public highlight records. Rights provenance, real published-data behavior, keyboard review and responsive browser acceptance remain open. No staging deployment is included.
+This is a source-only visual/accessibility pass. Existing rights-filtered read adapters and approved external-host policy remain the source of public highlight records. Both exact-head GitHub workflows passed. Rights provenance, real published-data behavior, keyboard review and responsive browser acceptance remain open. No staging deployment is included.

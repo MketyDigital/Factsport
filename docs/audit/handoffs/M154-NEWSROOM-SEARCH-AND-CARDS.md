@@ -21,4 +21,4 @@
 
 ## Release boundary
 
-This adds a newsroom search entry and consistent card source. Search results continue to use the published PostgreSQL editorial projection and show the existing backend-readiness message when unavailable. It does not close article-page, highlights, mobile/desktop browser or overall Media acceptance. No staging deployment is included.
+This adds a newsroom search entry and consistent card source. Search results continue to use the published PostgreSQL editorial projection and show the existing backend-readiness message when unavailable. Both exact-head GitHub workflows passed. Article-page, highlights, mobile/desktop browser and overall Media acceptance remain open. No staging deployment is included.

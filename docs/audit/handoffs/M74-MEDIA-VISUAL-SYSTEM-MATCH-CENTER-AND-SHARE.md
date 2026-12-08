@@ -52,7 +52,7 @@ Selected commits in implementation order:
 ## 4. Not implemented / nonclaims
 
 **NOT** claiming the full visual redesign of the entire site is complete:
-- M154 adds a newsroom search entry point to the existing V2 published-story search and gives all article cards one accessible visual system with excerpts. M155 applies one accessible card layout to the Highlights grid and keeps incomplete scores unknown. M156 adds keyboard focus and reduced-motion-safe hover behavior to competition-directory cards. M157 labels the team form sequence and improves the H2H disclosure, safe fallbacks and keyboard focus. M158 improves match-detail knockout-stage controls and avoids refetching competition data on every stage selection. The newsroom, Highlights, competition hub and match details still need responsive/browser, assistive-technology and rights acceptance; deeper standings cards remain in the wider visual review.
+- M154 adds a newsroom search entry point to the existing V2 published-story search and gives all article cards one accessible visual system with excerpts. M155 applies one accessible card layout to the Highlights grid and keeps incomplete scores unknown. M156 adds keyboard focus and reduced-motion-safe hover behavior to competition-directory cards. M157 labels the team form sequence and improves the H2H disclosure, safe fallbacks and keyboard focus. M158 improves match-detail knockout-stage controls and avoids refetching competition data on every stage selection. M159 removes the invented 0-minute fallback and labels the match timeline as an event list. The newsroom, Highlights, competition hub and match details still need responsive/browser, assistive-technology and rights acceptance; deeper standings cards remain in the wider visual review.
 - Tactical pitch improvements, shot location and momentum require provider-sourced positions/events; no fictitious shot maps or invented metrics.
 - Match tabs (overview, chat/MOTM, H2H, live table and video) need coordinated mobile/desktop UI review. The later M84 owner-approved boundary removes Prediction entry and probability UI from the public Media match page; Prediction remains separate under P9B. Do not restore a Prediction tab to Media without a new owner decision.
 - The article social card is now source-implemented and authorized-staging-smoke-verified (2026-11-20). FT, lineups and verified MOTM templates remain, as do production OG crawler, rights and expiry validation. The article card uses bounded editorial text and does not fetch remote images. The generic OG renderer is not an authorization mechanism for external image URLs; inspect and harden remote image-fetch policy before using rights-sensitive artwork.
@@ -101,6 +101,12 @@ Selected commits in implementation order:
 - Moved stage selection out of the competition fetch dependencies so choosing a stage no longer reissues standings and fixture requests. The existing one-minute refresh remains.
 - Empty team names no longer match every standings row. Invalid scores and dates show as unavailable, and the made-up `Stadium Arena` fallback is removed.
 - Added source regression assertions. Exact-head CI and browser acceptance remain open; no staging deployment is included.
+
+## 16. 2026-12-08 — M159 match timeline semantics and unknown minutes
+
+- Removed the ESPN commentary transform's invented `0'` when an event has no display minute. The timeline renders only a valid minute or an explicit unavailable marker, and handles numeric or malformed values without throwing.
+- Exposed timeline events as a labeled list, treated unknown team-side values as neutral, and provided safe fallback text for missing event/player labels.
+- Kept the timeline's entry/hover motion disabled for reduced-motion visitors and added source regression checks. Exact-head CI and live-browser review remain open; no staging deployment is included.
 
 ## 10. 2026-11-23 — match-center visual continuation
 
