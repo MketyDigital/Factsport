@@ -1,19 +1,45 @@
 export const runtime = 'edge';
 export const dynamic = 'force-dynamic';
 
+import Link from 'next/link';
 import { authorizeMediaEditorialAction } from '@/app/lib/admin/v2-editorial-authorization';
 import { withFactsportEditorialPostgres } from '@/lib/adapters/postgres-client';
 import ResultReviewActions from './ResultReviewActions';
 
-export default async function MatchResultsReviewPage() {
+const PAGE_SIZE = 100;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+export default async function MatchResultsReviewPage({ searchParams }: {
+  searchParams: { before?: string | string[] };
+}) {
   const authorization = await authorizeMediaEditorialAction('results_admin');
   if (!authorization.ok) return <main className="rounded-2xl border border-amber-200 bg-amber-50 p-6">
     <h1 className="text-xl font-black text-amber-950">Results review unavailable</h1>
     <p className="mt-2 text-sm text-amber-900">{authorization.error}</p>
   </main>;
 
+  const params = await searchParams;
+  const cursor = typeof params.before === 'string' ? params.before : '';
+  let beforeAt: string | null = null;
+  let beforeId: string | null = null;
+  if (cursor) {
+    const separator = cursor.lastIndexOf('|');
+    const instant = separator > 0 ? cursor.slice(0, separator) : '';
+    const id = separator > 0 ? cursor.slice(separator + 1) : '';
+    const parsedInstant = new Date(instant);
+    if (!Number.isFinite(parsedInstant.getTime()) || !UUID.test(id)) {
+      return <main className="rounded-2xl border border-amber-200 bg-amber-50 p-6">
+        <h1 className="text-xl font-black text-amber-950">Invalid review page</h1>
+        <p className="mt-2 text-sm text-amber-900">Open the latest result review list and continue from there.</p>
+        <Link href="/admin/results-review" className="mt-4 inline-block rounded-lg bg-slate-950 px-4 py-2 text-sm font-bold text-white">Latest reviews</Link>
+      </main>;
+    }
+    beforeAt = parsedInstant.toISOString();
+    beforeId = id;
+  }
+
   try {
-    const cases = await withFactsportEditorialPostgres(sql => sql`
+    const rows = await withFactsportEditorialPostgres(sql => sql`
       SELECT c.id, c.reason, c.canonical_status, c.canonical_home_score,
         c.canonical_away_score, c.provider_status, c.provider_home_score,
         c.provider_away_score, c.observation_count, c.first_observed_at,
@@ -22,9 +48,17 @@ export default async function MatchResultsReviewPage() {
       FROM public.match_result_verification_cases c
       JOIN public.matches m ON m.id = c.match_id
       WHERE c.resolution_status = 'open'
+        AND (${beforeAt}::timestamptz IS NULL OR
+          (c.last_observed_at, c.id) < (${beforeAt}::timestamptz, ${beforeId}::uuid))
       ORDER BY c.last_observed_at DESC, c.id DESC
-      LIMIT 100
+      LIMIT ${PAGE_SIZE + 1}
     `);
+    const hasOlderPage = rows.length > PAGE_SIZE;
+    const cases = hasOlderPage ? rows.slice(0, PAGE_SIZE) : rows;
+    const lastCase = cases[cases.length - 1];
+    const nextCursor = hasOlderPage && lastCase
+      ? encodeURIComponent(`${new Date(lastCase.last_observed_at).toISOString()}|${lastCase.id}`)
+      : null;
     return <section className="space-y-6">
       <header>
         <p className="text-xs font-bold uppercase tracking-[.2em] text-blue-600">Match operations</p>
@@ -35,7 +69,7 @@ export default async function MatchResultsReviewPage() {
           A settled match cannot be changed here. Older cases that were applied before this review gate are clearly marked.
         </p>
       </header>
-      {cases.length === 0 ? <p className="rounded-2xl border border-slate-200 bg-white p-6 text-sm text-slate-600">No open result reviews.</p> :
+      {cases.length === 0 ? <p className="rounded-2xl border border-slate-200 bg-white p-6 text-sm text-slate-600">No open result reviews on this page.</p> :
         <div className="space-y-4">{cases.map((item: any) => {
           const finalDisagreement = item.reason === 'final-score-disagreement';
           return <article key={item.id} className="rounded-2xl border border-amber-200 bg-white p-5 shadow-sm">
@@ -68,6 +102,10 @@ export default async function MatchResultsReviewPage() {
             <ResultReviewActions id={item.id} canAcceptProvider={finalDisagreement} />
           </article>;
         })}</div>}
+      {(cursor || hasOlderPage) && <nav aria-label="Result review pages" className="flex flex-wrap items-center justify-between gap-3">
+        {cursor ? <Link href="/admin/results-review" className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-bold text-slate-800 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700">Latest reviews</Link> : <span />}
+        {nextCursor ? <Link href={`/admin/results-review?before=${nextCursor}`} className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-bold text-slate-800 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700">Older reviews</Link> : <span className="text-sm text-slate-500">No older reviews</span>}
+      </nav>}
     </section>;
   } catch (error) {
     console.error('Match result review queue unavailable', error);

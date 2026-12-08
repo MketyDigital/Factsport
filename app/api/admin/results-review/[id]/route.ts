@@ -111,11 +111,12 @@ export async function POST(request: Request, context: { params: { id: string } }
         String(row.final_result_provider || '') === 'football-data';
 
       if (decision === 'accepted_provider') {
+        // The editorial role has read-only access to this candidate ledger, so
+        // validate the stable observation without taking a row lock here.
         const [candidate] = await tx`
           SELECT provider_status, home_score, away_score, observation_count, first_observed_at
           FROM public.football_data_final_result_candidates
           WHERE match_id = ${row.match_id}::uuid
-          FOR SHARE
         `;
         const candidateConfirmed = candidate &&
           candidate.provider_status === row.provider_status &&

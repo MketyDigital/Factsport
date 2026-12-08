@@ -63,16 +63,22 @@ test('result review is media-admin-only, same-origin, stable-confirmed, and sett
   assert.match(reviewRoute, /authorizeMediaEditorialAction\('results_admin'\)/);
   assert.match(reviewRoute, /isSameOriginRequest\(request\)/);
   assert.match(reviewRoute, /FOR UPDATE OF c, m/);
+  assert.doesNotMatch(reviewRoute, /FOR SHARE/);
   assert.match(reviewRoute, /observation_count\) >= 2/);
   assert.match(reviewRoute, /4 \* 60_000/);
   assert.match(reviewRoute, /points_distributed = false/);
   assert.match(reviewRoute, /source_updated_at = now\(\), updated_at = now\(\), version = version \+ 1/);
   assert.match(reviewPage, /Proposed Football-data score/);
   assert.doesNotMatch(reviewPage, /Enforced Football-data full-time score/);
+  assert.match(reviewPage, /LIMIT \$\{PAGE_SIZE \+ 1\}/);
+  assert.match(reviewPage, /aria-label="Result review pages"/);
+  assert.match(reviewPage, /Older reviews/);
   assert.match(reviewActions, /Accept Football-data score/);
   assert.match(reviewActions, /Keep saved result/);
+  assert.match(reviewActions, /focus-visible:ring-2/);
   assert.match(adminResolutionMigration, /ADD COLUMN IF NOT EXISTS resolved_by uuid/);
   assert.match(adminResolutionMigration, /GRANT SELECT ON public\.football_data_final_result_candidates TO factsport_v2_editorial_writer/);
+  assert.doesNotMatch(adminResolutionMigration, /GRANT UPDATE(?:\s*\([^)]*\))?\s+ON public\.football_data_final_result_candidates/);
   assert.match(adminResolutionMigration, /home_score, away_score, final_result_provider, final_result_verified_at,[\s\S]*source_updated_at, updated_at, version/);
 });
 
