@@ -10,6 +10,12 @@ Date: 2026-12-06
 Branch: `refactor/factsport-v2`  
 Status: encrypted admin credential settings and migration 0057 are in staging. This continuation adds the source-side Logic Apps AI draft runner, disabled-by-default staging workflow template, migration 0058 generation ledger and a manual staging deployment secret hook. The AI scheduler remains disabled; migration 0058, current-head deployment, durable encryption key and real provider access still require verification.
 
+## 2026-12-08 consolidated staging retry
+
+- The source-complete staging run `48029272323` reached the Worker deploy step but stopped before deploying because the saved `FACTSPORT_AI_CREDENTIALS_MASTER_KEY` did not match the workflow's former canonical-base64url-only check. No staging Worker was deployed by that attempt.
+- The workflow now accepts a 32-byte key in base64url, standard base64, or 64-character hex form and injects only its canonical base64url encoding. It rejects wrong-length or malformed values without printing the secret. The underlying 32-byte key must stay stable across deployments.
+- Retry the consolidated protected staging run on the next exact branch head. Provider API keys remain admin-entered and are not placed in GitHub Actions.
+
 ## User-approved configuration model
 
 - A Factsport Media administrator enters either a Mkety Enterprise AI API credential or a Mkety Assist customer workspace `raw_model` credential in the protected Factsport admin UI.
@@ -22,7 +28,7 @@ Status: encrypted admin credential settings and migration 0057 are in staging. T
 
 - Added migration `0057_factsport_media_ai_credentials.sql` for encrypted credential metadata, active-provider uniqueness, least-privilege DB access and audit event names.
 - Added `media_admin`-only `/admin/settings/ai` UI/actions, masked last-four display, no key readback, audit receipts, and encrypted key helpers.
-- Added `FACTSPORT_AI_CREDENTIALS_MASTER_KEY` validation to the manual staging app deployment path. The secret must be saved durably in GitHub Actions as a stable 32-byte canonical base64url value before a deployed admin can save provider credentials.
+- Added `FACTSPORT_AI_CREDENTIALS_MASTER_KEY` validation to the manual staging app deployment path. The workflow accepts a stable 32-byte key encoded as canonical base64url, standard base64, or 64-character hex, then normalizes it to canonical base64url before injecting it into the staging Worker. Keep the underlying 32-byte key unchanged across deployments so saved ciphertext remains decryptable.
 - Rebuilt the generated ordered migration chain to include migration 0057.
 - Added migration `0058_factsport_media_ai_generation_runs.sql`: private idempotency/reconciliation ledger, narrow canonical match read grants and an audit event for AI-created drafts.
 - Added a token-protected internal generation endpoint for fixture previews, recently verified final-match analysis and verified-results roundups. It selects canonical `matches` rows, checks freshness/verified final state, rechecks the same source fingerprint after generation and writes only `draft` + `pending` editorial records with revision-scoped sources. Daily generation limits and a lease prevent repeated provider spend; ambiguous results require operator reconciliation rather than blind retries.
