@@ -1,6 +1,3 @@
-Warning: truncated output (original token count: 9605)
-Total output lines: 583
-
 'use client';
 import { useState, useMemo, useRef, useEffect } from 'react';
 import { ChevronDown, Search, X, Calendar as CalendarIcon, Trophy, CheckCircle, BarChart2, RefreshCcw, LayoutGrid, Clock, History as HistoryIcon } from 'lucide-react';
@@ -235,7 +232,214 @@ export default function MatchesClientView({ initialMatches, teamFilter, teamForm
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [statusCheckKey]);
 
-    const handleLeagueSelect = (league: s…3605 tokens truncated…                                       <CompactMatchRow key={match.id} match={match} disablePolling={true} />
+    const handleLeagueSelect = (league: string) => {
+        setSelectedLeague(league);
+        setActiveTab('fixtures');
+        setVisibleCount(15);
+        setDbDepleted({ fixtures: false, results: false });
+        if (league === 'All') setSelectedDate(getSmartDate(liveMatches));
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+    };
+
+    const selectMatchTab = (tab: 'fixtures' | 'results') => {
+        setActiveTab(tab);
+        setVisibleCount(15);
+    };
+
+    const handleMatchTabKeyDown = (event: React.KeyboardEvent<HTMLButtonElement>) => {
+        const tabs = Array.from(event.currentTarget.parentElement?.querySelectorAll<HTMLButtonElement>('[role="tab"]') || []);
+        const currentIndex = tabs.indexOf(event.currentTarget);
+        if (currentIndex < 0) return;
+
+        let nextIndex: number | undefined;
+        if (event.key === 'Home') nextIndex = 0;
+        else if (event.key === 'End') nextIndex = tabs.length - 1;
+        else if (event.key === 'ArrowRight' || event.key === 'ArrowDown') nextIndex = (currentIndex + 1) % tabs.length;
+        else if (event.key === 'ArrowLeft' || event.key === 'ArrowUp') nextIndex = (currentIndex - 1 + tabs.length) % tabs.length;
+        if (nextIndex === undefined) return;
+
+        event.preventDefault();
+        const nextTab = tabs[nextIndex];
+        const nextValue = nextTab.dataset.matchTab;
+        if (nextValue === 'fixtures' || nextValue === 'results') selectMatchTab(nextValue);
+        nextTab.focus();
+    };
+
+    // 🟢 THE API SHIELD HYDRATOR
+    const handleLoadMore = async (activeList: any[]) => {
+        if (visibleCount + 15 <= activeList.length) {
+            setVisibleCount(prev => prev + 15);
+            return;
+        }
+
+        setIsLoadingMore(true);
+        
+        try {
+            const edgeMatch = activeList[activeList.length - 1];
+            const cursorDate = edgeMatch ? edgeMatch.match_date : new Date().toISOString();
+            const cursorId = edgeMatch?.id || '';
+            
+            // Stable PostgreSQL keyset pagination uses (match_date,id).
+            const res = await fetch(`/api/matches?league=${encodeURIComponent(selectedLeague)}&type=${activeTab}&cursor=${encodeURIComponent(cursorDate)}&cursorId=${encodeURIComponent(cursorId)}`);
+            
+            if (res.ok) {
+                const fetchedData = await res.json();
+                
+                if (fetchedData.length > 0) {
+                    const newItems = fetchedData.filter((d: any) => !liveMatches.some((m: any) => m.id === d.id));
+                    if (newItems.length > 0) {
+                        setLiveMatches(prev => [...prev, ...newItems]);
+                    }
+                    setVisibleCount(prev => prev + 15);
+                }
+                
+                if (fetchedData.length < 15) {
+                    setDbDepleted(prev => ({ ...prev, [activeTab]: true }));
+                }
+            }
+        } catch(e) {
+            console.error("Failed to load more matches", e);
+        }
+        
+        setIsLoadingMore(false);
+    };
+
+    const renderCalendarView = () => {
+        const filtered = liveMatches.filter(m => getLocalYMD(m.match_date) === selectedDate);
+        const grouped: Record<string, any[]> = {};
+        filtered.forEach(m => { if (!grouped[m.league]) grouped[m.league] = []; grouped[m.league].push(m); });
+        
+        const sortedKeys = Object.keys(grouped).sort((a, b) => {
+            const idxA = PRIORITY_LEAGUES.indexOf(a);
+            const idxB = PRIORITY_LEAGUES.indexOf(b);
+            if (idxA !== -1 && idxB !== -1) return idxA - idxB;
+            if (idxA !== -1) return -1;
+            if (idxB !== -1) return 1;
+            return a.localeCompare(b);
+        });
+
+        const todayStr = getLocalYMD(new Date());
+        const isPastDate = selectedDate < todayStr;
+        const isFutureDate = selectedDate > todayStr;
+
+        return (
+            <div className="w-full">
+                <div ref={scrollContainerRef} className="flex overflow-x-auto scrollbar-hide bg-white border-b border-slate-200 sticky top-[52px] md:top-[60px] z-40 shadow-sm scroll-smooth pl-2 md:pl-0">
+                    {dateStrip.map(d => {
+                        const isActive = selectedDate === d.val;
+                        return (
+                            <button key={d.val} onClick={() => setSelectedDate(d.val)} className={`flex flex-col items-center min-w-[65px] md:min-w-[75px] py-2 md:py-2.5 border-b-2 transition-all ${isActive ? 'active-date-btn border-blue-600 bg-blue-50/50' : 'border-transparent hover:bg-slate-50'}`}>
+                                <span className={`text-[10px] md:text-xs font-black uppercase tracking-widest ${isActive ? 'text-blue-600' : 'text-slate-600'}`}>{d.label}</span>
+                                <span className={`text-[8px] md:text-[9px] font-bold uppercase tracking-wider ${isActive ? 'text-blue-700' : 'text-slate-700'}`}>{d.subLabel}</span>
+                            </button>
+                        );
+                    })}
+                </div>
+
+                <div className="p-2 md:p-3 space-y-4 max-w-4xl mx-auto mt-2 min-h-[500px]">
+                    <div className="flex items-center justify-between px-2 mb-2">
+                        <span className="text-[10px] font-black uppercase tracking-widest text-slate-700">
+                            {isPastDate ? 'Viewing Past Results' : isFutureDate ? 'Viewing Upcoming Fixtures' : "Today's Action"}
+                        </span>
+                        <span className={`text-[9px] font-bold uppercase tracking-widest px-2 py-0.5 rounded ${isPastDate ? 'bg-green-50 text-green-600 border border-green-200' : 'bg-blue-50 text-blue-600 border border-blue-200'}`}>
+                            {isPastDate ? <CheckCircle size={10} className="inline mr-1 -mt-0.5"/> : <CalendarIcon size={10} className="inline mr-1 -mt-0.5"/>}
+                            {isPastDate ? 'Results' : 'Fixtures'}
+                        </span>
+                    </div>
+
+                    {sortedKeys.length === 0 ? (
+                        <div className="flex flex-col items-center justify-center py-20 bg-white rounded-2xl border border-slate-200 border-dashed shadow-sm text-slate-400 mx-2">
+                            <CalendarIcon size={32} className="mb-3 opacity-30"/>
+                            <p className="text-xs font-black uppercase tracking-widest text-slate-500">No Matches on this Date</p>
+                            <p className="text-[10px] font-bold mt-1 text-slate-400">Scroll left for past results, right for upcoming.</p>
+                        </div>
+                    ) : (
+                        sortedKeys.map((groupKey) => {
+                            const isCollapsed = collapsedLeagues[groupKey];
+                            const groupMatches = grouped[groupKey];
+                            return (
+                                <div key={groupKey} className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden transition-all">
+                                    <div className="w-full flex items-center justify-between bg-slate-50 hover:bg-slate-100 transition-colors px-3 py-2.5 border-b border-slate-200">
+                                        <button onClick={() => setCollapsedLeagues(prev => ({ ...prev, [groupKey]: !prev[groupKey] }))} className="flex-1 flex items-center gap-2 overflow-hidden text-left">
+                                            <Trophy size={14} className="text-slate-400 shrink-0" />
+                                            <span className="font-black text-[11px] md:text-xs uppercase tracking-widest text-slate-700 truncate">{groupKey}</span>
+                                            <span className="bg-blue-100 text-blue-600 text-[9px] font-black px-1.5 py-0.5 rounded ml-1">{groupMatches.length}</span>
+                                            <ChevronDown className={`text-slate-400 transition-transform duration-300 ml-auto mr-2 ${isCollapsed ? '-rotate-90' : ''}`} size={16} />
+                                        </button>
+                                        <Link href={`/standings?league=${encodeURIComponent(groupKey)}`} title="View Table" className="p-1.5 bg-white border border-slate-200 text-slate-500 hover:text-blue-600 rounded shadow-sm transition">
+                                            <BarChart2 size={12} />
+                                        </Link>
+                                    </div>
+                                    <div className={`transition-all duration-300 ease-in-out ${isCollapsed ? 'max-h-0 opacity-0 overflow-hidden' : 'max-h-[5000px] opacity-100'}`}>
+                                        <div className="flex flex-col">
+                                            {groupMatches.map(m => <CompactMatchRow key={m.id} match={m} disablePolling={true} />)}
+                                        </div>
+                                    </div>
+                                </div>
+                            );
+                        })
+                    )}
+                </div>
+            </div>
+        );
+    };
+
+    const renderLeagueView = () => {
+        const leagueMatches = liveMatches.filter(m => m.league === selectedLeague);
+        const fixtures = leagueMatches.filter(m => !isFinishedMatchStatus(m.status)).sort((a, b) => new Date(a.match_date).getTime() - new Date(b.match_date).getTime());
+        const results = leagueMatches.filter(m => isFinishedMatchStatus(m.status)).sort((a, b) => new Date(b.match_date).getTime() - new Date(a.match_date).getTime());
+        
+        const activeList = activeTab === 'fixtures' ? fixtures : results;
+        const displayMatches = activeList.slice(0, visibleCount);
+        
+        // Button shows as long as we have local data OR the database hasn't signaled it's empty
+        const showLoadMoreButton = visibleCount < activeList.length || !dbDepleted[activeTab];
+
+        const groupedData: Record<string, any[]> = {};
+        displayMatches.forEach(m => {
+            const dateKey = new Date(m.match_date).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+            if (!groupedData[dateKey]) groupedData[dateKey] = [];
+            groupedData[dateKey].push(m);
+        });
+
+        return (
+            <div className="w-full p-2 md:p-4 max-w-4xl mx-auto min-h-[600px]">
+                <div className="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden mb-6 flex flex-col">
+                    <div className="bg-slate-50 border-b border-slate-200 p-3 md:p-4 flex items-center justify-between">
+                        <div className="flex items-center gap-2">
+                            <Trophy className="text-blue-500" size={20} />
+                            <h2 className="font-black text-sm md:text-base uppercase text-slate-800 tracking-wider truncate">{selectedLeague}</h2>
+                        </div>
+                    </div>
+                    
+                    <div role="tablist" aria-label={`${selectedLeague} matches`} className="flex px-2 md:px-4 gap-2 py-3 bg-slate-50 border-b border-slate-200">
+                        <button id="fixtures-tab" role="tab" aria-selected={activeTab === 'fixtures'} aria-controls="fixtures-panel" tabIndex={activeTab === 'fixtures' ? 0 : -1} data-match-tab="fixtures" onKeyDown={handleMatchTabKeyDown} onClick={() => selectMatchTab('fixtures')} className={`flex-1 py-2 text-[10px] md:text-xs font-black uppercase tracking-widest rounded-lg transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${activeTab === 'fixtures' ? 'bg-white shadow-sm text-blue-600 border border-slate-200' : 'text-slate-500 hover:bg-slate-100 border border-transparent'}`}>
+                            <CalendarIcon size={14} /> Fixtures
+                        </button>
+                        <button id="results-tab" role="tab" aria-selected={activeTab === 'results'} aria-controls="results-panel" tabIndex={activeTab === 'results' ? 0 : -1} data-match-tab="results" onKeyDown={handleMatchTabKeyDown} onClick={() => selectMatchTab('results')} className={`flex-1 py-2 text-[10px] md:text-xs font-black uppercase tracking-widest rounded-lg transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${activeTab === 'results' ? 'bg-white shadow-sm text-blue-600 border border-slate-200' : 'text-slate-500 hover:bg-slate-100 border border-transparent'}`}>
+                            <CheckCircle size={14} /> Results
+                        </button>
+                        <Link href={`/standings?league=${encodeURIComponent(selectedLeague)}`} className="flex-1 py-2 text-[10px] md:text-xs font-black uppercase tracking-widest rounded-lg text-slate-400 hover:bg-slate-100 border border-transparent flex items-center justify-center gap-2 transition-all">
+                            <BarChart2 size={14} /> Table
+                        </Link>
+                    </div>
+
+                    <div id={`${activeTab}-panel`} role="tabpanel" aria-labelledby={`${activeTab}-tab`} tabIndex={0} className="divide-y divide-slate-50 min-h-[200px] bg-slate-50/30 focus:outline-none">
+                        {displayMatches.length === 0 && !isLoadingMore ? (
+                            <div className="flex flex-col items-center justify-center py-16 text-slate-400">
+                                <CalendarIcon size={32} className="mb-2 opacity-30"/>
+                                <p className="text-xs font-bold uppercase tracking-widest text-slate-500">No {activeTab} available.</p>
+                            </div>
+                        ) : (
+                            Object.keys(groupedData).map((dateKey) => (
+                                <div key={dateKey}>
+                                    <div className="bg-slate-100/80 backdrop-blur-sm px-4 py-1.5 border-b border-slate-50 sticky top-[52px] md:top-[60px] z-10 flex items-center gap-1.5">
+                                        <Clock size={12} className="text-slate-400"/>
+                                        <span className="text-[10px] font-black text-slate-500 uppercase tracking-widest">{dateKey}</span>
+                                    </div>
+                                    <div className="flex flex-col bg-white">
+                                        {groupedData[dateKey].map((match) => (
+                                            <CompactMatchRow key={match.id} match={match} disablePolling={true} />
                                         ))}
                                     </div>
                                 </div>
