@@ -188,7 +188,10 @@ test('match stats and lineup tabs expose roving focus, labelled panels and reduc
 });
 
 test('fixture and result switches are accessible tabs with keyboard navigation', () => {
-  assert.equal((matchesView.match(/role="tablist" aria-label=\{`\$\{(?:selectedLeague|teamFilter)\} matches`\}/g) || []).length, 2);
+  const tablists = [...matchesView.matchAll(/<div role="tablist" aria-label=\{`\$\{(?:selectedLeague|teamFilter)\} matches`\}[\s\S]*?<\/div>/g)].map(([source]) => source);
+  assert.equal(tablists.length, 2);
+  assert.ok(tablists.every(tablist => !tablist.includes('<Link')), 'tablists contain only tab controls');
+  assert.match(matchesView, /aria-label=\{`View \$\{selectedLeague\} standings table`\}/);
   assert.equal((matchesView.match(/role="tab" aria-selected=\{activeTab === '(?:fixtures|results)'\}/g) || []).length, 4);
   assert.equal((matchesView.match(/id="fixtures-panel" role="tabpanel" aria-labelledby="fixtures-tab" hidden=\{activeTab !== 'fixtures'\}/g) || []).length, 2);
   assert.equal((matchesView.match(/id="results-panel" role="tabpanel" aria-labelledby="results-tab" hidden=\{activeTab !== 'results'\}/g) || []).length, 2);
