@@ -37,7 +37,7 @@ Starting from the branch containing handoff `M73-ACCOUNT-FREE-MEDIA-CHAT-MOTM-PO
 - M163 removes the unused client settings fetch from the homepage match-data initialization path; the fetched ID was not used to select featured cards, but delayed or failed settings responses could hold Match Center behind its loading skeleton. Public announcements retain their existing scoped settings read.
 - M164 wires the admin-selected `featured_match_id` into the narrow public featured-match view, orders it first and lets it bypass the normal date window. The staging migration workflow auto-ran on that push and applied one pending schema migration (version 59); it changed the view/grant only and did not deploy the app or write match data. M165 now gates staging migration application to manual dispatch, and its push-triggered run was skipped. No further migration/app staging work is authorized before the consolidated Media window.
 - M166 turns the bottom homepage links into a named navigation region, adds visible keyboard focus, gates press/hover transitions on motion preference, and hides decorative icons from assistive technology. Exact-head isolated verification `47978481571` and native build `47978481546` passed.
-- M167 catches failed PostgreSQL reads for homepage editorial/highlight/featured data and the main match window. A failed match-window query now renders an unavailable status, while a successful empty query still renders a neutral no-fixtures message.
+- M167 catches failed PostgreSQL reads for homepage editorial/highlight/featured data and the main match window. A failed match-window query now renders an unavailable status, while a successful empty query still renders a neutral no-fixtures message. Exact-head isolated verification `47980661722` and native build `47980661760` passed.
 - `CompactMatchRow.tsx`: cohesive elevation and focus treatment for fixture/result cards; same canonical-ID and stale-fallback correction. No new live polling cadence, media permissions or Prediction data path introduced.
 
 ### Standings
@@ -172,6 +172,7 @@ Selected commits in implementation order:
 - Wrapped the main PostgreSQL match-window read and report its failure separately from a successful query that returns no fixtures.
 - Added an accessible retry-oriented message for the unavailable feed; retained a neutral no-fixtures message for a valid empty window.
 - Added source regression coverage for all guarded reads and both user-visible states. No database schema, staging deploy or data operation is included.
+- Exact-head isolated verification `47980661722` and native build `47980661760` passed.
 
 ## 10. 2026-11-23 — match-center visual continuation
 
