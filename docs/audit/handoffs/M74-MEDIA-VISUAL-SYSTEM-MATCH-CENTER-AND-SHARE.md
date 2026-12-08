@@ -2,7 +2,7 @@
 
 **Date:** 2026-11-16  
 **Branch:** `refactor/factsport-v2`  
-**Status:** SOURCE IMPLEMENTATION + SOURCE TESTS COMMITTED. Full engine suite, TypeScript, Vinext, protected Cloudflare staging, browser screenshots, real OG crawler and accessibility/performance acceptance **NOT VERIFIED**.
+**Status:** Media source implementation and source tests complete through M171. Full consolidated Cloudflare staging, real sports-data freshness, owner-identity, rights/AdSense, browser screenshot, public OG crawler and measured accessibility/performance acceptance **NOT VERIFIED**.
 
 ## 1. Owner instruction and relationship to existing plans
 
@@ -77,7 +77,7 @@ Selected commits in implementation order:
 5. Verify brand consistency, image rights/provenance, safe social remote images, and AdSense content/ad-position separation. Avoid monetizing interactive chat/Prediction pages through unapproved ad integrations.
 6. Rollback individual M74 source commits or restore previous components/OG template; no migration or data rollback is required for this UI slice.
 
-**Next actions:** finish remaining M74-A/B/C/D source integrations, run real test/build/staging checks, then review all Media/Predict feature parity and production cutover with explicit owner approval.
+**Next actions:** run one consolidated staging and browser acceptance pass against the completed source, resolve any findings, then review all Media/Predict feature parity and the Media-only production cutover package with the owner.
 
 ## 11. 2026-12-08 — M154 newsroom search and card consistency
 
