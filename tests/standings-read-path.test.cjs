@@ -23,6 +23,14 @@ test('standings page reads current PostgreSQL rows and provider-sourced form whe
   assert.ok(homepageAdapter.includes('form'));
 });
 
+test('standings page does not infer qualification or relegation zones without verified rules', () => {
+  assert.doesNotMatch(page, /isUCL|isRelegation|Champions League<\/div>|Relegation<\/div>/);
+  assert.match(page, /<caption className="sr-only">/);
+  assert.match(page, /<th scope="row"/);
+  assert.match(page, /scope="col"/);
+  assert.match(page, /focus-visible:ring-2/);
+});
+
 test('league leaders use a same-origin API rather than a browser database client', () => {
   assert.ok(leaders.includes('/api/standings/leaders?league='));
   assert.ok(!leaders.includes('createClient'));

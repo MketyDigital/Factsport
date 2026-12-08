@@ -22,7 +22,7 @@ export async function generateMetadata({ searchParams }: { searchParams: Promise
     const league = Object.prototype.hasOwnProperty.call(LEAGUE_MAP, requestedLeague)
       ? requestedLeague : 'Premier League';
     const title = `${league} Table & Standings | FactSport`;
-    const description = `Check the latest ${league} table, points, and current team form. Live updates on the title race and relegation battles.`;
+    const description = `Check the latest ${league} table, points, and provider-sourced recent team form.`;
     // Reuse the existing branded Media Open Graph renderer, with approved
     // league metadata only. Never fabricate ranks or standings results.
     const payload = JSON.stringify({ type: 'standings', league, label: 'League standings' });
@@ -100,7 +100,7 @@ export default async function StandingsPage({ searchParams }: { searchParams: Pr
         '@context': 'https://schema.org',
         '@type': 'WebPage',
         name: `${validLeague} Table & Standings | FactSport`,
-        description: `Check the latest ${validLeague} table, points, and current team form.`,
+        description: `Check the latest ${validLeague} table, points, and provider-sourced recent team form.`,
         url: `${process.env.NEXT_PUBLIC_SITE_URL || 'https://factsport.com'}/standings?league=${encodeURIComponent(validLeague)}`
     };
 
@@ -132,8 +132,9 @@ export default async function StandingsPage({ searchParams }: { searchParams: Pr
                         <Link 
                             key={league} 
                             href={`/standings?league=${encodeURIComponent(league)}`} 
+                            aria-current={validLeague === league ? 'page' : undefined}
                             scroll={false} 
-                            className={`px-3 md:px-4 py-1.5 md:py-2 rounded-lg text-[9px] md:text-[10px] font-black uppercase tracking-wider transition-all ${validLeague === league ? 'bg-blue-600 text-white shadow-md' : 'bg-slate-50 text-slate-500 border border-slate-200 hover:bg-slate-100'}`}
+                            className={`rounded-lg px-3 py-1.5 text-[9px] font-black uppercase tracking-wider motion-safe:transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 focus-visible:ring-offset-2 md:px-4 md:py-2 md:text-[10px] ${validLeague === league ? 'bg-blue-600 text-white shadow-md' : 'border border-slate-200 bg-slate-50 text-slate-500 hover:bg-slate-100'}`}
                         >
                             {league === 'Premier League' ? 'EPL' : league}
                         </Link>
@@ -160,7 +161,6 @@ export default async function StandingsPage({ searchParams }: { searchParams: Pr
                         {/* 🟢 DYNAMICALLY RENDERS GROUPS OR LEAGUE */}
                         {groupKeys.map((groupKey, idx) => {
                             const tableGroup = groupedStandings[groupKey];
-                            const totalTeams = tableGroup.length;
                             return (
                             <div key={groupKey} className={idx > 0 ? "border-t-4 border-slate-100" : ""}>
                                 {groupKey !== 'League' && (
@@ -168,26 +168,24 @@ export default async function StandingsPage({ searchParams }: { searchParams: Pr
                                         <span className="text-xs font-black text-slate-700 uppercase tracking-widest">{groupKey}</span>
                                     </div>
                                 )}
-                                <div className="overflow-x-auto scrollbar-hide">
+                                <div role="region" aria-label={`${validLeague} ${groupKey === 'League' ? 'standings' : `${groupKey} group standings`} table`} tabIndex={0} className="overflow-x-auto scrollbar-hide focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-600">
                                     <table className={`w-full text-[10px] md:text-xs ${hasFormData ? 'min-w-[340px] md:min-w-[550px]' : 'min-w-[280px] md:min-w-[400px]'}`}>
+                                        <caption className="sr-only">{validLeague} {groupKey === 'League' ? 'standings' : `${groupKey} group standings`}, ordered by the provider supplied position.</caption>
                                         <thead className="bg-[#f8f9fa] border-b-2 border-slate-200 text-slate-500 font-black uppercase tracking-widest text-[8px] md:text-[9px]">
                                             <tr>
-                                                <th className="py-2 md:py-3 px-1 md:px-2 text-center w-6 md:w-8">#</th>
-                                                <th className="py-2 md:py-3 px-1 md:px-2 text-left">Club</th>
-                                                <th className="py-2 md:py-3 px-0.5 md:px-1 text-center w-5 md:w-6" title="Played">P</th>
-                                                <th className="py-2 md:py-3 px-0.5 md:px-1 text-center w-5 md:w-6" title="Won">W</th>
-                                                <th className="py-2 md:py-3 px-0.5 md:px-1 text-center w-5 md:w-6" title="Drawn">D</th>
-                                                <th className="py-2 md:py-3 px-0.5 md:px-1 text-center w-5 md:w-6" title="Lost">L</th>
-                                                <th className="py-2 md:py-3 px-0.5 md:px-1 text-center w-6 md:w-8" title="Goal Difference">GD</th>
-                                                <th className="py-2 md:py-3 px-1 md:px-2 text-center w-8 md:w-10 text-slate-800" title="Points">Pts</th>
-                                                {hasFormData && <th className="py-2 md:py-3 px-1 md:px-2 text-center w-16 md:w-24">Form</th>}
+                                                <th scope="col" className="py-2 md:py-3 px-1 md:px-2 text-center w-6 md:w-8">#</th>
+                                                <th scope="col" className="py-2 md:py-3 px-1 md:px-2 text-left">Club</th>
+                                                <th scope="col" className="py-2 md:py-3 px-0.5 md:px-1 text-center w-5 md:w-6" title="Played">P</th>
+                                                <th scope="col" className="py-2 md:py-3 px-0.5 md:px-1 text-center w-5 md:w-6" title="Won">W</th>
+                                                <th scope="col" className="py-2 md:py-3 px-0.5 md:px-1 text-center w-5 md:w-6" title="Drawn">D</th>
+                                                <th scope="col" className="py-2 md:py-3 px-0.5 md:px-1 text-center w-5 md:w-6" title="Lost">L</th>
+                                                <th scope="col" className="py-2 md:py-3 px-0.5 md:px-1 text-center w-6 md:w-8" title="Goal Difference">GD</th>
+                                                <th scope="col" className="py-2 md:py-3 px-1 md:px-2 text-center w-8 md:w-10 text-slate-800" title="Points">Pts</th>
+                                                {hasFormData && <th scope="col" className="py-2 md:py-3 px-1 md:px-2 text-center w-16 md:w-24">Form</th>}
                                             </tr>
                                         </thead>
                                         <tbody className="divide-y divide-slate-100">
-                                            {tableGroup.map((entry: any, index: number) => {
-                                                const isUCL = index < 4 && validLeague !== 'Champions League' && groupKey === 'League';
-                                                const isRelegation = index >= totalTeams - 3 && validLeague !== 'Champions League' && groupKey === 'League';
-
+                                            {tableGroup.map((entry: any) => {
                                                 const rawForm = String(entry.form || '');
                                                 const formArray = rawForm ? (rawForm.includes(',') ? rawForm.split(',') : rawForm.split('')) : [];
                                                 
@@ -195,26 +193,25 @@ export default async function StandingsPage({ searchParams }: { searchParams: Pr
                                                 const safeUrlName = teamName.replace(/['"]/g, '');
 
                                                 return (
-                                                    <tr key={entry.team.id} className={`hover:bg-slate-50 transition-colors ${isUCL ? 'bg-blue-50/40' : ''} ${isRelegation ? 'bg-rose-50/40' : ''}`}>
-                                                        <td className="py-2 md:py-2.5 px-1 md:px-2 relative text-center font-bold text-slate-500">
-                                                            {isUCL && <div className="absolute left-0 top-0 bottom-0 w-1 bg-blue-500 rounded-r-sm"></div>}
-                                                            {isRelegation && <div className="absolute left-0 top-0 bottom-0 w-1 bg-red-500 rounded-r-sm"></div>}
-                                                            <span className={`fs-standings-rank ${isUCL ? 'bg-blue-100 text-blue-700' : isRelegation ? 'bg-rose-100 text-rose-700' : ''}`} aria-label={`Position ${entry.position}`}>{entry.position}</span>
-                                                    </td>
+                                                    <tr key={entry.team.id} className="motion-safe:transition-colors motion-reduce:transition-none hover:bg-slate-50">
+                                                        <td className="py-2 md:py-2.5 px-1 md:px-2 text-center font-bold text-slate-500">
+                                                            <span className="fs-standings-rank">{entry.position}</span>
+                                                        </td>
                                                     
-                                                    <td className="py-2 md:py-2.5 px-1 md:px-2 font-black text-slate-800">
+                                                    <th scope="row" className="py-2 md:py-2.5 px-1 md:px-2 text-left font-black text-slate-800">
                                                         <Link 
                                                             href={`/matches?team=${encodeURIComponent(safeUrlName)}`}
-                                                            className="flex items-center gap-1.5 md:gap-2 hover:text-blue-600 transition-colors group cursor-pointer"
+                                                            aria-label={`${teamName}, position ${entry.position}`}
+                                                            className="group flex items-center gap-1.5 rounded md:gap-2 hover:text-blue-600 motion-safe:transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 focus-visible:ring-offset-2"
                                                         >
                                                             {entry.team.crest ? (
-                                                                <img src={entry.team.crest} className="w-3.5 h-3.5 md:w-5 md:h-5 object-contain drop-shadow-sm group-hover:scale-110 transition-transform" alt="" />
+                                                                <img src={entry.team.crest} className="h-3.5 w-3.5 object-contain drop-shadow-sm motion-safe:transition-transform motion-safe:group-hover:scale-110 motion-reduce:transform-none motion-reduce:transition-none md:h-5 md:w-5" alt="" />
                                                             ) : (
                                                                 <div className="w-3.5 h-3.5 md:w-5 md:h-5 bg-slate-200 rounded-full"></div>
                                                             )}
                                                             <span className="truncate max-w-[90px] md:max-w-[200px]">{teamName}</span>
                                                         </Link>
-                                                    </td>
+                                                    </th>
 
                                                     <td className="py-2 md:py-2.5 px-0.5 md:px-1 text-center text-slate-500 font-medium">{entry.playedGames}</td>
                                                     <td className="py-2 md:py-2.5 px-0.5 md:px-1 text-center text-slate-500">{entry.won}</td>
@@ -227,7 +224,7 @@ export default async function StandingsPage({ searchParams }: { searchParams: Pr
                                                         <td className="py-2 md:py-2.5 px-1 md:px-2 text-center">
                                                             <div className="flex items-center justify-center gap-0.5">
                                                                 {formArray.map((result: string, i: number) => (
-                                                                    <span key={i} title={result === 'W' ? 'Win' : result === 'L' ? 'Loss' : 'Draw'} aria-label={result === 'W' ? 'Win' : result === 'L' ? 'Loss' : 'Draw'} className={`w-4 h-4 md:w-5 md:h-5 flex items-center justify-center text-[8px] font-black text-white rounded-md ${result === 'W' ? 'bg-emerald-600' : result === 'L' ? 'bg-rose-600' : 'bg-slate-500'}`}>
+                                                                    <span role="img" key={i} aria-label={result === 'W' ? 'Win' : result === 'L' ? 'Loss' : 'Draw'} className={`w-4 h-4 md:w-5 md:h-5 flex items-center justify-center text-[8px] font-black text-white rounded-md ${result === 'W' ? 'bg-emerald-600' : result === 'L' ? 'bg-rose-600' : 'bg-slate-500'}`}>
                                                                         {result}
                                                                     </span>
                                                                 ))}
@@ -253,13 +250,6 @@ export default async function StandingsPage({ searchParams }: { searchParams: Pr
                 </div>
 
                 <div className="w-full lg:w-1/3 flex flex-col gap-4">
-                    {standings.length > 0 && validLeague !== 'Champions League' && (
-                        <div className="flex justify-center gap-3 md:gap-4 text-[8px] md:text-[9px] font-bold uppercase tracking-widest text-slate-500 bg-white p-3 rounded-xl border border-slate-200">
-                            <div className="flex items-center gap-1 md:gap-1.5"><span className="w-1.5 h-1.5 md:w-2 md:h-2 rounded-full bg-blue-500"></span> Champions League</div>
-                            <div className="flex items-center gap-1 md:gap-1.5"><span className="w-1.5 h-1.5 md:w-2 md:h-2 rounded-full bg-red-500"></span> Relegation</div>
-                        </div>
-                    )}
-
                     {standings.length > 0 && (
                         <LeagueLeaders leagueName={validLeague} />
                     )}

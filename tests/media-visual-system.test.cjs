@@ -70,7 +70,9 @@ test('standings preserve semantic table while adding rank, point and form visual
   const page = read('app/standings/page.tsx');
   assert.match(page, /<table className=/);
   assert.match(page, /fs-standings-rank/);
-  assert.match(page, /aria-label=\{\`Position/);
+  assert.match(page, /<caption className="sr-only">/);
+  assert.match(page, /<th scope="row"/);
+  assert.match(page, /scope="col"/);
   assert.match(page, /\{entry\.position\}<\/span>/);
   assert.match(page, /rounded-lg bg-slate-900.*\{entry\.points\}/);
   assert.match(page, /aria-label=\{result === 'W'/);
