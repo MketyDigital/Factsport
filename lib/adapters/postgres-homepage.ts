@@ -167,6 +167,7 @@ export async function listCurrentCompetitionPlayerLeaders(
                goals AS value, assists, source_updated_at
         FROM public.public_competition_player_stats
         WHERE league_code = ${leagueCode} AND goals > 0
+          AND source_updated_at >= now() - interval '36 hours'
         ORDER BY goals DESC, assists DESC, player_name ASC, player_id ASC
         LIMIT ${limit}
       `;
@@ -176,6 +177,7 @@ export async function listCurrentCompetitionPlayerLeaders(
              assists AS value, goals, source_updated_at
       FROM public.public_competition_player_stats
       WHERE league_code = ${leagueCode} AND assists > 0
+        AND source_updated_at >= now() - interval '36 hours'
       ORDER BY assists DESC, goals DESC, player_name ASC, player_id ASC
       LIMIT ${limit}
     `;

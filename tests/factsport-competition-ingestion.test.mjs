@@ -6,13 +6,13 @@ import {
   normalizeEspnStandings,
 } from '../lib/ingestion/factsport-competition.mjs';
 
-const standings = () => ({
-  competition: { code: 'PL', name: 'Premier League' },
+const standings = (code = 'PL', name = 'Premier League', rowCount = 20) => ({
+  competition: { code, name },
   season: { startDate: '2026-08-01', endDate: '2027-05-30' },
   standings: [{
     type: 'TOTAL',
     group: null,
-    table: Array.from({ length: 20 }, (_, index) => ({
+    table: Array.from({ length: rowCount }, (_, index) => ({
       position: index + 1,
       team: {
         id: index + 1,
@@ -42,6 +42,18 @@ test('normalizes only complete football-data TOTAL standings without remote cres
   assert.equal(normalized.rows[0].form, 'W,D');
   assert.equal(normalized.rows[0].team_crest, null);
   assert.equal(normalized.rows[0].source, 'football-data');
+});
+
+test('accepts complete current tables for the added Free-tier leagues', () => {
+  const competitions = [
+    ['PPL', 'Primeira Liga', 18], ['DED', 'Eredivisie', 18],
+    ['ELC', 'Championship', 24], ['BSA', 'Campeonato Brasileiro Série A', 20],
+  ];
+  for (const [code, name, rows] of competitions) {
+    const normalized = normalizeFootballDataStandings(standings(code, name, rows), code);
+    assert.equal(normalized.rows.length, rows);
+    assert.equal(normalized.leagueName, name);
+  }
 });
 
 test('rejects incomplete, wrong-competition, duplicate-team, and malformed standings snapshots', () => {

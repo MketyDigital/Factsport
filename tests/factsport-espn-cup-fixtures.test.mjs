@@ -17,7 +17,7 @@ function event(id, home, away, date = '2026-12-10T18:00:00Z', state = 'pre') {
 }
 
 test('preserves the full legacy ESPN cup and tournament mapping', () => {
-  assert.equal(Object.keys(FACTSPORT_ESPN_SOCCER_COMPETITIONS).length, 26);
+  assert.equal(Object.keys(FACTSPORT_ESPN_SOCCER_COMPETITIONS).length, 30);
   assert.equal(Object.keys(FACTSPORT_ESPN_CUP_COMPETITIONS).length, 18);
   assert.equal(FACTSPORT_ESPN_CUP_COMPETITIONS['AFCON'], 'caf.nations');
   assert.equal(FACTSPORT_ESPN_CUP_COMPETITIONS['Europa Conference League'], 'uefa.europa.conf');

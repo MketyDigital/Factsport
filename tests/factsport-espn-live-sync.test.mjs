@@ -98,9 +98,15 @@ test('Logic Apps sports sync is disabled by default and keeps bearer inputs and 
   assert.equal(workflow.triggers.EveryMinute.recurrence.interval, 1);
   assert.match(actions.Schedule_refresh_due.expression, /'00'/);
   assert.equal(actions.Schedule_refresh_due.actions.Refresh_FD_competitions.operationOptions, 'Sequential');
-  assert.equal(actions.Schedule_refresh_due.actions.Refresh_FD_competitions.foreach.length, 9);
+  assert.equal(actions.Schedule_refresh_due.actions.Refresh_FD_competitions.foreach.length, 12);
   const scheduleActions = actions.Schedule_refresh_due.actions;
-  assert.equal(scheduleActions.Refresh_FD_competitions.actions.Wait_between_provider_calls.inputs.interval.count, 7);
+  assert.equal(scheduleActions.Refresh_FD_competitions.actions.Wait_between_provider_calls.inputs.interval.count, 8);
+  assert.deepEqual(scheduleActions.Refresh_FD_competitions.foreach,
+    ['CL', 'PPL', 'PL', 'DED', 'BL1', 'FL1', 'SA', 'PD', 'ELC', 'BSA', 'WC', 'EC']);
+  assert.deepEqual(scheduleActions.Refresh_FD_competitions.actions.Import_schedule.inputs.retryPolicy,
+    { type: 'none' });
+  assert.deepEqual(scheduleActions.Refresh_FD_competitions.actions.Wait_between_provider_calls.runAfter,
+    { Import_schedule: ['Succeeded', 'Failed', 'TimedOut'] });
   const cupImports = scheduleActions.Import_ESPN_only_cup_fixtures;
   assert.equal(cupImports.type, 'Foreach');
   assert.equal(cupImports.operationOptions, 'Sequential');
@@ -123,7 +129,19 @@ test('Logic Apps sports sync is disabled by default and keeps bearer inputs and 
   assert.match(actions.Run_FD_results_due.expression, /'00'.*'05'.*'55'/);
   assert.deepEqual(actions.Run_FD_results_due.runAfter, { Run_ESPN_live_sync: ['Succeeded'] });
   assert.deepEqual(actions.Run_FD_results_due.actions.Verify_Football_data_final_results.runtimeConfiguration.secureData.properties, ['inputs', 'outputs']);
-  assert.deepEqual(actions.Competition_snapshots_due.actions.Refresh_competition_snapshots.runtimeConfiguration.secureData.properties, ['inputs', 'outputs']);
+  assert.deepEqual(actions.Run_FD_results_due.actions.Verify_Football_data_final_results.inputs.retryPolicy, { type: 'none' });
+  assert.deepEqual(actions.Run_FD_results_due.actions.Wait_between_FD_result_and_schedule.runAfter,
+    { Verify_Football_data_final_results: ['Succeeded', 'Failed', 'TimedOut'] });
+  assert.equal(actions.Run_FD_results_due.actions.Wait_between_FD_result_and_schedule.inputs.interval.count, 8);
+  const competitionSnapshots = actions.Competition_snapshots_due.actions.Refresh_competition_snapshots;
+  assert.equal(competitionSnapshots.type, 'Foreach');
+  assert.equal(competitionSnapshots.operationOptions, 'Sequential');
+  assert.equal(competitionSnapshots.foreach.length, 10);
+  assert.deepEqual(competitionSnapshots.actions.Refresh_competition_snapshot.inputs.retryPolicy, { type: 'none' });
+  assert.deepEqual(competitionSnapshots.actions.Wait_between_competition_calls.runAfter,
+    { Refresh_competition_snapshot: ['Succeeded', 'Failed', 'TimedOut'] });
+  assert.deepEqual(competitionSnapshots.actions.Refresh_competition_snapshot.runtimeConfiguration.secureData.properties, ['inputs', 'outputs']);
+  assert.equal(competitionSnapshots.actions.Wait_between_competition_calls.inputs.interval.count, 8);
   assert.deepEqual(actions.Run_ESPN_live_sync.runtimeConfiguration.secureData.properties, ['inputs', 'outputs']);
   assert.equal(actions.Run_ESPN_live_sync.inputs.body.dryRun, false);
   assert.deepEqual(actions.Run_ESPN_live_sync.runAfter, {});

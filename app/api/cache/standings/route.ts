@@ -5,7 +5,7 @@ import { NextResponse } from 'next/server';
 import { env } from 'cloudflare:workers';
 import { listCurrentCompetitionStandings } from '@/lib/adapters/postgres-homepage';
 
-const ALLOWED_LEAGUES = new Set(['PL', 'PD', 'BL1', 'SA', 'FL1']);
+const ALLOWED_LEAGUES = new Set(['PL', 'PPL', 'DED', 'ELC', 'PD', 'BL1', 'SA', 'FL1', 'BSA']);
 
 export async function GET(request: Request) {
   const leagueCode = new URL(request.url).searchParams.get('league') || '';

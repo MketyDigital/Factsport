@@ -11,10 +11,14 @@ import { notFound } from 'next/navigation';
 
 const LEAGUE_MAP: Record<string, string> = {
     'Premier League': 'PL',
+    'Primeira Liga': 'PPL',
+    'Eredivisie': 'DED',
+    'Championship': 'ELC',
     'La Liga': 'PD',
     'Bundesliga': 'BL1',
     'Serie A': 'SA',
-    'Ligue 1': 'FL1'
+    'Ligue 1': 'FL1',
+    'Campeonato Brasileiro Série A': 'BSA'
 };
 
 export async function generateMetadata({ searchParams }: { searchParams: Promise<any> }): Promise<Metadata> {

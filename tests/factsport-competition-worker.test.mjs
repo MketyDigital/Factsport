@@ -18,19 +18,18 @@ test('competition snapshots use a separate Hyperdrive login and the Logic Apps s
   assert.match(worker, /can_update_matches === false/);
   assert.match(worker, /can_delete_matches === false/);
   assert.match(worker, /standings_snapshot_index_ready === true/);
-  assert.match(worker, /scorer_multirow_index_ready === true/);
+  assert.match(worker, /standings_multirow_index_ready === true/);
 });
 
-test('competition sync writes only standings and scorer snapshots, never match results', () => {
+test('competition sync writes standings only and never calls the paid scorer endpoint or match-result writer', () => {
   assert.match(worker, /INSERT INTO public\.competition_standings/);
-  assert.match(worker, /INSERT INTO public\.competition_player_stats/);
+  assert.doesNotMatch(worker, /\/scorers|normalizeFootballDataScorers|saveScorers|INSERT INTO public\.competition_player_stats/);
   assert.doesNotMatch(worker, /INSERT INTO public\.matches|UPDATE public\.matches/);
   assert.match(worker, /sql\.begin\(async tx =>/);
   assert.match(worker, /normalizeFootballDataStandings/);
   assert.match(worker, /FACTSPORT_COMPETITION_PREFLIGHT_TOKEN/);
   assert.match(worker, /normalizeEspnStandings/);
-  assert.match(worker, /normalizeFootballDataScorers/);
-  assert.match(worker, /STANDINGS_COMPETITIONS = new Set\(\['PL', 'PD', 'BL1', 'SA', 'FL1', 'CL'\]\)/);
+  assert.match(worker, /STANDINGS_COMPETITIONS = new Set\(\[[\s\S]*'PPL', 'PL', 'DED', 'ELC', 'PD', 'BL1', 'SA', 'FL1', 'BSA', 'CL'/);
   assert.match(worker, /const espnUrl = `https:\/\/site\.api\.espn\.com\/apis\/site\/v2\/sports\/soccer\/\$\{ESPN_COMPETITIONS\[code\]\}\/standings`/);
   assert.match(worker, /standings\.source = standingsSource/);
   assert.match(worker, /team_crest = NULL/);
@@ -39,6 +38,14 @@ test('competition sync writes only standings and scorer snapshots, never match r
   assert.ok(worker.includes('const valid = loaded.every(item => item.snapshot !== null && !item.result.error)'));
   assert.ok(worker.includes('STANDINGS_COMPETITIONS.has(code)'));
   assert.ok(worker.includes('PROVIDER_REQUEST_SPACING_MS = 8000'));
+  const definition = JSON.parse(logicApp).resources[0].properties.definition;
+  const refresh = definition.actions.Competition_snapshots_due.actions.Refresh_competition_snapshots;
+  assert.equal(refresh.foreach.length, 10);
+  assert.equal(refresh.operationOptions, 'Sequential');
+  assert.deepEqual(refresh.actions.Refresh_competition_snapshot.inputs.retryPolicy, { type: 'none' });
+  assert.equal(refresh.actions.Wait_between_competition_calls.inputs.interval.count, 8);
+  assert.deepEqual(refresh.actions.Wait_between_competition_calls.runAfter,
+    { Refresh_competition_snapshot: ['Succeeded', 'Failed', 'TimedOut'] });
 });
 
 test('manual sync is authenticated, read-only in dry-run mode, and reports counts only', () => {

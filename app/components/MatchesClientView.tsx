@@ -6,7 +6,11 @@ import CompactMatchRow from '@/app/components/CompactMatchRow';
 import { fetchLiveScoreSnapshotDeduplicated, subscribeLiveMatch } from '@/app/utils/liveFetcher';
 import { isFinishedMatchStatus, isLiveMatchStatus } from '@/lib/media/match-phase';
 
-const PRIORITY_LEAGUES = ['Premier League', 'La Liga', 'Bundesliga', 'Serie A', 'Ligue 1', 'Champions League'];
+const PRIORITY_LEAGUES = [
+  'Premier League', 'Primeira Liga', 'Eredivisie', 'Championship',
+  'La Liga', 'Bundesliga', 'Serie A', 'Ligue 1', 'Campeonato Brasileiro Série A',
+  'Champions League',
+];
 const STATUS_CHECK_LEAD_MS = 2 * 60 * 60 * 1000;
 const STATUS_CHECK_GRACE_MS = 3 * 60 * 60 * 1000;
 

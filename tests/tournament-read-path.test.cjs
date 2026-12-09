@@ -58,5 +58,5 @@ test('competition endpoints expose bounded, narrow public projections', () => {
   assert.ok(standingsRoute.includes('listCurrentCompetitionStandings'));
   assert.ok(standingsRoute.includes('listCurrentCompetitionStandings(leagueCode)'));
   assert.ok(!standingsRoute.toLowerCase().includes('supabase'));
-  assert.ok(standingsRoute.includes("new Set(['PL', 'PD', 'BL1', 'SA', 'FL1'])"));
+  assert.ok(standingsRoute.includes("new Set(['PL', 'PPL', 'DED', 'ELC', 'PD', 'BL1', 'SA', 'FL1', 'BSA'])"));
 });

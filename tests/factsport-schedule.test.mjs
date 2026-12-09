@@ -43,14 +43,21 @@ test('validates logo urls and preserves postponed schedule status', () => {
   assert.equal(x.home_logo, null);
 });
 test('accepts the legacy international competitions in the bounded schedule feed', () => {
-  for (const league of ['Euros', 'World Cup', 'Copa America', 'AFCON']) {
+  for (const league of [
+    'Euros', 'World Cup', 'Copa America', 'AFCON', 'Primeira Liga',
+    'Eredivisie', 'Championship', 'Campeonato Brasileiro Série A',
+  ]) {
     const normalized = normalizeFactsportSchedule(base, league, now);
     assert.equal(normalized.league, league);
     assert.equal('home_score' in normalized, false);
   }
 });
-test('keeps AFCON available for ESPN mapping but out of rejected football-data requests', () => {
+test('requests only the exact 12 football-data Free-tier competitions', () => {
+  assert.deepEqual(FACTSPORT_FD_SCHEDULE_CODES, [
+    'CL', 'PPL', 'PL', 'DED', 'BL1', 'FL1', 'SA', 'PD', 'ELC', 'BSA', 'WC', 'EC',
+  ]);
   assert.equal(FACTSPORT_FD_SCHEDULE_CODES.includes('AFCON'), false);
-  assert.equal(FACTSPORT_FD_SCHEDULE_CODES.length, 9);
+  assert.equal(FACTSPORT_FD_SCHEDULE_CODES.includes('CLI'), false);
   assert.equal(normalizeFactsportSchedule(base, 'AFCON', now).league, 'AFCON');
+  assert.equal(normalizeFactsportSchedule(base, 'Copa America', now).league, 'Copa America');
 });

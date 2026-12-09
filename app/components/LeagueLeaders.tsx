@@ -33,8 +33,13 @@ export default function LeagueLeaders({ leagueName }: { leagueName: string }) {
         
         const fetchLeaders = async () => {
             setIsLoading(true);
+            const leagueCode = LEAGUE_MAP[leagueName];
+            if (!leagueCode) {
+                setActiveList([]);
+                setIsLoading(false);
+                return;
+            }
             try {
-                const leagueCode = LEAGUE_MAP[leagueName] || 'PL';
                 const response = await fetch(`/api/standings/leaders?league=${encodeURIComponent(leagueCode)}&stat=${leadersType}`, {
                     cache: 'no-store',
                 });
@@ -99,7 +104,9 @@ export default function LeagueLeaders({ leagueName }: { leagueName: string }) {
                 ) : activeList.length === 0 ? (
                     <div className="absolute inset-0 flex items-center justify-center p-6 text-center">
                         <span className="text-slate-400 text-[10px] font-bold uppercase tracking-widest">
-                            No Stats Data Available Yet
+                            {LEAGUE_MAP[leagueName]
+                                ? 'No Stats Data Available Yet'
+                                : 'Player Stats Are Not Available For This Competition'}
                         </span>
                     </div>
                 ) : (

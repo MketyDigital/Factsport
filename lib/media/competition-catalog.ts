@@ -14,10 +14,14 @@ export type PublicMediaCompetition = {
  */
 export const PUBLIC_MEDIA_COMPETITIONS: PublicMediaCompetition[] = [
   { name: 'Premier League', region: 'England', description: 'English top-flight football', icon: '🏴', knockoutBracket: false, standingsCode: 'PL' },
+  { name: 'Primeira Liga', region: 'Portugal', description: 'Portuguese top-flight football', icon: '🇵🇹', knockoutBracket: false, standingsCode: 'PPL' },
+  { name: 'Eredivisie', region: 'Netherlands', description: 'Dutch top-flight football', icon: '🇳🇱', knockoutBracket: false, standingsCode: 'DED' },
+  { name: 'Championship', region: 'England', description: 'English second-tier league', icon: '🏴', knockoutBracket: false, standingsCode: 'ELC' },
   { name: 'La Liga', region: 'Spain', description: 'Spanish top-flight football', icon: '🇪🇸', knockoutBracket: false, standingsCode: 'PD' },
   { name: 'Bundesliga', region: 'Germany', description: 'German top-flight football', icon: '🇩🇪', knockoutBracket: false, standingsCode: 'BL1' },
   { name: 'Serie A', region: 'Italy', description: 'Italian top-flight football', icon: '🇮🇹', knockoutBracket: false, standingsCode: 'SA' },
   { name: 'Ligue 1', region: 'France', description: 'French top-flight football', icon: '🇫🇷', knockoutBracket: false, standingsCode: 'FL1' },
+  { name: 'Campeonato Brasileiro Série A', region: 'Brazil', description: 'Brazilian top-flight football', icon: '🇧🇷', knockoutBracket: false, standingsCode: 'BSA' },
   { name: 'Champions League', region: 'Europe', description: 'European club competition with league and knockout phases', icon: '⭐', knockoutBracket: true },
   { name: 'World Cup', region: 'International', description: 'International football’s global tournament', icon: '🌍', knockoutBracket: true },
   { name: 'Euros', region: 'Europe', description: 'European national-team championship', icon: '🇪🇺', knockoutBracket: true },

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { normalizeFootballDataResult, planFootballDataResult, isConfirmedFootballDataFinal } from '../lib/ingestion/factsport-fd-results.mjs';
+import { normalizeFootballDataResult, planFootballDataResult, isConfirmedFootballDataFinal, RESULT_COMPETITIONS } from '../lib/ingestion/factsport-fd-results.mjs';
 
 const now = Date.parse('2026-12-06T12:00:00.000Z');
 const live = {
@@ -25,6 +25,10 @@ test('normalizes only supported football-data live and final states with complet
   assert.equal(normalizeFootballDataResult({ ...live, status: 'SCHEDULED' }), null);
   assert.equal(normalizeFootballDataResult({ ...live, score: { fullTime: { home: null, away: 0 } } }), null);
   assert.equal(normalizeFootballDataResult({ ...live, competition: { code: 'AFCON' } }), null);
+  assert.equal(normalizeFootballDataResult({ ...live, competition: { code: 'CLI' } }), null);
+  assert.ok(RESULT_COMPETITIONS.has('BSA'));
+  assert.ok(RESULT_COMPETITIONS.has('PPL'));
+  assert.equal(RESULT_COMPETITIONS.size, 12);
 });
 
 test('applies a fresh football-data live update to an unmatched canonical fixture', () => {

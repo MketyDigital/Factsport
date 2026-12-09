@@ -104,6 +104,9 @@ test('the single sports Logic App calls the result writer every five minutes aft
   assert.match(request.inputs.uri, /__internal\/football-data-result-sync/);
   assert.equal(request.inputs.headers.Authorization, "@{concat('Bearer ', parameters('footballDataResultToken'))}");
   assert.deepEqual(request.runtimeConfiguration.secureData.properties, ['inputs', 'outputs']);
+  assert.deepEqual(request.inputs.retryPolicy, { type: 'none' });
+  assert.deepEqual(due.actions.Wait_between_FD_result_and_schedule.runAfter,
+    { Verify_Football_data_final_results: ['Succeeded', 'Failed', 'TimedOut'] });
   assert.equal(logicApp.parameters.footballDataResultToken.type, 'secureString');
   assert.equal(definition.parameters.footballDataResultToken.type, 'SecureString');
 });

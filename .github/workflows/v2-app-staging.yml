@@ -2,6 +2,21 @@ name: Factsport v2 staging + read-only database preflight
 
 # No production domain, DNS, or main-branch changes. Separate Worker only.
 on:
+  push:
+    branches:
+      - refactor/factsport-v2
+    paths:
+      - '.github/workflows/v2-app-staging.yml'
+      - 'app/**'
+      - 'db/migrations/**'
+      - 'infra/azure/logic-app-media-sports-sync-staging.json'
+      - 'lib/adapters/**'
+      - 'lib/ingestion/**'
+      - 'lib/media/competition-catalog.ts'
+      - 'tests/**'
+      - 'workers/factsport-competition-sync.mjs'
+      - 'docs/audit/ROADMAP.md'
+      - 'docs/audit/handoffs/M177-*.md'
   workflow_dispatch:
     inputs:
       live_poller_url:
@@ -24,7 +39,7 @@ concurrency:
 
 jobs:
   deploy:
-    if: github.ref == 'refs/heads/refactor/factsport-v2'
+    if: github.ref == 'refs/heads/refactor/factsport-v2' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[stage-media]'))
     runs-on: ubuntu-latest
     timeout-minutes: 40
     env:
@@ -32,8 +47,8 @@ jobs:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_2 || secrets.CLOUDFLARE_KEY }}
       NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
       NEXT_PUBLIC_SUPABASE_ANON_KEY: factsport_staging_nonproduction_placeholder
-      FACTSPORT_LIVE_POLL_ROOM_URL: ${{ inputs.live_poller_url }}
-      FACTSPORT_LIVE_AZURE_PRIMARY: ${{ inputs.enable_azure_live_primary }}
+      FACTSPORT_LIVE_POLL_ROOM_URL: ${{ inputs.live_poller_url || 'https://factsportv2stg693b87c2.azurewebsites.net/api/media/live-room' }}
+      FACTSPORT_LIVE_AZURE_PRIMARY: ${{ inputs.enable_azure_live_primary || false }}
     steps:
       - name: Validate Cloudflare credentials
         shell: bash
@@ -418,10 +433,60 @@ jobs:
           fi
 
           HOME_PAGE_STATUS="$(curl --silent --show-error --max-time 30 \
+            -D /tmp/factsport-staging-home.headers \
             -o /tmp/factsport-staging-home.html -w '%{http_code}' \
-            -H "x-factsport-staging-token: $FACTSPORT_STAGING_TOKEN" "$BASE/")"
+            -H "x-factsport-staging-token: $FACTSPORT_STAGING_TOKEN" "$BASE/" || true)"
+          HOME_PAGE_UNAUTH_STATUS="$(curl --silent --show-error --max-time 20 \
+            -D /tmp/factsport-staging-home-unauth.headers \
+            -o /tmp/factsport-staging-home-unauth.html -w '%{http_code}' "$BASE/" || true)"
+          export HOME_PAGE_STATUS HOME_PAGE_UNAUTH_STATUS HOME_PAGE_BASE="$BASE"
+          node <<'NODE'
+          const fs = require('node:fs');
+          const crypto = require('node:crypto');
+          const read = path => fs.existsSync(path) ? fs.readFileSync(path) : Buffer.alloc(0);
+          const body = read('/tmp/factsport-staging-home.html');
+          const unauthBody = read('/tmp/factsport-staging-home-unauth.html');
+          const bodyText = body.toString('utf8');
+          const digest = value => crypto.createHash('sha256').update(value).digest('hex').slice(0, 16);
+          const classify = (status, value) => {
+            const text = value.toString('utf8').trim();
+            const low = text.toLowerCase();
+            if (!text) return 'empty';
+            if (status === '404' && /^not found$/i.test(text)) return 'plain_not_found';
+            if (status === '404' && /<html|<!doctype/i.test(text) && /404|not found|could not be found/.test(low)) return 'html_not_found';
+            if (text.startsWith('{') || text.startsWith('[')) return 'json_or_data';
+            if (/<html|<!doctype/i.test(text)) return 'html';
+            return 'opaque';
+          };
+          const headers = path => read(path).toString('utf8');
+          const header = (raw, name) => {
+            const line = raw.split(/\r?\n/).find(value => value.toLowerCase().startsWith(name.toLowerCase() + ':'));
+            return line ? line.slice(line.indexOf(':') + 1).trim().replace(/[\r\n\t]/g, ' ').slice(0, 120) : '';
+          };
+          const authHeaders = headers('/tmp/factsport-staging-home.headers');
+          let redirectPath = '';
+          const rawLocation = header(authHeaders, 'location');
+          try { redirectPath = rawLocation ? new URL(rawLocation, process.env.HOME_PAGE_BASE).pathname : ''; } catch {}
+          const sameAsUnauth = process.env.HOME_PAGE_STATUS === process.env.HOME_PAGE_UNAUTH_STATUS && digest(body) === digest(unauthBody);
+          console.log('Factsport homepage diagnostic (sanitized): ' + JSON.stringify({
+            authorizedHttp: process.env.HOME_PAGE_STATUS,
+            responseClass: classify(process.env.HOME_PAGE_STATUS, body),
+            bodyBytes: body.length,
+            bodyFingerprint: digest(body),
+            unauthenticatedHttp: process.env.HOME_PAGE_UNAUTH_STATUS,
+            authorizedMatchesUnauthenticated: sameAsUnauth,
+            hasMatchesNavigation: bodyText.includes('href="/matches"') || bodyText.includes("href='/matches'"),
+            contentType: header(authHeaders, 'content-type'),
+            server: header(authHeaders, 'server'),
+            cfRay: header(authHeaders, 'cf-ray'),
+            cfCacheStatus: header(authHeaders, 'cf-cache-status'),
+            vinextCache: header(authHeaders, 'x-vinext-cache'),
+            vinextBuild: header(authHeaders, 'x-vinext-build-id'),
+            redirectPath,
+          }));
+          NODE
           [ "$HOME_PAGE_STATUS" = "200" ] && grep -q 'href="/matches"' /tmp/factsport-staging-home.html || {
-            echo "::error::PostgreSQL-backed public homepage did not render its Matches navigation (HTTP $HOME_PAGE_STATUS)."
+            echo "::error::PostgreSQL-backed public homepage did not render its Matches navigation (HTTP $HOME_PAGE_STATUS). The sanitized response fingerprint above distinguishes auth-gate and route-render failures."
             exit 1
           }
           echo "Factsport staging / page: PostgreSQL-backed homepage initial render passed."

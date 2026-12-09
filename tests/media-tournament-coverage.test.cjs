@@ -7,12 +7,15 @@ const root = path.join(__dirname, '..');
 const read = file => fs.readFileSync(path.join(root, file), 'utf8');
 const catalog = read('lib/media/competition-catalog.ts');
 
-test('public tournament catalog covers every ESPN reconciliation competition exactly once', async () => {
+test('public tournament catalog covers ESPN events and the additional Free-tier leagues exactly once', async () => {
   const { FACTSPORT_ESPN_SOCCER_COMPETITIONS } = await import('../lib/ingestion/factsport-espn-reconciliation.mjs');
   const names = [...catalog.matchAll(/^\s*\{ name: '([^']+)'/gm)].map(match => match[1]);
-  assert.equal(names.length, 26);
+  assert.equal(names.length, 30);
   assert.equal(new Set(names).size, names.length);
-  assert.deepEqual([...names].sort(), Object.keys(FACTSPORT_ESPN_SOCCER_COMPETITIONS).sort());
+  for (const name of Object.keys(FACTSPORT_ESPN_SOCCER_COMPETITIONS)) assert.ok(names.includes(name), name);
+  for (const name of ['Primeira Liga', 'Eredivisie', 'Championship', 'Campeonato Brasileiro Série A']) {
+    assert.ok(names.includes(name), name);
+  }
 });
 
 test('tournament hub, detail route, matches API and live directory share the catalog', () => {
@@ -28,13 +31,13 @@ test('tournament hub, detail route, matches API and live directory share the cat
   assert.match(matchGroup, /hasPublicMediaKnockoutBracket\(cleanLeagueName\)/);
 });
 
-test('standings links and requests are limited to the five competitions with a standings route', () => {
+test('standings links and requests cover all nine supported league tables', () => {
   const standings = [...catalog.matchAll(/standingsCode: '([^']+)'/g)].map(match => match[1]);
   const detail = read('app/tournaments/[league]/page.tsx');
   const liveStandings = read('app/components/LiveStandings.tsx');
   const miniStandings = read('app/components/MiniStandings.tsx');
   const standingsPage = read('app/standings/page.tsx');
-  assert.deepEqual(standings, ['PL', 'PD', 'BL1', 'SA', 'FL1']);
+  assert.deepEqual(standings, ['PL', 'PPL', 'DED', 'ELC', 'PD', 'BL1', 'SA', 'FL1', 'BSA']);
   assert.match(detail, /PUBLIC_MEDIA_STANDINGS_NAMES\.has\(leagueName\)/);
   assert.match(liveStandings, /getPublicMediaCompetition\(cleanLeague\)\?\.standingsCode/);
   assert.match(liveStandings, /hasPublicMediaKnockoutBracket\(cleanLeagueName\)/);

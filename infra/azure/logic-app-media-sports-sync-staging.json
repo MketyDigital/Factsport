@@ -2,18 +2,75 @@
   "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
   "contentVersion": "1.0.0.0",
   "parameters": {
-    "workflowName": { "type": "string", "defaultValue": "la-factsport-media-sports-sync-staging" },
-    "location": { "type": "string", "defaultValue": "[resourceGroup().location]" },
-    "scheduleWorkerUrl": { "type": "string", "metadata": { "description": "HTTPS workers.dev origin for the staging schedule importer; no path or query string." } },
-    "espnWriterUrl": { "type": "string", "metadata": { "description": "HTTPS workers.dev origin for the protected staging ESPN writer; no path or query string." } },
-    "espnCupFixtureWorkerUrl": { "type": "string", "metadata": { "description": "HTTPS workers.dev origin for the protected staging ESPN-only fixture importer; no path or query string." } },
-    "competitionWorkerUrl": { "type": "string", "metadata": { "description": "HTTPS workers.dev origin for the protected staging competition snapshot worker; no path or query string." } },
-    "scheduleToken": { "type": "secureString", "metadata": { "description": "FACTSPORT_SYNC_TOKEN for the schedule worker. Keep it out of source control." } },
-    "espnSyncToken": { "type": "secureString", "metadata": { "description": "FACTSPORT_ESPN_SYNC_TOKEN for the ESPN writer. Keep it out of source control." } },
-    "footballDataResultToken": { "type": "secureString", "metadata": { "description": "Dedicated FACTSPORT_ESPN_RESULT_SYNC_TOKEN for verified Football-data final results. Keep it out of source control." } },
-    "espnCupSyncToken": { "type": "secureString", "metadata": { "description": "FACTSPORT_ESPN_CUP_SYNC_TOKEN for the ESPN-only fixture importer. Keep it out of source control." } },
-    "competitionSyncToken": { "type": "secureString", "metadata": { "description": "FACTSPORT_COMPETITION_SYNC_TOKEN for the competition snapshot worker. Keep it out of source control." } },
-    "enabled": { "type": "bool", "defaultValue": false, "metadata": { "description": "Remain false until staging data and every writer are accepted and both Cloudflare schedule and competition snapshot Crons are retired." } }
+    "workflowName": {
+      "type": "string",
+      "defaultValue": "la-factsport-media-sports-sync-staging"
+    },
+    "location": {
+      "type": "string",
+      "defaultValue": "[resourceGroup().location]"
+    },
+    "scheduleWorkerUrl": {
+      "type": "string",
+      "metadata": {
+        "description": "HTTPS workers.dev origin for the staging schedule importer; no path or query string."
+      }
+    },
+    "espnWriterUrl": {
+      "type": "string",
+      "metadata": {
+        "description": "HTTPS workers.dev origin for the protected staging ESPN writer; no path or query string."
+      }
+    },
+    "espnCupFixtureWorkerUrl": {
+      "type": "string",
+      "metadata": {
+        "description": "HTTPS workers.dev origin for the protected staging ESPN-only fixture importer; no path or query string."
+      }
+    },
+    "competitionWorkerUrl": {
+      "type": "string",
+      "metadata": {
+        "description": "HTTPS workers.dev origin for the protected staging competition snapshot worker; no path or query string."
+      }
+    },
+    "scheduleToken": {
+      "type": "secureString",
+      "metadata": {
+        "description": "FACTSPORT_SYNC_TOKEN for the schedule worker. Keep it out of source control."
+      }
+    },
+    "espnSyncToken": {
+      "type": "secureString",
+      "metadata": {
+        "description": "FACTSPORT_ESPN_SYNC_TOKEN for the ESPN writer. Keep it out of source control."
+      }
+    },
+    "footballDataResultToken": {
+      "type": "secureString",
+      "metadata": {
+        "description": "Dedicated FACTSPORT_ESPN_RESULT_SYNC_TOKEN for verified Football-data final results. Keep it out of source control."
+      }
+    },
+    "espnCupSyncToken": {
+      "type": "secureString",
+      "metadata": {
+        "description": "FACTSPORT_ESPN_CUP_SYNC_TOKEN for the ESPN-only fixture importer. Keep it out of source control."
+      }
+    },
+    "competitionSyncToken": {
+      "type": "secureString",
+      "metadata": {
+        "description": "FACTSPORT_COMPETITION_SYNC_TOKEN for the competition snapshot worker. Keep it out of source control."
+      }
+    },
+    "enabled": {
+      "type": "bool",
+      "defaultValue": false,
+      "metadata": {
+        "description": "Remain false until staging data and every writer are accepted and both Cloudflare schedule and competition snapshot Crons are retired."
+      }
+    }
   },
   "resources": [
     {
@@ -33,32 +90,78 @@
           "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
           "contentVersion": "1.0.0.0",
           "parameters": {
-            "scheduleWorkerUrl": { "type": "String" },
-            "espnWriterUrl": { "type": "String" },
-            "espnCupFixtureWorkerUrl": { "type": "String" },
-            "competitionWorkerUrl": { "type": "String" },
-            "scheduleToken": { "type": "SecureString" },
-            "espnSyncToken": { "type": "SecureString" },
-            "footballDataResultToken": { "type": "SecureString" },
-            "espnCupSyncToken": { "type": "SecureString" },
-            "competitionSyncToken": { "type": "SecureString" }
+            "scheduleWorkerUrl": {
+              "type": "String"
+            },
+            "espnWriterUrl": {
+              "type": "String"
+            },
+            "espnCupFixtureWorkerUrl": {
+              "type": "String"
+            },
+            "competitionWorkerUrl": {
+              "type": "String"
+            },
+            "scheduleToken": {
+              "type": "SecureString"
+            },
+            "espnSyncToken": {
+              "type": "SecureString"
+            },
+            "footballDataResultToken": {
+              "type": "SecureString"
+            },
+            "espnCupSyncToken": {
+              "type": "SecureString"
+            },
+            "competitionSyncToken": {
+              "type": "SecureString"
+            }
           },
           "triggers": {
             "EveryMinute": {
               "type": "Recurrence",
-              "recurrence": { "frequency": "Minute", "interval": 1, "timeZone": "UTC" },
-              "runtimeConfiguration": { "concurrency": { "runs": 1 } }
+              "recurrence": {
+                "frequency": "Minute",
+                "interval": 1,
+                "timeZone": "UTC"
+              },
+              "runtimeConfiguration": {
+                "concurrency": {
+                  "runs": 1
+                }
+              }
             }
           },
           "actions": {
             "Schedule_refresh_due": {
               "type": "If",
-              "runAfter": { "Run_FD_results_due": ["Succeeded", "Failed", "Skipped", "TimedOut"] },
+              "runAfter": {
+                "Run_FD_results_due": [
+                  "Succeeded",
+                  "Failed",
+                  "Skipped",
+                  "TimedOut"
+                ]
+              },
               "expression": "@and(equals(formatDateTime(utcNow(),'mm'),'00'),or(equals(formatDateTime(utcNow(),'HH'),'00'),equals(formatDateTime(utcNow(),'HH'),'12')))",
               "actions": {
                 "Refresh_FD_competitions": {
                   "type": "Foreach",
-                  "foreach": ["PL", "PD", "BL1", "SA", "FL1", "CL", "EC", "WC", "CLI"],
+                  "foreach": [
+                    "CL",
+                    "PPL",
+                    "PL",
+                    "DED",
+                    "BL1",
+                    "FL1",
+                    "SA",
+                    "PD",
+                    "ELC",
+                    "BSA",
+                    "WC",
+                    "EC"
+                  ],
                   "operationOptions": "Sequential",
                   "actions": {
                     "Import_schedule": {
@@ -69,29 +172,66 @@
                         "headers": {
                           "Authorization": "@{concat('Bearer ', parameters('scheduleToken'))}",
                           "Content-Type": "application/json"
+                        },
+                        "retryPolicy": {
+                          "type": "none"
                         }
                       },
-                      "runtimeConfiguration": { "secureData": { "properties": ["inputs", "outputs"] } }
+                      "runtimeConfiguration": {
+                        "secureData": {
+                          "properties": [
+                            "inputs",
+                            "outputs"
+                          ]
+                        }
+                      }
                     },
                     "Wait_between_provider_calls": {
                       "type": "Wait",
-                      "runAfter": { "Import_schedule": ["Succeeded"] },
-                      "inputs": { "interval": { "count": 7, "unit": "Second" } }
+                      "runAfter": {
+                        "Import_schedule": [
+                          "Succeeded",
+                          "Failed",
+                          "TimedOut"
+                        ]
+                      },
+                      "inputs": {
+                        "interval": {
+                          "count": 8,
+                          "unit": "Second"
+                        }
+                      }
                     }
                   }
                 },
                 "Import_ESPN_only_cup_fixtures": {
                   "type": "Foreach",
                   "foreach": [
-                    "Europa League", "Europa Conference League", "FA Cup", "Carabao Cup",
-                    "Copa del Rey", "Coppa Italia", "Coupe de France", "DFB-Pokal",
-                    "Copa America", "AFCON", "International Friendlies", "UEFA Nations League",
-                    "CONCACAF Nations League", "World Cup Qualifiers (CONMEBOL)",
-                    "World Cup Qualifiers (UEFA)", "World Cup Qualifiers (AFC)",
-                    "World Cup Qualifiers (CONCACAF)", "AFCON Qualifiers"
+                    "Europa League",
+                    "Europa Conference League",
+                    "FA Cup",
+                    "Carabao Cup",
+                    "Copa del Rey",
+                    "Coppa Italia",
+                    "Coupe de France",
+                    "DFB-Pokal",
+                    "Copa America",
+                    "AFCON",
+                    "International Friendlies",
+                    "UEFA Nations League",
+                    "CONCACAF Nations League",
+                    "World Cup Qualifiers (CONMEBOL)",
+                    "World Cup Qualifiers (UEFA)",
+                    "World Cup Qualifiers (AFC)",
+                    "World Cup Qualifiers (CONCACAF)",
+                    "AFCON Qualifiers"
                   ],
                   "operationOptions": "Sequential",
-                  "runAfter": { "Refresh_FD_competitions": ["Succeeded"] },
+                  "runAfter": {
+                    "Refresh_FD_competitions": [
+                      "Succeeded"
+                    ]
+                  },
                   "actions": {
                     "Import_ESPN_cup_year": {
                       "type": "Foreach",
@@ -114,12 +254,28 @@
                               "source": "logic-app-media-sports-sync-staging"
                             }
                           },
-                          "runtimeConfiguration": { "secureData": { "properties": ["inputs", "outputs"] } }
+                          "runtimeConfiguration": {
+                            "secureData": {
+                              "properties": [
+                                "inputs",
+                                "outputs"
+                              ]
+                            }
+                          }
                         },
                         "Wait_between_ESPN_cup_years": {
                           "type": "Wait",
-                          "runAfter": { "Import_ESPN_cup_competition": ["Succeeded"] },
-                          "inputs": { "interval": { "count": 2, "unit": "Second" } }
+                          "runAfter": {
+                            "Import_ESPN_cup_competition": [
+                              "Succeeded"
+                            ]
+                          },
+                          "inputs": {
+                            "interval": {
+                              "count": 2,
+                              "unit": "Second"
+                            }
+                          }
                         }
                       }
                     }
@@ -132,21 +288,74 @@
               "expression": "@or(equals(formatDateTime(utcNow(),'mm'),'00'),equals(formatDateTime(utcNow(),'mm'),'30'))",
               "actions": {
                 "Refresh_competition_snapshots": {
-                  "type": "Http",
-                  "inputs": {
-                    "method": "POST",
-                    "uri": "@{concat(parameters('competitionWorkerUrl'), '/__internal/competition-sync')}",
-                    "headers": {
-                      "Authorization": "@{concat('Bearer ', parameters('competitionSyncToken'))}",
-                      "Content-Type": "application/json"
+                  "type": "Foreach",
+                  "foreach": [
+                    "PPL",
+                    "PL",
+                    "DED",
+                    "ELC",
+                    "PD",
+                    "BL1",
+                    "SA",
+                    "FL1",
+                    "BSA",
+                    "CL"
+                  ],
+                  "operationOptions": "Sequential",
+                  "actions": {
+                    "Refresh_competition_snapshot": {
+                      "type": "Http",
+                      "inputs": {
+                        "method": "POST",
+                        "uri": "@{concat(parameters('competitionWorkerUrl'), '/__internal/competition-sync')}",
+                        "headers": {
+                          "Authorization": "@{concat('Bearer ', parameters('competitionSyncToken'))}",
+                          "Content-Type": "application/json"
+                        },
+                        "body": {
+                          "competition": "@{items('Refresh_competition_snapshots')}",
+                          "dryRun": false
+                        },
+                        "retryPolicy": {
+                          "type": "none"
+                        }
+                      },
+                      "runtimeConfiguration": {
+                        "secureData": {
+                          "properties": [
+                            "inputs",
+                            "outputs"
+                          ]
+                        }
+                      }
                     },
-                    "body": { "competition": "all", "dryRun": false }
-                  },
-                  "runtimeConfiguration": { "secureData": { "properties": ["inputs", "outputs"] } }
+                    "Wait_between_competition_calls": {
+                      "type": "Wait",
+                      "runAfter": {
+                        "Refresh_competition_snapshot": [
+                          "Succeeded",
+                          "Failed",
+                          "TimedOut"
+                        ]
+                      },
+                      "inputs": {
+                        "interval": {
+                          "count": 8,
+                          "unit": "Second"
+                        }
+                      }
+                    }
+                  }
                 }
               },
-              "else": { "actions": {} },
-              "runAfter": { "Schedule_refresh_due": ["Succeeded"] }
+              "else": {
+                "actions": {}
+              },
+              "runAfter": {
+                "Schedule_refresh_due": [
+                  "Succeeded"
+                ]
+              }
             },
             "Run_ESPN_live_sync": {
               "type": "Http",
@@ -158,13 +367,27 @@
                   "Authorization": "@{concat('Bearer ', parameters('espnSyncToken'))}",
                   "Content-Type": "application/json"
                 },
-                "body": { "dryRun": false, "source": "logic-app-media-sports-sync-staging" }
+                "body": {
+                  "dryRun": false,
+                  "source": "logic-app-media-sports-sync-staging"
+                }
               },
-              "runtimeConfiguration": { "secureData": { "properties": ["inputs", "outputs"] } }
+              "runtimeConfiguration": {
+                "secureData": {
+                  "properties": [
+                    "inputs",
+                    "outputs"
+                  ]
+                }
+              }
             },
             "Run_FD_results_due": {
               "type": "If",
-              "runAfter": { "Run_ESPN_live_sync": ["Succeeded"] },
+              "runAfter": {
+                "Run_ESPN_live_sync": [
+                  "Succeeded"
+                ]
+              },
               "expression": "@contains(createArray('00','05','10','15','20','25','30','35','40','45','50','55'),formatDateTime(utcNow(),'mm'))",
               "actions": {
                 "Verify_Football_data_final_results": {
@@ -176,29 +399,83 @@
                       "Authorization": "@{concat('Bearer ', parameters('footballDataResultToken'))}",
                       "Content-Type": "application/json"
                     },
-                    "body": { "dryRun": false, "source": "logic-app-media-sports-sync-staging" }
+                    "body": {
+                      "dryRun": false,
+                      "source": "logic-app-media-sports-sync-staging"
+                    },
+                    "retryPolicy": {
+                      "type": "none"
+                    }
                   },
-                  "runtimeConfiguration": { "secureData": { "properties": ["inputs", "outputs"] } }
+                  "runtimeConfiguration": {
+                    "secureData": {
+                      "properties": [
+                        "inputs",
+                        "outputs"
+                      ]
+                    }
+                  }
+                },
+                "Wait_between_FD_result_and_schedule": {
+                  "type": "Wait",
+                  "runAfter": {
+                    "Verify_Football_data_final_results": [
+                      "Succeeded",
+                      "Failed",
+                      "TimedOut"
+                    ]
+                  },
+                  "inputs": {
+                    "interval": {
+                      "count": 8,
+                      "unit": "Second"
+                    }
+                  }
                 }
               },
-              "else": { "actions": {} }
+              "else": {
+                "actions": {}
+              }
             }
           },
           "outputs": {}
         },
         "parameters": {
-          "scheduleWorkerUrl": { "value": "[parameters('scheduleWorkerUrl')]" },
-          "espnWriterUrl": { "value": "[parameters('espnWriterUrl')]" },
-          "espnCupFixtureWorkerUrl": { "value": "[parameters('espnCupFixtureWorkerUrl')]" },
-          "competitionWorkerUrl": { "value": "[parameters('competitionWorkerUrl')]" },
-          "scheduleToken": { "value": "[parameters('scheduleToken')]" },
-          "espnSyncToken": { "value": "[parameters('espnSyncToken')]" },
-          "footballDataResultToken": { "value": "[parameters('footballDataResultToken')]" },
-          "espnCupSyncToken": { "value": "[parameters('espnCupSyncToken')]" },
-          "competitionSyncToken": { "value": "[parameters('competitionSyncToken')]" }
+          "scheduleWorkerUrl": {
+            "value": "[parameters('scheduleWorkerUrl')]"
+          },
+          "espnWriterUrl": {
+            "value": "[parameters('espnWriterUrl')]"
+          },
+          "espnCupFixtureWorkerUrl": {
+            "value": "[parameters('espnCupFixtureWorkerUrl')]"
+          },
+          "competitionWorkerUrl": {
+            "value": "[parameters('competitionWorkerUrl')]"
+          },
+          "scheduleToken": {
+            "value": "[parameters('scheduleToken')]"
+          },
+          "espnSyncToken": {
+            "value": "[parameters('espnSyncToken')]"
+          },
+          "footballDataResultToken": {
+            "value": "[parameters('footballDataResultToken')]"
+          },
+          "espnCupSyncToken": {
+            "value": "[parameters('espnCupSyncToken')]"
+          },
+          "competitionSyncToken": {
+            "value": "[parameters('competitionSyncToken')]"
+          }
         }
       }
     }
   ],
-  "outputs": { "state": { "type": "string", "value": "[if(parameters('enabled'), 'Enabled', 'Disabled')]" } }
+  "outputs": {
+    "state": {
+      "type": "string",
+      "value": "[if(parameters('enabled'), 'Enabled', 'Disabled')]"
+    }
+  }
 }

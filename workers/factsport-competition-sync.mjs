@@ -1,6 +1,6 @@
 /**
  * Factsport V2 competition snapshots. Staging worker only.
- * Reads official football-data.org standings/scorers and writes snapshots through
+ * Reads Free-tier football-data.org standings and writes snapshots through
  * a separate least-privilege competition LOGIN role. Never writes match scores.
  */
 import postgres from 'postgres';
@@ -8,13 +8,16 @@ import {
   FACTSPORT_COMPETITIONS,
   normalizeEspnStandings,
   normalizeFootballDataStandings,
-  normalizeFootballDataScorers,
 } from '../lib/ingestion/factsport-competition.mjs';
 
 const COMPETITIONS = Object.keys(FACTSPORT_COMPETITIONS);
-const STANDINGS_COMPETITIONS = new Set(['PL', 'PD', 'BL1', 'SA', 'FL1', 'CL']);
+const STANDINGS_COMPETITIONS = new Set([
+  'PPL', 'PL', 'DED', 'ELC', 'PD', 'BL1', 'SA', 'FL1', 'BSA', 'CL',
+]);
 const ESPN_COMPETITIONS = Object.freeze({
-  PL: 'eng.1', PD: 'esp.1', BL1: 'ger.1', SA: 'ita.1', FL1: 'fra.1', CL: 'uefa.champions',
+  PPL: 'por.1', PL: 'eng.1', DED: 'ned.1', ELC: 'eng.2',
+  PD: 'esp.1', BL1: 'ger.1', SA: 'ita.1', FL1: 'fra.1',
+  BSA: 'bra.1', CL: 'uefa.champions',
 });
 const CRON = '0 4,16 * * *';
 const PROVIDER_REQUEST_SPACING_MS = 8000;
@@ -54,14 +57,9 @@ async function verifyWriter(sql) {
       pg_has_role(current_user, 'factsport_v2_competition_writer', 'USAGE') AS has_writer_capability,
       to_regclass('public.competition_standings_current_snapshot_idx') IS NOT NULL
         AS standings_snapshot_index_ready,
-      to_regclass('public.competition_player_stats_current_snapshot_idx') IS NOT NULL
-        AS scorer_snapshot_index_ready,
       to_regclass('public.competition_one_current_season_idx') IS NULL
         AS standings_multirow_index_ready,
-      to_regclass('public.competition_player_stats_one_current_season_idx') IS NULL
-        AS scorer_multirow_index_ready,
       has_table_privilege(current_user, 'public.competition_standings', 'INSERT,UPDATE') AS can_write_standings,
-      has_table_privilege(current_user, 'public.competition_player_stats', 'INSERT,UPDATE') AS can_write_scorers,
       has_table_privilege(current_user, 'public.matches', 'UPDATE') AS can_update_matches,
       has_table_privilege(current_user, 'public.matches', 'DELETE') AS can_delete_matches,
       (SELECT rolinherit FROM pg_roles WHERE rolname = current_user) AS inherits_roles,
@@ -69,9 +67,9 @@ async function verifyWriter(sql) {
   `;
   return identity?.correct_database === true &&
     identity.correct_role === true && identity.has_writer_capability === true &&
-    identity.standings_snapshot_index_ready === true && identity.scorer_snapshot_index_ready === true &&
-    identity.standings_multirow_index_ready === true && identity.scorer_multirow_index_ready === true &&
-    identity.can_write_standings === true && identity.can_write_scorers === true &&
+    identity.standings_snapshot_index_ready === true &&
+    identity.standings_multirow_index_ready === true &&
+    identity.can_write_standings === true &&
     identity.can_update_matches === false && identity.can_delete_matches === false &&
     identity.inherits_roles === true && Number(identity.connection_limit) === 3;
 }
@@ -128,36 +126,6 @@ async function saveStandings(tx, snapshot) {
   return snapshot.rows.length;
 }
 
-async function saveScorers(tx, snapshot) {
-  if (!snapshot?.rows.length) return 0;
-    await tx`
-      UPDATE public.competition_player_stats
-      SET is_current = false, updated_at = now()
-      WHERE league_code = ${snapshot.leagueCode} AND is_current = true
-    `;
-    for (const row of snapshot.rows) {
-      await tx`
-        INSERT INTO public.competition_player_stats (
-          league_code, league_name, season, player_id, player_name, team_id,
-          team_name, team_short_name, team_crest, goals, assists, appearances,
-          minutes_played, is_current, source, source_updated_at, updated_at
-        ) VALUES (
-          ${row.league_code}, ${row.league_name}, ${row.season}, ${row.player_id},
-          ${row.player_name}, ${row.team_id}, ${row.team_name}, ${row.team_short_name},
-          NULL, ${row.goals}, ${row.assists}, NULL, NULL, true, 'football-data', now(), now()
-        )
-        ON CONFLICT (league_code, season, player_id) DO UPDATE SET
-          league_name = excluded.league_name, player_name = excluded.player_name,
-          team_id = excluded.team_id, team_name = excluded.team_name,
-          team_short_name = excluded.team_short_name, team_crest = NULL,
-          goals = excluded.goals, assists = excluded.assists,
-          appearances = NULL, minutes_played = NULL, is_current = true,
-          source = 'football-data', source_updated_at = now(), updated_at = now()
-      `;
-    }
-  return snapshot.rows.length;
-}
-
 async function loadCompetition(env, code) {
   const key = env.FACTSPORT_FOOTBALL_DATA_KEY;
   if (!key) throw new Error('Provider key missing');
@@ -184,31 +152,14 @@ async function loadCompetition(env, code) {
     for (const row of standings.rows) row.source = standingsSource;
   }
 
-  // Scorer access varies by competition. Rate limits and server failures abort
-  // the batch before writes; plan-level 403/404 leaves the last good snapshot.
-  const scorerResult = await providerJson(root + '/scorers', key);
-  if (!scorerResult.ok && ![403, 404].includes(scorerResult.status)) {
-    return { snapshot: null, result: { competition: code,
-      standings: standings ? 'ready' : 'not_supported',
-      scorers: 'provider_error_' + scorerResult.status, error: true } };
-  }
-  const scorers = scorerResult.ok
-    ? normalizeFootballDataScorers(scorerResult.payload, code)
-    : null;
-  if (scorerResult.ok && !scorers) {
-    return { snapshot: null, result: { competition: code,
-      standings: standings ? 'ready' : 'not_supported',
-      scorers: 'invalid_or_incomplete', error: true } };
-  }
   return {
-    snapshot: { code, standings, scorers },
+    snapshot: { code, standings },
     result: {
       competition: code,
       standings: standings ? 'ready' : 'not_supported',
       standingsSource,
       standingsRows: standings?.rows.length || 0,
-      scorers: scorers?.rows.length ? 'ready' : 'unavailable_or_empty',
-      scorerRows: scorers?.rows.length || 0,
+      scorers: 'not_requested_free_tier',
     },
   };
 }
@@ -216,16 +167,14 @@ async function loadCompetition(env, code) {
 async function saveSnapshots(sql, snapshots) {
   return sql.begin(async tx => {
     const results = [];
-    for (const { code, standings, scorers } of snapshots) {
+    for (const { code, standings } of snapshots) {
       const standingRows = standings ? await saveStandings(tx, standings) : 0;
-      const scorerRows = scorers?.rows.length ? await saveScorers(tx, scorers) : 0;
       results.push({
         competition: code,
         standings: standings ? 'updated' : 'not_supported',
         standingsSource: standings?.source || null,
         standingsRows: standingRows,
-        scorers: scorerRows ? 'updated' : 'unchanged_unavailable_or_empty',
-        scorerRows,
+        scorers: 'not_requested_free_tier',
       });
     }
     return results;
