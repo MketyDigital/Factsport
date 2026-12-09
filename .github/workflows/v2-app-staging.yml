@@ -3,6 +3,17 @@ name: Factsport v2 staging + read-only database preflight
 # No production domain, DNS, or main-branch changes. Separate Worker only.
 on:
   workflow_dispatch:
+    inputs:
+      live_poller_url:
+        description: HTTPS URL for the staging Flex live poller. Leave empty to keep the poller disconnected.
+        required: false
+        type: string
+        default: ''
+      enable_azure_live_primary:
+        description: Enable Azure as the live-room primary after its staging checks pass.
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -21,6 +32,8 @@ jobs:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_2 || secrets.CLOUDFLARE_KEY }}
       NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
       NEXT_PUBLIC_SUPABASE_ANON_KEY: factsport_staging_nonproduction_placeholder
+      FACTSPORT_LIVE_POLL_ROOM_URL: ${{ inputs.live_poller_url }}
+      FACTSPORT_LIVE_AZURE_PRIMARY: ${{ inputs.enable_azure_live_primary }}
     steps:
       - name: Validate Cloudflare credentials
         shell: bash
@@ -28,6 +41,39 @@ jobs:
           set -euo pipefail
           [ -n "$CLOUDFLARE_ACCOUNT_ID" ] && [ -n "$CLOUDFLARE_API_TOKEN" ] ||
             { echo "::error::Existing CLOUDFLARE_ID or CLOUDFLARE_KEY repository secret unavailable"; exit 1; }
+      - name: Validate optional Azure live-poller handoff
+        shell: bash
+        env:
+          LIVE_POLL_ROOM_URL: ${{ inputs.live_poller_url }}
+          LIVE_AZURE_PRIMARY: ${{ inputs.enable_azure_live_primary }}
+          FACTSPORT_LIVE_SYNC_TOKEN: ${{ secrets.FACTSPORT_LIVE_SYNC_TOKEN }}
+        run: |
+          set -euo pipefail
+          node <<'NODE'
+          const urlText = process.env.LIVE_POLL_ROOM_URL || '';
+          const primary = process.env.LIVE_AZURE_PRIMARY || 'false';
+          const token = process.env.FACTSPORT_LIVE_SYNC_TOKEN || '';
+          if (!['true', 'false'].includes(primary)) {
+            throw new Error('Azure live-primary input must be true or false.');
+          }
+          if (token && (token.length < 32 || token.length > 4096)) {
+            throw new Error('FACTSPORT_LIVE_SYNC_TOKEN must contain 32 to 4096 characters.');
+          }
+          if (urlText) {
+            const url = new URL(urlText);
+            if (url.protocol !== 'https:' ||
+                !/^factsportv2stg[a-z0-9]*\.azurewebsites\.net$/.test(url.hostname) ||
+                url.port || url.username || url.password ||
+                url.pathname !== '/api/media/live-room' || url.search || url.hash) {
+              throw new Error('Poller URL must use the staging factsportv2stg*.azurewebsites.net host and exact /api/media/live-room route.');
+            }
+            if (!token) throw new Error('A stable FACTSPORT_LIVE_SYNC_TOKEN secret is required when a poller URL is supplied.');
+          }
+          if (primary === 'true' && (!urlText || token.length < 32)) {
+            throw new Error('Azure primary requires the staging poller URL and stable 32+ character sync secret.');
+          }
+          NODE
+          echo "Azure live-poller handoff inputs passed; polling remains disabled unless explicitly selected."
       - uses: actions/checkout@v4
         with:
           ref: refactor/factsport-v2
@@ -100,11 +146,24 @@ jobs:
           FACTSPORT_AUTH_SESSION_SECRET: ${{ secrets.FACTSPORT_AUTH_SESSION_SECRET }}
           FACTSPORT_AI_CREDENTIALS_MASTER_KEY: ${{ secrets.FACTSPORT_AI_CREDENTIALS_MASTER_KEY }}
           FACTSPORT_MEDIA_AI_AUTOMATION_TOKEN: ${{ secrets.FACTSPORT_MEDIA_AI_AUTOMATION_TOKEN }}
+          FACTSPORT_LIVE_SYNC_TOKEN: ${{ secrets.FACTSPORT_LIVE_SYNC_TOKEN }}
         run: |
           set -euo pipefail
           umask 077
           FACTSPORT_STAGING_TOKEN="$(openssl rand -hex 32)"
-          FACTSPORT_LIVE_SYNC_TOKEN="$(openssl rand -hex 32)"
+          LIVE_POLL_ROOM_URL="${FACTSPORT_LIVE_POLL_ROOM_URL:-}"
+          LIVE_AZURE_PRIMARY="${FACTSPORT_LIVE_AZURE_PRIMARY:-false}"
+          if [ -n "$FACTSPORT_LIVE_SYNC_TOKEN" ]; then
+            if [ "${#FACTSPORT_LIVE_SYNC_TOKEN}" -lt 32 ] || [ "${#FACTSPORT_LIVE_SYNC_TOKEN}" -gt 4096 ]; then
+              echo "::error::FACTSPORT_LIVE_SYNC_TOKEN must contain 32 to 4096 characters."
+              exit 1
+            fi
+          elif [ -n "$LIVE_POLL_ROOM_URL" ] || [ "$LIVE_AZURE_PRIMARY" = "true" ]; then
+            echo "::error::The Azure live-poller handoff requires the stable FACTSPORT_LIVE_SYNC_TOKEN repository secret."
+            exit 1
+          else
+            FACTSPORT_LIVE_SYNC_TOKEN="$(openssl rand -hex 32)"
+          fi
           echo "::add-mask::$FACTSPORT_STAGING_TOKEN"
           echo "::add-mask::$FACTSPORT_LIVE_SYNC_TOKEN"
           printf 'FACTSPORT_STAGING_TOKEN=%s\n' "$FACTSPORT_STAGING_TOKEN" >> "$GITHUB_ENV"
@@ -163,7 +222,11 @@ jobs:
             '. + {FACTSPORT_LIVE_SYNC_TOKEN:$token}' \
             /tmp/factsport-staging-secrets.json > /tmp/factsport-staging-secrets.next.json
           mv /tmp/factsport-staging-secrets.next.json /tmp/factsport-staging-secrets.json
-          echo "Injected an ephemeral staging live-sync secret; Azure polling remains disabled."
+          if [ -n "$LIVE_POLL_ROOM_URL" ]; then
+            echo "Injected the stable staging live-sync secret for the configured Azure poller; Azure primary=$LIVE_AZURE_PRIMARY."
+          else
+            echo "Injected an ephemeral staging live-sync secret; Azure polling remains disabled."
+          fi
           if [ -n "$FACTSPORT_AI_CREDENTIALS_MASTER_KEY" ]; then
             echo "::add-mask::$FACTSPORT_AI_CREDENTIALS_MASTER_KEY"
             jq --arg key "$FACTSPORT_AI_CREDENTIALS_MASTER_KEY" \
