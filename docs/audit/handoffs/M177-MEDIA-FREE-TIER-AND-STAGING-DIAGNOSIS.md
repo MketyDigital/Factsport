@@ -2,7 +2,7 @@
 
 Date: 2026-12-09  
 Branch: `refactor/factsport-v2`  
-Status: Latest staging attempt is blocked. The app build/verification workflows pass, but run 1538 returned the protected homepage's same plain 404 as the unauthenticated request, and ESPN preview run 21 returned a `TypeError` during its database fixture query. Fixes are prepared for an exact-head staging rerun; production cutover remains blocked.
+Status: Latest staging attempt is blocked. App build/verification passed on the exact head, while the app staging run is still in progress. ESPN preview run 22 exposed a SQL syntax error in the new read-only query; the cause was an explanatory JavaScript comment accidentally placed inside the SQL template. That is corrected for an immediate preview rerun. Production cutover remains blocked.
 
 ## Current evidence
 
@@ -12,6 +12,8 @@ Status: Latest staging attempt is blocked. The app build/verification workflows 
 - The next app run [48367997978](https://github.com/MketyDigital/Factsport/actions/runs/48367997978) on commit `4b8ef45f7272d37519371adf04b524150f1bbe43` passed the earlier checks and retried RSS successfully, then failed the homepage gate. Its sanitized diagnostic showed authorized `/` and unauthenticated `/` both returning the same 9-byte plain 404 from Cloudflare edge DFW. The staging gate now checks the authorized homepage first, checks anonymous denial after, then repeats the authorized request with bounded retries. It continues to require anonymous HTTP 404 and authorized HTTP 200 with Matches navigation.
 - The staging run used the West US Flex live-poller URL `https://factsportv2stg693b87c2.azurewebsites.net/api/media/live-room` with Azure primary disabled. Production routes and DNS were untouched.
 - The separate read-only ESPN fixture-link preview [48367987417](https://github.com/MketyDigital/Factsport/actions/runs/48367987417) returned HTTP 503 with `TypeError` at `fixture_query` after replacing the problematic array filter with `sql.join`; cleanup passed. The next patch builds the `IN (...)` clause only from the module-owned competition allowlist using escaped SQL literals, and applies the same construction to score parity. The query remains read-only and the runtime checks for database `factsport_v2` and role `factsport_v2_reader` before fetching.
+- Preview run [48370781233](https://github.com/MketyDigital/Factsport/actions/runs/48370781233) confirmed the allowlist fragment no longer throws a Cloudflare 1101 or `TypeError`, but PostgreSQL returned syntax code `42601` at `fixture_query`: the explanatory JavaScript `//` comment was inadvertently embedded in the SQL template. The comment is now outside the query. The allowlist remains a code-owned, escaped SQL fragment and the preview still uses the restricted reader role with no writes.
+- Exact-head app staging run [48370780889](https://github.com/MketyDigital/Factsport/actions/runs/48370780889) is running against commit `0d851b3e12d90a8ad6c3c572626b71bcc7867dad`; its final root, RSS, route and visual outcomes are not yet recorded here.
 - Isolated verification [48367987265](https://github.com/MketyDigital/Factsport/actions/runs/48367987265) and native build [48367987280](https://github.com/MketyDigital/Factsport/actions/runs/48367987280) passed on the prior exact head. The latest edited preview workers pass `node --check`; the next `[stage-media]` commit will run the complete staging gates again.
 - The successful browser artifact [16314654188](https://github.com/MketyDigital/Factsport/actions/runs/48364593423/artifacts/16314654188) has 40 route/viewport captures, zero horizontal overflow/runtime errors, zero serious axe findings, and passing keyboard tab loops. Its sample Everton–Coventry fixture is dated Nov 6 and visibly marked “status needs confirmation”; it is not evidence of fresh provider data. Fresh real-data coverage remains an acceptance gate.
 
@@ -32,7 +34,7 @@ On the clean remote-head worktree plus these changes:
 
 ## Remaining Media release gates
 
-1. Run the new `[stage-media]` head and require the protected root, public-feed retry, authorized Media routes, and visual/accessibility gates to pass while anonymous routes remain denied.
+1. Pass the corrected ESPN preview, then run the new `[stage-media]` head and require the protected root, public-feed retry, authorized Media routes, and visual/accessibility gates to pass while anonymous routes remain denied.
 2. Pass both read-only ESPN previews with the `factsport_v2_reader` role and zero writes; verify candidate matching and score-parity results against representative current fixtures.
 3. Confirm current fixture freshness and provider coverage; review rights-cleared media behavior, live-room fallback, and AdSense eligibility on the staged Worker. The old screenshot fixture is intentionally unconfirmed.
 4. Complete the legacy parity checklist for news, match center, Goal Rush, social previews, Factsport player, live studio/audio/video, tournament completeness, and admin media operations. Keep production scheduler enablement and cutover blocked until the legacy schedule is retired, the Free-tier call limits are enforced, and each staged acceptance gate is reviewed. TV and Prediction remain sequenced after Media cutover.

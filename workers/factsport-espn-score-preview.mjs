@@ -61,11 +61,11 @@ export default {
       if (identity.database !== 'factsport_v2' || identity.role !== 'factsport_v2_reader') {
         return Response.json({ ok: false, error: 'unexpected_database_identity' }, { status: 503 });
       }
+      // Build only from the module-owned competition allowlist; no request text enters this fragment.
       const fixtures = await sql`
         SELECT id::text, espn_id, league, home_team, away_team, match_date,
           home_score, away_score, status
         FROM public.matches
-        // The list comes only from the module-owned competition allowlist, never request data.
         WHERE league IN ${sql.unsafe(COMPETITION_FILTER)}
           AND match_date >= now() - interval '1 day'
           AND match_date < now() + interval '3 days'
