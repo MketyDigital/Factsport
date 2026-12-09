@@ -150,7 +150,7 @@ APP_SETTING_NAMES="$(az functionapp config appsettings list \
   --name "$FUNCTION_APP" --resource-group "$RESOURCE_GROUP" \
   --query '[].name' --output tsv)"
 for required_setting in AzureWebJobsStorage DEPLOYMENT_STORAGE_CONNECTION_STRING; do
-  printf '%s\\n' "$APP_SETTING_NAMES" | grep -Fxq -- "$required_setting" ||
+  printf '%s\n' "$APP_SETTING_NAMES" | grep -Fxq -- "$required_setting" ||
     fail "Function App is missing required setting: $required_setting"
 done
 
