@@ -179,11 +179,12 @@ done
   fail "Authenticated staging poller/Table smoke did not return 204 (HTTP $HEALTH_STATUS). No live room was activated."
 
 # Deploy the app Worker with the shared secret and URL wired in, but keep Azure primary off.
-gh workflow run v2-app-staging.yml \
-  --repo "$REPO" \
-  --ref "$BRANCH" \
-  --field "live_poller_url=$POLLER_URL" \
-  --field "enable_azure_live_primary=false"
+jq -cn --arg url "$POLLER_URL" \
+  '{live_poller_url:$url,enable_azure_live_primary:false}' |
+  gh workflow run v2-app-staging.yml \
+    --repo "$REPO" \
+    --ref "$BRANCH" \
+    --json
 
 printf 'Staging poller prepared: %s\n' "$POLLER_URL"
 printf 'Factsport app staging workflow dispatched with Azure primary disabled.\n'
