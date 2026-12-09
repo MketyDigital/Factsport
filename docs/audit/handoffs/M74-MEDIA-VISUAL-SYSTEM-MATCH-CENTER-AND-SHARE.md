@@ -2,7 +2,7 @@
 
 **Date:** 2026-11-16  
 **Branch:** `refactor/factsport-v2`  
-**Status:** Media source implementation and source tests complete through M171. Full consolidated Cloudflare staging, real sports-data freshness, owner-identity, rights/AdSense, browser screenshot, public OG crawler and measured accessibility/performance acceptance **NOT VERIFIED**.
+**Status (updated 2026-12-09):** Media source implementation now includes M171 coverage, M172 review hardening, M173 format-agnostic AI master-key handling, M174 protected app staging, and M175 live-poller staging wiring. Exact-head source verification passed for M175. M174 staging verified protected routes and 40 browser page/viewport states with zero serious axe findings, but its data inventory showed 0 live matches, 1 provider, 345 rows older than 24 hours and 217 overdue scheduled fixtures without ESPN links. The Azure poller staging helper is source-only and gated; it was not run. Full sports-data freshness/parity, live-room runtime, owner identity/RBAC, rights/AdSense, public OG crawler, full browser/assistive technology and measured performance acceptance remain **NOT VERIFIED**.
 
 ## 1. Owner instruction and relationship to existing plans
 
@@ -77,7 +77,7 @@ Selected commits in implementation order:
 5. Verify brand consistency, image rights/provenance, safe social remote images, and AdSense content/ad-position separation. Avoid monetizing interactive chat/Prediction pages through unapproved ad integrations.
 6. Rollback individual M74 source commits or restore previous components/OG template; no migration or data rollback is required for this UI slice.
 
-**Next actions:** run one consolidated staging and browser acceptance pass against the completed source, resolve any findings, then review all Media/Predict feature parity and the Media-only production cutover package with the owner.
+**Next actions:** finish source review, then run one consolidated staging and browser acceptance pass using the current handoffs, including M138/M139's single-scheduler rule and M175's gated Azure live-poller wiring. Resolve data/runtime findings, complete every owner/legal/rights/recovery gate, then review the Media-only production cutover package with the owner. See `docs/audit/handoffs/M175-LIVE-POLLER-STAGING-HANDOFF.md` for current status.
 
 ## 11. 2026-12-08 — M154 newsroom search and card consistency
 
