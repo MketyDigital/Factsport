@@ -2,7 +2,7 @@
 
 Date: 2026-12-09  
 Branch: `refactor/factsport-v2`  
-Status: Azure staging resources were created in West US, but poller package deployment and app staging dispatch did not complete. The retry guard had an incorrect Azure CLI query path; corrected in this milestone. Production remains untouched.
+Status: The dedicated West US Flex app and storage exist. The first ZIP deploy was accepted, but its authenticated route smoke returned HTTP 404. No app Worker staging dispatch or production cutover occurred.
 
 ## Observed staging state
 
@@ -12,21 +12,23 @@ The Cloud Shell screenshot showed the tagged resource group `rg-factsport-v2-liv
 - Flex hosting plan `ASP-rgfactsportv2livestaging-3a60…`
 - Function App `factsportv2stg693b87c2`
 
-A query against top-level `state` and `functionAppConfig` returned null. The ARM resource schema places these fields under `properties`; see [Microsoft Web Apps Get REST schema](https://learn.microsoft.com/en-us/rest/api/appservice/web-apps/get?view=rest-appservice-2024-04-01). The helper was reading `functionAppConfig` from the wrong path, so its Flex configuration guard rejected the existing app.
+The confirmed app configuration was Node 24, 2048 MB instances, maximum 10 instances, and an empty Always Ready list. GitHub CLI authentication succeeded with repository `ADMIN` permission. The helper set the `FACTSPORT_LIVE_SYNC_TOKEN` repository secret, updated app settings, and ZIP deployment returned HTTP 202.
 
-## Change
+The authenticated deactivate smoke then returned HTTP 404 after retries. The helper stopped before dispatching `v2-app-staging.yml`; no live room was activated.
 
-Updated both Function App configuration reads in `infra/azure/functions/live-poller/deploy-staging-cloudshell.sh` to query `properties.functionAppConfig`. The existing Node 24, Flex, and zero Always Ready checks remain in force.
+## Findings and source changes
 
-Commit: `8e4cc1e455c73afb0f95daa636b914e8944da402`
+1. The helper's initial Flex guard queried top-level `functionAppConfig`, while Azure exposes the property under `properties`. The helper now reads `properties.functionAppConfig`. Microsoft documents this resource shape in the [Web Apps Get REST schema](https://learn.microsoft.com/en-us/rest/api/appservice/web-apps/get?view=rest-appservice-2024-04-01). The correction passed exact-head isolated verification in run [48290702555](https://github.com/MketyDigital/Factsport/actions/runs/48290702555).
+2. The poller source imports the shared normalizer from `lib/live/legacy-espn-summary.mjs`, but the first deployment ZIP included only `host.json`, package files, and `src`. This missing runtime module can prevent Azure Functions from registering the HTTP route and is the leading explanation for the 404. The deployment helper now stages the canonical normalizer into the ZIP at `lib/live/legacy-espn-summary.mjs` and rewrites the packaged import to the package-local path. Source commit: `f734630c86f7fc1fd1a68dcb21210a2355cf59d8`.
 
-## Deployment boundary and next steps
+A 404 can also be produced by the route's deliberate authorization concealment, so confirm function registration and review deployment/host logs if the corrected package still returns 404. Do not expose app setting values while diagnosing.
 
-- The retry stopped at the configuration guard. It therefore did not run `gh secret set`, app settings, ZIP deployment, the authenticated Table Storage smoke, or app staging workflow dispatch.
-- The connected GitHub CLI session confirmed `ADMIN` permission for `MketyDigital/Factsport`; the shell session is ephemeral, so authentication must be repeated after a new session.
-- No new app staging workflow dispatch was present in GitHub at the time of this note.
-- Pull the latest branch commit, inspect `properties.functionAppConfig` on the existing Function App, then rerun the guarded helper only if it reports Node 24 and an empty Always Ready list.
-- The helper must reuse the tagged West US staging resources. Do not delete them or create a second poller resource group.
-- After the helper passes, verify the staging workflow, authenticated deactivate smoke, active linked-fixture updates, Cloudflare fallback/recovery, and cost evidence before deciding whether a separate staging dispatch may enable Azure primary.
+## Recovery steps
 
-No production route, DNS, database, scheduler, or provider credentials were changed.
+- Pull the latest `refactor/factsport-v2` commit in Cloud Shell.
+- Confirm `az functionapp function list` reports `liveRoomActivity`, `pollActiveLiveRoom`, and `recoverStalledLiveRoomPolls` after the corrected deployment.
+- Rerun the guarded helper. It reuses the same tagged West US resource group and app settings, deploys the corrected package, and checks the authenticated deactivate path.
+- Confirm the app staging workflow dispatch succeeds with Azure primary disabled.
+- Then verify a real active linked fixture, poll freshness, end-to-end delay, disconnect cleanup, 90-second Cloudflare fallback, and Azure recovery before considering a separate staging dispatch to enable Azure primary.
+
+No production route, DNS, database, scheduler, or provider credentials were changed. Media remains blocked on staging verification and the remaining release gates in M175.
