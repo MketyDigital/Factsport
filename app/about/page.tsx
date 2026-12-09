@@ -22,7 +22,8 @@ export default function AboutPage() {
           <section className="rounded-xl border border-slate-200 p-5"><Radio className="text-red-600"/><h2 className="mt-3 font-black">Live match centre</h2><p className="mt-2 text-sm text-slate-600">Fixtures, results, live scores, match events, team information and highlights.</p></section>
           <section className="rounded-xl border border-slate-200 p-5"><Trophy className="text-amber-500"/><h2 className="mt-3 font-black">Football community</h2><p className="mt-2 text-sm text-slate-600">Public football features designed to help supporters follow competitions and discuss the game.</p></section>
         </div>
-        <p className="mt-8 text-sm leading-7 text-slate-600">FactSport aims to make sports information accessible through a responsive web and media experience. Match information may be provided by third-party data partners and can be corrected or delayed. The public website is separate from private premium services, which have their own terms and access controls.</p>
+        <p className="mt-8 text-sm leading-7 text-slate-600">FactSport aims to make sports information accessible through a responsive web and media experience. Match information may be corrected or delayed. The public website is separate from private premium services, which have their own terms and access controls.</p>
+        <p className="mt-4 text-xs text-slate-500">Data provided by <a href="https://www.football-data.org/" className="underline underline-offset-2 hover:text-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600">football-data.org</a>.</p>
       </article>
     </main>
   );

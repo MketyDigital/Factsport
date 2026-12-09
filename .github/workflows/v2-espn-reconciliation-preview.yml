@@ -102,6 +102,7 @@ jobs:
           echo "Preview scope: prior 1 day through next 3 days; dry-run only, no match rows or score fields were changed." >> "$GITHUB_STEP_SUMMARY"
           jq -r '.candidates[] | "- \(.league): \(.home_team) vs \(.away_team); kickoff \(.match_date); ESPN ID \(.espn_id); delta \(.kickoff_delta_minutes) min"' \
             /tmp/factsport-espn-preview.json | tee -a "$GITHUB_STEP_SUMMARY"
+          jq -c '.noMatchDiagnostics[]?' /tmp/factsport-espn-preview.json | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Delete temporary reconciliation preview Worker
         if: always() && steps.deploy.outcome == 'success'
         shell: bash

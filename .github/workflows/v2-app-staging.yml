@@ -33,12 +33,11 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: factsport-v2-app-staging
-  cancel-in-progress: true
-
 jobs:
   deploy:
+    concurrency:
+      group: factsport-v2-app-staging
+      cancel-in-progress: true
     if: github.ref == 'refs/heads/refactor/factsport-v2' && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[stage-media]'))
     runs-on: ubuntu-latest
     timeout-minutes: 40

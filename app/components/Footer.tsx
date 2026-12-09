@@ -24,7 +24,6 @@ export default function Footer() {
             <p className="text-xs leading-relaxed max-w-xs text-slate-300">
                 Independent football coverage, live scores, fixtures, match analysis and highlights from leagues around the world.
             </p>
-
             {/* Social Media Buttons */}
             <div className="flex items-center gap-3 mt-6 flex-wrap">
                 {/* Facebook (General) */}

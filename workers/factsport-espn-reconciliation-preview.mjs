@@ -112,6 +112,7 @@ export default {
       });
       stage = 'candidate_matching';
       const proposals = [];
+      const noMatchDiagnostics = [];
       let normalizedEvents = 0, noMatch = 0, ambiguous = 0;
       const providerErrors = [];
       for (const result of providerResults) {
@@ -124,7 +125,28 @@ export default {
           if (!event) continue;
           normalizedEvents++;
           const candidate = findUniqueEspnFixtureCandidate(event, result.group.fixtures);
-          if (candidate.outcome === 'no_match') noMatch++;
+          if (candidate.outcome === 'no_match') {
+            noMatch++;
+            if (noMatchDiagnostics.length < 12) {
+              const nearestFixtures = result.group.fixtures.map(fixture => {
+                const kickoff = Date.parse(fixture.match_date);
+                return Number.isFinite(kickoff) ? {
+                  home_team: fixture.home_team,
+                  away_team: fixture.away_team,
+                  match_date: new Date(kickoff).toISOString(),
+                  kickoff_delta_minutes: Math.round((event.kickoff_ms - kickoff) / 60000),
+                } : null;
+              }).filter(Boolean).sort((a, b) =>
+                Math.abs(a.kickoff_delta_minutes) - Math.abs(b.kickoff_delta_minutes))
+                .slice(0, 3);
+              noMatchDiagnostics.push({
+                league: event.league,
+                espn: { home_team: event.home_team, away_team: event.away_team,
+                  kickoff: new Date(event.kickoff_ms).toISOString() },
+                nearestFixtures,
+              });
+            }
+          }
           else if (candidate.outcome === 'ambiguous') ambiguous++;
           else proposals.push({
             fixture_id: candidate.candidate.id,
@@ -158,6 +180,7 @@ export default {
         scoreboardGroupsChecked: groups.length,
         normalizedEspnEvents: normalizedEvents,
         uniqueCandidateCount: unique.length,
+        noMatchDiagnostics,
         ambiguousCount: ambiguous,
         noMatchCount: noMatch,
         providerErrors,
