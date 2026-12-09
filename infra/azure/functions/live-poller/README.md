@@ -1,6 +1,6 @@
 # Factsport live ESPN poller
 
-Status: source and guarded staging handoff are prepared. The dedicated West US Flex app/storage exist, but the latest package validation and trigger sync have not passed; the poller is not connected to app staging. Media release remains blocked on provider freshness/linkage and the other gates below.
+Status: source and guarded staging handoff are prepared. The dedicated West US Flex app/storage exist. The latest deployment passed trigger sync but the authenticated deactivate/Table smoke returned HTTP 400; the poller is not connected to app staging. Media release remains blocked on staging verification, provider freshness/linkage, and the other gates below.
 
 ## Data path
 
@@ -36,7 +36,7 @@ Run the helper only in the single consolidated Media staging window, after sourc
 FACTSPORT_MEDIA_CONSOLIDATED_STAGING=1 AZURE_LOCATION=<supported-region> bash infra/azure/functions/live-poller/deploy-staging-cloudshell.sh
 ```
 
-The helper is staging-scoped. It uses a dedicated `rg-factsport-v2-live-staging` group, a subscription-derived storage/app name, tags and checks the resource identity/configuration before reuse. It creates/reuses one Standard_LRS account and one Node 24 Flex Function App with zero Always Ready instances and a 10-instance staging cap. It stores the shared token in Azure and GitHub without printing it, builds a complete ready-to-run package, deploys it, manually syncs triggers, then sends an authenticated `deactivate` request with a new random match ID to check the route and Table Storage. That probe does not activate a room or fetch ESPN. Finally it dispatches the protected app staging workflow with the poller URL and **Azure primary disabled**.
+The helper is staging-scoped. It uses a dedicated `rg-factsport-v2-live-staging` group, a subscription-derived storage/app name, tags and checks the resource identity/configuration before reuse. It creates/reuses one Standard_LRS account and one Node 24 Flex Function App with zero Always Ready instances and a 10-instance staging cap. It stores the shared token in Azure and GitHub without printing it, builds a complete ready-to-run package, deploys it, manually syncs triggers, and confirms all three expected Functions are registered. It then sends an authenticated `deactivate` request from a private body file using only a new random match ID and lease ID; that checks the route and Table Storage without activating a room or fetching ESPN. On failure, it prints only the sanitized JSON error/reason. Finally it dispatches the protected app staging workflow with the poller URL and **Azure primary disabled**.
 
 The app workflow inputs are also available for a later manual dispatch:
 
