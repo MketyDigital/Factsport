@@ -211,7 +211,7 @@ done
   fail "Azure Functions trigger synchronization failed after package deployment. No live room was activated."
 
 # Confirm trigger metadata exposes all three deployed functions before testing HTTP.
-printf 'Checking registered Azure Functions...\\n'
+printf 'Checking registered Azure Functions...\n'
 FUNCTIONS_READY=0
 for attempt in $(seq 1 12); do
   FUNCTION_NAMES="$(az functionapp function list \
@@ -219,7 +219,7 @@ for attempt in $(seq 1 12); do
     --query '[].name' --output tsv 2>/dev/null || true)"
   FUNCTIONS_READY=1
   for required_function in liveRoomActivity pollActiveLiveRoom recoverStalledLiveRoomPolls; do
-    if ! printf '%s\\n' "$FUNCTION_NAMES" | grep -Eq "(^|/)$required_function$"; then
+    if ! printf '%s\n' "$FUNCTION_NAMES" | grep -Eq "(^|/)$required_function$"; then
       FUNCTIONS_READY=0
     fi
   done
@@ -239,7 +239,7 @@ HEALTH_BODY_FILE="$TMP_DIR/poller-health.json"
 printf '%s' "$HEALTH_BODY" > "$HEALTH_BODY_FILE"
 chmod 600 "$HEALTH_BODY_FILE"
 CURL_CONFIG="$TMP_DIR/poller-health.curl"
-printf 'url = "%s"\\nrequest = "POST"\\nheader = "Authorization: Bearer %s"\\nheader = "Content-Type: application/json"\\ndata-binary = "@%s"\\n' \
+printf 'url = "%s"\nrequest = "POST"\nheader = "Authorization: Bearer %s"\nheader = "Content-Type: application/json"\ndata-binary = "@%s"\n' \
   "$POLLER_URL" "$SYNC_TOKEN" "$HEALTH_BODY_FILE" > "$CURL_CONFIG"
 chmod 600 "$CURL_CONFIG"
 HEALTH_STATUS="000"
