@@ -618,66 +618,60 @@ jobs:
           }
           echo "Factsport staging /search?q=football: PostgreSQL search query rendered."
 
+          fetch_og_card() {
+            local label="$1" data="$2" output="$3" headers="$4"
+            local status=000 content_type
+            for attempt in 1 2 3 4 5; do
+              status="$(curl --silent --show-error --max-time 20 \
+                -D "$headers" -o "$output" -w '%{http_code}' \
+                -H "x-factsport-staging-token: $FACTSPORT_STAGING_TOKEN" \
+                "$BASE/api/og?data=$data" || true)"
+              if [ "$status" = "200" ] && \
+                grep -Eiq '^content-type:[[:space:]]*image/png' "$headers" && [ -s "$output" ]; then
+                return 0
+              fi
+              content_type="$(awk 'BEGIN { IGNORECASE=1 } /^content-type:/ { sub(/\r$/, ""); sub(/^[^:]+:[[:space:]]*/, ""); print; exit }' "$headers" 2>/dev/null || true)"
+              echo "Authorized Factsport $label OG probe $attempt: HTTP $status; content-type=${content_type:-unknown}; bytes=$(wc -c < "$output" 2>/dev/null || echo 0)."
+              sleep 3
+            done
+            return 1
+          }
+
           ARTICLE_OG_DATA="$(node -e 'process.stdout.write(Buffer.from(JSON.stringify({type:"article",title:"Factsport staging article preview",summary:"A safe editorial share-card smoke check.",category:"Football"})).toString("base64url"))')"
-          ARTICLE_OG_STATUS="$(curl --silent --show-error --max-time 25 \
-            -D /tmp/factsport-article-og.headers \
-            -o /tmp/factsport-article-og.png -w '%{http_code}' \
-            -H "x-factsport-staging-token: $FACTSPORT_STAGING_TOKEN" \
-            "$BASE/api/og?data=$ARTICLE_OG_DATA")"
-          [ "$ARTICLE_OG_STATUS" = "200" ] && grep -Eiq '^content-type:[[:space:]]*image/png' /tmp/factsport-article-og.headers && [ -s /tmp/factsport-article-og.png ] || {
-            echo "::error::Authorized Factsport article Open Graph endpoint did not return a PNG image (HTTP $ARTICLE_OG_STATUS)."
+          fetch_og_card "article" "$ARTICLE_OG_DATA" /tmp/factsport-article-og.png /tmp/factsport-article-og.headers || {
+            echo "::error::Authorized Factsport article Open Graph endpoint did not return a PNG after bounded retries."
             exit 1
           }
           node -e 'const fs=require("fs"); const b=fs.readFileSync("/tmp/factsport-article-og.png"); if (b.length < 24 || b.toString("hex",0,4) !== "89504e47" || b.readUInt32BE(16) !== 1200 || b.readUInt32BE(20) !== 630) throw new Error("Article OG PNG must be 1200x630")'
           echo "Factsport staging article share card: authorized 1200x630 renderer returned PNG."
 
           RESULT_OG_DATA="$(node -e 'process.stdout.write(Buffer.from(JSON.stringify({type:"result",home:"Home Club",away:"Away Club",league:"Premier League",homeScore:2,awayScore:1})).toString("base64url"))')"
-          RESULT_OG_STATUS="$(curl --silent --show-error --max-time 25 \
-            -D /tmp/factsport-result-og.headers \
-            -o /tmp/factsport-result-og.png -w '%{http_code}' \
-            -H "x-factsport-staging-token: $FACTSPORT_STAGING_TOKEN" \
-            "$BASE/api/og?data=$RESULT_OG_DATA")"
-          [ "$RESULT_OG_STATUS" = "200" ] && grep -Eiq '^content-type:[[:space:]]*image/png' /tmp/factsport-result-og.headers && [ -s /tmp/factsport-result-og.png ] || {
-            echo "::error::Authorized Factsport final-result share card did not return a PNG (HTTP $RESULT_OG_STATUS)."
+          fetch_og_card "final-result" "$RESULT_OG_DATA" /tmp/factsport-result-og.png /tmp/factsport-result-og.headers || {
+            echo "::error::Authorized Factsport final-result share card did not return a PNG after bounded retries."
             exit 1
           }
           node -e 'const fs=require("fs"); const b=fs.readFileSync("/tmp/factsport-result-og.png"); if (b.length < 24 || b.toString("hex",0,4) !== "89504e47" || b.readUInt32BE(16) !== 1200 || b.readUInt32BE(20) !== 630) throw new Error("Result OG PNG must be 1200x630")'
           echo "Factsport staging result share card: complete-score renderer returned 1200x630 PNG."
 
           LIVE_OG_DATA="$(node -e 'process.stdout.write(Buffer.from(JSON.stringify({type:"live",home:"Home Club",away:"Away Club",league:"Premier League",homeScore:null,awayScore:1})).toString("base64url"))')"
-          LIVE_OG_STATUS="$(curl --silent --show-error --max-time 25 \
-            -D /tmp/factsport-live-og.headers \
-            -o /tmp/factsport-live-og.png -w '%{http_code}' \
-            -H "x-factsport-staging-token: $FACTSPORT_STAGING_TOKEN" \
-            "$BASE/api/og?data=$LIVE_OG_DATA")"
-          [ "$LIVE_OG_STATUS" = "200" ] && grep -Eiq '^content-type:[[:space:]]*image/png' /tmp/factsport-live-og.headers && [ -s /tmp/factsport-live-og.png ] || {
-            echo "::error::Authorized Factsport live-match share card did not return a PNG (HTTP $LIVE_OG_STATUS)."
+          fetch_og_card "live-match" "$LIVE_OG_DATA" /tmp/factsport-live-og.png /tmp/factsport-live-og.headers || {
+            echo "::error::Authorized Factsport live-match share card did not return a PNG after bounded retries."
             exit 1
           }
           node -e 'const fs=require("fs"); const b=fs.readFileSync("/tmp/factsport-live-og.png"); if (b.length < 24 || b.toString("hex",0,4) !== "89504e47" || b.readUInt32BE(16) !== 1200 || b.readUInt32BE(20) !== 630) throw new Error("Live match OG PNG must be 1200x630")'
           echo "Factsport staging live-match share card: unknown score retained and 1200x630 PNG returned."
 
           MOTM_OG_DATA="$(node -e 'process.stdout.write(Buffer.from(JSON.stringify({type:"motm",home:"Home Club",away:"Away Club",league:"Premier League",player:"Verified Starting Player",votes:12})).toString("base64url"))')"
-          MOTM_OG_STATUS="$(curl --silent --show-error --max-time 25 \
-            -D /tmp/factsport-motm-og.headers \
-            -o /tmp/factsport-motm-og.png -w '%{http_code}' \
-            -H "x-factsport-staging-token: $FACTSPORT_STAGING_TOKEN" \
-            "$BASE/api/og?data=$MOTM_OG_DATA")"
-          [ "$MOTM_OG_STATUS" = "200" ] && grep -Eiq '^content-type:[[:space:]]*image/png' /tmp/factsport-motm-og.headers && [ -s /tmp/factsport-motm-og.png ] || {
-            echo "::error::Authorized Factsport fan-vote share card did not return a PNG (HTTP $MOTM_OG_STATUS)."
+          fetch_og_card "fan-vote" "$MOTM_OG_DATA" /tmp/factsport-motm-og.png /tmp/factsport-motm-og.headers || {
+            echo "::error::Authorized Factsport fan-vote share card did not return a PNG after bounded retries."
             exit 1
           }
           node -e 'const fs=require("fs"); const b=fs.readFileSync("/tmp/factsport-motm-og.png"); if (b.length < 24 || b.toString("hex",0,4) !== "89504e47" || b.readUInt32BE(16) !== 1200 || b.readUInt32BE(20) !== 630) throw new Error("MOTM OG PNG must be 1200x630")'
           echo "Factsport staging fan-vote share card: disclosed 1200x630 PNG returned."
 
           LINEUP_OG_DATA="$(node -e 'const homeXI=Array.from({length:11},(_,i)=>({name:"Home Player "+(i+1),is_starter:true})); const awayXI=Array.from({length:11},(_,i)=>({name:"Away Player "+(i+1),is_starter:true})); process.stdout.write(Buffer.from(JSON.stringify({type:"lineups",home:"Home Club",away:"Away Club",homeFormation:"4-3-3",awayFormation:"4-2-3-1",homeXI,awayXI})).toString("base64url"))')"
-          LINEUP_OG_STATUS="$(curl --silent --show-error --max-time 25 \
-            -D /tmp/factsport-lineup-og.headers \
-            -o /tmp/factsport-lineup-og.png -w '%{http_code}' \
-            -H "x-factsport-staging-token: $FACTSPORT_STAGING_TOKEN" \
-            "$BASE/api/og?data=$LINEUP_OG_DATA")"
-          [ "$LINEUP_OG_STATUS" = "200" ] && grep -Eiq '^content-type:[[:space:]]*image/png' /tmp/factsport-lineup-og.headers && [ -s /tmp/factsport-lineup-og.png ] || {
-            echo "::error::Authorized Factsport starting-lineup share card did not return a PNG (HTTP $LINEUP_OG_STATUS)."
+          fetch_og_card "starting-lineup" "$LINEUP_OG_DATA" /tmp/factsport-lineup-og.png /tmp/factsport-lineup-og.headers || {
+            echo "::error::Authorized Factsport starting-lineup share card did not return a PNG after bounded retries."
             exit 1
           }
           node -e 'const fs=require("fs"); const b=fs.readFileSync("/tmp/factsport-lineup-og.png"); if (b.length < 24 || b.toString("hex",0,4) !== "89504e47" || b.readUInt32BE(16) !== 1200 || b.readUInt32BE(20) !== 630) throw new Error("Lineup OG PNG must be 1200x630")'
