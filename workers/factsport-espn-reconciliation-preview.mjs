@@ -39,6 +39,18 @@ function dayKey(value) {
   return date.toISOString().slice(0, 10).replaceAll('-', '');
 }
 
+function groupFixturesByLeagueAndDay(fixtures) {
+  const groups = new Map();
+  for (const fixture of fixtures) {
+    const day = dayKey(fixture.match_date);
+    if (!day) continue;
+    const key = fixture.league + '|' + day;
+    if (!groups.has(key)) groups.set(key, { key, league: fixture.league, day, fixtures: [] });
+    groups.get(key).fixtures.push(fixture);
+  }
+  return groups;
+}
+
 export default {
   async fetch(request, env) {
     let sql;
@@ -82,14 +94,17 @@ export default {
         ORDER BY match_date ASC
         LIMIT 500
       `;
-      const fixtureGroups = new Map();
-      for (const fixture of fixtures) {
-        const day = dayKey(fixture.match_date);
-        if (!day) continue;
-        const key = fixture.league + '|' + day;
-        if (!fixtureGroups.has(key)) fixtureGroups.set(key, { league: fixture.league, day, fixtures: [] });
-        fixtureGroups.get(key).fixtures.push(fixture);
-      }
+      const diagnosticFixtures = await sql`
+        SELECT league, home_team, away_team, match_date, espn_id, source, status, points_distributed
+        FROM public.matches
+        WHERE league IN ${sql.unsafe(COMPETITION_FILTER)}
+          AND match_date >= now() - interval '1 day'
+          AND match_date < now() + interval '3 days'
+        ORDER BY match_date ASC
+        LIMIT 1000
+      `;
+      const fixtureGroups = groupFixturesByLeagueAndDay(fixtures);
+      const diagnosticFixtureGroups = groupFixturesByLeagueAndDay(diagnosticFixtures);
       const groups = [...fixtureGroups.values()];
       stage = 'espn_scoreboards';
       const providerResults = await mapLimit(groups, 3, async group => {
@@ -128,13 +143,18 @@ export default {
           if (candidate.outcome === 'no_match') {
             noMatch++;
             if (noMatchDiagnostics.length < 12) {
-              const nearestFixtures = result.group.fixtures.map(fixture => {
+              const nearbyRows = diagnosticFixtureGroups.get(result.group.key)?.fixtures || result.group.fixtures;
+              const nearestFixtures = nearbyRows.map(fixture => {
                 const kickoff = Date.parse(fixture.match_date);
                 return Number.isFinite(kickoff) ? {
                   home_team: fixture.home_team,
                   away_team: fixture.away_team,
                   match_date: new Date(kickoff).toISOString(),
                   kickoff_delta_minutes: Math.round((event.kickoff_ms - kickoff) / 60000),
+                  source: fixture.source,
+                  status: fixture.status,
+                  linked: Boolean(fixture.espn_id),
+                  points_distributed: fixture.points_distributed === true,
                 } : null;
               }).filter(Boolean).sort((a, b) =>
                 Math.abs(a.kickoff_delta_minutes) - Math.abs(b.kickoff_delta_minutes))
@@ -177,6 +197,7 @@ export default {
         database: 'factsport_v2',
         role: 'factsport_v2_reader',
         fixtureRowsScanned: fixtures.length,
+        diagnosticFixtureRowsScanned: diagnosticFixtures.length,
         scoreboardGroupsChecked: groups.length,
         normalizedEspnEvents: normalizedEvents,
         uniqueCandidateCount: unique.length,

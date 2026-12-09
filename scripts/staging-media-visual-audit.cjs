@@ -73,7 +73,7 @@ async function main() {
           throw new Error(`${route} has no primary page heading at ${viewport.width}px.`);
         }
         if (route === '/about') {
-          const aboutText = await page.locator('main').innerText();
+          const aboutText = await page.locator('body').innerText();
           if (/football-data(?:\.org)?|data provided by/i.test(aboutText)) {
             throw new Error('The visitor-facing About page exposes a third-party data-provider credit.');
           }

@@ -55,6 +55,29 @@ test('finds a unique exact team and kickoff candidate without mutating either ob
   assert.equal(fixture.espn_id, null);
 });
 
+test('normalizes verified provider team-name aliases while keeping exact match safeguards', () => {
+  const aliases = [
+    ['AS Roma', 'Roma', 'Sporting CP', 'Sporting CP'],
+    ['Aston Villa', 'Aston Villa', 'Paris Saint-Germain', 'PSG'],
+    ['Bayern Munich', 'Bayern', 'Slavia Prague', 'Slavia Praha'],
+    ['Real Betis', 'Real Betis', 'Como', 'Como 1907'],
+    ['Slovan Bratislava', 'Sl. Bratislava', 'Shakhtar Donetsk', 'Shaktar'],
+  ];
+  for (const [eventHome, fixtureHome, eventAway, fixtureAway] of aliases) {
+    const event = normalizeEspnScoreboardEvent({
+      ...raw,
+      competitions: [{ ...raw.competitions[0], competitors: [
+        { homeAway: 'home', team: { displayName: eventHome } },
+        { homeAway: 'away', team: { displayName: eventAway } },
+      ] }],
+    }, 'Champions League');
+    const candidate = findUniqueEspnFixtureCandidate(event, [{
+      ...fixture, league: 'Champions League', home_team: fixtureHome, away_team: fixtureAway,
+    }]);
+    assert.equal(candidate.outcome, 'unique_candidate', `${eventHome} vs ${eventAway}`);
+  }
+});
+
 test('does not auto-link ambiguous, pre-linked, wrong-league, distant or unsafe fixtures', () => {
   const event = normalizeEspnScoreboardEvent(raw, 'Premier League');
   assert.equal(findUniqueEspnFixtureCandidate(event, [fixture, { ...fixture, id: 'fixture-2' }]).outcome, 'ambiguous');
