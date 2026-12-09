@@ -39,3 +39,9 @@ On exact head `ba56b0441e27c8648f158db5dee76f943123934a`, app staging [483738906
 4. Complete the legacy parity checklist for news, match center, Goal Rush, social previews, Factsport player, live studio/audio/video, tournament completeness, and admin media operations. Keep production scheduler enablement and cutover blocked until the legacy schedule is retired, Free-tier call limits are enforced, and every staged acceptance gate is reviewed. TV and Prediction remain sequenced after Media cutover.
 
 The staging workflow can be dispatched manually with the existing Cloud Shell command in M176. A commit titled with `[stage-media]` is also an explicit one-shot trigger for the same staging-only workflow; its default keeps Azure primary disabled.
+
+## Post-stage data freshness and coverage audit — 2026-12-09
+
+The read-only app DB preflight after green app staging found `matches_total=354`, `competitions_total=6` (the Free-tier allowlist has 12 codes), `providers_total=1`, `live_matches=2`, and `finished_matches=26`. It found 13 source updates within 6 hours and 336 older than 24 hours. `source_updated_at` is a match-row update timestamp, not proof that the provider poll ran successfully.
+
+There were 221 overdue scheduled rows: all 221 were Football-data fixtures with no ESPN link, and zero were ESPN-linked. Age buckets were 4 at 6–48 hours, 37 at 48 hours–7 days, and 180 older than 7 days. This shows a staging ingestion/coverage gap even though the app route/browser staging gate passed. Before Media release, inspect the enabled staging Logic App's last run and action receipts, then determine whether fixture refresh coverage, stale scheduled rows, or competition mapping explains these counts. Keep match writes, public scheduler enablement, and production cutover gated until a safe correction is verified.
