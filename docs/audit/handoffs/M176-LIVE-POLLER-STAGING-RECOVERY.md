@@ -32,7 +32,17 @@ The earlier portal screenshot showed a Functions runtime error: `System.Private.
 
 ## Next steps
 
-- In Cloud Shell, dispatch app staging directly using the existing poller URL and a string-valued `"false"` input; this avoids re-uploading the already healthy poller package.
+- In Cloud Shell, dispatch app staging directly using the existing poller URL and a string-valued `"false"` input; this avoids re-uploading the already healthy poller package:
+
+  ```bash
+  cd ~/Factsport
+  jq -cn --arg url "https://factsportv2stg693b87c2.azurewebsites.net/api/media/live-room" \
+    '{live_poller_url:$url,enable_azure_live_primary:"false"}' |
+    gh workflow run v2-app-staging.yml \
+      --repo MketyDigital/Factsport \
+      --ref refactor/factsport-v2 \
+      --json
+  ```
 - Confirm the `v2-app-staging.yml` run succeeds with Azure primary still disabled. If that workflow fails, capture the failing job/log and stop before any primary-enable dispatch.
 - Then verify a real active linked fixture, poll freshness, end-to-end delay, disconnect cleanup, 90-second Cloudflare fallback, and Azure recovery before considering a separate staging dispatch to enable Azure primary.
 
