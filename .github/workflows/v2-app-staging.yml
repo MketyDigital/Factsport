@@ -522,16 +522,29 @@ jobs:
           }
           echo "Factsport staging /news page: PostgreSQL editorial initial render passed."
 
-          RSS_STATUS="$(curl --silent --show-error --max-time 30 \
-            -D /tmp/factsport-staging-feed.headers \
-            -o /tmp/factsport-staging-feed.xml -w '%{http_code}' \
-            -H "x-factsport-staging-token: $FACTSPORT_STAGING_TOKEN" "$BASE/feed.xml")"
-          [ "$RSS_STATUS" = "200" ] && \
-            grep -Eiq '^content-type:[[:space:]]*application/rss\+xml' /tmp/factsport-staging-feed.headers && \
-            grep -q '<rss version="2.0">' /tmp/factsport-staging-feed.xml || {
-              echo "::error::Protected public RSS feed did not return V2 editorial XML (HTTP $RSS_STATUS)."
-              exit 1
-            }
+          RSS_READY=false
+          RSS_STATUS=000
+          for attempt in 1 2 3 4 5; do
+            RSS_STATUS="$(curl --silent --show-error --max-time 30 \
+              -D /tmp/factsport-staging-feed.headers \
+              -o /tmp/factsport-staging-feed.xml -w '%{http_code}' \
+              -H "x-factsport-staging-token: $FACTSPORT_STAGING_TOKEN" "$BASE/feed.xml" || true)"
+            if [ "$RSS_STATUS" = "200" ] && \
+              grep -Eiq '^content-type:[[:space:]]*application/rss\+xml' /tmp/factsport-staging-feed.headers && \
+              grep -q '<rss version="2.0">' /tmp/factsport-staging-feed.xml; then
+              RSS_READY=true
+              break
+            fi
+            RSS_CONTENT_TYPE="$(awk 'BEGIN { IGNORECASE=1 } /^content-type:/ { sub(/\r$/, ""); sub(/^[^:]+:[[:space:]]*/, ""); print; exit }' \
+              /tmp/factsport-staging-feed.headers)"
+            RSS_BODY_PREFIX="$(head -c 180 /tmp/factsport-staging-feed.xml 2>/dev/null | tr '\r\n' '  ' | sed -E 's/[[:cntrl:]]/ /g')"
+            echo "Protected RSS probe $attempt: HTTP $RSS_STATUS; content-type=$RSS_CONTENT_TYPE; body-prefix=$RSS_BODY_PREFIX"
+            sleep 3
+          done
+          [ "$RSS_READY" = true ] || {
+            echo "::error::Protected public RSS feed did not return V2 editorial XML after propagation retries (HTTP $RSS_STATUS)."
+            exit 1
+          }
           echo "Factsport staging /feed.xml: PostgreSQL-backed RSS response passed."
 
           SEARCH_PAGE_STATUS="$(curl --silent --show-error --max-time 30 \

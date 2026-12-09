@@ -8,8 +8,9 @@ Status: Consolidated staging app verification passed. A separate read-only ESPN 
 
 - Earlier staging run [48349304245](https://github.com/MketyDigital/Factsport/actions/runs/48349304245) on commit `9caabe0a3845d45e86910628420183bfc7ee21fa` passed health, PostgreSQL/Hyperdrive, Entra, and poller handoff checks, then failed its authorized homepage smoke with HTTP 404.
 - The consolidated rerun [48364593423](https://github.com/MketyDigital/Factsport/actions/runs/48364593423) on commit `57925867f24f3747782fa5007d4da8700e28fb9f` passed the protected root, matches/news/API checks, read-only database preflight, browser visual audit (40 captures), and recorded zero serious axe findings. It deployed only the separate staging Worker.
+- Follow-up app deployment [48366635483](https://github.com/MketyDigital/Factsport/actions/runs/48366635483) on commit `28f8cd9803d3c22da0438e0324e4675383999735` also passed build, root, matches/news, and database checks, but its RSS smoke returned HTTP 404 once; this is a post-deploy staging inconsistency because the prior exact-head run passed the same route. The smoke now retries and records only response content type and a bounded body prefix to distinguish route/auth failures from propagation.
 - The staging run used the West US Flex live-poller URL `https://factsportv2stg693b87c2.azurewebsites.net/api/media/live-room` with Azure primary disabled. Production routes and DNS were untouched.
-- The separate read-only ESPN fixture-link preview [48364593222](https://github.com/MketyDigital/Factsport/actions/runs/48364593222) failed its protected request with HTTP 500 after eight attempts. Its temporary Worker deletion passed. The handler now guards all request stages and prevents a database pool shutdown error from replacing a sanitized response; the workflow also records a short non-JSON response fingerprint for diagnosis without printing credentials.
+- The separate read-only ESPN fixture-link preview [48364593222](https://github.com/MketyDigital/Factsport/actions/runs/48364593222) failed its protected request with HTTP 500 after eight attempts. Its temporary Worker deletion passed. Diagnostics in [run 48366635541](https://github.com/MketyDigital/Factsport/actions/runs/48366635541) confirmed Cloudflare 1101 (uncaught Worker exception). The handler now guards every request stage and suppresses pool-close errors; logs expose only a short non-JSON response prefix when needed. A source audit found the same parameterized `sql.array` filter pattern previously associated with 1101 in the ESPN writer. The read-only reconciliation and score-parity previews now build safely parameterized `IN (...)` lists with `sql.join`; exact-head rerun is required to confirm the fix.
 
 ## Football-data Free-tier guard
 
@@ -29,8 +30,8 @@ On the clean remote-head worktree plus these changes:
 ## Remaining Media release gates
 
 1. Pass the repaired read-only ESPN fixture-link preview and confirm its database role remains `factsport_v2_reader` with zero writes.
-2. Review the uploaded visual capture artifact and confirm real-data coverage, rights-cleared media behavior, live-room fallback, and AdSense eligibility settings on the staged Worker.
-3. Verify all required Media features against the legacy parity checklist, including news, match center, Goal Rush, social previews, player, and live studio/audio/video paths.
-4. Keep production scheduler enablement and cutover blocked until the legacy schedule is retired and every staged gate is reviewed. TV and Prediction remain sequenced after Media cutover.
+2. Resolve the intermittent staging RSS 404 with the next bounded diagnostic smoke and confirm authorized `/feed.xml` returns the PostgreSQL-backed XML response.
+3. Review the uploaded visual capture artifact and confirm real-data coverage, rights-cleared media behavior, live-room fallback, and AdSense eligibility settings on the staged Worker.
+4. Verify all required Media features against the legacy parity checklist, including news, match center, Goal Rush, social previews, player, and live studio/audio/video paths. Keep production scheduler enablement and cutover blocked until the legacy schedule is retired and every staged gate is reviewed. TV and Prediction remain sequenced after Media cutover.
 
 The staging workflow can be dispatched manually with the existing Cloud Shell command in M176. A commit titled with `[stage-media]` is also an explicit one-shot trigger for the same staging-only workflow; its default keeps Azure primary disabled.

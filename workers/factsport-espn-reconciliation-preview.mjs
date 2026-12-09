@@ -69,7 +69,7 @@ export default {
         SELECT id::text, league, home_team, away_team, match_date,
           espn_id, source, status, points_distributed
         FROM public.matches
-        WHERE league = ANY(${sql.array(Object.keys(COMPETITIONS))})
+        WHERE league IN (${sql.join(Object.keys(COMPETITIONS).map(league => sql`${league}`), sql`,`)})
           AND match_date >= now() - interval '1 day'
           AND match_date < now() + interval '3 days'
           AND espn_id IS NULL
