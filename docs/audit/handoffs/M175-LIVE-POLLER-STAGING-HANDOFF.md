@@ -15,6 +15,7 @@ The app staging workflow previously generated a different `FACTSPORT_LIVE_SYNC_T
 - Added `infra/azure/functions/live-poller/deploy-staging-cloudshell.sh` for the consolidated staging window. It targets a dedicated staging resource group, a Standard_LRS StorageV2 account, and a Node 24 Flex Consumption Function App with Always Ready at zero and a 10-instance staging cap. It protects the shared token, deploys the source package, and performs an authenticated `deactivate` smoke against a new random match ID to check the route and Table Storage.
 - The helper checks that it is running from a clean checkout of the repository branch and refuses to run unless `FACTSPORT_MEDIA_CONSOLIDATED_STAGING=1`. It dispatches the app staging workflow with Azure primary disabled. Enabling Azure primary remains a separate action after live-path and fallback evidence.
 - Corrected the Flex Consumption setup notes: do not set `FUNCTIONS_EXTENSION_VERSION`, `FUNCTIONS_WORKER_RUNTIME`, or `WEBSITE_RUN_FROM_PACKAGE`; Node 24 and Functions v4 belong in the Function App resource configuration, and deployment uses the supported ZIP package flow.
+- Added `infra/azure/inspect-media-sports-staging-receipts.sh`, a read-only Cloud Shell utility that checks the active Logic App definition for the Football-data final action and prints only the latest run/action status, timing and code fields. It does not retrieve secure action inputs or outputs.
 
 ## Verification and boundaries
 
