@@ -37,9 +37,19 @@ app.http('liveRoomActivity', {
     const matchId = String(body?.matchId || '');
     const espnId = String(body?.espnId || '');
     const leaseId = String(body?.leaseId || '');
-    if (!['activate', 'deactivate'].includes(action) || !UUID_PATTERN.test(matchId) ||
-        !ESPN_ID_PATTERN.test(espnId) || !LEASE_PATTERN.test(leaseId)) {
-      return { status: 400, jsonBody: { error: 'Invalid room activity.' } };
+    if (!['activate', 'deactivate'].includes(action)) {
+      return { status: 400, jsonBody: { error: 'invalid_room_activity', reason: 'invalid_action' } };
+    }
+    if (!UUID_PATTERN.test(matchId)) {
+      return { status: 400, jsonBody: { error: 'invalid_room_activity', reason: 'invalid_match_id' } };
+    }
+    if (!LEASE_PATTERN.test(leaseId)) {
+      return { status: 400, jsonBody: { error: 'invalid_room_activity', reason: 'invalid_lease_id' } };
+    }
+    // A deactivate operation only needs the room and lease identity. ESPN linkage
+    // is required only when creating or refreshing the active polling lease.
+    if (action === 'activate' && !ESPN_ID_PATTERN.test(espnId)) {
+      return { status: 400, jsonBody: { error: 'invalid_room_activity', reason: 'invalid_espn_id' } };
     }
 
     try {
