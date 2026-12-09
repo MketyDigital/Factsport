@@ -88,7 +88,7 @@ fi
 
 APP_CONFIG=""
 if az functionapp show --name "$FUNCTION_APP" --resource-group "$RESOURCE_GROUP" --output none 2>/dev/null; then
-  APP_CONFIG="$(az functionapp show --name "$FUNCTION_APP" --resource-group "$RESOURCE_GROUP" --query functionAppConfig --output json)"
+  APP_CONFIG="$(az functionapp show --name "$FUNCTION_APP" --resource-group "$RESOURCE_GROUP" --query properties.functionAppConfig --output json)"
   jq -e '
     (.runtime.name == "node") and
     (.runtime.version == "24") and
@@ -109,7 +109,7 @@ else
     --https-only true \
     --tags project=Factsport environment=staging component=live-poller \
     --output none
-  APP_CONFIG="$(az functionapp show --name "$FUNCTION_APP" --resource-group "$RESOURCE_GROUP" --query functionAppConfig --output json)"
+  APP_CONFIG="$(az functionapp show --name "$FUNCTION_APP" --resource-group "$RESOURCE_GROUP" --query properties.functionAppConfig --output json)"
   jq -e '
     (.runtime.name == "node") and
     (.runtime.version == "24") and
