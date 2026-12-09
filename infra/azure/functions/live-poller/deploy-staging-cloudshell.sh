@@ -13,6 +13,9 @@ fail() {
   exit 1
 }
 
+[[ "${FACTSPORT_MEDIA_CONSOLIDATED_STAGING:-}" == "1" ]] ||
+  fail "Run this only in the consolidated Media staging window after source review is complete."
+
 for command_name in az gh git jq openssl curl zip node; do
   command -v "$command_name" >/dev/null 2>&1 || fail "Required command is missing: $command_name"
 done
