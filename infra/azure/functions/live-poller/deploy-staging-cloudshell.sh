@@ -145,10 +145,20 @@ az functionapp config appsettings set \
 
 TMP_DIR="$(mktemp -d)"
 trap 'rm -rf "$TMP_DIR"' EXIT
+PACKAGE_DIR="$TMP_DIR/package"
+mkdir -p "$PACKAGE_DIR/lib/live"
+[[ -f "$FUNCTION_DIR/package-lock.json" ]] || fail "Poller package-lock.json is missing."
+cp "$FUNCTION_DIR/host.json" "$FUNCTION_DIR/package.json" "$FUNCTION_DIR/package-lock.json" "$PACKAGE_DIR/"
+cp -R "$FUNCTION_DIR/src" "$PACKAGE_DIR/src"
+cp "$FUNCTION_DIR/../../../../lib/live/legacy-espn-summary.mjs" "$PACKAGE_DIR/lib/live/legacy-espn-summary.mjs"
+grep -Fq "../../../../../lib/live/legacy-espn-summary.mjs" "$PACKAGE_DIR/src/live-poller.js" ||
+  fail "The poller no longer imports the canonical ESPN summary normalizer at the expected path."
+sed -i "s#../../../../../lib/live/legacy-espn-summary.mjs#../lib/live/legacy-espn-summary.mjs#" "$PACKAGE_DIR/src/live-poller.js"
+grep -Fq "../lib/live/legacy-espn-summary.mjs" "$PACKAGE_DIR/src/live-poller.js" ||
+  fail "Could not rewrite the packaged ESPN summary normalizer path."
 (
-  cd "$FUNCTION_DIR"
-  [[ -f package-lock.json ]] || fail "Poller package-lock.json is missing."
-  zip -q -r "$TMP_DIR/factsport-live-poller.zip" host.json package.json package-lock.json src
+  cd "$PACKAGE_DIR"
+  zip -q -r "$TMP_DIR/factsport-live-poller.zip" host.json package.json package-lock.json src lib
 )
 az functionapp deployment source config-zip \
   --resource-group "$RESOURCE_GROUP" \
