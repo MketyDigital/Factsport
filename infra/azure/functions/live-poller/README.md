@@ -1,6 +1,6 @@
 # Factsport live ESPN poller
 
-Status: source and guarded staging handoff are prepared. The dedicated West US Flex app/storage exist. The latest deployment passed trigger sync but the authenticated deactivate/Table smoke returned HTTP 400; the poller is not connected to app staging. Media release remains blocked on staging verification, provider freshness/linkage, and the other gates below.
+Status: the West US Flex poller package deployed, trigger sync passed, the three functions registered, and the authenticated deactivate/Table smoke passed. The final app-staging dispatch failed in `gh workflow run --json` because its boolean input was encoded as a JSON boolean; the helper now sends the value as a string. The poller has not yet been connected to app staging. Media release remains blocked on staging verification, provider freshness/linkage, and the other gates below.
 
 ## Data path
 
@@ -36,12 +36,12 @@ Run the helper only in the single consolidated Media staging window, after sourc
 FACTSPORT_MEDIA_CONSOLIDATED_STAGING=1 AZURE_LOCATION=<supported-region> bash infra/azure/functions/live-poller/deploy-staging-cloudshell.sh
 ```
 
-The helper is staging-scoped. It uses a dedicated `rg-factsport-v2-live-staging` group, a subscription-derived storage/app name, tags and checks the resource identity/configuration before reuse. It creates/reuses one Standard_LRS account and one Node 24 Flex Function App with zero Always Ready instances and a 10-instance staging cap. It stores the shared token in Azure and GitHub without printing it, builds a complete ready-to-run package, deploys it, manually syncs triggers, and confirms all three expected Functions are registered. It then sends an authenticated `deactivate` request from a private body file using only a new random match ID and lease ID; that checks the route and Table Storage without activating a room or fetching ESPN. On failure, it prints only the sanitized JSON error/reason. Finally it dispatches the protected app staging workflow with the poller URL and **Azure primary disabled**.
+The helper is staging-scoped. It uses a dedicated `rg-factsport-v2-live-staging` group, a subscription-derived storage/app name, tags and checks the resource identity/configuration before reuse. It creates/reuses one Standard_LRS account and one Node 24 Flex Function App with zero Always Ready instances and a 10-instance staging cap. It stores the shared token in Azure and GitHub without printing it, builds a complete ready-to-run package, deploys it, manually syncs triggers, and confirms all three expected Functions are registered. It then sends an authenticated `deactivate` request from a private body file using only a new random match ID and lease ID; that checks the route and Table Storage without activating a room or fetching ESPN. On failure, it prints only the sanitized JSON error/reason. Finally it dispatches the protected app staging workflow with the poller URL and **Azure primary disabled**. `gh workflow run --json` input values must be strings, including the boolean-valued workflow input; the helper encodes it as `"false"`.
 
 The app workflow inputs are also available for a later manual dispatch:
 
 - `live_poller_url`: exact HTTPS route `https://factsportv2stg*.azurewebsites.net/api/media/live-room`. A stable repository secret is required when this is set.
-- `enable_azure_live_primary`: defaults to `false`; it can be enabled only after live-room staging checks pass.
+- `enable_azure_live_primary`: defaults to `false`; it can be enabled only after live-room staging checks pass. For the GitHub CLI JSON dispatch payload, serialize the value as the string `"false"`.
 
 The current M174 staging inventory (2026-12-08) reported zero live matches, 217 overdue scheduled fixtures without ESPN links, 345 match rows older than 24 hours, and one provider record. Therefore the authenticated Function/Storage smoke is not evidence of live ESPN polling, ingest latency, provider parity, or score correctness. Refresh and verify representative linked fixtures first. Then observe live/halftime/finished updates, confirm the 90-second Cloudflare fallback during poller failure, and confirm Azure recovery before a separate staging dispatch enables Azure primary.
 
