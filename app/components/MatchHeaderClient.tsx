@@ -136,7 +136,7 @@ export default function MatchHeaderClient({ dbData }: any) {
                               </div>
                               {!dbData?.espn_id && dbData?.source === 'football-data' && (
                                   <span className="rounded-full border border-sky-200/25 bg-sky-950/70 px-2.5 py-1 text-[9px] font-bold tracking-wide text-sky-100 md:text-[10px]">
-                                      Football-data · delayed updates
+                                      Delayed updates
                                   </span>
                               )}
                           </div>

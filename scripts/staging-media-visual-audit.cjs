@@ -13,7 +13,7 @@ if (!baseUrl || !token || !matchId) {
 }
 
 const routes = [
-  '/', '/matches', '/matches?team=Arsenal', '/live', '/standings', '/tournaments', '/news', '/highlights', '/search', `/match/${matchId}`,
+  '/', '/about', '/matches', '/matches?team=Arsenal', '/live', '/standings', '/tournaments', '/news', '/highlights', '/search', `/match/${matchId}`,
 ];
 const viewports = [
   { width: 320, height: 800 },
@@ -71,6 +71,12 @@ async function main() {
         }));
         if ((route === '/' || route.startsWith('/match/')) && !layout.heading) {
           throw new Error(`${route} has no primary page heading at ${viewport.width}px.`);
+        }
+        if (route === '/about') {
+          const aboutText = await page.locator('main').innerText();
+          if (/football-data(?:\.org)?|data provided by/i.test(aboutText)) {
+            throw new Error('The visitor-facing About page exposes a third-party data-provider credit.');
+          }
         }
         if (route.startsWith('/match/') && [375, 1440].includes(viewport.width)) {
           const statsTab = page.getByRole('tab', { name: /Match Stats/i }).first();
