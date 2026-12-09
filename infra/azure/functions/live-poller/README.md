@@ -19,14 +19,13 @@ The staging helper retains Application Insights for fault and latency evidence. 
 
 ## Required Function App settings
 
-- `FUNCTIONS_WORKER_RUNTIME=node`
 - `AzureWebJobsStorage=<StorageV2 connection string>`
 - `FACTSPORT_LIVE_SYNC_TOKEN=<stable 32+ character shared secret>`
 - `FACTSPORT_LIVE_INGEST_URL=https://factsport-v2-staging.dry-glitter-7e16.workers.dev/api/internal/live-ingest`
 
-The same `FACTSPORT_LIVE_SYNC_TOKEN` must be stored in Azure Function App settings and the `MketyDigital/Factsport` GitHub Actions repository secret. The staging workflow passes it to the Cloudflare Worker secret store. It must remain stable across app deploys so Azure and the Worker continue to authenticate one another. Keep the connection string and token out of source, logs, and command history.
+Node.js 24 and Functions runtime v4 are selected in the Flex Function App resource configuration. Do not add `FUNCTIONS_EXTENSION_VERSION` or `FUNCTIONS_WORKER_RUNTIME` app settings: Flex manages the Functions runtime and defines the language/runtime version in `functionAppConfig.runtime`. Do not add `WEBSITE_RUN_FROM_PACKAGE`; Flex package deployment manages deployment storage. The helper uses `az functionapp deployment source config-zip --build-remote true`. See Microsoft's [Flex Consumption app settings guidance](https://learn.microsoft.com/azure/azure-functions/functions-app-settings) and [ZIP deployment guidance](https://learn.microsoft.com/azure/azure-functions/deployment-zip-push).
 
-Do not set `FUNCTIONS_EXTENSION_VERSION` on Flex Consumption; this plan manages the Functions runtime v4 and does not support that app setting. Do not set `WEBSITE_RUN_FROM_PACKAGE`; Flex package deployment manages its deployment storage. The deploy helper uses `az functionapp deployment source config-zip --build-remote true`.
+The same `FACTSPORT_LIVE_SYNC_TOKEN` must be stored in Azure Function App settings and the `MketyDigital/Factsport` GitHub Actions repository secret. The staging workflow passes it to the Cloudflare Worker secret store. It must remain stable across app deploys so Azure and the Worker continue to authenticate one another. Keep the connection string and token out of source, logs, and command history.
 
 ## Guarded staging handoff
 
