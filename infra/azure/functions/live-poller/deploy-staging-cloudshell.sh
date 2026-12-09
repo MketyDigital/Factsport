@@ -210,16 +210,37 @@ done
 [[ "$TRIGGER_SYNC_OK" == "1" ]] ||
   fail "Azure Functions trigger synchronization failed after package deployment. No live room was activated."
 
-# Authenticated deactivate on a fresh UUID checks the HTTP route and Table Storage without
-# activating a room, fetching ESPN, or touching a real match.
+# Confirm trigger metadata exposes all three deployed functions before testing HTTP.
+printf 'Checking registered Azure Functions...\\n'
+FUNCTIONS_READY=0
+for attempt in $(seq 1 12); do
+  FUNCTION_NAMES="$(az functionapp function list \
+    --resource-group "$RESOURCE_GROUP" --name "$FUNCTION_APP" \
+    --query '[].name' --output tsv 2>/dev/null || true)"
+  FUNCTIONS_READY=1
+  for required_function in liveRoomActivity pollActiveLiveRoom recoverStalledLiveRoomPolls; do
+    if ! printf '%s\\n' "$FUNCTION_NAMES" | grep -Eq "(^|/)$required_function$"; then
+      FUNCTIONS_READY=0
+    fi
+  done
+  [[ "$FUNCTIONS_READY" == "1" ]] && break
+  sleep 5
+done
+[[ "$FUNCTIONS_READY" == "1" ]] ||
+  fail "Azure trigger sync returned success, but the expected poller functions were not registered."
+
+# Authenticated deactivate with a fresh UUID checks the HTTP route and Table Storage
+# without creating a lease, fetching ESPN, or touching a real match.
 MATCH_ID="$(node -p "require('node:crypto').randomUUID()")"
 LEASE_ID="$(node -p "require('node:crypto').randomUUID()")"
 HEALTH_BODY="$(jq -cn --arg match "$MATCH_ID" --arg lease "$LEASE_ID" \
-  '{action:"deactivate",matchId:$match,espnId:"staging-health-check",leaseId:$lease}')"
-HEALTH_BODY_CONFIG="$(jq -Rn --arg body "$HEALTH_BODY" '$body | @json')"
+  '{action:"deactivate",matchId:$match,leaseId:$lease}')"
+HEALTH_BODY_FILE="$TMP_DIR/poller-health.json"
+printf '%s' "$HEALTH_BODY" > "$HEALTH_BODY_FILE"
+chmod 600 "$HEALTH_BODY_FILE"
 CURL_CONFIG="$TMP_DIR/poller-health.curl"
-printf 'url = "%s"\nrequest = "POST"\nheader = "Authorization: Bearer %s"\nheader = "Content-Type: application/json"\ndata = %s\n' \
-  "$POLLER_URL" "$SYNC_TOKEN" "$HEALTH_BODY_CONFIG" > "$CURL_CONFIG"
+printf 'url = "%s"\\nrequest = "POST"\\nheader = "Authorization: Bearer %s"\\nheader = "Content-Type: application/json"\\ndata-binary = "@%s"\\n' \
+  "$POLLER_URL" "$SYNC_TOKEN" "$HEALTH_BODY_FILE" > "$CURL_CONFIG"
 chmod 600 "$CURL_CONFIG"
 HEALTH_STATUS="000"
 for attempt in $(seq 1 12); do
@@ -228,8 +249,11 @@ for attempt in $(seq 1 12); do
   [[ "$HEALTH_STATUS" == "204" ]] && break
   sleep 4
 done
+HEALTH_ERROR="$(jq -r 'if type == "object" then (.reason // .error // empty) else empty end' \
+  "$TMP_DIR/poller-health-response.txt" 2>/dev/null || true)"
+[[ -n "$HEALTH_ERROR" ]] || HEALTH_ERROR="no sanitized JSON error was returned"
 [[ "$HEALTH_STATUS" == "204" ]] ||
-  fail "Authenticated staging poller/Table smoke did not return 204 (HTTP $HEALTH_STATUS). No live room was activated."
+  fail "Authenticated staging poller/Table smoke did not return 204 (HTTP $HEALTH_STATUS; $HEALTH_ERROR). No live room was activated."
 
 # Deploy the app Worker with the shared secret and URL wired in, but keep Azure primary off.
 jq -cn --arg url "$POLLER_URL" \
