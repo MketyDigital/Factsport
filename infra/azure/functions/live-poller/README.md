@@ -1,6 +1,6 @@
 # Factsport live ESPN poller
 
-Status: source and guarded staging handoff are prepared; the Flex Function App has not been deployed by this source change. Media release remains blocked on provider freshness/linkage and the other gates below.
+Status: source and guarded staging handoff are prepared. The dedicated West US Flex app/storage exist, but the latest package validation and trigger sync have not passed; the poller is not connected to app staging. Media release remains blocked on provider freshness/linkage and the other gates below.
 
 ## Data path
 
@@ -23,7 +23,7 @@ The staging helper retains Application Insights for fault and latency evidence. 
 - `FACTSPORT_LIVE_SYNC_TOKEN=<stable 32+ character shared secret>`
 - `FACTSPORT_LIVE_INGEST_URL=https://factsport-v2-staging.dry-glitter-7e16.workers.dev/api/internal/live-ingest`
 
-Node.js 24 and Functions runtime v4 are selected in the Flex Function App resource configuration. Do not add `FUNCTIONS_EXTENSION_VERSION` or `FUNCTIONS_WORKER_RUNTIME` app settings: Flex manages the Functions runtime and defines the language/runtime version in `functionAppConfig.runtime`. Do not add `WEBSITE_RUN_FROM_PACKAGE`; Flex package deployment manages deployment storage. The helper uses `az functionapp deployment source config-zip --build-remote true`. See Microsoft's [Flex Consumption app settings guidance](https://learn.microsoft.com/azure/azure-functions/functions-app-settings) and [ZIP deployment guidance](https://learn.microsoft.com/azure/azure-functions/deployment-zip-push).
+Node.js 24 and Functions runtime v4 are selected in the Flex Function App resource configuration. Do not add `FUNCTIONS_EXTENSION_VERSION` or `FUNCTIONS_WORKER_RUNTIME` app settings: Flex manages the Functions runtime and defines the language/runtime version in `functionAppConfig.runtime`. Do not add `WEBSITE_RUN_FROM_PACKAGE`; Flex package deployment manages deployment storage. The deployment receipt reported `RemoteBuild=false`, so the helper now creates a ready-to-run package in Cloud Shell: it installs production dependencies with `npm ci --omit=dev`, includes `node_modules` and the shared ESPN normalizer, and deploys the complete ZIP without relying on remote build. After deployment it calls the documented `syncfunctiontriggers` ARM operation, then verifies the authenticated route and Table Storage. See Microsoft's [Flex Consumption app settings guidance](https://learn.microsoft.com/azure/azure-functions/functions-app-settings), [Flex package requirements](https://learn.microsoft.com/azure/azure-functions/flex-consumption-how-to) and [trigger synchronization guidance](https://learn.microsoft.com/azure/azure-functions/functions-deployment-technologies).
 
 The same `FACTSPORT_LIVE_SYNC_TOKEN` must be stored in Azure Function App settings and the `MketyDigital/Factsport` GitHub Actions repository secret. The staging workflow passes it to the Cloudflare Worker secret store. It must remain stable across app deploys so Azure and the Worker continue to authenticate one another. Keep the connection string and token out of source, logs, and command history.
 
@@ -35,7 +35,7 @@ Run the helper only in the single consolidated Media staging window, after sourc
 FACTSPORT_MEDIA_CONSOLIDATED_STAGING=1 AZURE_LOCATION=<supported-region> bash infra/azure/functions/live-poller/deploy-staging-cloudshell.sh
 ```
 
-The helper is staging-scoped. It uses a dedicated `rg-factsport-v2-live-staging` group, a subscription-derived storage/app name, tags and checks the resource identity/configuration before reuse. It creates/reuses one Standard_LRS account and one Node 24 Flex Function App with zero Always Ready instances and a 10-instance staging cap. It stores the shared token in Azure and GitHub without printing it, deploys the package, then sends an authenticated `deactivate` request with a new random match ID to check the route and Table Storage. That probe does not activate a room or fetch ESPN. Finally it dispatches the protected app staging workflow with the poller URL and **Azure primary disabled**.
+The helper is staging-scoped. It uses a dedicated `rg-factsport-v2-live-staging` group, a subscription-derived storage/app name, tags and checks the resource identity/configuration before reuse. It creates/reuses one Standard_LRS account and one Node 24 Flex Function App with zero Always Ready instances and a 10-instance staging cap. It stores the shared token in Azure and GitHub without printing it, builds a complete ready-to-run package, deploys it, manually syncs triggers, then sends an authenticated `deactivate` request with a new random match ID to check the route and Table Storage. That probe does not activate a room or fetch ESPN. Finally it dispatches the protected app staging workflow with the poller URL and **Azure primary disabled**.
 
 The app workflow inputs are also available for a later manual dispatch:
 
