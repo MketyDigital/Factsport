@@ -16,7 +16,7 @@ fail() {
 [[ "${FACTSPORT_MEDIA_CONSOLIDATED_STAGING:-}" == "1" ]] ||
   fail "Run this only in the consolidated Media staging window after source review is complete."
 
-for command_name in az gh git jq openssl curl zip node npm sed cp; do
+for command_name in az gh git jq openssl curl zip node npm sed cp chmod stat; do
   command -v "$command_name" >/dev/null 2>&1 || fail "Required command is missing: $command_name"
 done
 
@@ -176,6 +176,15 @@ for dependency in @azure/functions @azure/data-tables @azure/storage-queue; do
   [[ -d "$PACKAGE_DIR/node_modules/$dependency" ]] ||
     fail "Poller runtime dependency was not installed: $dependency"
 done
+
+# umask 077 protects deployment credentials, but it also makes copied files private.
+# The Functions host must be able to read the mounted ZIP as its runtime identity.
+chmod -R a+rX "$PACKAGE_DIR"
+chmod 644 "$PACKAGE_DIR/host.json"
+HOST_JSON_MODE="$(stat -c '%a' "$PACKAGE_DIR/host.json")"
+[[ "$HOST_JSON_MODE" == "644" ]] ||
+  fail "Packaged host.json must be readable by the Functions host (expected mode 644, got $HOST_JSON_MODE)."
+
 (
   cd "$PACKAGE_DIR"
   zip -q -r "$TMP_DIR/factsport-live-poller.zip" host.json package.json package-lock.json src lib node_modules
