@@ -581,19 +581,39 @@ jobs:
           }
           echo "Factsport staging /feed.xml: PostgreSQL-backed RSS response passed."
 
-          SEARCH_PAGE_STATUS="$(curl --silent --show-error --max-time 30 \
-            -o /tmp/factsport-staging-search.html -w '%{http_code}' \
-            -H "x-factsport-staging-token: $FACTSPORT_STAGING_TOKEN" "$BASE/search")"
-          [ "$SEARCH_PAGE_STATUS" = "200" ] && grep -q 'name="q"' /tmp/factsport-staging-search.html && grep -q 'Search the coverage' /tmp/factsport-staging-search.html || {
-            echo "::error::Protected /search page did not render the newsroom search form (HTTP $SEARCH_PAGE_STATUS)."
+          SEARCH_PAGE_READY=false
+          SEARCH_PAGE_STATUS=000
+          for attempt in 1 2 3 4 5; do
+            SEARCH_PAGE_STATUS="$(curl --silent --show-error --max-time 30 \
+              -o /tmp/factsport-staging-search.html -w '%{http_code}' \
+              -H "x-factsport-staging-token: $FACTSPORT_STAGING_TOKEN" "$BASE/search" || true)"
+            if [ "$SEARCH_PAGE_STATUS" = "200" ] && grep -q 'name="q"' /tmp/factsport-staging-search.html && grep -q 'Search the coverage' /tmp/factsport-staging-search.html; then
+              SEARCH_PAGE_READY=true
+              break
+            fi
+            echo "Protected search page probe $attempt: HTTP $SEARCH_PAGE_STATUS; retrying after edge propagation."
+            sleep 3
+          done
+          [ "$SEARCH_PAGE_READY" = true ] || {
+            echo "::error::Protected /search page did not render the newsroom search form after propagation retries (HTTP $SEARCH_PAGE_STATUS)."
             exit 1
           }
           echo "Factsport staging /search page: newsroom search form rendered."
-          SEARCH_QUERY_STATUS="$(curl --silent --show-error --max-time 30 \
-            -o /tmp/factsport-staging-search-results.html -w '%{http_code}' \
-            -H "x-factsport-staging-token: $FACTSPORT_STAGING_TOKEN" "$BASE/search?q=football")"
-          [ "$SEARCH_QUERY_STATUS" = "200" ] && grep -q 'Search results' /tmp/factsport-staging-search-results.html || {
-            echo "::error::Protected newsroom search query did not render results (HTTP $SEARCH_QUERY_STATUS)."
+          SEARCH_QUERY_READY=false
+          SEARCH_QUERY_STATUS=000
+          for attempt in 1 2 3 4 5; do
+            SEARCH_QUERY_STATUS="$(curl --silent --show-error --max-time 30 \
+              -o /tmp/factsport-staging-search-results.html -w '%{http_code}' \
+              -H "x-factsport-staging-token: $FACTSPORT_STAGING_TOKEN" "$BASE/search?q=football" || true)"
+            if [ "$SEARCH_QUERY_STATUS" = "200" ] && grep -q 'Search results' /tmp/factsport-staging-search-results.html; then
+              SEARCH_QUERY_READY=true
+              break
+            fi
+            echo "Protected search-results probe $attempt: HTTP $SEARCH_QUERY_STATUS; retrying after edge propagation."
+            sleep 3
+          done
+          [ "$SEARCH_QUERY_READY" = true ] || {
+            echo "::error::Protected newsroom search query did not render results after propagation retries (HTTP $SEARCH_QUERY_STATUS)."
             exit 1
           }
           echo "Factsport staging /search?q=football: PostgreSQL search query rendered."
