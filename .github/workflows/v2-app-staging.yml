@@ -287,7 +287,7 @@ jobs:
           [ -n "$SUBDOMAIN" ] || { echo "::error::Workers subdomain not present"; exit 1; }
           BASE="https://factsport-v2-staging.$SUBDOMAIN.workers.dev"
           printf 'FACTSPORT_STAGING_BASE=%s\n' "$BASE" >> "$GITHUB_ENV"
-          for path in / /api/matches /admin /matches; do
+          for path in /api/matches /admin /matches; do
             STATUS="$(curl --silent --show-error --max-time 25 --retry 6 --retry-all-errors --retry-delay 3 \
               -o /tmp/factsport-staging-unauthenticated -w '%{http_code}' "$BASE$path")"
             [ "$STATUS" = "404" ] || {
@@ -432,14 +432,46 @@ jobs:
             echo "Factsport staging Entra start: skipped because Entra app secrets are not configured."
           fi
 
-          HOME_PAGE_STATUS="$(curl --silent --show-error --max-time 30 \
-            -D /tmp/factsport-staging-home.headers \
-            -o /tmp/factsport-staging-home.html -w '%{http_code}' \
-            -H "x-factsport-staging-token: $FACTSPORT_STAGING_TOKEN" "$BASE/" || true)"
+          HOME_PAGE_READY=false
+          HOME_PAGE_STATUS=000
+          for attempt in 1 2 3 4 5; do
+            HOME_PAGE_STATUS="$(curl --silent --show-error --max-time 30 \
+              -D /tmp/factsport-staging-home-first.headers \
+              -o /tmp/factsport-staging-home-first.html -w '%{http_code}' \
+              -H "x-factsport-staging-token: $FACTSPORT_STAGING_TOKEN" "$BASE/" || true)"
+            if [ "$HOME_PAGE_STATUS" = "200" ] && grep -q 'href="/matches"' /tmp/factsport-staging-home-first.html; then
+              HOME_PAGE_READY=true
+              break
+            fi
+            echo "Authorized staging homepage probe $attempt: HTTP $HOME_PAGE_STATUS; retrying after edge propagation."
+            sleep 3
+          done
+          [ "$HOME_PAGE_READY" = true ] || {
+            echo "::error::PostgreSQL-backed public homepage did not render its Matches navigation after propagation retries (HTTP $HOME_PAGE_STATUS)."
+            exit 1
+          }
           HOME_PAGE_UNAUTH_STATUS="$(curl --silent --show-error --max-time 20 \
             -D /tmp/factsport-staging-home-unauth.headers \
             -o /tmp/factsport-staging-home-unauth.html -w '%{http_code}' "$BASE/" || true)"
-          export HOME_PAGE_STATUS HOME_PAGE_UNAUTH_STATUS HOME_PAGE_BASE="$BASE"
+          [ "$HOME_PAGE_UNAUTH_STATUS" = "404" ] || {
+            echo "::error::Unsafe staging access: unauthenticated / returned HTTP $HOME_PAGE_UNAUTH_STATUS instead of 404."
+            exit 1
+          }
+          HOME_PAGE_RECHECK_READY=false
+          HOME_PAGE_RECHECK_STATUS=000
+          for attempt in 1 2 3 4 5; do
+            HOME_PAGE_RECHECK_STATUS="$(curl --silent --show-error --max-time 30 \
+              -D /tmp/factsport-staging-home.headers \
+              -o /tmp/factsport-staging-home.html -w '%{http_code}' \
+              -H "x-factsport-staging-token: $FACTSPORT_STAGING_TOKEN" "$BASE/" || true)"
+            if [ "$HOME_PAGE_RECHECK_STATUS" = "200" ] && grep -q 'href="/matches"' /tmp/factsport-staging-home.html; then
+              HOME_PAGE_RECHECK_READY=true
+              break
+            fi
+            echo "Authorized staging homepage security recheck $attempt: HTTP $HOME_PAGE_RECHECK_STATUS; retrying after edge propagation."
+            sleep 3
+          done
+          export HOME_PAGE_STATUS HOME_PAGE_RECHECK_STATUS HOME_PAGE_UNAUTH_STATUS HOME_PAGE_BASE="$BASE"
           node <<'NODE'
           const fs = require('node:fs');
           const crypto = require('node:crypto');
@@ -467,10 +499,11 @@ jobs:
           let redirectPath = '';
           const rawLocation = header(authHeaders, 'location');
           try { redirectPath = rawLocation ? new URL(rawLocation, process.env.HOME_PAGE_BASE).pathname : ''; } catch {}
-          const sameAsUnauth = process.env.HOME_PAGE_STATUS === process.env.HOME_PAGE_UNAUTH_STATUS && digest(body) === digest(unauthBody);
+          const sameAsUnauth = process.env.HOME_PAGE_RECHECK_STATUS === process.env.HOME_PAGE_UNAUTH_STATUS && digest(body) === digest(unauthBody);
           console.log('Factsport homepage diagnostic (sanitized): ' + JSON.stringify({
-            authorizedHttp: process.env.HOME_PAGE_STATUS,
-            responseClass: classify(process.env.HOME_PAGE_STATUS, body),
+            authorizedInitialHttp: process.env.HOME_PAGE_STATUS,
+            authorizedRecheckHttp: process.env.HOME_PAGE_RECHECK_STATUS,
+            responseClass: classify(process.env.HOME_PAGE_RECHECK_STATUS, body),
             bodyBytes: body.length,
             bodyFingerprint: digest(body),
             unauthenticatedHttp: process.env.HOME_PAGE_UNAUTH_STATUS,
@@ -485,7 +518,9 @@ jobs:
             redirectPath,
           }));
           NODE
-          [ "$HOME_PAGE_STATUS" = "200" ] && grep -q 'href="/matches"' /tmp/factsport-staging-home.html || {
+          [ "$HOME_PAGE_STATUS" = "200" ] && [ "$HOME_PAGE_RECHECK_READY" = true ] && \
+            grep -q 'href="/matches"' /tmp/factsport-staging-home-first.html && \
+            grep -q 'href="/matches"' /tmp/factsport-staging-home.html || {
             echo "::error::PostgreSQL-backed public homepage did not render its Matches navigation (HTTP $HOME_PAGE_STATUS). The sanitized response fingerprint above distinguishes auth-gate and route-render failures."
             exit 1
           }

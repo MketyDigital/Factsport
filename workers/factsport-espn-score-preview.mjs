@@ -4,6 +4,8 @@ import { normalizeEspnScoreboardEvent,
 import { compareLinkedEspnFixture } from '../lib/ingestion/factsport-espn-score-preview.mjs';
 
 const COMPETITIONS = FACTSPORT_ESPN_SOCCER_COMPETITIONS;
+const COMPETITION_FILTER = `(${Object.keys(COMPETITIONS)
+  .map(league => `'${league.replaceAll("'", "''")}'`).join(',')})`;
 
 async function tokenValid(expected, actual) {
   if (!expected || !actual || expected.length > 4096 || actual.length > 4096) return false;
@@ -63,7 +65,8 @@ export default {
         SELECT id::text, espn_id, league, home_team, away_team, match_date,
           home_score, away_score, status
         FROM public.matches
-        WHERE league IN (${sql.join(Object.keys(COMPETITIONS).map(league => sql`${league}`), sql`,`)})
+        // The list comes only from the module-owned competition allowlist, never request data.
+        WHERE league IN ${sql.unsafe(COMPETITION_FILTER)}
           AND match_date >= now() - interval '1 day'
           AND match_date < now() + interval '3 days'
           AND espn_id IS NOT NULL
