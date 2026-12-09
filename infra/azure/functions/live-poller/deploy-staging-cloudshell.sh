@@ -139,9 +139,20 @@ az functionapp config appsettings set \
   --resource-group "$RESOURCE_GROUP" \
   --settings \
     "AzureWebJobsStorage=$STORAGE_CONNECTION_STRING" \
+    "DEPLOYMENT_STORAGE_CONNECTION_STRING=$STORAGE_CONNECTION_STRING" \
     "FACTSPORT_LIVE_SYNC_TOKEN=$SYNC_TOKEN" \
     "FACTSPORT_LIVE_INGEST_URL=$STAGING_INGEST_URL" \
   --output none
+
+# Flex deployment authentication names this setting in functionAppConfig.
+# Check only app-setting names so no connection strings or tokens are printed.
+APP_SETTING_NAMES="$(az functionapp config appsettings list \
+  --name "$FUNCTION_APP" --resource-group "$RESOURCE_GROUP" \
+  --query '[].name' --output tsv)"
+for required_setting in AzureWebJobsStorage DEPLOYMENT_STORAGE_CONNECTION_STRING; do
+  printf '%s\\n' "$APP_SETTING_NAMES" | grep -Fxq -- "$required_setting" ||
+    fail "Function App is missing required setting: $required_setting"
+done
 
 TMP_DIR="$(mktemp -d)"
 trap 'rm -rf "$TMP_DIR"' EXIT
