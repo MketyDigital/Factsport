@@ -27,7 +27,7 @@ All Football-data calls share the single serial Logic Apps sports workflow: resu
 
 ## Verification before staging
 
-On exact head `ba56b0441e27c8648f158db5dee76f943123934a`, app staging [48373890653](https://github.com/MketyDigital/Factsport/actions/runs/48373890653), isolated verification [48373890582](https://github.com/MketyDigital/Factsport/actions/runs/48373890582), native build [48373890566](https://github.com/MketyDigital/Factsport/actions/runs/48373890566), and read-only reconciliation preview [48373890518](https://github.com/MketyDigital/Factsport/actions/runs/48373890518) passed. The owner-directed provider-label removal, generic delayed-update label, and About-route assertion require a new exact-head staging run.
+On exact head `ba56b0441e27c8648f158db5dee76f943123934a`, app staging [48373890653](https://github.com/MketyDigital/Factsport/actions/runs/48373890653), isolated verification [48373890582](https://github.com/MketyDigital/Factsport/actions/runs/48373890582), native build [48373890566](https://github.com/MketyDigital/Factsport/actions/runs/48373890566), and read-only reconciliation preview [48373890518](https://github.com/MketyDigital/Factsport/actions/runs/48373890518) passed. Follow-up commit `c3ca9ae0258a57834b063415442bb4012fccf403` stopped at the existing match UI regression check, which still required the provider-branded delay label. The check now expects the generic label and explicitly rejects the old wording; the next exact-head gates must pass.
 
 ## Remaining Media release gates
 

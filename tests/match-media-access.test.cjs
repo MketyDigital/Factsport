@@ -147,7 +147,8 @@ test('unlinked Football-data match pages poll PostgreSQL slowly while linked mat
   assert.match(liveProvider, /pollInterval = 300000/);
   assert.match(liveProvider, /pollInterval = isLive \|\| finalResultVerified \|\| finalResultCheckWindowComplete \? null/);
   assert.match(liveProvider, /subscribeLiveMatch\(matchId, espnId/);
-  assert.match(matchHeader, /Football-data · delayed updates/);
+  assert.match(matchHeader, /Delayed updates/);
+  assert.doesNotMatch(matchHeader, /Football-data · delayed updates/);
 });
 
 test('matches browser subscribes only visible live fixtures to shared ESPN rooms', () => {
