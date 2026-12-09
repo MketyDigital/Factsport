@@ -30,10 +30,10 @@ Do not set `FUNCTIONS_EXTENSION_VERSION` on Flex Consumption; this plan manages 
 
 ## Guarded staging handoff
 
-From a clean checkout of `refactor/factsport-v2`, choose a region listed by `az functionapp list-flexconsumption-locations` and run:
+Run the helper only in the single consolidated Media staging window, after source implementation and review are complete. It refuses to run without the explicit staging-window variable. Choose a region listed by `az functionapp list-flexconsumption-locations`, then use a clean checkout of `refactor/factsport-v2`:
 
 ```bash
-AZURE_LOCATION=<supported-region> bash infra/azure/functions/live-poller/deploy-staging-cloudshell.sh
+FACTSPORT_MEDIA_CONSOLIDATED_STAGING=1 AZURE_LOCATION=<supported-region> bash infra/azure/functions/live-poller/deploy-staging-cloudshell.sh
 ```
 
 The helper is staging-scoped. It uses a dedicated `rg-factsport-v2-live-staging` group, a subscription-derived storage/app name, tags and checks the resource identity/configuration before reuse. It creates/reuses one Standard_LRS account and one Node 24 Flex Function App with zero Always Ready instances and a 10-instance staging cap. It stores the shared token in Azure and GitHub without printing it, deploys the package, then sends an authenticated `deactivate` request with a new random match ID to check the route and Table Storage. That probe does not activate a room or fetch ESPN. Finally it dispatches the protected app staging workflow with the poller URL and **Azure primary disabled**.
