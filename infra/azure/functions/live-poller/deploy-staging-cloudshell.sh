@@ -257,7 +257,7 @@ HEALTH_ERROR="$(jq -r 'if type == "object" then (.reason // .error // empty) els
 
 # Deploy the app Worker with the shared secret and URL wired in, but keep Azure primary off.
 jq -cn --arg url "$POLLER_URL" \
-  '{live_poller_url:$url,enable_azure_live_primary:false}' |
+  '{live_poller_url:$url,enable_azure_live_primary:"false"}' |
   gh workflow run v2-app-staging.yml \
     --repo "$REPO" \
     --ref "$BRANCH" \
