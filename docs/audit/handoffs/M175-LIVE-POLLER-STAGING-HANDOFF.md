@@ -14,7 +14,7 @@ The app staging workflow previously generated a different `FACTSPORT_LIVE_SYNC_T
 - If a poller URL is supplied, the workflow requires the stable `FACTSPORT_LIVE_SYNC_TOKEN` GitHub secret, passes the same value to the Worker secret store, and binds the URL/primary value into the Worker build. With no poller configured, the existing protected app-staging path still receives an ephemeral live-sync secret.
 - Added `infra/azure/functions/live-poller/deploy-staging-cloudshell.sh` for the consolidated staging window. It targets a dedicated staging resource group, a Standard_LRS StorageV2 account, and a Node 24 Flex Consumption Function App with Always Ready at zero and a 10-instance staging cap. It protects the shared token, deploys the source package, and performs an authenticated `deactivate` smoke against a new random match ID to check the route and Table Storage.
 - The helper checks that it is running from a clean checkout of the repository branch and refuses to run unless `FACTSPORT_MEDIA_CONSOLIDATED_STAGING=1`. It dispatches the app staging workflow with Azure primary disabled. Enabling Azure primary remains a separate action after live-path and fallback evidence.
-- Corrected the Flex Consumption setup notes: do not configure `FUNCTIONS_EXTENSION_VERSION` or `WEBSITE_RUN_FROM_PACKAGE`; deployment uses the supported ZIP package flow.
+- Corrected the Flex Consumption setup notes: do not set `FUNCTIONS_EXTENSION_VERSION`, `FUNCTIONS_WORKER_RUNTIME`, or `WEBSITE_RUN_FROM_PACKAGE`; Node 24 and Functions v4 belong in the Function App resource configuration, and deployment uses the supported ZIP package flow.
 
 ## Verification and boundaries
 
