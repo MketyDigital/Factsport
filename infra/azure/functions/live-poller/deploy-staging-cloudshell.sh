@@ -16,7 +16,7 @@ fail() {
 [[ "${FACTSPORT_MEDIA_CONSOLIDATED_STAGING:-}" == "1" ]] ||
   fail "Run this only in the consolidated Media staging window after source review is complete."
 
-for command_name in az gh git jq openssl curl zip node; do
+for command_name in az gh git jq openssl curl zip node npm sed cp; do
   command -v "$command_name" >/dev/null 2>&1 || fail "Required command is missing: $command_name"
 done
 
@@ -156,16 +156,39 @@ grep -Fq "../../../../../lib/live/legacy-espn-summary.mjs" "$PACKAGE_DIR/src/liv
 sed -i "s#../../../../../lib/live/legacy-espn-summary.mjs#../lib/live/legacy-espn-summary.mjs#" "$PACKAGE_DIR/src/live-poller.js"
 grep -Fq "../lib/live/legacy-espn-summary.mjs" "$PACKAGE_DIR/src/live-poller.js" ||
   fail "Could not rewrite the packaged ESPN summary normalizer path."
+
+# Flex deployment receipts reported RemoteBuild=false. Build a ready-to-run ZIP with
+# production dependencies instead of relying on deployment-side package installation.
+printf 'Installing poller runtime dependencies into the Flex package...\n'
+npm ci --omit=dev --prefix "$PACKAGE_DIR" --no-audit --no-fund
+for dependency in @azure/functions @azure/data-tables @azure/storage-queue; do
+  [[ -d "$PACKAGE_DIR/node_modules/$dependency" ]] ||
+    fail "Poller runtime dependency was not installed: $dependency"
+done
 (
   cd "$PACKAGE_DIR"
-  zip -q -r "$TMP_DIR/factsport-live-poller.zip" host.json package.json package-lock.json src lib
+  zip -q -r "$TMP_DIR/factsport-live-poller.zip" host.json package.json package-lock.json src lib node_modules
 )
+printf 'Deploying the self-contained Flex package...\n'
 az functionapp deployment source config-zip \
   --resource-group "$RESOURCE_GROUP" \
   --name "$FUNCTION_APP" \
   --src "$TMP_DIR/factsport-live-poller.zip" \
-  --build-remote true \
   --output none
+
+# Retry the documented trigger-sync API after package deployment.
+printf 'Synchronizing Azure Functions triggers...\n'
+SYNC_TRIGGER_URL="https://management.azure.com/subscriptions/${SUBSCRIPTION_ID}/resourceGroups/${RESOURCE_GROUP}/providers/Microsoft.Web/sites/${FUNCTION_APP}/syncfunctiontriggers?api-version=2016-08-01"
+TRIGGER_SYNC_OK=0
+for attempt in $(seq 1 12); do
+  if az rest --method post --url "$SYNC_TRIGGER_URL" --output none 2>/dev/null; then
+    TRIGGER_SYNC_OK=1
+    break
+  fi
+  sleep 5
+done
+[[ "$TRIGGER_SYNC_OK" == "1" ]] ||
+  fail "Azure Functions trigger synchronization failed after package deployment. No live room was activated."
 
 # Authenticated deactivate on a fresh UUID checks the HTTP route and Table Storage without
 # activating a room, fetching ESPN, or touching a real match.
