@@ -3,7 +3,6 @@ import { normalizeEspnScoreboardEvent, findUniqueEspnFixtureCandidate,
   FACTSPORT_ESPN_SOCCER_COMPETITIONS } from '../lib/ingestion/factsport-espn-reconciliation.mjs';
 
 const COMPETITIONS = FACTSPORT_ESPN_SOCCER_COMPETITIONS;
-const SCHEDULE_STATUSES = ['SCHEDULED', 'TBD', 'POSTPONED', 'SUSPENDED', 'PRE', 'PRE_MATCH', 'TIMED'];
 
 async function tokenValid(expected, actual) {
   if (!expected || !actual || expected.length > 4096 || actual.length > 4096) return false;
@@ -40,23 +39,27 @@ function dayKey(value) {
 
 export default {
   async fetch(request, env) {
-    const url = new URL(request.url);
-    if (request.method !== 'GET' || url.pathname !== '/__internal/reconciliation-preview') {
-      return new Response('Not found', { status: 404 });
-    }
-    const auth = request.headers.get('Authorization') || '';
-    if (!(await tokenValid(env.FACTSPORT_PREVIEW_TOKEN || '',
-      auth.startsWith('Bearer ') ? auth.slice(7) : ''))) {
-      return new Response('Not found', { status: 404 });
-    }
-    if (!env.FACTSPORT_HYPERDRIVE?.connectionString) {
-      return Response.json({ ok: false, error: 'hyperdrive_missing' }, { status: 503 });
-    }
-    const sql = postgres(env.FACTSPORT_HYPERDRIVE.connectionString, {
-      max: 1, fetch_types: false, prepare: true, connect_timeout: 10, idle_timeout: 5,
-    });
-    let stage = 'database_identity';
+    let sql;
+    let stage = 'request_validation';
     try {
+      const url = new URL(request.url);
+      if (request.method !== 'GET' || url.pathname !== '/__internal/reconciliation-preview') {
+        return new Response('Not found', { status: 404 });
+      }
+      stage = 'authorization';
+      const auth = request.headers.get('Authorization') || '';
+      if (!(await tokenValid(env.FACTSPORT_PREVIEW_TOKEN || '',
+        auth.startsWith('Bearer ') ? auth.slice(7) : ''))) {
+        return new Response('Not found', { status: 404 });
+      }
+      if (!env.FACTSPORT_HYPERDRIVE?.connectionString) {
+        return Response.json({ ok: false, error: 'hyperdrive_missing' }, { status: 503 });
+      }
+      stage = 'database_connect';
+      sql = postgres(env.FACTSPORT_HYPERDRIVE.connectionString, {
+        max: 1, fetch_types: false, prepare: true, connect_timeout: 10, idle_timeout: 5,
+      });
+      stage = 'database_identity';
       const [identity] = await sql`SELECT current_database() AS database, current_user AS role`;
       if (identity.database !== 'factsport_v2' || identity.role !== 'factsport_v2_reader') {
         return Response.json({ ok: false, error: 'unexpected_database_identity' }, { status: 503 });
@@ -165,6 +168,12 @@ export default {
         errorName: /^[A-Za-z0-9_]{1,40}$/.test(errorName) ? errorName : 'unknown',
         sqlState: /^[A-Z0-9]{5}$/.test(code) ? code : 'none' },
         { status: 503, headers: { 'Cache-Control': 'no-store' } });
-    } finally { await sql.end(); }
+    } finally {
+      // A pool shutdown error must not replace a useful preview response with an
+      // opaque Cloudflare 1101/HTTP 500 after the read-only request has finished.
+      if (sql) {
+        try { await sql.end(); } catch { /* preserve the sanitized preview result */ }
+      }
+    }
   },
 };

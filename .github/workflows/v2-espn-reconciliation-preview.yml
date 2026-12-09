@@ -75,13 +75,22 @@ jobs:
           BASE="https://factsport-v2-espn-reconciliation-preview.$DOMAIN.workers.dev/__internal/reconciliation-preview"
           ready=false
           for attempt in 1 2 3 4 5 6 7 8; do
-            HTTP="$(curl -sS --max-time 90 -o /tmp/factsport-espn-preview.json -w '%{http_code}' \
+            HTTP="$(curl -sS --max-time 90 -D /tmp/factsport-espn-preview.headers \
+              -o /tmp/factsport-espn-preview.json -w '%{http_code}' \
               -H "Authorization: Bearer $FACTSPORT_PREVIEW_TOKEN" "$BASE")"
             if [ "$HTTP" = 200 ] && jq -e '.ok == true and .dryRun == true and .writesPerformed == 0' \
               /tmp/factsport-espn-preview.json >/dev/null 2>&1; then ready=true; break; fi
             echo "Read-only ESPN preview attempt $attempt: HTTP $HTTP"
             if [ -s /tmp/factsport-espn-preview.json ]; then
-              jq '{ok, error, stage, errorName, sqlState, providerErrors, fixtureRowsScanned, scoreboardGroupsChecked}' /tmp/factsport-espn-preview.json 2>/dev/null || true
+              if jq -e 'type == "object"' /tmp/factsport-espn-preview.json >/dev/null 2>&1; then
+                jq '{ok, error, stage, errorName, sqlState, providerErrors, fixtureRowsScanned, scoreboardGroupsChecked}' \
+                  /tmp/factsport-espn-preview.json
+              else
+                CONTENT_TYPE="$(awk 'BEGIN { IGNORECASE=1 } /^content-type:/ { sub(/\r$/, ""); sub(/^[^:]+:[[:space:]]*/, ""); print; exit }' \
+                  /tmp/factsport-espn-preview.headers)"
+                BODY_PREFIX="$(head -c 240 /tmp/factsport-espn-preview.json | tr '\r\n' '  ' | sed -E 's/[[:cntrl:]]/ /g')"
+                printf 'Non-JSON preview response; content-type=%s; body-prefix=%s\n' "$CONTENT_TYPE" "$BODY_PREFIX"
+              fi
             fi
             sleep 4
           done
