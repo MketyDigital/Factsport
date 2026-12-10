@@ -404,3 +404,11 @@ The Football-data integration is limited to the Free 12 competition codes and ex
 
 - Restored the exact visible wording `Football data provided by the Football-Data.org API.` in the public About page, as requested. The protected staging visual audit now requires the attribution in rendered About-page text, and the source regression suite covers the page copy.
 - This supersedes the 2026-12-09 provider-neutral display decision recorded under M177. The attribution gate is implemented in source; the exact-head protected staging run must verify the rendered page before that gate is closed. Data freshness/coverage, representative live-to-final lifecycle, remaining parity and AdSense/rights review remain open.
+
+
+## M179 — Fix live-page contrast and verify consolidated staging (2026-12-10)
+
+- The exact-head run on `8144be3df263dc3c7aa4ef242ba857008de29f44` passed the isolated verification (`48487966202`) and native Cloudflare build (`48487966119`); the protected Worker deploy and deny-by-default checks also passed. The staging browser audit (`48487966114`) then found one serious contrast violation on `/live` at 320px and 1440px: the next-broadcast date used `text-red-500` inside muted text, measuring 4.33:1 against `#162033` (minimum 4.5:1). The About attribution check itself did not fail.
+- Changed the date emphasis to `text-red-400` and added a source regression assertion. The next exact-head staging run must recheck all 44 page/viewport captures and confirm the visible About attribution.
+- Owner reports the staging Logic App is running. This is recorded as an operator report pending safe review of run/action receipts; do not infer successful provider calls or fresh rows from the enabled/running state. The Azure live-room poller remains a separate path and is not enabled as Azure primary by this app workflow.
+- Staging metrics for freshness/competition coverage, linked fixture lifecycle, provider rights, AdSense/consent, rollback and legacy Media parity remain open. This was a staging-only browser/accessibility correction; production routes and DNS remain unchanged.

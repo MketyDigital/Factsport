@@ -258,3 +258,9 @@ test('VIP analysis is only returned after server-side session and profile verifi
 test('About page includes the required visible football-data attribution', () => {
   assert.match(aboutPage, /Football data provided by the Football-Data\.org API/);
 });
+
+
+test('live broadcast empty-state date uses accessible emphasis contrast', () => {
+  assert.match(liveMedia, /Come back on <span className="text-red-400">\{nextDateText\}<\/span> for the next broadcast\./);
+  assert.doesNotMatch(liveMedia, /Come back on <span className="text-red-500">/);
+});

@@ -107,7 +107,7 @@ export default function LiveMediaClient({ matches }: { matches: any[] }) {
                     </div>
                     <p className="font-black text-white text-lg mb-2">No Live Action Right Now</p>
                     <p className="text-xs font-bold text-slate-400">
-                        Come back on <span className="text-red-500">{nextDateText}</span> for the next broadcast.
+                        Come back on <span className="text-red-400">{nextDateText}</span> for the next broadcast.
                     </p>
                 </div>
             ) : (

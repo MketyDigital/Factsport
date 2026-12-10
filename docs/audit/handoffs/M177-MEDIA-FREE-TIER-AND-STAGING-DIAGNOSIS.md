@@ -49,3 +49,12 @@ There were 221 overdue scheduled rows: all 221 were Football-data fixtures with 
 ## Attribution restoration — 2026-12-10
 
 The owner requested that required data credit be visible. The public About page now displays `Football data provided by the Football-Data.org API.`. The staging visual audit now requires that exact phrase in rendered `/about` text, and a source regression check protects the copy. This supersedes the 2026-12-09 provider-neutral UI decision above. Close the attribution acceptance item only after exact-head staging confirms the rendered page. Data freshness/competition coverage, live-to-final lifecycle evidence, full legacy parity, rights and AdSense/consent review remain release gates.
+
+
+## M179 — Staging accessibility correction and Logic App receipt follow-up (2026-12-10)
+
+The owner reports that the consolidated staging Logic App is running. Verify the latest run and per-action receipts through `bash infra/azure/inspect-media-sports-staging-receipts.sh` from the clean repository checkout before treating that as proof of successful Football-data requests. Do not rerun the initial scheduler handoff or create a second scheduler. The Azure live-room poller is separate; the current protected app staging run keeps Azure primary disabled.
+
+On exact head `8144be3df263dc3c7aa4ef242ba857008de29f44`, isolated verification `48487966202` and the native Cloudflare build `48487966119` passed. Protected staging deployed and its anonymous deny-by-default checks passed, but browser audit run `48487966114` found a serious 4.33:1 contrast ratio at `/live` on 320px and 1440px. The offending span was the next-broadcast date (`text-red-500`) nested in muted text on `#162033`; the required threshold is 4.5:1. The visitor-facing About attribution was not the failure. Source now uses `text-red-400` with regression coverage; rerun the full exact-head protected staging audit before closing this item.
+
+This local UI fix does not resolve the separate staging data gate: the last read-only preflight (2026-12-09) found 354 matches, only 6 of 12 allowed competitions populated, 13 updates within six hours, 336 older than 24 hours, and 221 overdue scheduled Football-data rows without ESPN links. Compare with the next preflight and the Logic App action receipts. Keep public cutover gated until fresh coverage, representative linked scheduled/live/HT/FT transitions, remaining legacy parity, rights/AdSense/consent and rollback are evidenced.
