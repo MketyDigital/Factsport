@@ -74,8 +74,9 @@ async function main() {
         }
         if (route === '/about') {
           const aboutText = await page.locator('body').innerText();
-          if (/football-data(?:\.org)?|data provided by/i.test(aboutText)) {
-            throw new Error('The visitor-facing About page exposes a third-party data-provider credit.');
+          const requiredAttribution = 'Football data provided by the Football-Data.org API';
+          if (!aboutText.includes(requiredAttribution)) {
+            throw new Error('The visitor-facing About page is missing the required football-data attribution.');
           }
         }
         if (route.startsWith('/match/') && [375, 1440].includes(viewport.width)) {

@@ -5,6 +5,7 @@ const path = require('node:path');
 
 const read = (file) => fs.readFileSync(path.join(__dirname, '..', file), 'utf8');
 const page = read('app/match/[id]/page.tsx');
+const aboutPage = read('app/about/page.tsx');
 const player = read('app/components/SecureMatchPlayer.tsx');
 const playback = read('app/api/match/[id]/playback/route.ts');
 const analysis = read('app/api/match/[id]/analysis/route.ts');
@@ -251,4 +252,9 @@ test('VIP analysis is only returned after server-side session and profile verifi
   assert.match(proCard, /\/api\/match\/.*\/analysis/);
   assert.doesNotMatch(proCard, /createClient/);
   assert.doesNotMatch(mobileHub, /dbData\.pro_analysis/);
+});
+
+
+test('About page includes the required visible football-data attribution', () => {
+  assert.match(aboutPage, /Football data provided by the Football-Data\.org API/);
 });
