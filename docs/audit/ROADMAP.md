@@ -1,8 +1,8 @@
 # Factsport modernization — master roadmap
 Status: V2 refactor active; full clean-start database migration chain applied to factsport_v2 on 2026-11-18; broader Media/Prediction acceptance and production remain open | Repository: MketyDigital/Factsport | Branch: refactor/factsport-v2
-Updated: 2026-12-09
+Updated: 2026-12-10
 
-## Current release order and status — 2026-12-09
+## Current release order and status — 2026-12-10
 
 - **Owner sequencing correction (2026-12-07):** finish and review the full Media implementation before the next staging deployment. Do not run incremental staging app deployments, media data migrations, or scheduler changes while Media source work is in progress. Once the complete Media scope is ready, run one consolidated staging verification and cutover sequence. The earlier staging evidence and migration 0058 application remain historical; they do not authorize more staging work before this gate.
 - **Media source continuation (2026-12-08):** M142 routed homepage sorting, dashboard selection, featured cards, ticker, score labels and fixture rows through the shared match-status classifier. Paused/suspended states now stay live across these surfaces, halftime labels are consistent, scheduled states use the shared provider set, and unknown statuses/scores are not presented as full time or as a result. This is one correctness increment; the remaining M74 visual and data acceptance is open. See `docs/audit/handoffs/M142-MEDIA-UNIFIED-MATCH-STATUS.md`.
@@ -403,12 +403,18 @@ The Football-data integration is limited to the Free 12 competition codes and ex
 ## M178 — Restore visible sports-data attribution (2026-12-10)
 
 - Restored the exact visible wording `Football data provided by the Football-Data.org API.` in the public About page, as requested. The protected staging visual audit now requires the attribution in rendered About-page text, and the source regression suite covers the page copy.
-- This supersedes the 2026-12-09 provider-neutral display decision recorded under M177. The attribution gate is implemented in source; the exact-head protected staging run must verify the rendered page before that gate is closed. Data freshness/coverage, representative live-to-final lifecycle, remaining parity and AdSense/rights review remain open.
+- This supersedes the 2026-12-09 provider-neutral display decision recorded under M177. The exact-head protected staging browser audit later confirmed the restored text in rendered /about (M179/M180). Data freshness/coverage, representative live-to-final lifecycle, remaining parity and AdSense/rights review remain open.
 
 
 ## M179 — Fix live-page contrast and verify consolidated staging (2026-12-10)
 
-- The exact-head run on `8144be3df263dc3c7aa4ef242ba857008de29f44` passed the isolated verification (`48487966202`) and native Cloudflare build (`48487966119`); the protected Worker deploy and deny-by-default checks also passed. The staging browser audit (`48487966114`) then found one serious contrast violation on `/live` at 320px and 1440px: the next-broadcast date used `text-red-500` inside muted text, measuring 4.33:1 against `#162033` (minimum 4.5:1). The About attribution check itself did not fail.
-- Changed the date emphasis to `text-red-400` and added a source regression assertion. The next exact-head staging run must recheck all 44 page/viewport captures and confirm the visible About attribution.
-- Owner reports the staging Logic App is running. This is recorded as an operator report pending safe review of run/action receipts; do not infer successful provider calls or fresh rows from the enabled/running state. The Azure live-room poller remains a separate path and is not enabled as Azure primary by this app workflow.
-- Staging metrics for freshness/competition coverage, linked fixture lifecycle, provider rights, AdSense/consent, rollback and legacy Media parity remain open. This was a staging-only browser/accessibility correction; production routes and DNS remain unchanged.
+- Changed the next-broadcast date emphasis on the /live page from text-red-500 to text-red-400 after axe measured 4.33:1 on #162033 at 320px and 1440px (minimum 4.5:1); added a source regression assertion.
+- Exact-head isolated verification 48489268984, native Cloudflare build 48489269009, and protected staging 48489269038 passed on commit 5fdc72c6e24ab4b6a040f79f103eeb0432e0e2c7. The browser audit captured all 44 route/viewport cases, found zero serious axe violations, and confirmed the exact football-data attribution on the rendered About page. Protected-route denial, database readers, app regression suite, TypeScript and native Worker build also passed.
+- The staged visitor attribution gate is verified. This does not close the source-data freshness/linkage, live-room polling, provider lifecycle, full legacy parity, rights/AdSense/consent, restore/rollback or production cutover gates. No production route or DNS changed.
+
+## M180 — Staging data, free-tier controls, and remaining Media gates (2026-12-10)
+
+- The protected staging preflight on exact head 5fdc72c6e24ab4b6a040f79f103eeb0432e0e2c7 reports 354 matches, six populated competitions out of the 12-code Free-tier allowlist, one provider, zero live rows, 30 finished rows, four match-row source updates within six hours, 336 older than 24 hours, and 227 overdue scheduled rows. All 227 overdue rows are unlinked Football-data rows; zero are ESPN-linked. The newest source_updated_at was five seconds old, but that field records a match-row content write, not a provider-poll receipt.
+- The owner reports that the staging Logic App is running. Its active Azure run/action receipts have not been inspected here. The checked-in template is serial (one run at a time), disables HTTP retries, marks HTTP inputs/outputs secure, spaces provider calls, and allows only the 12 Free-tier codes; the source design caps calls at eight per rolling minute, below the 10/minute plan limit. Verify active run/action receipts before attributing database freshness to the Logic App.
+- The protected app/browser workflow did not prove an active ESPN room: the read-only probe had zero live rows. Azure live-room primary is disabled by default and still needs activation, ingest, 90-second Cloudflare fallback, Azure recovery, and measured request/cost checks with a real linked live fixture.
+- Media frontend/source smoke is green, but production cutover remains gated on fresh multi-competition coverage, ESPN linkage and scheduled/live/HT/FT evidence; working, rights-cleared studio/radio/audio/video/player sources; AI/provider/editorial validation; social authorization/delivery receipts; public crawler/OG behavior; AdSense/legal/consent review; owner identity/RBAC; database restore and rollback rehearsal; and explicit production release evidence. Prediction and TV remain sequenced after Media.

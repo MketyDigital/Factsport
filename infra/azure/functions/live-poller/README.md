@@ -1,6 +1,6 @@
 # Factsport live ESPN poller
 
-Status: the West US Flex poller package deployed, trigger sync passed, the three functions registered, and the authenticated deactivate/Table smoke passed. The final app-staging dispatch failed in `gh workflow run --json` because its boolean input was encoded as a JSON boolean; the helper now sends the value as a string. The poller has not yet been connected to app staging. Media release remains blocked on staging verification, provider freshness/linkage, and the other gates below.
+Status (updated 2026-12-10): the West US Flex poller package deployed, trigger sync passed, the three functions registered, and the authenticated deactivate/Table smoke passed. The exact-head protected app staging run 48489269038 then passed, but it had zero live matches to exercise Azure room activation, ingest, fallback or recovery. The workflow keeps Azure live-primary disabled by default. Logic App operation is reported by the owner; action-level receipts still need verification. Media production release remains blocked on provider freshness/linkage and the other gates below.
 
 ## Data path
 
@@ -48,3 +48,10 @@ The current M174 staging inventory (2026-12-08) reported zero live matches, 217 
 The existing staging Logic App is already enabled and owns the scheduler after Cloudflare schedule triggers were retired. During the consolidated staging window, run `bash infra/azure/inspect-media-sports-staging-receipts.sh` from the clean repository checkout. It checks whether the active definition includes the Football-data result action, then lists only run/action status, timing and code fields for the latest ten runs. It never fetches or prints secure action inputs/outputs. The script uses Microsoft's [workflow-runs](https://learn.microsoft.com/rest/api/logic/workflow-runs/list?view=rest-logic-2019-05-01) and [workflow-run-actions](https://learn.microsoft.com/rest/api/logic/workflow-run-actions/list?view=rest-logic-2019-05-01) read endpoints. Inspect protected action receipts and per-writer summaries before relying on the scheduler; do not rerun the initial scheduler handoff script or add a second scheduler. The Azure live poller is an independent match-room path and never writes PostgreSQL scores.
 
 No production app route, domain, DNS, scheduler, database or provider credential is changed by this source handoff.
+
+
+## Current Media staging evidence — 2026-12-10
+
+The protected app/browser staging run on exact head 5fdc72c6e24ab4b6a040f79f103eeb0432e0e2c7 passed along with isolated verification and the native build. Its read-only database probe reported zero live matches and 227 overdue scheduled rows with no ESPN linkage, so no active live-room test was possible. Keep FACTSPORT_LIVE_AZURE_PRIMARY=false until a current linked fixture completes the activation, ingest, 90-second Cloudflare fallback and Azure recovery checks. The checked-in app workflow defaults this setting to false.
+
+The staging owner reports that the separate sports Logic App is running. Its active definition/run/action receipts are not verified by the app staging workflow. Use bash infra/azure/inspect-media-sports-staging-receipts.sh from the authenticated Cloud Shell to inspect only workflow state, action status/timing and HTTP/provider codes. The script does not read or print secure action inputs, outputs or errors. Compare the active definition to the checked-in serial, retry-disabled, secure-I/O template and the Free-tier call budget before declaring schedule/final-result coverage healthy.

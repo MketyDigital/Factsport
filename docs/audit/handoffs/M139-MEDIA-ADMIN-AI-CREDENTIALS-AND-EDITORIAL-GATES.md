@@ -6,15 +6,11 @@
 - The Football-data five-minute final-result check is now represented as an action in `infra/azure/logic-app-media-sports-sync-staging.json`. Each workflow run starts with ESPN live sync; on five-minute marks, Football-data final verification runs next after successful ESPN, then the slower schedule/competition refresh actions proceed. It uses the dedicated `FACTSPORT_ESPN_RESULT_SYNC_TOKEN`, with secure Logic Apps action I/O.
 - Do not create a second scheduled Logic App for result verification. The canonical sports Logic App is the only scheduler definition; the final staging operation must deploy that full definition together with the completed Media source and then verify its action receipts.
 
-## Current staging handoff — 2026-12-09
-
-- M175 supersedes the Dec 8 token note below for the Azure poller path. A staging deploy without an Azure poller URL still uses an ephemeral sync token. A deploy with the poller URL requires the stable `FACTSPORT_LIVE_SYNC_TOKEN` GitHub secret shared with the Azure Function App.
-- The Cloud Shell helper and workflow wiring are prepared, but the helper is gated for the single consolidated Media staging window and has not been run. Azure primary remains false until an active linked fixture and fallback/recovery checks pass.
-- See `docs/audit/handoffs/M175-LIVE-POLLER-STAGING-HANDOFF.md` for current staging data findings and remaining release gates.
-
-
-Date: 2026-12-06  
-Branch: `refactor/factsport-v2`  
+## Current staging handoff — 2026-12-10
+- The West US Flex poller package has since been deployed; function registration, authenticated deactivate, and Table Storage smoke are documented in M176 and the live-poller README. The latest protected app/browser staging run passed, but there was no current live fixture to exercise Azure room activation, ESPN ingest, failover or recovery.
+- The app staging workflow defaults enable_azure_live_primary=false; do not treat successful app/browser staging as evidence that the Azure live-room primary passed runtime checks.
+- The owner reports that the staging sports Logic App is running. Its latest action receipts have not been reviewed in this session; use the metadata-only receipt inspector to verify current run/action status, timing and provider codes without exposing secure inputs/outputs.
+- See M177/M180 and docs/audit/handoffs/M175-LIVE-POLLER-STAGING-HANDOFF.md for current staging data findings and remaining release gates.
 Status: encrypted admin credential settings and migration 0057 are in staging. This continuation adds the source-side Logic Apps AI draft runner, disabled-by-default staging workflow template, migration 0058 generation ledger and a manual staging deployment secret hook. The AI scheduler remains disabled; migration 0058, current-head deployment, durable encryption key and real provider access still require verification.
 
 ## 2026-12-08 consolidated staging retry
