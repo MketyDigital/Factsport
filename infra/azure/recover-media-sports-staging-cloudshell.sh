@@ -10,6 +10,12 @@ ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 TEMPLATE="$ROOT/infra/azure/logic-app-media-sports-sync-staging.json"
 TMP="$(mktemp -d)"
 PHASE=preflight
+# Optional local-only handoff, used exclusively by the Standard staging wrapper.
+HANDOFF="${FACTSPORT_STANDARD_HANDOFF_PATH:-}"
+if [[ -n "$HANDOFF" ]]; then
+  [[ "$HANDOFF" == /* && ! -e "$HANDOFF" && ! -L "$HANDOFF" && -d "$(dirname "$HANDOFF")" ]] || { echo "Invalid private Standard handoff path" >&2; exit 1; }
+  [[ "$(stat -c %a "$(dirname "$HANDOFF")")" == 700 && -O "$(dirname "$HANDOFF")" ]] || { echo "Standard handoff directory must be private (700) and owner-controlled" >&2; exit 1; }
+fi
 cleanup() {
   local rc=$?
   rm -rf "$TMP"
@@ -153,4 +159,11 @@ PHASE=enable
 az rest --method post --url "$ARM/enable?api-version=$API" -o none
 [[ "$(az resource show --ids "$APP_ID" --query properties.state -o tsv)" == Enabled ]] || fail "Scheduler enable not confirmed"
 PHASE=complete
+if [[ -n "$HANDOFF" ]]; then
+  # Only export after worker probes passed and Consumption was restored.
+  # Do not print the generated credentials or place them in the checkout.
+  (set -o noclobber; cat "$TMP/handoff.json" > "$HANDOFF")
+  chmod 600 "$HANDOFF"
+  echo "Verified staging credentials transferred to private local handoff."
+fi
 echo "M181 STAGING SCHEDULER RECOVERY PASSED. Inspect subsequent action receipts; no production change."

@@ -2,6 +2,7 @@
 # Stage the two reviewed workflows DISABLED into the existing empty WS1 app.
 # Never provision resources, rotate tokens, enable a workflow or alter Consumption.
 set -euo pipefail
+set +x
 umask 077
 HERE="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 M="$HERE/logic-standard-staging-manifest.json"
@@ -24,9 +25,18 @@ APP_ID="$(az resource show -g "$RG" -n "$APP" --resource-type Microsoft.Web/site
 [[ -n "$APP_ID" ]] || fail "Target identity missing."
 # Prefer existing values; when Azure redacts SecureString values, require
 # original values from the operator's approved secret store, not regenerated ones.
-python3 - "$M" "$TMP/source.json" "$TMP/current-settings.json" "$TMP/settings.json" <<'PY'
-import json, sys, re, getpass
+python3 - "$M" "$TMP/source.json" "$TMP/current-settings.json" "$TMP/settings.json" "${FACTSPORT_STANDARD_HANDOFF_PATH:-}" <<'PY'
+import json, sys, re, getpass, os, stat
 manifest, source, current = [json.load(open(path)) for path in sys.argv[1:4]]
+handoff={}
+if sys.argv[5]:
+    path=sys.argv[5]
+    mode=os.lstat(path)
+    if not stat.S_ISREG(mode.st_mode) or mode.st_uid != os.getuid() or stat.S_IMODE(mode.st_mode) != 0o600:
+        sys.exit("STOP: private local handoff must be a regular owner-only file")
+    handoff=json.load(open(path))
+    if set(handoff)!={"scheduleToken","espnSyncToken","footballDataResultToken","espnCupSyncToken","competitionSyncToken"}:
+        sys.exit("STOP: incomplete staging credential handoff")
 if source["properties"]["state"] != "Enabled":
     sys.exit("STOP: source sports scheduler is not Enabled")
 entries=next(w["bindings"] for w in manifest["workflows"] if w["name"]=="sports-sync")
@@ -45,6 +55,13 @@ for param,binding in entries.items():
     if binding["secret"]:
         def valid(v):
             return isinstance(v,str) and re.fullmatch(r"[A-Za-z0-9._~-]{32,4096}",v) is not None
+        if handoff:
+            candidate=handoff[param]
+            if not valid(candidate):
+                sys.exit("STOP: invalid synchronized staging credential handoff")
+            if valid(value) and value != candidate:
+                sys.exit("STOP: ARM returned a different secure parameter than the handoff")
+            value=candidate
         if not valid(value):
             # Values are normally redacted by ARM GET; do not assume that a
             # target setting is identical to the live source or rotate it.

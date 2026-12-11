@@ -68,3 +68,16 @@ test('Standard stateful package preserves both Consumption definitions except pa
   assert.match(script,/az logicapp deployment source config-zip/);
   assert.doesNotMatch(script,/az (?:group create|storage account create|logic workflow (?:create|update|delete)|afd (?:profile|endpoint|route) (?:create|update|delete))/);
  });
+
+ test('coordinated recovery exports credentials only after source is restored and stages disabled',()=>{
+  const wrapper=fs.readFileSync(root+'recover-and-stage-logic-standard.sh','utf8');
+  const recovery=fs.readFileSync(root+'recover-media-sports-staging-cloudshell.sh','utf8');
+  const deploy=fs.readFileSync(root+'deploy-logic-standard-staging-disabled.sh','utf8');
+  for(const file of ['recover-and-stage-logic-standard.sh','recover-media-sports-staging-cloudshell.sh','deploy-logic-standard-staging-disabled.sh'])assert.equal(require('node:child_process').spawnSync('bash',['-n',root+file]).status,0);
+  assert.ok(wrapper.indexOf('inspect-logic-standard-staging.sh')<wrapper.indexOf('recover-media-sports-staging-cloudshell.sh'));
+  assert.ok(wrapper.indexOf('recover-media-sports-staging-cloudshell.sh')<wrapper.indexOf('deploy-logic-standard-staging-disabled.sh'));
+  assert.match(wrapper,/RECOVER-AND-STAGE-DISABLED/);
+  assert.match(recovery,/PHASE=complete[\s\S]*cat "\$TMP\/handoff.json" > "\$HANDOFF"/);
+  assert.match(deploy,/if handoff:/);
+  assert.match(deploy,/stat.S_IMODE\(mode.st_mode\) != 0o600/);
+ });
