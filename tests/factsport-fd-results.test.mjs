@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { normalizeFootballDataResult, planFootballDataResult, isConfirmedFootballDataFinal, RESULT_COMPETITIONS } from '../lib/ingestion/factsport-fd-results.mjs';
+import { normalizeFootballDataResult, planFootballDataResult, isConfirmedFootballDataFinal, RESULT_COMPETITIONS, footballDataResultWindow } from '../lib/ingestion/factsport-fd-results.mjs';
 
 const now = Date.parse('2026-12-06T12:00:00.000Z');
 const live = {
@@ -83,4 +83,25 @@ test('requires two stable complete Football-data full-time observations before e
   assert.equal(isConfirmedFootballDataFinal(match, { ...final, awayScore: 2 }, candidate, now), false);
   assert.equal(isConfirmedFootballDataFinal(match, { ...final, observedAtMs: now + 120_000 }, candidate, now), false);
   assert.equal(isConfirmedFootballDataFinal(match, { ...final, observedAtMs: Date.parse(match.match_date) - 10 * 60_000 }, candidate, now), false);
+});
+
+
+test('provider result windows cover the full 45-day backlog within ten days per request', () => {
+  const base = Date.parse('2026-12-11T12:00:00Z');
+  const covered = new Set();
+  let historical = 0, recent = 0;
+  for (let i = 0; i < 18; i++) {
+    const date = new Date(base + i * 300_000);
+    const window = footballDataResultWindow(date);
+    const from = Date.parse(window.dateFrom), to = Date.parse(window.dateTo);
+    assert.ok(to > from && to - from <= 10 * 86400000);
+    if (window.historical) historical++; else recent++;
+    for (let day = from; day < to; day += 86400000) covered.add(day);
+  }
+  assert.equal(historical, 6);
+  assert.equal(recent, 12);
+  const midnight = Date.parse('2026-12-11T00:00:00Z');
+  for (let offset = -45; offset <= 0; offset++) assert.ok(covered.has(midnight + offset * 86400000));
+  assert.deepEqual(footballDataResultWindow(new Date(base), true),
+    {dateFrom:'2026-12-04',dateTo:'2026-12-12',historical:false});
 });

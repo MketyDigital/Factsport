@@ -29,6 +29,7 @@ jobs:
     env:
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ID }}
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_KEY }}
+      FD_PROVIDER_KEY: ${{ secrets.FOOTBALL_DATA_KEY }}
       ESPN_WRITER_HYPERDRIVE_ID: c5166b8496624a80a0a77c750585c271
     steps:
       - name: Validate Cloudflare credentials
@@ -40,7 +41,6 @@ jobs:
           }
       - uses: actions/checkout@v4
         with:
-          ref: refactor/factsport-v2
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -144,6 +144,31 @@ jobs:
           UNAUTH="$(curl -sS -o /tmp/factsport-espn-live-unauth -w '%{http_code}' -X POST "$URL")"
           [ "$UNAUTH" = 404 ] || { echo "::error::Unauthenticated preview request was not rejected"; exit 1; }
           echo "Worker writes are disabled by default; this run is a read-only provider and matching preview." >> "$GITHUB_STEP_SUMMARY"
+      - name: Execute protected Football-data result dry-run on temporary Worker
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$FD_PROVIDER_KEY"
+          TOKEN="$(openssl rand -hex 32)"
+          echo "::add-mask::$TOKEN"
+          printf '%s' "$TOKEN" | npx --yes wrangler@4.158.0 secret put FACTSPORT_ESPN_RESULT_SYNC_TOKEN --config wrangler.factsport-espn-live-preview.jsonc
+          printf '%s' "$FD_PROVIDER_KEY" | npx --yes wrangler@4.158.0 secret put FACTSPORT_FOOTBALL_DATA_KEY --config wrangler.factsport-espn-live-preview.jsonc
+          DOMAIN="$(jq -r '.result.subdomain // empty' /tmp/factsport-worker-domain.json)"
+          [[ "$DOMAIN" == dry-glitter-7e16 ]]
+          URL="https://${{ steps.deploy.outputs.name }}.$DOMAIN.workers.dev/__internal/football-data-result-sync"
+          sleep 15
+          for attempt in 1 2 3 4; do
+            STATUS="$(curl -sS --max-time 120 -o /tmp/fd-result-preview.json -w '%{http_code}' -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' --data '{"dryRun":true}' "$URL")" || STATUS=000
+            echo "FD result dry-run HTTP $STATUS"
+            jq '{ok,error,providerHttpStatus,sqlState,dryRun,database,role,resultWindow,providerRows,canonicalMatches,proposedUpdates,updatesApplied}' /tmp/fd-result-preview.json 2>/dev/null || true
+            if [[ "$STATUS" == 200 ]] && jq -e '.ok and .dryRun and .updatesApplied == 0 and .database == "factsport_v2" and .role == "factsport_v2_espn_writer"' /tmp/fd-result-preview.json >/dev/null; then
+              echo "Football-data provider, canonical lookup and zero-write preview passed."
+              exit 0
+            fi
+            [[ "$STATUS" == 404 ]] || exit 1
+            sleep 8
+          done
+          exit 1
       - name: Delete temporary ESPN live-sync Worker
         if: always() && steps.deploy.outcome == 'success'
         shell: bash

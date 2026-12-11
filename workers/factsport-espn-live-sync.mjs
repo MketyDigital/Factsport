@@ -6,12 +6,11 @@ import postgres from 'postgres';
 import { normalizeEspnScoreboardEvent, FACTSPORT_ESPN_SOCCER_COMPETITIONS } from '../lib/ingestion/factsport-espn-reconciliation.mjs';
 import { planEspnFixtureLinks, decideEspnLiveUpdate, canonicalJson } from '../lib/ingestion/factsport-espn-live-sync.mjs';
 import { normalizeLegacyEspnSummary } from '../lib/live/legacy-espn-summary.mjs';
-import { normalizeFootballDataResult, planFootballDataResult, isConfirmedFootballDataFinal, RESULT_COMPETITIONS } from '../lib/ingestion/factsport-fd-results.mjs';
+import { normalizeFootballDataResult, planFootballDataResult, isConfirmedFootballDataFinal, RESULT_COMPETITIONS, footballDataResultWindow } from '../lib/ingestion/factsport-fd-results.mjs';
 
 const COMPETITIONS = FACTSPORT_ESPN_SOCCER_COMPETITIONS;
 const FINAL = new Set(['FT', 'FINISHED', 'AET', 'PEN', 'AWARDED']);
 const LIVE = new Set(['LIVE', 'HT', '1H', '2H', 'ET', 'P']);
-const FOOTBALL_DATA_RESULT_LOOKBACK_DAYS = 45;
 const FOOTBALL_DATA_RESULT_LIMIT = 500;
 
 async function tokenValid(expected, actual) {
@@ -71,11 +70,6 @@ async function fetchSummary(espnId) {
   try { return normalizeLegacyEspnSummary(JSON.parse(text), espnId); } catch { return null; }
 }
 
-function utcDayOffset(now, offsetDays) {
-  const date = new Date(now.getTime() + offsetDays * 86400000);
-  return date.toISOString().slice(0, 10);
-}
-
 async function handleFootballDataResultSync(request, env) {
   let body = {};
   try { body = await request.json(); } catch {
@@ -90,12 +84,13 @@ async function handleFootballDataResultSync(request, env) {
 
   const now = new Date();
   const url = new URL('https://api.football-data.org/v4/matches');
-  // The result sweep must cover the entire canonical schedule backlog, not only
-  // yesterday's fixtures. It remains one bounded provider call per five minutes.
-  url.searchParams.set('dateFrom', utcDayOffset(now, -FOOTBALL_DATA_RESULT_LOOKBACK_DAYS));
-  url.searchParams.set('dateTo', utcDayOffset(now, 1));
+  // Provider rejects date ranges over ten days. Rotate the 45-day backlog
+  // without increasing the request rate; explicit dry-runs use the recent slice.
+  const window = footballDataResultWindow(now, body.dryRun !== false);
+  url.searchParams.set('dateFrom', window.dateFrom);
+  url.searchParams.set('dateTo', window.dateTo);
   url.searchParams.set('competitions', [...RESULT_COMPETITIONS].join(','));
-  url.searchParams.set('limit', String(FOOTBALL_DATA_RESULT_LIMIT));
+  // The 500-row cap is local validation, not an undocumented provider filter.
   let response;
   try {
     response = await fetch(url, {
@@ -324,7 +319,7 @@ async function handleFootballDataResultSync(request, env) {
     }
 
     return Response.json({ ok: true, database: 'factsport_v2', role: 'factsport_v2_espn_writer',
-      provider: 'football-data.org', dryRun, providerRows: providerPayload.matches.length,
+      provider: 'football-data.org', dryRun, resultWindow: window, providerRows: providerPayload.matches.length,
       eligibleResults: results.length, canonicalMatches: matches.length,
       proposedUpdates: proposed, updatesApplied: dryRun ? 0 : applied,
       unchangedOrRaced: unchanged, ignored, reviewCases, finalCandidatesAwaitingConfirmation,

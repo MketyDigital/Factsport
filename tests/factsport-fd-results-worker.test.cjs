@@ -51,10 +51,11 @@ test('linked Football-data finals require stable confirmation and remain unchang
 });
 
 test('Football-data history sync is bounded to supported competitions and rejects a truncated page', () => {
-  assert.match(worker, /FOOTBALL_DATA_RESULT_LOOKBACK_DAYS = 45/);
+  assert.match(resultPolicy, /FOOTBALL_DATA_RESULT_LOOKBACK_DAYS = 45/);
+  assert.match(worker, /footballDataResultWindow\(now, body\.dryRun !== false\)/);
   assert.match(worker, /FOOTBALL_DATA_RESULT_LIMIT = 500/);
   assert.match(worker, /url\.searchParams\.set\('competitions', \[\.\.\.RESULT_COMPETITIONS\]\.join\(','\)\)/);
-  assert.match(worker, /url\.searchParams\.set\('limit', String\(FOOTBALL_DATA_RESULT_LIMIT\)\)/);
+  assert.doesNotMatch(worker, /url\.searchParams\.set\('limit'/);
   assert.match(worker, /providerPayload\.matches\.length === FOOTBALL_DATA_RESULT_LIMIT/);
   assert.match(worker, /providerPayload\.resultSet\.count > providerPayload\.matches\.length/);
 });
