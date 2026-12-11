@@ -55,3 +55,16 @@ test('Standard stateful package preserves both Consumption definitions except pa
   const good=run(evaluated);assert.equal(good.status,0,good.stderr);assert.deepEqual(JSON.parse(good.stdout),original);
   evaluated.triggers.EveryMinute.evaluatedRecurrence={...rec,interval:2};assert.notEqual(run(evaluated).status,0);
  });
+
+ test('disabled Standard deployment is fail-closed and does not provision or switch resources',()=>{
+  const script=fs.readFileSync(root+'deploy-logic-standard-staging-disabled.sh','utf8');
+  const result=require('node:child_process').spawnSync('bash',['-n',root+'deploy-logic-standard-staging-disabled.sh'],{encoding:'utf8'});
+  assert.equal(result.status,0,result.stderr);
+  assert.match(script,/DEPLOY-BOTH-DISABLED/);
+  assert.match(script,/inspect-logic-standard-staging.sh/);
+  assert.match(script,/hasNextPage==false and \(\.workflows\|length\)==0/);
+  assert.match(script,/out\[name\]="Disabled"/);
+  assert.match(script,/getpass\.getpass/);
+  assert.match(script,/az logicapp deployment source config-zip/);
+  assert.doesNotMatch(script,/az (?:group create|storage account create|logic workflow (?:create|update|delete)|afd (?:profile|endpoint|route) (?:create|update|delete))/);
+ });
