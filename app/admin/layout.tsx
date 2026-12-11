@@ -21,11 +21,11 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900">
+    <div className="min-h-screen w-full min-w-0 bg-slate-50 text-slate-900">
       <header className="sticky top-0 z-40 border-b border-slate-200 bg-[#0a1428] text-white shadow-md">
-        <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-4">
+        <div className="mx-auto flex w-full min-w-0 max-w-7xl flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-3">
           <Link href="/admin" className="font-black tracking-tight">FactSport <span className="text-red-400">Media</span></Link>
-          <nav className="flex items-center gap-2 text-xs font-bold sm:gap-4 sm:text-sm">
+          <nav aria-label="Media administration" className="order-3 flex w-full min-w-0 flex-wrap items-center gap-1 text-xs font-bold lg:order-none lg:w-auto lg:flex-1 lg:justify-center sm:text-sm">
             <Link href="/admin/news" className="flex items-center gap-2 rounded-lg px-2 py-2 hover:bg-white/10"><Newspaper size={16}/> Newsroom</Link>
             <Link href="/admin/media" className="flex items-center gap-2 rounded-lg px-2 py-2 hover:bg-white/10"><Images size={16}/> Media</Link>
             <Link href="/admin/social" className="flex items-center gap-2 rounded-lg px-2 py-2 hover:bg-white/10"><Send size={16}/> Social</Link>
@@ -37,12 +37,12 @@ export default async function AdminLayout({ children }: { children: React.ReactN
             {access.user.roles.includes('media_admin') && <Link href="/admin/staff" className="flex items-center gap-2 rounded-lg px-2 py-2 hover:bg-white/10">Staff access</Link>}
             {access.user.roles.includes('media_admin') && <Link href="/admin/settings/ai" className="flex items-center gap-2 rounded-lg px-2 py-2 hover:bg-white/10"><KeyRound size={16}/> AI Keys</Link>}
           </nav>
-          <form action="/api/auth/entra/logout" method="post">
+          <form className="shrink-0" action="/api/auth/entra/logout" method="post">
             <button type="submit" className="flex items-center gap-2 text-xs text-slate-300 hover:text-white"><LogOut size={14}/> Sign out</button>
           </form>
         </div>
       </header>
-      <main className="mx-auto max-w-7xl px-4 py-6 md:px-6">{children}</main>
+      <main className="mx-auto w-full min-w-0 max-w-7xl px-4 py-6 md:px-6">{children}</main>
     </div>
   );
 }

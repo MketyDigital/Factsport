@@ -43,6 +43,7 @@ export default function AiProviderSettingsClient({ initial }: { initial: Credent
         const result = await saveAiProviderCredential({ provider, apiBaseUrl: baseUrl, modelAlias: model, projectId, apiKey });
         if (!result.success) { setMessageKind('error'); setMessage(result.error); return; }
         setApiKey('');
+        setBaseUrl(result.receipt.api_base_url);
         setStored(previous => [result.receipt, ...previous.filter(item => item.provider_id !== result.configuredProvider).map(item => ({...item,is_active:false}))]);
         setMessageKind('success');
         setMessage(`Saved and verified in the database: ${result.configuredProvider}. Key ••••${result.keyLast4}. Provider connectivity has not yet been tested.`);
@@ -65,27 +66,28 @@ export default function AiProviderSettingsClient({ initial }: { initial: Credent
   }
 
   const current = stored.find(item => item.provider_id === provider);
-  return <section className="mx-auto max-w-3xl space-y-6">
+  return <section className="mx-auto w-full min-w-0 max-w-3xl space-y-6">
     <header><p className="text-xs font-bold uppercase tracking-[.2em] text-blue-600">Factsport / Media system</p><h1 className="mt-2 text-3xl font-black tracking-tight">AI provider</h1><p className="mt-2 text-sm text-slate-600">Choose one provider for AI-assisted news, previews, match analysis and roundups. Provider keys are encrypted before database storage and are never returned to this page.</p></header>
 
     <div className="space-y-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
       <label className="block space-y-2 text-xs font-bold text-slate-600">Provider
-        <select value={provider} disabled={isPending} onChange={event => chooseProvider(event.target.value as Provider)} className="w-full rounded-lg border border-slate-300 p-3 text-sm text-slate-900">
+        <select value={provider} disabled={isPending} onChange={event => chooseProvider(event.target.value as Provider)} className="w-full min-w-0 max-w-full rounded-lg border border-slate-300 p-3 text-sm text-slate-900">
           <option value="mkety-enterprise">Mkety Enterprise AI API</option>
           <option value="mkety-assist">Mkety Assist workspace API · raw model mode</option>
         </select>
       </label>
       <label className="block space-y-2 text-xs font-bold text-slate-600">Provider HTTPS origin
-        <input type="url" required value={baseUrl} onChange={event => setBaseUrl(event.target.value)} maxLength={320} placeholder={provider === 'mkety-assist' ? 'https://your-workspace.assist.mkety.app' : 'https://your-enterprise-api.mkety.com'} className="w-full rounded-lg border border-slate-300 p-3 text-sm text-slate-900" />
+        <input type="url" required disabled={isPending} value={baseUrl} onChange={event => setBaseUrl(event.target.value)} maxLength={320} placeholder={provider === 'mkety-assist' ? 'https://your-workspace.assist.mkety.app' : 'https://your-enterprise-api.mkety.com'} className="w-full min-w-0 max-w-full rounded-lg border border-slate-300 p-3 text-sm text-slate-900" />
       </label>
+      {provider === 'mkety-assist' && <p className="text-xs text-slate-600">Paste the workspace HTTPS origin or its exact /v1/chat/completions URL. Factsport stores the origin and adds the endpoint automatically.</p>}
       <label className="block space-y-2 text-xs font-bold text-slate-600">Model alias
-        <input required value={model} onChange={event => setModel(event.target.value)} maxLength={120} placeholder="Enter the model alias enabled for this API key" className="w-full rounded-lg border border-slate-300 p-3 text-sm text-slate-900" />
+        <input required value={model} onChange={event => setModel(event.target.value)} maxLength={120} placeholder="Enter the model alias enabled for this API key" className="w-full min-w-0 max-w-full rounded-lg border border-slate-300 p-3 text-sm text-slate-900" />
       </label>
       {provider === 'mkety-enterprise' && <label className="block space-y-2 text-xs font-bold text-slate-600">Enterprise project ID <span className="font-normal">(optional)</span>
-        <input value={projectId} onChange={event => setProjectId(event.target.value)} maxLength={120} className="w-full rounded-lg border border-slate-300 p-3 text-sm text-slate-900" />
+        <input value={projectId} onChange={event => setProjectId(event.target.value)} maxLength={120} className="w-full min-w-0 max-w-full rounded-lg border border-slate-300 p-3 text-sm text-slate-900" />
       </label>}
       <label className="block space-y-2 text-xs font-bold text-slate-600">API key
-        <input type="password" value={apiKey} onChange={event => setApiKey(event.target.value)} autoComplete="new-password" spellCheck={false} maxLength={4096} placeholder={current ? 'Leave blank to keep the saved key; enter a value to rotate it' : 'Paste the provider API key'} className="w-full rounded-lg border border-slate-300 p-3 font-mono text-sm text-slate-900" />
+        <input type="password" value={apiKey} onChange={event => setApiKey(event.target.value)} autoComplete="new-password" spellCheck={false} maxLength={4096} placeholder={current ? 'Leave blank to keep the saved key; enter a value to rotate it' : 'Paste the provider API key'} className="w-full min-w-0 max-w-full rounded-lg border border-slate-300 p-3 font-mono text-sm text-slate-900" />
       </label>
 
       {current && <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-950">

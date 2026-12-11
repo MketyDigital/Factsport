@@ -52,3 +52,11 @@ test('AI Newsroom output remains a review-only manual suggestion', () => {
   assert.match(client,/Provider connectivity has not yet been tested/);
   assert.doesNotMatch(client,/window\.location\.reload/);
  });
+
+test('Media admin navigation wraps on narrow screens and AI settings show normalized origin',()=>{
+  const layout=read('app/admin/layout.tsx');
+  const client=read('app/admin/settings/ai/AiProviderSettingsClient.tsx');
+  assert.match(layout,/aria-label="Media administration" className="[^"]*min-w-0[^"]*flex-wrap/);
+  assert.match(layout,/w-full min-w-0 max-w-7xl flex-wrap/);
+  assert.match(client,/setBaseUrl\(result\.receipt\.api_base_url\)/);
+});

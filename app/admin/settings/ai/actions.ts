@@ -23,7 +23,7 @@ export async function saveAiProviderCredential(input: {
   const projectId = typeof input.projectId === 'string' ? input.projectId.trim() : '';
   const apiKey = typeof input.apiKey === 'string' ? input.apiKey.trim() : '';
   if (!provider) return { success: false, error: 'Choose a supported AI provider.' };
-  if (!apiBaseUrl) return { success: false, error: 'Use an approved Mkety Enterprise, Assist workspace, or Factsport Assist custom-domain HTTPS origin.' };
+  if (!apiBaseUrl) return { success: false, error: 'Use an approved HTTPS provider origin. For Mkety Assist, the exact /v1/chat/completions endpoint is also accepted. No other paths, query strings or credentials in the URL.' };
   if (!/^[A-Za-z0-9._:/-]{1,120}$/.test(modelAlias)) return { success: false, error: 'Enter a valid model alias.' };
   if (projectId.length > 120 || /[\r\n\0]/.test(projectId)) return { success: false, error: 'Project ID is invalid.' };
   if (apiKey && (apiKey.length < 16 || apiKey.length > 4096 || /[\r\n\0]/.test(apiKey))) {

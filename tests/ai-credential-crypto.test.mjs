@@ -51,3 +51,9 @@ test('AI provider origins are HTTPS and restricted to the supported Mkety/Factsp
   assert.equal(trustedAiProviderOrigin('https://assist.mkety.app/path', 'mkety-assist'), null);
   assert.equal(trustedAiProviderOrigin('http://api.mkety.com', 'mkety-enterprise'), null);
 });
+
+test('Assist complete chat endpoint normalizes to origin without weakening host or path checks', () => {
+  assert.equal(trustedAiProviderOrigin('https://mkay.assist.mkety.app/v1/chat/completions','mkety-assist'),'https://mkay.assist.mkety.app');
+  for(const url of ['https://evil.example/v1/chat/completions','https://mkay.assist.mkety.app/v1/chat/completions?redirect=https://evil.example','https://mkay.assist.mkety.app/v1/chat/completions#x','https://user:pass@mkay.assist.mkety.app/v1/chat/completions','https://mkay.assist.mkety.app:8443/v1/chat/completions','https://mkay.assist.mkety.app/v1/models']) assert.equal(trustedAiProviderOrigin(url,'mkety-assist'),null,url);
+  assert.equal(trustedAiProviderOrigin('https://api.mkety.com/v1/chat/completions','mkety-enterprise'),null);
+});
