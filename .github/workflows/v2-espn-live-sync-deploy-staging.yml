@@ -7,6 +7,9 @@ on:
     paths:
       - '.github/workflows/v2-espn-live-sync-deploy-staging.yml'
       - 'workers/factsport-espn-live-sync.mjs'
+      - 'tests/factsport-espn-live-sync.test.mjs'
+      - 'tests/factsport-fd-results.test.mjs'
+      - 'tests/factsport-fd-results-worker.test.cjs'
       - 'lib/ingestion/factsport-fd-results.mjs'
       - 'lib/ingestion/factsport-espn-live-sync.mjs'
       - 'lib/ingestion/factsport-espn-reconciliation.mjs'
