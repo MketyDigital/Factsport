@@ -59,3 +59,7 @@ The read-only staging preflight reports 354 matches, six populated competitions,
 The checked-in staging workflow definition remains serial, has HTTP retries disabled, uses secure action inputs/outputs, and includes spacing between provider calls. It covers only the Free-tier competition allowlist and is designed for no more than eight requests per rolling minute. Verify that the active Azure definition matches this template and confirm receipts before relying on the ceiling or poll success.
 
 This staging run validates the protected web app and browser routes; it does not exercise a live ESPN room because there were no current live rows. Azure live-primary/fallback recovery, fresh linked fixtures and final-result transitions, public media source playback and rights, social delivery, AI draft validation, crawler/AdSense/legal acceptance, admin RBAC, database restore and rollback rehearsal remain open.
+
+## M181 continuation — source and staging writer gates passed
+
+See [M181 recovery handoff](M181-MEDIA-SCHEDULER-RESULT-RECOVERY.md) for the exact provider diagnostic, coordinated credentials and passing result preview. Resume only the existing staging scheduler after verifying its installed protected definition. Full application staging is requested with Azure live primary off; fresh action receipts and ingestion coverage remain release blockers.
