@@ -333,10 +333,11 @@ export async function approveEditorialRevision(articleId: string, revisionId: st
   }
 }
 
-export async function rejectEditorialRevision(articleId: string, comment: string): Promise<ActionResult> {
+export async function rejectEditorialRevision(articleId: string, comment: string, expectedRevisionId: string): Promise<ActionResult> {
   const authorization = await authorizeMediaEditorialAction('review');
   if (!authorization.ok) return { success: false, error: authorization.error };
   if (!/^[0-9a-f-]{36}$/i.test(articleId)) return { success: false, error: 'Invalid article identifier.' };
+  if (!/^[0-9a-f-]{36}$/i.test(expectedRevisionId)) return {success:false,error:'Select the exact saved revision.'};
   const reviewComment = typeof comment === 'string' ? comment.trim().slice(0, 2000) : '';
   if (reviewComment.length < 5) return { success: false, error: 'Add a review note explaining the requested changes (at least 5 characters).' };
   try {
@@ -346,11 +347,11 @@ export async function rejectEditorialRevision(articleId: string, comment: string
       if (!articles.length || articles[0].status === 'archived') throw new Error('Article is unavailable.');
       const revisions = await tx`
         SELECT id, changed_by, submitted_by FROM public.editorial_article_revisions
-        WHERE article_id=${articleId}::uuid AND workflow_status='in_review'
+        WHERE article_id=${articleId}::uuid AND workflow_status IN ('draft','in_review')
         ORDER BY revision_number DESC LIMIT 1 FOR UPDATE
       `;
       const revision = revisions[0];
-      if (!revision) throw new Error('No editorial revision is awaiting review.');
+      if (!revision || String(revision.id)!==expectedRevisionId) throw new Error('The saved revision changed. Reopen it before requesting changes.');
       await tx`
         UPDATE public.editorial_article_revisions SET
           workflow_status='rejected', reviewed_by=${actorId}::uuid,

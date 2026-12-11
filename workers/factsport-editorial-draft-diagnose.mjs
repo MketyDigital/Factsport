@@ -72,7 +72,7 @@ export default {
        if(!canPublishEditorialRevision(origin,approved.workflow_status,Boolean(approved.reviewed_by)))throw Error('approval_missing');
        stage='publish_in_rollback';
        await tx`UPDATE public.editorial_articles SET status='published',review_status='approved',reviewed_by=${actor.user_id}::uuid,reviewed_at=now(),published_at=now(),updated_by=${actor.user_id}::uuid WHERE id=${article.id}::uuid`;
-       await tx`UPDATE public.editorial_article_revisions SET workflow_status='published',published_at=now(),public_media_policy_confirmed_by=${actor.user_id}::uuid,public_media_policy_confirmed_at=now(),public_media_policy_version='public-media-v1' WHERE id=${next.id}::uuid`;
+       await tx`UPDATE public.editorial_article_revisions SET workflow_status='published',published_at=now(),public_media_policy_confirmed_by=${actor.user_id}::uuid,public_media_policy_confirmed_at=now(),public_media_policy_version='2026-11-07.1' WHERE id=${next.id}::uuid`;
        await tx`INSERT INTO public.media_editorial_audit_events(actor_user_id,action,article_id,revision_id,details) VALUES(${actor.user_id}::uuid,'published',${article.id}::uuid,${next.id}::uuid,jsonb_build_object('publicContentConfirmed',true))`;
        const [published]=await tx`SELECT a.status,r.workflow_status,r.reviewed_by=r.submitted_by AS same_human,r.public_media_policy_confirmed_by=r.reviewed_by AS policy_by_reviewer FROM public.editorial_articles a JOIN public.editorial_article_revisions r ON r.article_id=a.id WHERE a.id=${article.id}::uuid AND r.id=${next.id}::uuid`;
        if(published.status!=='published'||published.workflow_status!=='published'||!published.same_human||!published.policy_by_reviewer)throw Error('release_receipt_mismatch');

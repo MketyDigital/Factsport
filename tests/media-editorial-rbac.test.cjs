@@ -37,7 +37,7 @@ test('CMS approval and publication require explicit human review, not different 
   assert.match(actions, /canPublishEditorialRevision/);
   assert.match(actions, /humanReviewConfirmed/);
   assert.match(actions, /expectedRevisionId/);
-  assert.match(actions, /revision\.changed_by === actorId/);
+  assert.doesNotMatch(actions, /revision\.changed_by === actorId/);
   assert.match(actions, /'review_approved'/);
   assert.match(actions, /'published'/);
   assert.match(actions, /rejectEditorialRevision/);
