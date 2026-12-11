@@ -31,7 +31,7 @@ export async function grantStaffAccess(code: string, role: string) {
     await withFactsportEditorialPostgres(sql => sql`
       SELECT public.media_staff_grant(
         ${access.user.domainUserId}::uuid,${identity.issuer},${identity.subject},
-        ${identity.email},${identity.emailVerified},${role}
+        ${identity.email},${identity.emailVerified},${role},${identity.issuedAt}::bigint
       )
     `);
     revalidatePath('/admin/staff');

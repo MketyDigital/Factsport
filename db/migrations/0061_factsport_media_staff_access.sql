@@ -16,7 +16,7 @@ REVOKE ALL ON public.media_staff_access_profiles FROM PUBLIC, factsport_v2_reade
 -- to app_users, external_identities or memberships are granted to the runtime.
 CREATE FUNCTION public.media_staff_grant(
   p_actor uuid, p_issuer text, p_subject text, p_email text,
-  p_email_verified boolean, p_role text
+  p_email_verified boolean, p_role text, p_issued_at bigint
 ) RETURNS uuid
 LANGUAGE plpgsql SECURITY DEFINER
 SET search_path = pg_catalog, public, pg_temp
@@ -31,7 +31,9 @@ BEGIN
   IF p_issuer IS NULL OR p_issuer NOT LIKE 'https://%' OR char_length(p_issuer)>1000
     OR p_subject IS NULL OR char_length(p_subject) NOT BETWEEN 1 AND 512
     OR p_role IS NULL OR p_role NOT IN ('writer','editor','publisher','social_manager','media_admin')
-    OR char_length(coalesce(p_email,''))>320 THEN
+    OR char_length(coalesce(p_email,''))>320
+    OR p_issued_at IS NULL OR p_issued_at < extract(epoch FROM now()) - 1805
+    OR p_issued_at > extract(epoch FROM now()) + 5 THEN
     RAISE EXCEPTION 'invalid_media_access_request' USING ERRCODE='22023';
   END IF;
   SELECT user_id INTO target FROM public.external_identities WHERE issuer=p_issuer AND subject=p_subject;
@@ -40,6 +42,10 @@ BEGIN
     INSERT INTO public.external_identities (issuer,subject,user_id) VALUES (p_issuer,p_subject,target);
   END IF;
   IF target=p_actor THEN RAISE EXCEPTION 'self_grant_not_allowed' USING ERRCODE='42501'; END IF;
+  IF EXISTS (SELECT 1 FROM public.media_editorial_memberships
+    WHERE user_id=target AND role_key=p_role AND revoked_at >= to_timestamp(p_issued_at)) THEN
+    RAISE EXCEPTION 'fresh_enrollment_required_after_revocation' USING ERRCODE='42501';
+  END IF;
   IF EXISTS (SELECT 1 FROM public.media_editorial_memberships
     WHERE user_id=target AND role_key=p_role AND revoked_at IS NULL) THEN RETURN target; END IF;
   INSERT INTO public.media_editorial_memberships (user_id,role_key,granted_by,grant_reason)
@@ -97,9 +103,9 @@ BEGIN
 END
 $function$;
 
-REVOKE ALL ON FUNCTION public.media_staff_grant(uuid,text,text,text,boolean,text),
+REVOKE ALL ON FUNCTION public.media_staff_grant(uuid,text,text,text,boolean,text,bigint),
   public.media_staff_roster(uuid),public.media_staff_revoke(uuid,uuid,text,text) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION public.media_staff_grant(uuid,text,text,text,boolean,text),
+GRANT EXECUTE ON FUNCTION public.media_staff_grant(uuid,text,text,text,boolean,text,bigint),
   public.media_staff_roster(uuid),public.media_staff_revoke(uuid,uuid,text,text) TO factsport_v2_editorial_writer;
 
 COMMIT;

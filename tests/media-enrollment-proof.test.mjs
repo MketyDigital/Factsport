@@ -10,7 +10,9 @@ const issuer='https://example.invalid/tenant/v2.0';
 const identity={issuer,subject:'verified-opaque-subject',email:'staff@example.invalid',emailVerified:false};
 test('verified enrollment proof binds exact issuer and subject without using email as authorization', async()=>{
   const code=await createMediaEnrollmentProof(identity,secret,issuer);
-  assert.deepEqual(await readMediaEnrollmentProof(code,secret,issuer),identity);
+  const {issuedAt,...verified}=await readMediaEnrollmentProof(code,secret,issuer);
+  assert.deepEqual(verified,identity);
+  assert.ok(Number.isInteger(issuedAt));
   assert.ok(!code.includes(identity.email));
   await assert.rejects(readMediaEnrollmentProof(code,secret,'https://other.invalid'));
   await assert.rejects(readMediaEnrollmentProof(code,randomBytes(32).toString('base64url'),issuer));
