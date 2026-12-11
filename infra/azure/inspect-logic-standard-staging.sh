@@ -2,6 +2,7 @@
 # Read-only: never deploy, stop, enable, rotate or print a secret.
 set -euo pipefail
 umask 077
+trap 'echo "Inspection stopped at line $LINENO (exit $?). No resources changed." >&2' ERR
 HERE="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 M="$HERE/logic-standard-staging-manifest.json"
 for cmd in az jq; do command -v "$cmd" >/dev/null || { echo "Missing $cmd"; exit 1; }; done
@@ -22,11 +23,11 @@ for spec in "$PLAN Microsoft.Web/serverfarms" "$APP Microsoft.Web/sites" "$(jq -
 done
 jq '{name,location,sku:{name:.sku.name,tier:.sku.tier,capacity:.sku.capacity},kind,provisioningState:.properties.provisioningState}' "$TMP/$PLAN.json"
 jq '{name,location,kind,state:.properties.state,httpsOnly:.properties.httpsOnly,planMatches:(.properties.serverFarmId|ascii_downcase|endswith("/serverfarms/asp-factsport-logic-standard-staging")),identityType:(.identity.type // "None")}' "$TMP/$APP.json"
-jq -e '.location=="westus" and .sku.name=="WS1" and .sku.capacity==1 and (.properties.reserved != true) and .properties.provisioningState=="Succeeded"' "$TMP/$PLAN.json" >/dev/null
+jq -e '(.location|ascii_downcase|gsub(" ";""))=="westus" and .sku.name=="WS1" and .sku.capacity==1 and (.properties.reserved != true) and .properties.provisioningState=="Succeeded"' "$TMP/$PLAN.json" >/dev/null
 STORAGE="$(jq -r .storage "$M")"
 jq '{name,location,kind,provisioningState:.properties.provisioningState}' "$TMP/$STORAGE.json"
-jq -e '.location=="westus" and .properties.provisioningState=="Succeeded"' "$TMP/$STORAGE.json" >/dev/null
-jq -e '.location=="westus" and (.kind|contains("workflowapp")) and (.properties.serverFarmId|ascii_downcase|endswith("/resourcegroups/rg-factsport-v2-staging/providers/microsoft.web/serverfarms/asp-factsport-logic-standard-staging")) and .properties.httpsOnly==true' "$TMP/$APP.json" >/dev/null
+jq -e '(.location|ascii_downcase|gsub(" ";""))=="westus" and .properties.provisioningState=="Succeeded"' "$TMP/$STORAGE.json" >/dev/null
+jq -e '(.location|ascii_downcase|gsub(" ";""))=="westus" and (.kind|contains("workflowapp")) and (.properties.serverFarmId|ascii_downcase|endswith("/resourcegroups/rg-factsport-v2-staging/providers/microsoft.web/serverfarms/asp-factsport-logic-standard-staging")) and .properties.httpsOnly==true' "$TMP/$APP.json" >/dev/null
 jq -e '.properties.defaultHostName=="la-factsport-standard-staging.azurewebsites.net" and .properties.state=="Running" and (.properties.reserved != true)' "$TMP/$APP.json" >/dev/null
 echo 'Target app setting presence only (no values):'
 az webapp config appsettings list -g "$RG" -n "$APP" -o json > "$TMP/settings.json"
@@ -66,7 +67,7 @@ while IFS=$'\t' read -r name source template expected_state; do
     echo 'Definition drift paths only (no literal values):'
     jq -n --slurpfile actual "$TMP/$name.actual" --slurpfile expected "$TMP/$name.expected" '
       $actual[0] as $a | $expected[0] as $e |
-      ([($a|paths),($e|paths)]|unique) |
+      ([($a|paths(scalars)),($e|paths(scalars))]|unique) |
       map(select(. as $p | (try ($a|getpath($p)) catch null) != (try ($e|getpath($p)) catch null))) |
       map(select(length>0)) | .[:80]'
   fi

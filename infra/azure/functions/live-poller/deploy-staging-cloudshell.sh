@@ -92,9 +92,9 @@ if az functionapp show --name "$FUNCTION_APP" --resource-group "$RESOURCE_GROUP"
   jq -e '
     (.runtime.name == "node") and
     (.runtime.version == "24") and
-    (((.scaleAndConcurrency.alwaysReady // []) | length) == 0)
+    all((.scaleAndConcurrency.alwaysReady // [])[]; .name=="http" or .name=="function:pollActiveLiveRoom")
   ' <<<"$APP_CONFIG" >/dev/null ||
-    fail "Existing Function App is not the expected Node 24 Flex app with zero Always Ready instances."
+    fail "Existing Function App is not the expected Node 24 Flex app with reviewed warm groups."
 else
   az functionapp create \
     --resource-group "$RESOURCE_GROUP" \

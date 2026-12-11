@@ -17,7 +17,7 @@ export default {
           FROM pg_catalog.pg_constraint
           WHERE conrelid='public.media_editorial_audit_events'::regclass AND contype='c'
           ORDER BY conname`;
-        return {providers:rows,audit,checks};
+        return {providers:rows,audit,checks,observed_at:new Date().toISOString()};
       });
       return Response.json({ok:true,readOnly:true,writesPerformed:0,...result},{headers:{'Cache-Control':'no-store'}});
     }catch(e){return Response.json({ok:false,error:'receipt_failed',sqlState:/^[0-9A-Z]{5}$/.test(e?.code||'')?e.code:null},{status:503});}

@@ -224,7 +224,7 @@ export async function POST(request: Request) {
           (run_key, task, subject_key, source_fingerprint, status, source_snapshot, provider_id)
         VALUES (
           ${runKey}, ${task}, ${candidate.subjectKey}, ${sourceFingerprint}, 'generating',
-          ${JSON.stringify({ sourceIds, facts: candidate.facts })}::jsonb, ${selected.id}
+          ${JSON.stringify({ sourceIds, facts: candidate.facts })}::text::jsonb, ${selected.id}
         )
       `;
       return { claimed: true, status: 'generating' };
@@ -274,7 +274,7 @@ export async function POST(request: Request) {
               seo_title: metadata.title, seo_description: metadata.excerpt,
               canonical_url: null, author_display_name: 'FactSport Desk',
               is_headline: false, is_breaking: false,
-            })}::jsonb, 'Automated source-referenced draft; editorial review required.', 'draft'
+            })}::text::jsonb, 'Automated source-referenced draft; editorial review required.', 'draft'
           ) RETURNING id::text AS id
         `;
         const revisionId = String(revisions[0].id);
@@ -300,13 +300,13 @@ export async function POST(request: Request) {
               task, runKey, sourceFingerprint, sourceIds, providerId: selected.id,
               modelRef: generated.modelRef, claimReferencesCovered: true, claimSourceFieldsValidated: true,
               publicationState: 'unpublished-review-required',
-            })}::jsonb
+            })}::text::jsonb
           )
         `;
         await tx`
           UPDATE public.media_ai_generation_runs SET
             status='draft_created', model_ref=${generated.modelRef}, article_id=${articleId}::uuid,
-            revision_id=${revisionId}::uuid, claim_source_refs=${JSON.stringify(validated.claimSourceRefs)}::jsonb,
+            revision_id=${revisionId}::uuid, claim_source_refs=${JSON.stringify(validated.claimSourceRefs)}::text::jsonb,
             content_sha256=${contentHash}, error_code=NULL, completed_at=now(), updated_at=now()
           WHERE run_key=${runKey} AND status='generating'
         `;
