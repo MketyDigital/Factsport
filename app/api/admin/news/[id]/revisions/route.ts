@@ -65,7 +65,7 @@ export async function GET(_request: Request, context: { params: { id: string } }
           ) ORDER BY rv.position) AS items
         FROM public.editorial_article_revision_videos rv
         LEFT JOIN public.media_video_assets v ON v.id=rv.video_id
-        WHERE rv.revision_id = ANY(${revisionIds}::uuid[])
+        WHERE rv.revision_id = ANY(ARRAY(SELECT value::uuid FROM jsonb_array_elements_text(${JSON.stringify(revisionIds)}::text::jsonb) AS entries(value)))
         GROUP BY rv.revision_id
       `;
       const videosByRevision = new Map(videoRows.map(row => [String(row.revision_id), row.items || []]));

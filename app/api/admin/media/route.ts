@@ -141,7 +141,7 @@ export async function POST(request: Request) {
         INSERT INTO public.media_editorial_audit_events (actor_user_id, action, details)
         VALUES (
           ${actorId}::uuid, 'media_uploaded',
-          ${JSON.stringify({ assetId: rows[0].id, objectKey, contentType: file.type, byteSize: file.size, sha256 })}::jsonb
+          ${JSON.stringify({ assetId: rows[0].id, objectKey, contentType: file.type, byteSize: file.size, sha256 })}::text::jsonb
         )
       `;
       return rows[0];

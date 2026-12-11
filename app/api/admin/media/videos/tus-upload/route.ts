@@ -134,7 +134,7 @@ export async function POST(request: Request) {
           ${JSON.stringify({
             assetId, provider: 'cloudflare_stream', uploadProtocol: 'tus',
             fileSizeBytes, maxDurationSeconds,
-          })}::jsonb
+          })}::text::jsonb
         )
       `;
     }));

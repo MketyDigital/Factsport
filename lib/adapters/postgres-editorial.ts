@@ -44,7 +44,7 @@ export async function listPublicEditorialArticles(input: {
   return withFactsportPostgres(async sql => {
     if (category && category !== 'All') {
       return sql`
-        SELECT id, slug, title, excerpt, body_markdown, category, tags,
+        SELECT id, slug, title, excerpt, body_markdown, category, to_jsonb(tags) AS tags,
                is_headline, is_breaking, author_display_name, published_at,
                created_at, updated_at, canonical_url, hero_media_key,
                hero_media_content_type, hero_media_alt_text, hero_media_attribution,
@@ -58,7 +58,7 @@ export async function listPublicEditorialArticles(input: {
       `;
     }
     return sql`
-      SELECT id, slug, title, excerpt, body_markdown, category, tags,
+      SELECT id, slug, title, excerpt, body_markdown, category, to_jsonb(tags) AS tags,
              is_headline, is_breaking, author_display_name, published_at,
              created_at, updated_at, canonical_url, hero_media_key,
              hero_media_content_type, hero_media_alt_text, hero_media_attribution,
@@ -84,7 +84,7 @@ export async function searchPublicEditorialArticles(input: {
   if (!Number.isInteger(offset) || offset < 0 || offset > 5000) throw new Error('Invalid editorial search offset');
   const pattern = `%${query}%`;
   return withFactsportPostgres(async sql => sql`
-    SELECT id, slug, title, excerpt, category, tags, published_at,
+    SELECT id, slug, title, excerpt, category, to_jsonb(tags) AS tags, published_at,
            hero_media_key, hero_media_content_type, hero_media_alt_text,
            count(*) OVER()::integer AS total_count
     FROM public.public_editorial_articles
@@ -102,7 +102,7 @@ export async function getPublicEditorialArticle(slug: string): Promise<PublicEdi
   if (!slug || slug.length > 240 || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) return null;
   return withFactsportPostgres(async sql => {
     const rows = await sql`
-      SELECT id, slug, title, excerpt, body_markdown, category, tags,
+      SELECT id, slug, title, excerpt, body_markdown, category, to_jsonb(tags) AS tags,
              is_headline, is_breaking, author_display_name, published_at,
              created_at, updated_at, canonical_url, hero_media_key,
              hero_media_content_type, hero_media_alt_text, hero_media_attribution,

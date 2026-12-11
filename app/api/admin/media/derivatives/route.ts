@@ -267,7 +267,7 @@ export async function POST(request: Request) {
           (source_asset_id, derivative_asset_id, variant_key, transform_spec, created_by)
         VALUES (
           ${sourceAssetId}::uuid, ${inserted[0].id}::uuid, ${variantKey},
-          ${JSON.stringify(transformSpec)}::jsonb, ${actorId}::uuid
+          ${JSON.stringify(transformSpec)}::text::jsonb, ${actorId}::uuid
         )
       `;
       await tx`
@@ -284,7 +284,7 @@ export async function POST(request: Request) {
             sourceSha256: sourceHash,
             sha256,
             processor: '@cf-wasm/photon@0.4.0',
-          })}::jsonb
+          })}::text::jsonb
         )
       `;
       return inserted[0];

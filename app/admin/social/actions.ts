@@ -56,7 +56,7 @@ export async function scheduleSocialPublication(input: {
         const eligibleAssets = await tx`
           SELECT m.id, m.byte_size
           FROM public.media_assets m
-          WHERE m.id = ANY(${mediaAssetIds}::uuid[])
+          WHERE m.id = ANY(ARRAY(SELECT value::uuid FROM jsonb_array_elements_text(${JSON.stringify(mediaAssetIds)}::text::jsonb) AS entries(value)))
             AND m.media_kind='image'
             AND m.is_public=true
             AND m.rights_status IN ('owned','licensed','editorial_exception')
@@ -91,7 +91,7 @@ export async function scheduleSocialPublication(input: {
         (row.link_url || null) === linkUrl &&
         new Date(row.scheduled_at).valueOf() === scheduledAt.valueOf();
       const existing = await tx`
-        SELECT id, article_id, channel_id, media_asset_ids, content_text, link_url, scheduled_at, created_by
+        SELECT id, article_id, channel_id, to_jsonb(media_asset_ids) AS media_asset_ids, content_text, link_url, scheduled_at, created_by
         FROM public.media_social_publications
         WHERE idempotency_key=${input.idempotencyKey} FOR UPDATE
       `;
@@ -105,14 +105,14 @@ export async function scheduleSocialPublication(input: {
           idempotency_key, created_by, updated_by, distribution_scope,
           public_content_confirmed_by, public_content_confirmed_at
         ) VALUES (
-          ${input.articleId || null}::uuid, ${input.channelId}::uuid, ${content}, ${mediaAssetIds}::uuid[], ${linkUrl},
+          ${input.articleId || null}::uuid, ${input.channelId}::uuid, ${content}, ARRAY(SELECT value::uuid FROM jsonb_array_elements_text(${JSON.stringify(mediaAssetIds)}::text::jsonb) AS entries(value)), ${linkUrl},
           'scheduled', ${scheduledAt.toISOString()}::timestamptz, ${input.idempotencyKey},
           ${actorId}::uuid, ${actorId}::uuid, 'public_media', ${actorId}::uuid, now()
         ) ON CONFLICT (idempotency_key) DO NOTHING RETURNING id
       `;
       if (!publication.length) {
         const raced = await tx`
-          SELECT id, article_id, channel_id, media_asset_ids, content_text, link_url, scheduled_at, created_by
+          SELECT id, article_id, channel_id, to_jsonb(media_asset_ids) AS media_asset_ids, content_text, link_url, scheduled_at, created_by
           FROM public.media_social_publications
           WHERE idempotency_key=${input.idempotencyKey} FOR UPDATE
         `;
@@ -127,7 +127,7 @@ export async function scheduleSocialPublication(input: {
         INSERT INTO public.media_editorial_audit_events (actor_user_id, action, article_id, details)
         VALUES (
           ${actorId}::uuid, 'social_scheduled', ${input.articleId || null}::uuid,
-          ${JSON.stringify({ publicationId: publication[0].id, channelId: input.channelId, scheduledAt: scheduledAt.toISOString(), distributionScope: 'public_media', publicContentConfirmed: true })}::jsonb
+          ${JSON.stringify({ publicationId: publication[0].id, channelId: input.channelId, scheduledAt: scheduledAt.toISOString(), distributionScope: 'public_media', publicContentConfirmed: true })}::text::jsonb
         )
       `;
       return publication[0].id as string;
@@ -167,7 +167,7 @@ export async function cancelSocialPublication(publicationId: string): Promise<Re
       `;
       await tx`
         INSERT INTO public.media_editorial_audit_events (actor_user_id, action, details)
-        VALUES (${actorId}::uuid, 'social_cancelled', ${JSON.stringify({ publicationId })}::jsonb)
+        VALUES (${actorId}::uuid, 'social_cancelled', ${JSON.stringify({ publicationId })}::text::jsonb)
       `;
     }));
     revalidatePath('/admin/social');
@@ -233,7 +233,7 @@ export async function updateSocialChannel(input: {
         UPDATE public.media_social_channels
         SET is_enabled=${input.isEnabled},
             supports_media=${input.supportsMedia},
-            settings=${JSON.stringify(settings)}::jsonb,
+            settings=${JSON.stringify(settings)}::text::jsonb,
             updated_at=now()
         WHERE id=${input.channelId}::uuid
       `;
@@ -241,7 +241,7 @@ export async function updateSocialChannel(input: {
         INSERT INTO public.media_editorial_audit_events (actor_user_id, action, details)
         VALUES (
           ${authorization.user.domainUserId}::uuid, 'social_channel_configured',
-          ${JSON.stringify({ channelId: input.channelId, provider, enabled: input.isEnabled, supportsMedia: input.supportsMedia })}::jsonb
+          ${JSON.stringify({ channelId: input.channelId, provider, enabled: input.isEnabled, supportsMedia: input.supportsMedia })}::text::jsonb
         )
       `;
       return true;
@@ -375,7 +375,7 @@ export async function reconcileSocialDelivery(input: {
               providerPostId,
               providerPostUrl,
               evidence,
-            })}::jsonb
+            })}::text::jsonb
           )
         `;
       } else {
@@ -416,7 +416,7 @@ export async function reconcileSocialDelivery(input: {
               provider: current.provider,
               evidence,
               confirmedNoProviderPost: true,
-            })}::jsonb
+            })}::text::jsonb
           )
         `;
       }

@@ -68,7 +68,7 @@ export async function POST(request: Request) {
         INSERT INTO public.media_editorial_audit_events (actor_user_id, action, details)
         VALUES (
           ${authorization.user.domainUserId}::uuid, 'media_video_upload_started',
-          ${JSON.stringify({ assetId, provider: 'cloudflare_stream', uploadProtocol: 'basic', fileSizeBytes, maxDurationSeconds })}::jsonb
+          ${JSON.stringify({ assetId, provider: 'cloudflare_stream', uploadProtocol: 'basic', fileSizeBytes, maxDurationSeconds })}::text::jsonb
         )
       `;
       return rows[0];

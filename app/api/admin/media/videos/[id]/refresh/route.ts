@@ -81,7 +81,7 @@ export async function POST(request: Request, context: { params: { id: string } }
               expectedSizeBytes: Number.isSafeInteger(expectedSize) ? expectedSize : null,
               actualSizeBytes: Number.isSafeInteger(actualSize) ? actualSize : null,
               failureReason: sizeMismatch ? 'uploaded_size_mismatch' : expiredUnuploaded ? 'upload_expired' : null,
-            })}::jsonb
+            })}::text::jsonb
           )
         `;
       }
