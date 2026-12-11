@@ -8,6 +8,7 @@ import {
 import { removeRevisionMedia, reviewRightsAndAttachMedia } from './media-actions';
 import MarkdownRenderer from '@/app/components/MarkdownRenderer';
 import NewsArtwork from '@/app/components/NewsArtwork';
+import { isHumanManagedEditorial } from '@/lib/media/editorial-release-policy.mjs';
 
 type ReusableMediaAsset = {
   id: string; object_key: string; rights_status: string; rights_reference: string | null;
@@ -33,6 +34,7 @@ type Article = {
   team_2_name: string | null;
   tags: string[];
   status: string;
+  origin: string;
   review_status: string;
   revision_status: string | null;
   current_revision_id: string | null;
@@ -87,7 +89,7 @@ function approvedExternalVideo(value: string): { embedUrl: string; sourceUrl: st
   } catch { return null; }
 }
 
-export default function NewsroomClient({ initialArticles }: { initialArticles: Article[] }) {
+export default function NewsroomClient({ initialArticles, canRelease }: { initialArticles: Article[]; canRelease: boolean }) {
   const [articles, setArticles] = useState(initialArticles);
   const [form, setForm] = useState(blank);
   const [search, setSearch] = useState('');
@@ -268,7 +270,7 @@ export default function NewsroomClient({ initialArticles }: { initialArticles: A
       const result = await generateEditorialAiSuggestion(form.id!);
       if (!result.success || !result.data) { setMessage(result.success ? 'AI returned no draft text.' : result.error); return; }
       setForm(current => ({ ...current, bodyMarkdown: result.data!.content }));
-      setMessage(`AI suggestion added to the editor from ${result.data.providerId} (${result.data.modelRef}). Review all facts, save as a draft, and submit through the normal editorial review. Nothing was published.`);
+      setMessage(`AI suggestion added to the editor from ${result.data.providerId} (${result.data.modelRef}). Check the facts and source rights, then save as a draft. Human editors can publish their reviewed article. Nothing was published.`);
     });
   }
 
@@ -653,7 +655,7 @@ export default function NewsroomClient({ initialArticles }: { initialArticles: A
           <div className="flex flex-wrap gap-2">
             <button disabled={isPending} onClick={save} className="rounded-xl bg-slate-950 px-5 py-3 text-sm font-bold text-white disabled:opacity-50">{isPending ? 'Saving…' : 'Save draft'}</button>
             <button type="button" disabled={isPending || !form.id} onClick={generateAiSuggestion} className="rounded-xl border border-violet-200 bg-violet-50 px-5 py-3 text-sm font-bold text-violet-900 disabled:opacity-50">{isPending ? 'Working…' : 'Suggest with AI'}</button>
-            {form.id && <button disabled={isPending} onClick={() => runAction(submitEditorialForReview, form.id!, 'Submitted for review.')} className="rounded-xl border border-blue-200 bg-blue-50 px-5 py-3 text-sm font-bold text-blue-800">Submit for review</button>}
+            {form.id && !canRelease && <button disabled={isPending} onClick={() => runAction(submitEditorialForReview, form.id!, 'Submitted for review.')} className="rounded-xl border border-blue-200 bg-blue-50 px-5 py-3 text-sm font-bold text-blue-800">Submit for review</button>}
             <button onClick={reset} className="rounded-xl border border-slate-200 px-5 py-3 text-sm font-bold">Clear</button>
           </div>
           {message && <p role={saveFailed?'alert':'status'} className={`mt-3 rounded-xl p-3 text-sm ${saveFailed?'bg-red-50 text-red-900':saveReceipt?'bg-emerald-50 text-emerald-900':'bg-slate-50 text-slate-700'}`}>{message}</p>}
@@ -667,8 +669,8 @@ export default function NewsroomClient({ initialArticles }: { initialArticles: A
             </label>
             <ul className="mt-2 list-disc space-y-2 pl-5 text-sm text-amber-900">
               <li>Saving always creates or updates a draft.</li>
-              <li>Publishing requires a separate review approval.</li>
-              <li>The author cannot approve their own article.</li>
+              <li>Authorized editors can review and publish their own manual or AI-assisted drafts.</li>
+              <li>Scheduled AI content requires explicit human approval before publication.</li>
               <li>Every save creates a revision snapshot.</li>
               <li>Images require rights-reviewed media assets before public use.</li>
             </ul>
@@ -677,8 +679,8 @@ export default function NewsroomClient({ initialArticles }: { initialArticles: A
             <h3 className="font-black">Workflow</h3>
             <ol className="mt-3 space-y-3 text-sm text-slate-600">
               <li><b>1. Draft</b><br/>Write and save the article.</li>
-              <li><b>2. Review</b><br/>Submit the draft for editorial review.</li>
-              <li><b>3. Approve</b><br/>A different editor approves the submitted revision.</li><li><b>4. Publish</b><br/>A separate publisher releases the approved revision.</li>
+              <li><b>2. Check</b><br/>Verify facts, sources and media rights in the saved revision.</li>
+              <li><b>3. Publish</b><br/>Human-managed news: confirm and publish. Scheduled AI: explicitly approve first, then publish. No second administrator is required.</li>
             </ol>
           </div>
         </aside>
@@ -791,12 +793,16 @@ export default function NewsroomClient({ initialArticles }: { initialArticles: A
               <div className="flex shrink-0 flex-wrap gap-2">
                 <button onClick={() => edit(article)} className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-bold">Edit</button>
                 <button onClick={() => void openRevisionHistory(article.id)} className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-bold">History</button>
-                {article.revision_status === 'in_review' && <button disabled={isPending} onClick={() => runAction(approveEditorialRevision, article.id, 'Revision approved. A separate publisher must publish it.')} className="rounded-lg bg-blue-700 px-3 py-2 text-xs font-bold text-white">Approve revision</button>}{article.revision_status === 'approved' && <div className="min-w-[230px] space-y-2">
-                  <label className="flex items-start gap-2 text-[10px] leading-4 text-slate-600">
+                {canRelease && article.current_revision_id && article.status !== 'archived' &&
+                  ['draft','in_review','approved'].includes(article.revision_status || '') && <div className="min-w-[230px] space-y-2">
+                  <p className="text-xs font-bold text-slate-700">{isHumanManagedEditorial(article.origin) ? 'Human-managed article' : 'AI / imported content · human approval required'}</p>
+                  <label className="flex items-start gap-2 text-xs leading-4 text-slate-600">
                     <input type="checkbox" checked={!!publicPolicyConfirmed[article.id]} onChange={e => setPublicPolicyConfirmed(current => ({ ...current, [article.id]: e.target.checked }))} className="mt-0.5" />
-                    <span>I confirm this revision is appropriate for public Media: no bookmaker/affiliate links, betting promotions, bonus codes, wagering CTAs or private Prediction offers.</span>
+                    <span>I have reviewed the saved revision, checked facts and source/media rights, and confirm it is suitable for public Media (no betting promotions, bookmaker links or private Prediction offers).</span>
                   </label>
-                  <button disabled={isPending || !publicPolicyConfirmed[article.id]} onClick={() => runAction(id => publishApprovedEditorial(id, true), article.id, 'Approved revision published.')} className="w-full rounded-lg bg-emerald-700 px-3 py-2 text-xs font-bold text-white disabled:opacity-50">Publish approved</button>
+                  {!isHumanManagedEditorial(article.origin) && article.revision_status !== 'approved' ?
+                    <button disabled={isPending || !publicPolicyConfirmed[article.id]} onClick={() => runAction(id => approveEditorialRevision(id, article.current_revision_id!, true, reviewComment), article.id, 'Human review approved. You can now publish.')} className="w-full rounded-lg bg-blue-700 px-3 py-2 text-xs font-bold text-white disabled:opacity-50">Review &amp; approve AI draft</button> :
+                    <button disabled={isPending || !publicPolicyConfirmed[article.id]} onClick={() => runAction(id => publishApprovedEditorial(id, true, article.current_revision_id!), article.id, 'Article published.')} className="w-full rounded-lg bg-emerald-700 px-3 py-2 text-xs font-bold text-white disabled:opacity-50">Publish article</button>}
                 </div>}
                 {article.status !== 'archived' && <button disabled={isPending} onClick={() => runAction(archiveEditorialArticle, article.id, 'Article archived.')} className="rounded-lg border border-red-200 px-3 py-2 text-xs font-bold text-red-700">Archive</button>}
               </div>

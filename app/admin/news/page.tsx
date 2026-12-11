@@ -20,7 +20,7 @@ export default async function AdminNewsPage() {
   try {
     const articles = await withFactsportEditorialPostgres(async sql => {
       const rows = await sql`
-      SELECT a.id,
+      SELECT a.id, a.origin,
         COALESCE(r.snapshot->>'title', a.title) AS title,
         COALESCE(r.snapshot->>'slug', a.slug) AS slug,
         CASE WHEN r.snapshot IS NULL THEN a.excerpt ELSE r.snapshot->>'excerpt' END AS excerpt,
@@ -119,7 +119,7 @@ export default async function AdminNewsPage() {
         revision_videos: article.current_revision_id ? videosByRevision.get(String(article.current_revision_id)) || [] : [],
       }));
     });
-    return <NewsroomClient initialArticles={articles as any[]} />;
+    return <NewsroomClient initialArticles={articles as any[]} canRelease={authorization.user.roles.some(role => ['editor','publisher','media_admin'].includes(role))} />;
   } catch (error) {
     console.error('V2 newsroom unavailable', error);
     return (

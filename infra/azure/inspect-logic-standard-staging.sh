@@ -58,14 +58,20 @@ echo 'Shared Front Door inventory — only the approved Factsport endpoint:'
 AFD_RG="$(jq -r .frontDoor.resourceGroup "$M")"
 AFD_PROFILE="$(jq -r .frontDoor.profile "$M")"
 AFD_ENDPOINT="$(jq -r .frontDoor.endpoint "$M")"
-az afd profile show -g "$AFD_RG" --profile-name "$AFD_PROFILE" -o json > "$TMP/afd-profile.json"
-jq '{name,sku:.sku.name,provisioningState}' "$TMP/afd-profile.json"
-jq -e '.sku.name=="Standard_AzureFrontDoor"' "$TMP/afd-profile.json" >/dev/null
-az afd endpoint show -g "$AFD_RG" --profile-name "$AFD_PROFILE" --endpoint-name "$AFD_ENDPOINT" -o json > "$TMP/afd-endpoint.json"
-jq '{name,hostName,enabledState,provisioningState}' "$TMP/afd-endpoint.json"
-jq -e --arg host "$(jq -r .frontDoor.hostname "$M")" '.hostName==$host' "$TMP/afd-endpoint.json" >/dev/null
-az afd route list -g "$AFD_RG" --profile-name "$AFD_PROFILE" --endpoint-name "$AFD_ENDPOINT" -o json > "$TMP/afd-routes.json"
-jq -e 'if type=="array" then map({name,enabledState,originGroup:.originGroup.id,patterns:.patternsToMatch,customDomainCount:((.customDomains // [])|length)}) else error("Unrecognized Factsport route inventory") end' "$TMP/afd-routes.json"
+# Use ARM GET directly: fresh ephemeral shells can print extension installation
+# prompts into stdout, corrupting the JSON produced by az afd.
+SUB="$(az account show --query id -o tsv)"
+[[ "$SUB" =~ ^[0-9a-fA-F-]{36}$ ]] || { echo 'Unexpected subscription identifier'; exit 1; }
+AFD_ARM="https://management.azure.com/subscriptions/$SUB/resourceGroups/$AFD_RG/providers/Microsoft.Cdn/profiles/$AFD_PROFILE"
+AFD_API=2025-04-15
+az rest --method get --url "$AFD_ARM?api-version=$AFD_API" --only-show-errors -o json > "$TMP/afd-profile.json"
+jq -e '{name,sku:.sku.name,provisioningState:.properties.provisioningState}' "$TMP/afd-profile.json"
+jq -e '.sku.name=="Standard_AzureFrontDoor" and .properties.provisioningState=="Succeeded"' "$TMP/afd-profile.json" >/dev/null
+az rest --method get --url "$AFD_ARM/afdEndpoints/$AFD_ENDPOINT?api-version=$AFD_API" --only-show-errors -o json > "$TMP/afd-endpoint.json"
+jq '{name,hostName:.properties.hostName,enabledState:.properties.enabledState,provisioningState:.properties.provisioningState}' "$TMP/afd-endpoint.json"
+jq -e --arg host "$(jq -r .frontDoor.hostname "$M")" '.properties.hostName==$host and .properties.enabledState=="Enabled" and .properties.provisioningState=="Succeeded"' "$TMP/afd-endpoint.json" >/dev/null
+az rest --method get --url "$AFD_ARM/afdEndpoints/$AFD_ENDPOINT/routes?api-version=$AFD_API" --only-show-errors -o json > "$TMP/afd-routes.json"
+jq -e 'if type=="object" and (.value|type)=="array" and .nextLink==null then .value | map({name,enabledState:.properties.enabledState,originGroup:.properties.originGroup.id,patterns:.properties.patternsToMatch,customDomainCount:((.properties.customDomains // [])|length)}) else error("Unrecognized or paginated Factsport route inventory") end' "$TMP/afd-routes.json"
 while IFS=$'\t' read -r name source template expected_state; do
   az resource show -g "$RG" -n "$source" --resource-type Microsoft.Logic/workflows -o json > "$TMP/$name.json"
   # Compare definitions only, including nested actions, retries, parameters and triggers.

@@ -14,7 +14,7 @@ const allowedRoles: Record<MediaEditorialCapability, string[]> = {
   read: ['writer', 'editor', 'publisher', 'media_admin'],
   draft: ['writer', 'editor', 'publisher', 'media_admin'],
   review: ['editor', 'publisher', 'media_admin'],
-  publish: ['publisher', 'media_admin'],
+  publish: ['editor', 'publisher', 'media_admin'],
   archive: ['publisher', 'media_admin'],
   media: ['editor', 'publisher', 'media_admin'],
   social: ['social_manager', 'editor', 'publisher', 'media_admin'],

@@ -27,14 +27,16 @@ test('Media editorial authorization is domain-owned and capability-specific', ()
   assert.doesNotMatch(auth, /ADMIN_EMAILS|profiles|user_metadata/);
 });
 
-test('CMS approval and publication require distinct author, reviewer and publisher identities', () => {
+test('CMS approval and publication require explicit human review, not different staff identities', () => {
   const actions = read('app/admin/news/actions.ts');
   const client = read('app/admin/news/NewsroomClient.tsx');
   assert.match(actions, /authorizeMediaEditorialAction\('draft'\)/);
   assert.match(actions, /authorizeMediaEditorialAction\('review'\)/);
   assert.match(actions, /authorizeMediaEditorialAction\('publish'\)/);
   assert.match(actions, /workflow_status='approved'/);
-  assert.match(actions, /revision\.reviewed_by === actorId/);
+  assert.match(actions, /canPublishEditorialRevision/);
+  assert.match(actions, /humanReviewConfirmed/);
+  assert.match(actions, /expectedRevisionId/);
   assert.match(actions, /revision\.changed_by === actorId/);
   assert.match(actions, /'review_approved'/);
   assert.match(actions, /'published'/);

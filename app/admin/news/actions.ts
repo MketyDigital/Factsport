@@ -6,6 +6,7 @@ import { authorizeMediaEditorialAction } from '@/app/lib/admin/v2-editorial-auth
 import { inspectPublicMediaArticle, PUBLIC_MEDIA_POLICY_VERSION } from '@/lib/public-media-content-policy';
 import { isFactsportStreamVideoReady } from '@/lib/media/cloudflare-stream';
 import { createConfiguredAiProvider } from '@/lib/adapters/ai-provider';
+import { canPublishEditorialRevision } from '@/lib/media/editorial-release-policy.mjs';
 
 type EditorialInput = {
   id?: string; title: string; slug: string; excerpt?: string; bodyMarkdown: string;
@@ -287,25 +288,32 @@ export async function submitEditorialForReview(articleId: string): Promise<Actio
   }
 }
 
-export async function approveEditorialRevision(articleId: string, comment?: string): Promise<ActionResult> {
+export async function approveEditorialRevision(articleId: string, revisionId: string, humanReviewConfirmed: boolean, comment?: string): Promise<ActionResult> {
   const authorization = await authorizeMediaEditorialAction('review');
   if (!authorization.ok) return { success: false, error: authorization.error };
   if (!/^[0-9a-f-]{36}$/i.test(articleId)) return { success: false, error: 'Invalid article identifier.' };
+  if (!/^[0-9a-f-]{36}$/i.test(revisionId) || humanReviewConfirmed !== true) return {success:false,error:'Confirm human review of the exact saved revision.'};
   const reviewComment = typeof comment === 'string' ? comment.trim().slice(0, 2000) : '';
   try {
     await withFactsportEditorialPostgres(async sql => sql.begin(async tx => {
       const actorId = authorization.user.domainUserId;
-      const articles = await tx`SELECT id, status FROM public.editorial_articles WHERE id=${articleId}::uuid FOR UPDATE`;
+      const articles = await tx`SELECT id, status, origin FROM public.editorial_articles WHERE id=${articleId}::uuid FOR UPDATE`;
       if (!articles.length || articles[0].status === 'archived') throw new Error('Article is unavailable.');
       const revisions = await tx`
-        SELECT id, changed_by, submitted_by FROM public.editorial_article_revisions
-        WHERE article_id=${articleId}::uuid AND workflow_status='in_review'
+        SELECT id, workflow_status, changed_by, submitted_by, snapshot::text AS snapshot_text FROM public.editorial_article_revisions
+        WHERE article_id=${articleId}::uuid AND workflow_status IN ('draft','in_review')
         ORDER BY revision_number DESC LIMIT 1 FOR UPDATE
       `;
       const revision = revisions[0];
-      if (!revision) throw new Error('No editorial revision is awaiting review.');
-      if (!revision.changed_by || revision.changed_by === actorId || revision.submitted_by === actorId) {
-        throw new Error('A different authorized editor must review the revision.');
+      if (!revision || String(revision.id) !== revisionId) throw new Error('The saved revision changed. Reopen it before approval.');
+      const snapshot = JSON.parse(revision.snapshot_text);
+      if (!String(snapshot.body_markdown || '').trim()) throw new Error('Add article content before approval.');
+      const sources = await tx`SELECT canonical_url, attribution_text, rights_reference FROM public.editorial_article_sources WHERE revision_id=${revision.id}::uuid`;
+      assertExternalVideoSourceRights(String(snapshot.body_markdown || ''), sources);
+      if (revision.workflow_status === 'draft') {
+        await tx`UPDATE public.editorial_article_revisions SET workflow_status='in_review', submitted_by=${actorId}::uuid, submitted_at=now() WHERE id=${revision.id}::uuid`;
+        if (articles[0].status !== 'published') await tx`UPDATE public.editorial_articles SET status='in_review', review_status='pending', updated_at=now() WHERE id=${articleId}::uuid`;
+        await tx`INSERT INTO public.media_editorial_audit_events (actor_user_id,action,article_id,revision_id) VALUES (${actorId}::uuid,'submitted_for_review',${articleId}::uuid,${revision.id}::uuid)`;
       }
       await tx`
         UPDATE public.editorial_article_revisions SET
@@ -315,7 +323,7 @@ export async function approveEditorialRevision(articleId: string, comment?: stri
       await tx`
         INSERT INTO public.media_editorial_audit_events (actor_user_id, action, article_id, revision_id, details)
         VALUES (${actorId}::uuid, 'review_approved', ${articleId}::uuid, ${revision.id}::uuid,
-          ${JSON.stringify({ comment: reviewComment || null })}::text::jsonb)
+          ${JSON.stringify({ comment: reviewComment || null, humanReviewConfirmed: true, origin: articles[0].origin })}::text::jsonb)
       `;
     }));
     revalidateEditorial(); return { success: true };
@@ -343,9 +351,6 @@ export async function rejectEditorialRevision(articleId: string, comment: string
       `;
       const revision = revisions[0];
       if (!revision) throw new Error('No editorial revision is awaiting review.');
-      if (!revision.changed_by || revision.changed_by === actorId || revision.submitted_by === actorId) {
-        throw new Error('A different authorized editor must review the revision.');
-      }
       await tx`
         UPDATE public.editorial_article_revisions SET
           workflow_status='rejected', reviewed_by=${actorId}::uuid,
@@ -371,30 +376,32 @@ export async function rejectEditorialRevision(articleId: string, comment: string
   }
 }
 
-export async function publishApprovedEditorial(articleId: string, publicContentConfirmed: boolean): Promise<ActionResult> {
+export async function publishApprovedEditorial(articleId: string, publicContentConfirmed: boolean, expectedRevisionId: string): Promise<ActionResult> {
   const authorization = await authorizeMediaEditorialAction('publish');
   if (!authorization.ok) return { success: false, error: authorization.error };
   if (!/^[0-9a-f-]{36}$/i.test(articleId)) return { success: false, error: 'Invalid article identifier.' };
+  if (!/^[0-9a-f-]{36}$/i.test(expectedRevisionId)) return {success:false,error:'Select the exact saved revision before publishing.'};
   if (publicContentConfirmed !== true) return { success: false, error: 'Confirm the public Media content policy before publishing.' };
   try {
     await withFactsportEditorialPostgres(async sql => sql.begin(async tx => {
       const actorId = authorization.user.domainUserId;
-      const articles = await tx`SELECT id, status FROM public.editorial_articles WHERE id=${articleId}::uuid FOR UPDATE`;
+      const articles = await tx`SELECT id, status, origin FROM public.editorial_articles WHERE id=${articleId}::uuid FOR UPDATE`;
       if (!articles.length || articles[0].status === 'archived') throw new Error('Article is unavailable.');
       const revisions = await tx`
-        SELECT id, changed_by, submitted_by, reviewed_by, snapshot::text AS snapshot_text
+        SELECT id, workflow_status, changed_by, submitted_by, reviewed_by, snapshot::text AS snapshot_text
         FROM public.editorial_article_revisions
-        WHERE article_id=${articleId}::uuid AND workflow_status='approved'
+        WHERE article_id=${articleId}::uuid AND workflow_status IN ('draft','in_review','approved','rejected')
         ORDER BY revision_number DESC LIMIT 1 FOR UPDATE
       `;
       const revision = revisions[0];
-      if (!revision) throw new Error('No approved editorial revision is ready to publish.');
-      if (!revision.changed_by || !revision.reviewed_by ||
-          revision.changed_by === actorId || revision.submitted_by === actorId ||
-          revision.reviewed_by === actorId) {
-        throw new Error('Publishing requires a publisher distinct from the author, submitter and reviewer.');
+      if (!revision || String(revision.id) !== expectedRevisionId) throw new Error('The saved revision changed. Reopen it before publishing.');
+      if (!canPublishEditorialRevision(articles[0].origin,revision.workflow_status,Boolean(revision.reviewed_by))) {
+        throw new Error('Scheduled AI or other non-human-origin content requires explicit human approval before publishing.');
       }
+      const directHumanRelease = revision.workflow_status !== 'approved';
+      const reviewerId = directHumanRelease ? actorId : revision.reviewed_by;
       const snapshot = JSON.parse(revision.snapshot_text);
+      if (!String(snapshot.body_markdown || '').trim()) throw new Error('Add article content before publishing.');
       const publishSources = await tx`
         SELECT canonical_url, attribution_text, rights_reference
         FROM public.editorial_article_sources WHERE revision_id=${revision.id}::uuid
@@ -464,6 +471,16 @@ export async function publishApprovedEditorial(articleId: string, publicContentC
           }
         }
       }
+      // Direct human release records the same review and policy audit in this transaction.
+      // No intermediate public state, no extra administrator, and no relaxation of media rights.
+      if (directHumanRelease) {
+        if (revision.workflow_status === 'draft') {
+          await tx`UPDATE public.editorial_article_revisions SET workflow_status='in_review', submitted_by=${actorId}::uuid, submitted_at=now() WHERE id=${revision.id}::uuid`;
+          await tx`INSERT INTO public.media_editorial_audit_events (actor_user_id,action,article_id,revision_id) VALUES (${actorId}::uuid,'submitted_for_review',${articleId}::uuid,${revision.id}::uuid)`;
+        }
+        await tx`UPDATE public.editorial_article_revisions SET workflow_status='approved', reviewed_by=${actorId}::uuid, reviewed_at=now() WHERE id=${revision.id}::uuid`;
+        await tx`INSERT INTO public.media_editorial_audit_events (actor_user_id,action,article_id,revision_id,details) VALUES (${actorId}::uuid,'review_approved',${articleId}::uuid,${revision.id}::uuid,jsonb_build_object('directHumanRelease',true,'humanReviewConfirmed',true))`;
+      }
       await tx`
         UPDATE public.editorial_articles SET
           title=${snapshot.title}, slug=${snapshot.slug}, excerpt=${snapshot.excerpt},
@@ -472,7 +489,7 @@ export async function publishApprovedEditorial(articleId: string, publicContentC
           seo_title=${snapshot.seo_title}, seo_description=${snapshot.seo_description},
           canonical_url=${snapshot.canonical_url}, author_display_name=${snapshot.author_display_name},
           is_headline=${snapshot.is_headline}, is_breaking=${snapshot.is_breaking},
-          status='published', review_status='approved', reviewed_by=${revision.reviewed_by}::uuid,
+          status='published', review_status='approved', reviewed_by=${reviewerId}::uuid,
           reviewed_at=now(), published_at=COALESCE(published_at, now()),
           updated_by=${actorId}::uuid, updated_at=now()
         WHERE id=${articleId}::uuid
@@ -545,7 +562,7 @@ export async function publishApprovedEditorial(articleId: string, publicContentC
       await tx`
         INSERT INTO public.media_editorial_audit_events (actor_user_id, action, article_id, revision_id, details)
         VALUES (${actorId}::uuid, 'published', ${articleId}::uuid, ${revision.id}::uuid,
-          ${JSON.stringify({ publicMediaPolicyVersion: PUBLIC_MEDIA_POLICY_VERSION, publicContentConfirmed: true })}::text::jsonb)
+          ${JSON.stringify({ publicMediaPolicyVersion: PUBLIC_MEDIA_POLICY_VERSION, publicContentConfirmed: true, directHumanRelease })}::text::jsonb)
       `;
     }));
     revalidateEditorial(); return { success: true };

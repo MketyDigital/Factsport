@@ -64,7 +64,8 @@ test('editorial lifecycle requires review before publication and records revisio
   assert.ok(actions.includes("status='in_review'"));
   assert.ok(actions.includes("status='published'"));
   assert.ok(actions.includes('editorial_article_revisions'));
-  assert.ok(actions.includes('A different authorized editor must review the revision.'));
+  assert.ok(actions.includes('directHumanRelease'));
+  assert.ok(actions.includes('humanReviewConfirmed'));
   assert.ok(actions.includes('workflow_status=\'approved\''));
   assert.ok(actions.includes('publishApprovedEditorial'));
   assert.ok(actions.includes('reviewed_by'));
