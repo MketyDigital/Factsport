@@ -36,3 +36,13 @@ test('Standard stateful package preserves both Consumption definitions except pa
   }
   assert.deepEqual(Object.keys(parameters).sort(),[...allNames].sort());
 });
+
+ test('Standard inventory accepts Azure array and paginated shapes and rejects unknown responses',()=>{
+  const {spawnSync}=require('node:child_process');
+  const parse=value=>spawnSync('jq',['-e','-f',root+'standard-workflow-inventory.jq'],{input:JSON.stringify(value),encoding:'utf8'});
+  for(const input of [[],{value:[]}]){const r=parse(input);assert.equal(r.status,0,r.stderr);assert.deepEqual(JSON.parse(r.stdout),{workflows:[],hasNextPage:false});}
+  const item={name:'sports-sync',properties:{kind:'Stateful',state:'Disabled'}};
+  for(const input of [[item],{value:[item],nextLink:'next'}]){const r=parse(input);assert.equal(r.status,0,r.stderr);assert.deepEqual(JSON.parse(r.stdout).workflows,[{name:'sports-sync',kind:'Stateful',state:'Disabled'}]);assert.equal(JSON.parse(r.stdout).hasNextPage,!Array.isArray(input));}
+  for(const input of [{error:{code:'Unauthorized'}},{},null,[null]])assert.notEqual(parse(input).status,0);
+  const script=fs.readFileSync(root+'inspect-logic-standard-staging.sh','utf8');assert.match(script,/hasNextPage==false and \(\.workflows\|length\)==0/);
+ });
