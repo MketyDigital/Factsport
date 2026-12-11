@@ -28,6 +28,8 @@ jobs:
         run: |
           set -euo pipefail
           curl -fsS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/hyperdrive/configs/57ee2a1f84744e74b2a51cee07f830a4" | jq -e '.success and .result.origin.database=="factsport_v2" and .result.origin.user=="factsport_v2_editorial_app" and .result.mtls.sslmode=="require"' >/dev/null
+          echo 'Deployed staging application encryption secret presence:'
+          curl -fsS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/factsport-v2-staging/secrets" | jq -e '{configured:(.success and any(.result[]; .name=="FACTSPORT_AI_CREDENTIALS_MASTER_KEY"))}' | tee -a "$GITHUB_STEP_SUMMARY"
           npm ci --ignore-scripts --no-audit --no-fund
           node --check workers/factsport-ai-save-diagnose.mjs
       - name: Exercise encrypted credential write and audit then force rollback
@@ -43,12 +45,17 @@ jobs:
           printf '%s' "$TOKEN" | npx --yes wrangler@4.158.0 secret put FACTSPORT_PREVIEW_TOKEN --config wrangler.ai-diagnose.jsonc
           test -n "$AI_MASTER_KEY" || { echo "AI master key GitHub secret missing"; exit 1; }
           printf '%s' "$AI_MASTER_KEY" | npx --yes wrangler@4.158.0 secret put FACTSPORT_AI_CREDENTIALS_MASTER_KEY --config wrangler.ai-diagnose.jsonc
+          sleep 12
           URL="https://$NAME.dry-glitter-7e16.workers.dev/__internal/ai-save-diagnose"
           for attempt in 1 2 3 4 5 6; do
             STATUS="$(curl -sS --max-time 40 -X POST -o /tmp/ai-diagnose.json -w '%{http_code}' -H "Authorization: Bearer $TOKEN" "$URL")" || STATUS=000
             if [[ "$STATUS" == 404 || "$STATUS" == 000 ]]; then sleep 5; continue; fi
             jq '{ok,stage,rolledBack,testRowsRemaining,testAuditEventsRemaining,sqlState,constraint,error}' /tmp/ai-diagnose.json | tee -a "$GITHUB_STEP_SUMMARY"
-            [[ "$STATUS" == 200 ]] && jq -e '.ok and .rolledBack and .testRowsRemaining==0 and .testAuditEventsRemaining==0' /tmp/ai-diagnose.json >/dev/null
+            if jq -e '.error=="master_key_missing"' /tmp/ai-diagnose.json >/dev/null; then sleep 5; continue; fi
+            if [[ "$STATUS" != 200 ]] || ! jq -e '.ok and .rolledBack and .testRowsRemaining==0 and .testAuditEventsRemaining==0' /tmp/ai-diagnose.json >/dev/null; then
+              echo "::error::AI transaction diagnosis did not pass."
+              exit 1
+            fi
             [[ "$(curl -sS --max-time 20 -X POST -o /dev/null -w '%{http_code}' "$URL")" == 404 ]]
             exit 0
           done
