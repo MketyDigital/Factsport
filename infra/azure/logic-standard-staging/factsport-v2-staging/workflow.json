@@ -1,0 +1,29 @@
+{
+  "definition": {
+    "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+    "contentVersion": "1.0.0.0",
+    "triggers": {
+      "EveryFiveMinutes": {
+        "type": "Recurrence",
+        "recurrence": {
+          "frequency": "Minute",
+          "interval": 5,
+          "timeZone": "UTC"
+        }
+      }
+    },
+    "actions": {
+      "NonMutatingDesignOnly": {
+        "type": "Compose",
+        "inputs": {
+          "job": "healthcheck-design-only",
+          "note": "No HTTP requests, databases, social publications or provider calls are performed by this workflow.",
+          "source": "factsport-v2-staging"
+        },
+        "runAfter": {}
+      }
+    },
+    "outputs": {}
+  },
+  "kind": "Stateful"
+}

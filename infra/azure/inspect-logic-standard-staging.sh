@@ -13,7 +13,7 @@ trap 'rm -rf "$TMP"' EXIT
 az group show -n "$RG" --query '{name:name,location:location}' -o json
 echo 'Resource inventory (names/types only):'
 az resource list -g "$RG" --query '[].{name:name,type:type,location:location}' -o table
-for spec in "$PLAN Microsoft.Web/serverfarms" "$APP Microsoft.Web/sites"; do
+for spec in "$PLAN Microsoft.Web/serverfarms" "$APP Microsoft.Web/sites" "$(jq -r .storage "$M") Microsoft.Storage/storageAccounts"; do
   read -r name type <<<"$spec"
   if ! az resource show -g "$RG" -n "$name" --resource-type "$type" -o json > "$TMP/$name.json"; then
     echo "Target resource missing or inaccessible: $name. Do not deploy."
@@ -22,12 +22,18 @@ for spec in "$PLAN Microsoft.Web/serverfarms" "$APP Microsoft.Web/sites"; do
 done
 jq '{name,location,sku:{name:.sku.name,tier:.sku.tier,capacity:.sku.capacity},kind,provisioningState:.properties.provisioningState}' "$TMP/$PLAN.json"
 jq '{name,location,kind,state:.properties.state,httpsOnly:.properties.httpsOnly,planMatches:(.properties.serverFarmId|ascii_downcase|endswith("/serverfarms/asp-factsport-logic-standard-staging")),identityType:(.identity.type // "None")}' "$TMP/$APP.json"
-jq -e '.location=="westus" and .sku.name=="WS1" and .properties.provisioningState=="Succeeded"' "$TMP/$PLAN.json" >/dev/null
+jq -e '.location=="westus" and .sku.name=="WS1" and .sku.capacity==1 and (.properties.reserved != true) and .properties.provisioningState=="Succeeded"' "$TMP/$PLAN.json" >/dev/null
+STORAGE="$(jq -r .storage "$M")"
+jq '{name,location,kind,provisioningState:.properties.provisioningState}' "$TMP/$STORAGE.json"
+jq -e '.location=="westus" and .properties.provisioningState=="Succeeded"' "$TMP/$STORAGE.json" >/dev/null
 jq -e '.location=="westus" and (.kind|contains("workflowapp")) and (.properties.serverFarmId|ascii_downcase|endswith("/resourcegroups/rg-factsport-v2-staging/providers/microsoft.web/serverfarms/asp-factsport-logic-standard-staging")) and .properties.httpsOnly==true' "$TMP/$APP.json" >/dev/null
+jq -e '.properties.defaultHostName=="la-factsport-standard-staging.azurewebsites.net" and .properties.state=="Running" and (.properties.reserved != true)' "$TMP/$APP.json" >/dev/null
 echo 'Target app setting presence only (no values):'
 az webapp config appsettings list -g "$RG" -n "$APP" -o json > "$TMP/settings.json"
 jq '[.[]|select(.name|test("^(AzureWebJobsStorage|WEBSITE_CONTENT|FUNCTIONS_|APP_KIND|Workflows\\.|FACTSPORT_STANDARD_)"))|{name,configured:(.value!=null and .value!=""),keyVaultReference:(.value|strings|startswith("@Microsoft.KeyVault("))}]' "$TMP/settings.json"
 jq -e 'any(.[];.name=="AzureWebJobsStorage" and (.value|length)>0) and any(.[];.name=="FUNCTIONS_EXTENSION_VERSION" and .value=="~4")' "$TMP/settings.json" >/dev/null
+echo 'Expected Standard storage binding (match only, no values):'
+jq --arg storage "$STORAGE" '{storageNameMatches:any(.[]; (.name=="AzureWebJobsStorage" or .name=="AzureWebJobsStorage__accountName") and ((.value // "")|contains($storage))),contentStorageNameMatches:any(.[];.name=="WEBSITE_CONTENTAZUREFILECONNECTIONSTRING" and ((.value // "")|contains($storage)))}' "$TMP/settings.json"
 APP_ID="$(jq -r .id "$TMP/$APP.json")"
 echo 'Standard workflow inventory:'
 # Management endpoint may be unavailable for stopped or not-yet-initialized runtime.
@@ -37,15 +43,35 @@ else
   echo 'Standard workflow inventory unavailable; inspect portal Workflows before any ZIP deployment.'
 fi
 failed=0
-while IFS=$'\t' read -r name source template; do
+echo 'Shared Front Door inventory — only the approved Factsport endpoint:'
+AFD_RG="$(jq -r .frontDoor.resourceGroup "$M")"
+AFD_PROFILE="$(jq -r .frontDoor.profile "$M")"
+AFD_ENDPOINT="$(jq -r .frontDoor.endpoint "$M")"
+az afd profile show -g "$AFD_RG" --profile-name "$AFD_PROFILE" -o json > "$TMP/afd-profile.json"
+jq '{name,sku:.sku.name,provisioningState}' "$TMP/afd-profile.json"
+jq -e '.sku.name=="Standard_AzureFrontDoor"' "$TMP/afd-profile.json" >/dev/null
+az afd endpoint show -g "$AFD_RG" --profile-name "$AFD_PROFILE" --endpoint-name "$AFD_ENDPOINT" -o json > "$TMP/afd-endpoint.json"
+jq '{name,hostName,enabledState,provisioningState}' "$TMP/afd-endpoint.json"
+jq -e --arg host "$(jq -r .frontDoor.hostname "$M")" '.hostName==$host' "$TMP/afd-endpoint.json" >/dev/null
+az afd route list -g "$AFD_RG" --profile-name "$AFD_PROFILE" --endpoint-name "$AFD_ENDPOINT" --query '[].{name:name,enabledState:enabledState,originGroup:originGroup.id,patterns:patternsToMatch,customDomainCount:length(customDomains || `[]`)}' -o json
+while IFS=$'\t' read -r name source template expected_state; do
   az resource show -g "$RG" -n "$source" --resource-type Microsoft.Logic/workflows -o json > "$TMP/$name.json"
   # Compare definitions only, including nested actions, retries, parameters and triggers.
   jq -S '.properties.definition' "$TMP/$name.json" > "$TMP/$name.actual"
   jq -S '.resources[0].properties.definition' "$HERE/$template" > "$TMP/$name.expected"
   if cmp -s "$TMP/$name.actual" "$TMP/$name.expected"; then match=true; else match=false; failed=1; fi
   jq --argjson matches "$match" '{name,location,state:.properties.state,sourceDefinitionMatches:$matches,triggers:(.properties.definition.triggers|keys),topLevelActions:(.properties.definition.actions|keys),parameters:[.properties.definition.parameters|to_entries[]|{name:.key,type:.value.type}]}' "$TMP/$name.json"
+  jq -e --arg expected "$expected_state" '.properties.state==$expected' "$TMP/$name.json" >/dev/null || { echo "STOP: unexpected source state: $source"; failed=1; }
+  if [[ "$match" != true ]]; then
+    echo 'Definition drift paths only (no literal values):'
+    jq -n --slurpfile actual "$TMP/$name.actual" --slurpfile expected "$TMP/$name.expected" '
+      $actual[0] as $a | $expected[0] as $e |
+      ([($a|paths),($e|paths)]|unique) |
+      map(select(. as $p | (try ($a|getpath($p)) catch null) != (try ($e|getpath($p)) catch null))) |
+      map(select(length>0)) | .[:80]'
+  fi
   ID="$(jq -r .id "$TMP/$name.json")"
   az rest --method get --url "https://management.azure.com${ID}/runs?api-version=2019-05-01&%24top=10" --query 'value[].{status:properties.status,start:properties.startTime,end:properties.endTime}' -o table
-done < <(jq -r '.workflows[]|[.name,.source,.template]|@tsv' "$M")
+done < <(jq -r '.workflows[]|[.name,.source,.template,.expectedSourceState]|@tsv' "$M")
 if [[ "$failed" != 0 ]]; then echo 'STOP: deployed source definition differs from checked-in template. Reconcile privately before migration.'; exit 1; fi
 echo 'INSPECTION COMPLETE: no Azure resources or workflow states changed.'

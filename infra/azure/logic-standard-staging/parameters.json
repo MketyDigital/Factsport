@@ -34,13 +34,5 @@
   "competitionSyncToken": {
     "type": "String",
     "value": "@appsetting('FACTSPORT_STANDARD_SPORTS_COMPETITION_SYNC_TOKEN')"
-  },
-  "factsportBaseUrl": {
-    "type": "String",
-    "value": "@appsetting('FACTSPORT_STANDARD_AI_FACTSPORT_BASE_URL')"
-  },
-  "automationToken": {
-    "type": "String",
-    "value": "@appsetting('FACTSPORT_STANDARD_AI_AUTOMATION_TOKEN')"
   }
 }

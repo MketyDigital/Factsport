@@ -8,6 +8,10 @@ test('Standard stateful package preserves both Consumption definitions except pa
   const parameters=read('logic-standard-staging/parameters.json');
   assert.equal(manifest.sku,'WS1');
   assert.equal(manifest.workflows.length,2);
+  assert.deepEqual(manifest.workflows.map(w=>w.source),['la-factsport-v2-staging','la-factsport-media-sports-sync-staging']);
+  assert.equal(manifest.storage,'fsplogicstd693b87c2');
+  assert.equal(manifest.frontDoor.profile,'afd-mkety-shared');
+  assert.equal(manifest.frontDoor.endpoint,'factsport-media-edge-693b87c2');
   const allNames=new Set();
   for(const entry of manifest.workflows){
     const original=read(entry.template).resources[0].properties.definition;

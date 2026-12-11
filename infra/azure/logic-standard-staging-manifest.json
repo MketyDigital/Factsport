@@ -6,6 +6,13 @@
   "sku": "WS1",
   "workflows": [
     {
+      "name": "factsport-v2-staging",
+      "source": "la-factsport-v2-staging",
+      "template": "logic-app-staging-disabled.json",
+      "expectedSourceState": "Disabled",
+      "bindings": {}
+    },
+    {
       "name": "sports-sync",
       "source": "la-factsport-media-sports-sync-staging",
       "template": "logic-app-media-sports-sync-staging.json",
@@ -46,22 +53,20 @@
           "setting": "FACTSPORT_STANDARD_SPORTS_COMPETITION_SYNC_TOKEN",
           "secret": true
         }
-      }
-    },
-    {
-      "name": "editorial-ai",
-      "source": "la-factsport-media-ai-staging",
-      "template": "logic-app-media-ai-staging-disabled.json",
-      "bindings": {
-        "factsportBaseUrl": {
-          "setting": "FACTSPORT_STANDARD_AI_FACTSPORT_BASE_URL",
-          "secret": false
-        },
-        "automationToken": {
-          "setting": "FACTSPORT_STANDARD_AI_AUTOMATION_TOKEN",
-          "secret": true
-        }
-      }
+      },
+      "expectedSourceState": "Enabled"
     }
-  ]
+  ],
+  "storage": "fsplogicstd693b87c2",
+  "operatingSystem": "Windows",
+  "instanceCount": 1,
+  "hostname": "la-factsport-standard-staging.azurewebsites.net",
+  "frontDoor": {
+    "resourceGroup": "rg-mkety-shared-edge",
+    "profile": "afd-mkety-shared",
+    "sku": "Standard_AzureFrontDoor",
+    "endpoint": "factsport-media-edge-693b87c2",
+    "hostname": "factsport-media-edge-693b87c2-fef3cedefrhmhnda.z03.azurefd.net",
+    "scope": "Factsport endpoint only; other shared resources must not be modified"
+  }
 }
