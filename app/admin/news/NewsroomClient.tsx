@@ -265,7 +265,7 @@ export default function NewsroomClient({ initialArticles, canRelease }: { initia
   }
 
   function generateAiSuggestion() {
-    if (!form.id) { setMessage('Save the article and add its source references before generating an AI suggestion.'); return; }
+    if (!form.id) { setMessage('Save your reporting draft before generating an AI suggestion. External references are optional.'); return; }
     startTransition(async () => {
       const result = await generateEditorialAiSuggestion(form.id!);
       if (!result.success || !result.data) { setMessage(result.success ? 'AI returned no draft text.' : result.error); return; }
@@ -429,7 +429,7 @@ export default function NewsroomClient({ initialArticles, canRelease }: { initia
             </div>
             <section className="md:col-span-2 rounded-2xl border border-slate-200 bg-white p-4">
               <h3 className="font-black text-slate-800">Sources and editorial provenance</h3>
-              <p className="mt-1 text-xs text-slate-500">Record source URLs and attribution for this article. Source entries are append-only for audit integrity; rights-reference notes stay private and are not published.</p>
+              <p className="mt-1 text-xs text-slate-500">Optional: record external sources and attribution when applicable. Original Factsport reporting and match-statistics articles need no invented external source. Source entries are append-only; private rights notes are not published.</p>
               {currentSources.length > 0 && <ul className="mt-3 space-y-2">
                 {currentSources.map(source => <li key={source.id} className="rounded-lg border border-slate-100 bg-slate-50 p-3">
                   <a href={source.canonical_url} target="_blank" rel="noopener noreferrer" className="text-xs font-bold text-blue-700 underline">{source.source_title}</a>
@@ -448,7 +448,7 @@ export default function NewsroomClient({ initialArticles, canRelease }: { initia
                 <label className="md:col-span-2 text-xs font-bold text-slate-600">Canonical source URL
                   <input type="url" value={sourceUrl} onChange={event => setSourceUrl(event.target.value)} maxLength={2048} placeholder="https://…" className="mt-1 w-full rounded-lg border border-slate-200 p-2 text-sm" />
                 </label>
-                <label className="text-xs font-bold text-slate-600">Attribution / citation note
+                <label className="text-xs font-bold text-slate-600">Attribution / citation note (when applicable)
                   <input value={sourceAttribution} onChange={event => setSourceAttribution(event.target.value)} maxLength={500} className="mt-1 w-full rounded-lg border border-slate-200 p-2 text-sm" />
                 </label>
                 <label className="text-xs font-bold text-slate-600">Private rights / licence reference

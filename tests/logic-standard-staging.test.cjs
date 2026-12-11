@@ -81,3 +81,12 @@ test('Standard stateful package preserves both Consumption definitions except pa
   assert.match(deploy,/if handoff:/);
   assert.match(deploy,/stat.S_IMODE\(mode.st_mode\) != 0o600/);
  });
+
+ test('documented ARM workflow envelope exposes flowState and rejects null state',()=>{
+ const run=value=>require('node:child_process').spawnSync('jq',['-e','-f',root+'standard-workflow-inventory.jq'],{input:JSON.stringify(value),encoding:'utf8'});
+ const item={name:'la-factsport-standard-staging/sports-sync',kind:'Stateful',properties:{flowState:'Disabled',health:{state:'Healthy'}}};
+ const r=run({value:[item],nextLink:null});assert.equal(r.status,0,r.stderr);assert.equal(JSON.parse(r.stdout).workflows[0].state,'Disabled');
+ assert.notEqual(run([{name:'sports-sync',kind:'Stateful',properties:{}}]).status,0);
+ const script=fs.readFileSync(root+'verify-logic-standard-staging-deployed.sh','utf8');assert.equal(require('node:child_process').spawnSync('bash',['-n',root+'verify-logic-standard-staging-deployed.sh']).status,0);
+ assert.match(script,/\/workflows\?api-version=2025-03-01/);assert.match(script,/health.state=="Healthy"/);assert.doesNotMatch(script,/az (?:webapp config appsettings set|deployment|logicapp deployment|rest --method post)/);
+ });

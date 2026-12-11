@@ -795,7 +795,9 @@ export async function generateEditorialAiSuggestion(articleId: string): Promise<
       }> } | undefined;
     });
     if (!source) return { success: false, error: 'Save an article draft before requesting an AI suggestion.' };
-    if (!source.sources.length) return { success: false, error: 'Add at least one recorded source before requesting an AI suggestion.' };
+    // A saved human reporting revision is a real internal grounding record.
+    // External citations are optional and are never fabricated.
+    const sourceIds = [source.revision_id, ...source.sources.map(item => item.id)];
 
     const snapshot = source.snapshot;
     const bodyMarkdown = typeof snapshot.body_markdown === 'string' ? snapshot.body_markdown.trim() : '';
@@ -804,8 +806,8 @@ export async function generateEditorialAiSuggestion(articleId: string): Promise<
     const selected = await createConfiguredAiProvider();
     const result = await selected.provider.generateDraft({
       task: 'editorial-preview',
-      promptVersion: 'factsport-newsroom-draft-v1',
-      sourceIds: source.sources.map(item => item.id),
+      promptVersion: 'factsport-newsroom-draft-v2',
+      sourceIds,
       input: {
         jobRunKey: `newsroom:${source.revision_id}:${crypto.randomUUID()}`,
         title: snapshot.title,
@@ -815,6 +817,8 @@ export async function generateEditorialAiSuggestion(articleId: string): Promise<
         team_2_name: snapshot.team_2_name,
         tags: snapshot.tags,
         verifiedReportingDraft: bodyMarkdown,
+        internalReportingRevisionId: source.revision_id,
+        attributionInstruction: 'Use only supplied facts. Do not invent citations or sources. Original internal reporting and statistics need no fabricated external attribution. Retain necessary credits and quotations for provided external material.',
         recordedSources: source.sources.map(({ id, title, publisher, url, attribution }) => ({
           id, title, publisher, url, attribution,
         })),

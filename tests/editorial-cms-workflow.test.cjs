@@ -520,3 +520,11 @@ test('editorial source provenance follows immutable revision lifecycle and publi
   assert.match(ui,/Draft saved and reloaded from the database/);
   assert.match(ui,/factsport-newsroom-save-receipt/);
  });
+
+ test('manual AI suggestion is grounded in its saved revision without invented external sources',()=>{
+ assert.match(actions,/const sourceIds = \[source.revision_id, \.\.\.source.sources.map/);
+ assert.doesNotMatch(actions,/Add at least one recorded source before requesting an AI suggestion/);
+ assert.match(actions,/Do not invent citations or sources/);
+ assert.match(ui,/Original Factsport reporting and match-statistics articles need no invented external source/);
+ assert.match(actions,/assertExternalVideoSourceRights/);
+ });

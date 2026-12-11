@@ -91,7 +91,7 @@ PY
 )
 # Recheck inventory before first write, fail closed if any other workflow exists.
 inventory() {
- az rest --method get --url "https://management.azure.com${APP_ID}/hostruntime/runtime/webhooks/workflow/api/management/workflows?api-version=2018-11-01" --only-show-errors -o json > "$TMP/inventory.json"
+ az rest --method get --url "https://management.azure.com${APP_ID}/workflows?api-version=2025-03-01" --only-show-errors -o json > "$TMP/inventory.json"
  jq -e -f "$HERE/standard-workflow-inventory.jq" "$TMP/inventory.json" > "$TMP/summary.json"
 }
 inventory
@@ -119,4 +119,5 @@ for attempt in $(seq 1 18); do
 done
 az resource show -g "$RG" -n "$SOURCE" --resource-type Microsoft.Logic/workflows --query properties.state -o tsv | grep -Fxq Enabled || fail "Unexpected source sports state."
 az resource show -g "$RG" -n la-factsport-v2-staging --resource-type Microsoft.Logic/workflows --query properties.state -o tsv | grep -Fxq Disabled || fail "Unexpected source healthcheck state."
+bash "$HERE/verify-logic-standard-staging-deployed.sh"
 echo 'STANDARD STAGING COMPLETE: both Stateful workflows deployed Disabled; Consumption sports remains Enabled; healthcheck remains Disabled.'
