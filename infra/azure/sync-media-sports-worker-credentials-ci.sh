@@ -51,7 +51,7 @@ put_secret() {
 if [[ "$CUP_MISSING" == 1 ]]; then
   node --check workers/factsport-espn-cup-fixture-sync.mjs
   jq -e '.name == "factsport-v2-espn-cup-fixture-sync" and .main == "workers/factsport-espn-cup-fixture-sync.mjs" and .hyperdrive[0].id == "eb634fef8bb443839fd0847c6c370f85" and (has("triggers") | not)' wrangler.factsport-espn-cup-fixture-sync.jsonc >/dev/null || fail "Unexpected persistent cup config"
-  npx --no-install wrangler deploy --config wrangler.factsport-espn-cup-fixture-sync.jsonc
+  npx --yes wrangler@4.158.0 deploy --config wrangler.factsport-espn-cup-fixture-sync.jsonc
   cf_get workers/scripts/factsport-v2-espn-cup-fixture-sync/schedules
   jq -e '.result | if type == "array" then length == 0 else (.schedules | type == "array" and length == 0) end' "$TMP/cf.json" >/dev/null || fail "Unexpected restored cup Cron"
   echo "Restored persistent staging cup Worker"
