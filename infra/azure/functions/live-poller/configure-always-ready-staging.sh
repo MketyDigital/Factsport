@@ -17,12 +17,12 @@ for cmd in az jq; do command -v "$cmd" >/dev/null || fail "Missing $cmd"; done
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 az functionapp show -g "$RG" -n "$APP" -o json > "$TMP/app.json"
-jq -e '.name=="factsportv2stg693b87c2" and (.location|ascii_downcase|gsub(" ";""))=="westus" and .httpsOnly==true and .functionAppConfig.runtime.name=="node" and .functionAppConfig.runtime.version=="24" and .functionAppConfig.scaleAndConcurrency.maximumInstanceCount==10' "$TMP/app.json" >/dev/null || fail "Unexpected live-poller identity or runtime/scale configuration."
-PLAN="$(jq -r .serverFarmId "$TMP/app.json")"
-[[ "$PLAN" == /subscriptions/*/resourceGroups/*/providers/Microsoft.Web/serverfarms/* || "$PLAN" == /subscriptions/*/resourcegroups/*/providers/Microsoft.Web/serverfarms/* ]] || fail "Unexpected plan ID."
+jq -e '(.properties // .) as $p | .name=="factsportv2stg693b87c2" and (.location|ascii_downcase|gsub(" ";""))=="westus" and $p.httpsOnly==true and $p.functionAppConfig.runtime.name=="node" and $p.functionAppConfig.runtime.version=="24" and $p.functionAppConfig.scaleAndConcurrency.maximumInstanceCount==10' "$TMP/app.json" >/dev/null || fail "Unexpected live-poller identity or runtime/scale configuration."
+PLAN="$(jq -r '(.properties // .).serverFarmId // empty' "$TMP/app.json")"
+[[ "${PLAN,,}" == /subscriptions/*/resourcegroups/*/providers/microsoft.web/serverfarms/* ]] || fail "Unexpected plan ID."
 az resource show --ids "$PLAN" -o json > "$TMP/plan.json"
 jq -e '.sku.name=="FC1"' "$TMP/plan.json" >/dev/null || fail "Target is not Flex Consumption."
-if jq -e '.properties.zoneRedundant==true' "$TMP/plan.json" >/dev/null; then
+if jq -e '(.properties // .).zoneRedundant==true' "$TMP/plan.json" >/dev/null; then
   [[ "$HTTP" != 1 && "$POLL" != 1 ]] || fail "Zone redundancy requires at least two instances per enabled group. No change applied."
 fi
 az functionapp function list -g "$RG" -n "$APP" --query '[].name' -o json > "$TMP/functions.json"
