@@ -42,3 +42,13 @@ test('AI Newsroom output remains a review-only manual suggestion', () => {
   assert.match(settings, /editor must verify every claim/);
   assert.match(settings, /Public publishing remains behind the existing approval flow/);
 });
+
+ test('AI settings save confirmation persists and reflects committed metadata read-back', () => {
+  const action=read('app/admin/settings/ai/actions.ts');
+  const client=read('app/admin/settings/ai/AiProviderSettingsClient.tsx');
+  assert.match(action,/WHERE provider_id=\$\{provider\} AND is_active=true/);
+  assert.match(action,/receipt.updated_at !== saved.updated_at/);
+  assert.match(client,/Saved and verified in the database/);
+  assert.match(client,/Provider connectivity has not yet been tested/);
+  assert.doesNotMatch(client,/window\.location\.reload/);
+ });

@@ -11,7 +11,7 @@ export default async function AiProviderSettingsPage() {
   try {
     const rows = await withFactsportEditorialPostgres(sql => sql`
       SELECT provider_id, api_base_url, model_alias, project_id,
-             key_last4, is_active, updated_at
+             key_last4, is_active, updated_at::text
       FROM public.media_ai_provider_credentials
       ORDER BY is_active DESC, updated_at DESC
     `);

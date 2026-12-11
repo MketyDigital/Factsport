@@ -7,7 +7,8 @@ import { encryptAiProviderKey } from '@/lib/media/ai-credential-crypto';
 import { trustedAiProviderOrigin } from '@/lib/media/ai-credential-crypto-core.mjs';
 
 type ProviderId = 'mkety-enterprise' | 'mkety-assist';
-type Result = { success: true; configuredProvider: ProviderId; keyLast4: string } | { success: false; error: string };
+type CredentialReceipt = { provider_id: ProviderId; api_base_url: string; model_alias: string; project_id: string | null; key_last4: string; is_active: boolean; updated_at: string };
+type Result = { success: true; configuredProvider: ProviderId; keyLast4: string; receipt: CredentialReceipt } | { success: false; error: string };
 
 export async function saveAiProviderCredential(input: {
   provider?: unknown; apiBaseUrl?: unknown; modelAlias?: unknown; projectId?: unknown; apiKey?: unknown;
@@ -66,7 +67,7 @@ export async function saveAiProviderCredential(input: {
           is_active=true,
           updated_by=EXCLUDED.updated_by,
           updated_at=now()
-        RETURNING key_last4
+        RETURNING provider_id, api_base_url, model_alias, project_id, key_last4, is_active, updated_at::text
       `;
       await tx`
         INSERT INTO public.media_editorial_audit_events (actor_user_id, action, details)
@@ -75,18 +76,28 @@ export async function saveAiProviderCredential(input: {
           ${JSON.stringify({ providerId: provider, modelAlias, apiHost: new URL(apiBaseUrl).hostname, keyRotated: Boolean(encrypted) })}::jsonb
         )
       `;
-      return String(result[0].key_last4).trim();
+      return result[0] as CredentialReceipt;
     }));
+    // The transaction has committed. Re-read only nonsecret metadata from the same
+    // database rather than claiming success from submitted form values.
+    const rows = await withFactsportEditorialPostgres(sql => sql`
+      SELECT provider_id, api_base_url, model_alias, project_id, key_last4, is_active, updated_at::text
+      FROM public.media_ai_provider_credentials WHERE provider_id=${provider} AND is_active=true
+    `);
+    const receipt = rows[0] as CredentialReceipt | undefined;
+    if (!receipt || receipt.updated_at !== saved.updated_at || receipt.key_last4 !== saved.key_last4) {
+      return { success:false, error:'The save was submitted but the active database receipt could not be confirmed. Refresh before retrying.' };
+    }
     revalidatePath('/admin/settings/ai');
-    return { success: true, configuredProvider: provider, keyLast4: saved };
+    return { success: true, configuredProvider: provider, keyLast4: receipt.key_last4.trim(), receipt };
   } catch (error) {
     const code = error instanceof Error ? error.message : '';
     if (code === 'factsport_ai_credentials_encryption_key_unavailable') {
       return { success: false, error: 'The AI credential vault is not provisioned yet. Provider keys were not saved.' };
     }
     if (code === 'ai_provider_key_required_for_first_save') return { success: false, error: 'Enter the API key for this provider.' };
-    console.error('AI provider settings save failed', error);
-    return { success: false, error: 'Unable to save AI provider settings. No credential was returned to the browser.' };
+    console.error('AI provider settings save or read-back failed');
+    return { success: false, error: 'Unable to confirm AI provider settings. Refresh to check the stored receipt before retrying.' };
   }
 }
 
@@ -109,7 +120,7 @@ export async function removeAiProviderCredential(provider: ProviderId): Promise<
     revalidatePath('/admin/settings/ai');
     return { success: true };
   } catch (error) {
-    console.error('AI provider credential removal failed', error);
+    console.error('AI provider credential removal failed');
     return { success: false, error: 'Unable to remove the stored AI provider credential.' };
   }
 }
