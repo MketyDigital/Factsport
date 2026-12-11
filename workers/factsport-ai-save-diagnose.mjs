@@ -5,7 +5,7 @@ const ROLLBACK=Symbol('mandatory_rollback');
 export default {
   async fetch(request,env){
     if(request.method!=='POST'||new URL(request.url).pathname!=='/__internal/ai-save-diagnose'||!env.FACTSPORT_PREVIEW_TOKEN||request.headers.get('Authorization')!=='Bearer '+env.FACTSPORT_PREVIEW_TOKEN)return new Response('Not found',{status:404});
-    let sql,stage='identity',verified=false;
+    let sql,stage='identity',verified=false,legacyAuditJsonType=null;
     try{
       sql=postgres(env.FACTSPORT_HYPERDRIVE.connectionString,{max:1,prepare:true,fetch_types:false,connect_timeout:10,idle_timeout:5});
       const [identity]=await sql`SELECT current_database() AS database,current_user AS role,pg_has_role(current_user,'factsport_v2_editorial_writer','USAGE') AS writer_member`;
@@ -38,8 +38,11 @@ export default {
           ON CONFLICT(provider_id) DO UPDATE SET api_base_url=EXCLUDED.api_base_url,model_alias=EXCLUDED.model_alias,project_id=EXCLUDED.project_id,api_key_ciphertext=EXCLUDED.api_key_ciphertext,api_key_iv=EXCLUDED.api_key_iv,key_version=EXCLUDED.key_version,key_last4=EXCLUDED.key_last4,is_active=true,updated_by=EXCLUDED.updated_by,updated_at=now()
           RETURNING provider_id,api_base_url,model_alias,project_id,key_last4,is_active,updated_at::text`;
           if(rows.length!==1)throw Error('upsert_receipt_missing');
+          stage='audit_json_type';
+          const [shape]=await tx`SELECT jsonb_typeof(${JSON.stringify({diagnosticMarker:marker,providerId:'mkety-assist'})}::jsonb) AS legacy_type`;
+          legacyAuditJsonType=shape.legacy_type;
           stage='audit_insert';
-          await tx`INSERT INTO public.media_editorial_audit_events(actor_user_id,action,details) VALUES(${actor.user_id}::uuid,'ai_provider_configured',${JSON.stringify({diagnosticMarker:marker,providerId:'mkety-assist'})}::jsonb)`;
+          await tx`INSERT INTO public.media_editorial_audit_events(actor_user_id,action,details) VALUES(${actor.user_id}::uuid,'ai_provider_configured',jsonb_build_object('diagnosticMarker',${marker}::text,'providerId','mkety-assist'))`;
           stage='read_back';
           const [read]=await tx`SELECT key_last4,updated_at::text FROM public.media_ai_provider_credentials WHERE provider_id='mkety-assist' AND is_active=true`;
           if(read?.updated_at!==rows[0].updated_at||read?.key_last4!==rows[0].key_last4)throw Error('readback_mismatch');
@@ -51,8 +54,8 @@ export default {
       }catch(e){if(e!==ROLLBACK)throw e;}
       const [after]=await sql`SELECT (SELECT count(*)::int FROM public.media_ai_provider_credentials WHERE model_alias='ci-rollback' AND key_last4='TEST') AS test_rows,(SELECT count(*)::int FROM public.media_editorial_audit_events WHERE details->>'diagnosticMarker'=${marker}) AS test_audits`;
       verified=after.test_rows===0&&after.test_audits===0;
-      return response({ok:verified,stage,rolledBack:verified,testRowsRemaining:after.test_rows,testAuditEventsRemaining:after.test_audits},verified?200:503);
-    }catch(e){return response({ok:false,stage,sqlState:/^[0-9A-Z]{5}$/.test(e?.code||'')?e.code:null,constraint:['media_ai_one_active_provider_idx','media_editorial_audit_events_action_check','media_ai_provider_credentials_api_base_url_check','media_ai_provider_credentials_model_alias_check','media_ai_provider_credentials_api_key_ciphertext_check','media_ai_provider_credentials_api_key_iv_check','media_ai_provider_credentials_key_last4_check'].includes(e?.constraint_name)?e.constraint_name:null},503);}
+      return response({ok:verified,stage,rolledBack:verified,legacyAuditJsonType,testRowsRemaining:after.test_rows,testAuditEventsRemaining:after.test_audits},verified?200:503);
+    }catch(e){return response({ok:false,stage,legacyAuditJsonType,sqlState:/^[0-9A-Z]{5}$/.test(e?.code||'')?e.code:null,constraint:['media_ai_one_active_provider_idx','media_editorial_audit_events_action_check','media_editorial_audit_events_details_check','media_ai_provider_credentials_api_base_url_check','media_ai_provider_credentials_model_alias_check','media_ai_provider_credentials_api_key_ciphertext_check','media_ai_provider_credentials_api_key_iv_check','media_ai_provider_credentials_key_last4_check'].includes(e?.constraint_name)?e.constraint_name:null},503);}
     finally{if(sql)await sql.end({timeout:1}).catch(()=>{});}
   }
 };

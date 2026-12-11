@@ -80,7 +80,7 @@ export async function saveAiProviderCredential(input: {
         INSERT INTO public.media_editorial_audit_events (actor_user_id, action, details)
         VALUES (
           ${actorId}::uuid, 'ai_provider_configured',
-          ${JSON.stringify({ providerId: provider, modelAlias, apiHost: new URL(apiBaseUrl).hostname, keyRotated: Boolean(encrypted) })}::jsonb
+          jsonb_build_object('providerId', ${provider}::text, 'modelAlias', ${modelAlias}::text, 'apiHost', ${new URL(apiBaseUrl).hostname}::text, 'keyRotated', ${Boolean(encrypted)}::boolean)
         )
       `;
       phase = 'commit';
@@ -131,7 +131,7 @@ export async function removeAiProviderCredential(provider: ProviderId): Promise<
       if (!removed.length) return;
       await tx`
         INSERT INTO public.media_editorial_audit_events (actor_user_id, action, details)
-        VALUES (${authorization.user.domainUserId}::uuid, 'ai_provider_disabled', ${JSON.stringify({ providerId: provider })}::jsonb)
+        VALUES (${authorization.user.domainUserId}::uuid, 'ai_provider_disabled', jsonb_build_object('providerId', ${provider}::text))
       `;
     }));
     revalidatePath('/admin/settings/ai');

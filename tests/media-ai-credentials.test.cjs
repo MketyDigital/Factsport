@@ -69,3 +69,9 @@ test('Media admin navigation wraps on narrow screens and AI settings show normal
   assert.match(action,/committed = true/);
   assert.doesNotMatch(action,/console\.error\([^\n]*, error\)/);
  });
+
+ test('AI credential audit details are constructed as an object by PostgreSQL, not serialized twice',()=>{
+  const action=read('app/admin/settings/ai/actions.ts');
+  assert.match(action,/jsonb_build_object\('providerId'/);
+  assert.doesNotMatch(action,/JSON\.stringify\(\{/);
+ });
