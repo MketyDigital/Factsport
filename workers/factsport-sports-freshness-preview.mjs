@@ -1,5 +1,4 @@
 import postgres from 'postgres';
-const overdue = "6 hours";
 export default {
   async fetch(request, env) {
     if (request.method !== 'GET' || new URL(request.url).pathname !== '/__internal/sports-freshness' ||
@@ -11,7 +10,27 @@ export default {
       sql = postgres(env.FACTSPORT_HYPERDRIVE.connectionString, {max:1,fetch_types:false,connect_timeout:10,idle_timeout:5});
       const result = await sql.begin('read only', async tx => {
         const [identity] = await tx`SELECT current_database() AS database, current_user AS role, current_setting('transaction_read_only') AS read_only`;
-        if(identity.database !== 'factsport_v2' || identity.role !== 'factsport_v2_reader' || identity.read_only !== 'on') throw new Error('unexpected_database_identity');
+        const candidateMode = env.FACTSPORT_FRESHNESS_MODE === 'candidates';
+        const expectedRole = candidateMode ? 'factsport_v2_espn_writer' : 'factsport_v2_reader';
+        if(identity.database !== 'factsport_v2' || identity.role !== expectedRole || identity.read_only !== 'on') throw new Error('unexpected_database_identity');
+        if (candidateMode) {
+          // Existing restricted writer identity only, in an enforced read-only transaction.
+          // Never return match IDs, scores, provider payloads or individual observations.
+          const [candidateSummary] = await tx`
+            SELECT now() AS observed_at,
+              count(*)::int AS candidates_total,
+              count(*) FILTER (WHERE c.first_observed_at >= '2026-12-11T08:25:00Z'::timestamptz)::int AS new_since_recovery,
+              count(*) FILTER (WHERE c.last_observed_at >= '2026-12-11T08:25:00Z'::timestamptz)::int AS observed_since_recovery,
+              count(*) FILTER (WHERE c.observation_count >= 2 AND c.last_observed_at >= c.first_observed_at + interval '4 minutes')::int AS stable_candidates,
+              count(*) FILTER (WHERE upper(m.status) IN ('PRE_MATCH','SCHEDULED','PRE','NS','UPCOMING','TBD','TIMED','DELAYED') AND m.match_date < now()-interval '6 hours')::int AS overdue_candidates,
+              count(*) FILTER (WHERE upper(m.status) IN ('PRE_MATCH','SCHEDULED','PRE','NS','UPCOMING','TBD','TIMED','DELAYED') AND m.match_date < now()-interval '6 hours' AND c.observation_count >= 2 AND c.last_observed_at >= c.first_observed_at + interval '4 minutes' AND m.points_distributed = false AND m.espn_id IS NULL)::int AS overdue_stable_unlinked_unsettled,
+              count(*) FILTER (WHERE m.points_distributed = true)::int AS settled_candidates,
+              max(c.last_observed_at) AS latest_candidate_observation
+            FROM public.football_data_final_result_candidates c
+            JOIN public.matches m ON m.id=c.match_id
+          `;
+          return {...identity,...candidateSummary};
+        }
         const [summary] = await tx`
           SELECT now() AS observed_at,
             count(*)::int AS matches_total,

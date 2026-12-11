@@ -155,3 +155,12 @@ test('Football-data result lookup uses the Postgres.js parameterized IN-list bui
   assert.ok(worker.includes('WHERE api_id IN ${sql(chunk)}'));
   assert.ok(!worker.includes('sql.join('));
 });
+
+
+test('unlinked final update rechecks settlement state atomically at write time', () => {
+  const start = worker.indexOf('// Unlinked fixtures retain the legacy FD result/live fallback');
+  const end = worker.indexOf('      if (decision.action === \'review\') {', start);
+  assert.ok(start >= 0 && end > start);
+  const finalUpdate = worker.slice(start, end);
+  assert.match(finalUpdate, /AND source = 'football-data' AND espn_id IS NULL AND points_distributed = false/);
+});

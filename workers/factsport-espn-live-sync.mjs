@@ -266,7 +266,7 @@ async function handleFootballDataResultSync(request, env) {
             away_score = ${update.awayScore}, final_result_provider = 'football-data',
             final_result_verified_at = now(), source_updated_at = now(), updated_at = now(), version = version + 1
           WHERE id = ${match.id}::uuid AND api_id = ${update.apiId}
-            AND source = 'football-data' AND espn_id IS NULL
+            AND source = 'football-data' AND espn_id IS NULL AND points_distributed = false
             AND status IS NOT DISTINCT FROM ${match.status}
             AND home_score IS NOT DISTINCT FROM ${match.home_score}
             AND away_score IS NOT DISTINCT FROM ${match.away_score}
