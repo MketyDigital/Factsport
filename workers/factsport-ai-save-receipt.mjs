@@ -12,7 +12,12 @@ export default {
           (length(api_key_ciphertext)>=32 AND length(api_key_iv)=16 AND key_version=1) AS encrypted_credential_present
           FROM public.media_ai_provider_credentials ORDER BY is_active DESC,updated_at DESC`;
         const [audit]=await tx`SELECT count(*)::int AS saved_events,max(created_at) AS last_save_event FROM public.media_editorial_audit_events WHERE action='ai_provider_configured'`;
-        return {providers:rows,audit};
+        const checks=await tx`SELECT conname AS name,pg_get_constraintdef(oid) AS definition,
+          convalidated AS validated,conkey::text AS columns
+          FROM pg_catalog.pg_constraint
+          WHERE conrelid='public.media_editorial_audit_events'::regclass AND contype='c'
+          ORDER BY conname`;
+        return {providers:rows,audit,checks};
       });
       return Response.json({ok:true,readOnly:true,writesPerformed:0,...result},{headers:{'Cache-Control':'no-store'}});
     }catch(e){return Response.json({ok:false,error:'receipt_failed',sqlState:/^[0-9A-Z]{5}$/.test(e?.code||'')?e.code:null},{status:503});}
