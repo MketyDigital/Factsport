@@ -791,6 +791,43 @@ jobs:
           }
           echo "Factsport native vinext app: protected PostgreSQL matches API returned populated fixtures; staging response is private/no-store and auth isolation passed."
 
+      - name: Verify dedicated Media automation authentication without CI header
+        shell: bash
+        env:
+          LIVE_SYNC_TOKEN: ${{ secrets.FACTSPORT_LIVE_SYNC_TOKEN }}
+          AI_AUTOMATION_TOKEN: ${{ secrets.FACTSPORT_MEDIA_AI_AUTOMATION_TOKEN }}
+        run: |
+          set -euo pipefail
+          BASE="$FACTSPORT_STAGING_BASE"
+          probe() {
+            local path="$1" expected="$2" token="${3:-}" status=000
+            local -a auth=()
+            if [ -n "$token" ]; then auth=(-H "Authorization: Bearer $token"); fi
+            for attempt in 1 2 3 4 5 6; do
+              status="$(curl --silent --show-error --max-time 20 -o /dev/null -w '%{http_code}' \
+                -X POST -H 'Content-Type: application/json' "${auth[@]}" --data '{}' "$BASE$path")" || status=000
+              [ "$status" = "$expected" ] && break
+              sleep 2
+            done
+            [ "$status" = "$expected" ] || {
+              echo "::error::Media automation authentication probe $path returned HTTP $status; expected $expected"
+              exit 1
+            }
+            echo "Media automation authentication probe $path returned expected HTTP $status"
+          }
+          wrong="$(openssl rand -hex 32)"
+          for path in /api/internal/live-ingest /api/internal/editorial-ai/generate /api/internal/social/claim /api/internal/social/deliver /api/internal/social/result; do
+            probe "$path" 404
+            probe "$path" 404 "$wrong"
+          done
+          if [ -n "$LIVE_SYNC_TOKEN" ]; then
+            probe /api/internal/live-ingest 400 "$LIVE_SYNC_TOKEN"
+          fi
+          if [ -n "$AI_AUTOMATION_TOKEN" ]; then
+            probe /api/internal/editorial-ai/generate 400 "$AI_AUTOMATION_TOKEN"
+          fi
+          # The deliberately invalid empty bodies cannot start a job or ingest data.
+
       - name: Install temporary Playwright browser audit tooling
         shell: bash
         run: |
