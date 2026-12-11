@@ -1,0 +1,49 @@
+name: Factsport v2 admin entry reachability
+on:
+  push:
+    branches: [refactor/factsport-v2]
+    paths:
+      - '.github/workflows/v2-media-admin-reachability.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  reachability:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - name: Verify exact browser redirect destinations without credentials
+        run: |
+          node --input-type=module <<'NODE'
+          import {lookup} from 'node:dns/promises';
+          const base='https://factsport-v2-staging.dry-glitter-7e16.workers.dev';
+          const origin=new URL(base).origin;
+          const checks=[];
+          async function probe(path){
+            const response=await fetch(new URL(path,base),{redirect:'manual',signal:AbortSignal.timeout(20000),headers:{'Accept':'text/html','User-Agent':'Mozilla/5.0 Factsport browser acceptance'}});
+            const location=response.headers.get('location');
+            const target=location?new URL(location,base):null;
+            const body=await response.text();
+            console.log(JSON.stringify({path,status:response.status,contentType:response.headers.get('content-type'),redirectOrigin:target?.origin||null,redirectPath:target?.pathname||null,hasLogin:body.includes('Sign in to Factsport'),hasStateCookie:(response.headers.getSetCookie?.()||[]).some(c=>c.startsWith('__Host-factsport_entra_state='))}));
+            return {response,target,body};
+          }
+          console.log('Staging DNS resolves:',(await lookup(new URL(base).hostname)).family);
+          for(const path of ['/','/media-login','/admin','/admin/','/admin/staff']){
+            const {response,target,body}=await probe(path);
+            if(path==='/media-login'||path==='/') checks.push(response.status===200 && response.headers.get('content-type')?.includes('text/html') && (path!=='/media-login'||body.includes('Sign in to Factsport')));
+            else checks.push([302,307,308].includes(response.status)&&target?.origin===origin&&(target.pathname==='/media-login'||target.pathname==='/admin'));
+          }
+          const {response,target}=await probe('/api/auth/entra/start?returnTo=%2Fadmin');
+          checks.push(response.status===302 && target?.protocol==='https:' && target.origin!==origin);
+          if(target && target.protocol==='https:' && target.origin!==origin){
+            // Do not log the OAuth query or follow any redirect with cookies.
+            try {
+              console.log('Microsoft authorization host DNS resolves:',(await lookup(target.hostname)).family);
+              const provider=await fetch(target,{redirect:'manual',signal:AbortSignal.timeout(20000)});
+              const next=provider.headers.get('location');
+              console.log(JSON.stringify({providerOrigin:target.origin,status:provider.status,nextOrigin:next?new URL(next,target).origin:null}));
+              checks.push(provider.status>=200&&provider.status<400);
+            }catch(e){console.log('Microsoft endpoint network failure:',e.cause?.code||e.name);checks.push(false);}
+          }
+          if(checks.some(x=>!x))process.exitCode=1;
+          NODE
