@@ -1,0 +1,73 @@
+name: Factsport v2 real public browser acceptance (no CI header)
+on:
+  push:
+    branches: [refactor/factsport-v2]
+    paths:
+      - '.github/workflows/v2-media-public-browser.yml'
+      - 'scripts/staging-media-visual-audit.cjs'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: factsport-v2-public-browser
+  cancel-in-progress: false
+jobs:
+  auth-diagnostic:
+    if: github.ref == 'refs/heads/refactor/factsport-v2'
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    env:
+      ENTRA_WEB_SECRET: ${{ secrets.ENTRA_EXTERNAL_CLIENT_SECRET }}
+    steps:
+      - name: Check configured web secret presence and deployed callback state exchange
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          BASE=https://factsport-v2-staging.dry-glitter-7e16.workers.dev
+          if [ -n "$ENTRA_WEB_SECRET" ]; then echo "Entra Web client secret configured: yes"; else echo "Entra Web client secret configured: no"; fi
+          curl -fsS --max-time 25 -c /tmp/oidc.cookies -D /tmp/oidc-start.headers -o /dev/null "$BASE/api/auth/entra/start"
+          STATE="$(node -e 'const fs=require("fs");const line=fs.readFileSync("/tmp/oidc-start.headers","utf8").split(/\r?\n/).find(x=>/^location:/i.test(x));process.stdout.write(new URL(line.slice(line.indexOf(":")+1).trim()).searchParams.get("state")||"")')"
+          test -n "$STATE"
+          curl -sS --max-time 30 -b /tmp/oidc.cookies -D /tmp/oidc-callback.headers -o /dev/null --get --data-urlencode "state=$STATE" --data-urlencode "code=factsport-intentionally-invalid-diagnostic-code" "$BASE/api/auth/entra/callback"
+          CODE="$(node -e 'const fs=require("fs");const line=fs.readFileSync("/tmp/oidc-callback.headers","utf8").split(/\r?\n/).find(x=>/^location:/i.test(x));const url=new URL(line.slice(line.indexOf(":")+1).trim());const code=url.searchParams.get("error");if(!["identity-state-failed","identity-client-credential-failed","identity-token-exchange-failed","identity-callback-failed"].includes(code))process.exit(1);console.log(code)')"
+          rm -f /tmp/oidc.cookies /tmp/oidc-start.headers /tmp/oidc-callback.headers
+          echo "Deployed Entra diagnostic: $CODE"
+          curl -fsS --max-time 20 "$BASE/api/auth/entra/status?error=$CODE" | grep -F "Diagnostic: <code>$CODE</code>" >/dev/null
+          [[ "$CODE" == identity-client-credential-failed || "$CODE" == identity-token-exchange-failed ]]
+  browser:
+    if: github.ref == 'refs/heads/refactor/factsport-v2'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      FACTSPORT_STAGING_BASE: https://factsport-v2-staging.dry-glitter-7e16.workers.dev
+      FACTSPORT_PUBLIC_BROWSER_AUDIT: '1'
+      FACTSPORT_VISUAL_OUTPUT: artifacts/factsport-media-public-browser
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Discover public fixture for browser review
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fsS --max-time 30 "$FACTSPORT_STAGING_BASE/api/matches?league=Premier%20League&type=results&cursor=2026-12-11" > /tmp/public-fixtures.json
+          ID="$(jq -r '.[0].id // empty' /tmp/public-fixtures.json)"
+          [[ "$ID" =~ ^[0-9a-f-]{36}$ ]]
+          echo "FACTSPORT_STAGING_MATCH_ID=$ID" >> "$GITHUB_ENV"
+      - name: Install browser verification tools
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm install --no-save --package-lock=false playwright axe-core
+          npx playwright install --with-deps chromium
+      - name: Capture public Media without any CI header
+        run: node scripts/staging-media-visual-audit.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: factsport-media-public-browser
+          path: artifacts/factsport-media-public-browser
+          retention-days: 7

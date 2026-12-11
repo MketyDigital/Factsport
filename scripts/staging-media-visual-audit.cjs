@@ -8,7 +8,8 @@ const token = process.env.FACTSPORT_STAGING_TOKEN;
 const matchId = process.env.FACTSPORT_STAGING_MATCH_ID;
 const outputDir = process.env.FACTSPORT_VISUAL_OUTPUT || 'artifacts/factsport-media-visual';
 
-if (!baseUrl || !token || !matchId) {
+const publicBrowser = process.env.FACTSPORT_PUBLIC_BROWSER_AUDIT === '1';
+if (!baseUrl || (!token && !publicBrowser) || !matchId) {
   throw new Error('Missing staging browser audit configuration.');
 }
 
@@ -27,7 +28,7 @@ async function main() {
   await fs.mkdir(outputDir, { recursive: true });
   const browser = await chromium.launch({ headless: true });
   const stagingOrigin = new URL(baseUrl).origin;
-  const report = { baseUrl, matchId, checkedAt: new Date().toISOString(), pages: [], axe: [], keyboard: [] };
+  const report = { baseUrl, publicBrowser, matchId, checkedAt: new Date().toISOString(), pages: [], axe: [], keyboard: [] };
 
   try {
     for (const viewport of viewports) {
@@ -39,7 +40,7 @@ async function main() {
       await page.route('**/*', async (route) => {
         const requestUrl = new URL(route.request().url());
         const headers = { ...route.request().headers() };
-        if (requestUrl.origin === stagingOrigin) headers['x-factsport-staging-token'] = token;
+        if (!publicBrowser && requestUrl.origin === stagingOrigin) headers['x-factsport-staging-token'] = token;
         else delete headers['x-factsport-staging-token'];
         await route.continue({ headers });
       });
