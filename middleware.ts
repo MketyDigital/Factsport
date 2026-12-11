@@ -1,7 +1,7 @@
 import { createServerClient, type CookieOptions } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
 import { env } from 'cloudflare:workers'
-import { isMediaAutomationPath, isMediaAdminApiPath } from '@/lib/media/staging-access.mjs'
+import { isMediaAutomationPath, isMediaAdminApiPath, isPublicMediaReadPath, isPredictionAccountPath } from '@/lib/media/staging-access.mjs'
 
 export async function middleware(request: NextRequest) {
   const hostname = request.headers.get('host') || '';
@@ -14,7 +14,7 @@ export async function middleware(request: NextRequest) {
   if (isFactsportStagingWorkerHost && env.FACTSPORT_ENVIRONMENT !== 'staging') {
     return new NextResponse('Not found', {
       status: 404,
-      headers: { 'Cache-Control': 'no-store' },
+      headers: { 'Cache-Control': 'no-store', 'Content-Type': 'text/plain; charset=utf-8', 'X-Content-Type-Options': 'nosniff' },
     });
   }
 
@@ -26,6 +26,8 @@ export async function middleware(request: NextRequest) {
     pathname === '/media-login' ||
     (pathname === '/api/auth/entra/start' && request.method === 'GET') ||
     (pathname === '/api/auth/entra/callback' && request.method === 'GET') ||
+    (pathname === '/api/auth/entra/status' && request.method === 'GET') ||
+    (pathname === '/api/auth/entra/start' && request.method === 'POST') ||
     (pathname === '/api/auth/entra/logout' && request.method === 'POST');
   const isMediaAdminBrowserPath =
     (pathname === '/admin' || pathname.startsWith('/admin/') || isMediaAdminApiPath(pathname, request.method)) &&
@@ -40,15 +42,21 @@ export async function middleware(request: NextRequest) {
     // Let the real Entra browser flow reach its routes on staging without an
     // out-of-band header. The callback still requires an existing issuer/subject
     // link; admin pages/actions re-decrypt the session and re-check DB membership.
-    // Every other staging path remains behind the short-lived CI-only token.
-    if (!isMediaSignInBrowserPath && !isMediaAdminBrowserPath && !isMediaAutomationRequest) {
+    // Reviewed public Media reads are accessible; all other staging paths remain gated.
+    const isPublicBrowserRead = isPublicMediaReadPath(pathname, request.method);
+    const isAdminSignInEntry = (pathname === '/admin' || pathname.startsWith('/admin/')) &&
+      (request.method === 'GET' || request.method === 'HEAD');
+    const isPredictionAccountRedirect = isPredictionAccountPath(pathname) &&
+      (request.method === 'GET' || request.method === 'HEAD');
+    if (!isMediaSignInBrowserPath && !isMediaAdminBrowserPath && !isMediaAutomationRequest &&
+        !isPublicBrowserRead && !isAdminSignInEntry && !isPredictionAccountRedirect) {
       const secret = env.FACTSPORT_STAGING_TOKEN;
       const provided = request.headers.get('x-factsport-staging-token') || '';
       if (typeof secret !== 'string' || !secret || !provided ||
           provided.length > 4096 || secret.length > 4096) {
         return new NextResponse('Not found', {
           status: 404,
-          headers: { 'Cache-Control': 'no-store' },
+          headers: { 'Cache-Control': 'no-store', 'Content-Type': 'text/plain; charset=utf-8', 'X-Content-Type-Options': 'nosniff' },
         });
       }
       const encoder = new TextEncoder();
@@ -63,7 +71,7 @@ export async function middleware(request: NextRequest) {
       if (mismatch !== 0) {
         return new NextResponse('Not found', {
           status: 404,
-          headers: { 'Cache-Control': 'no-store' },
+          headers: { 'Cache-Control': 'no-store', 'Content-Type': 'text/plain; charset=utf-8', 'X-Content-Type-Options': 'nosniff' },
         });
       }
     }
@@ -145,6 +153,14 @@ export async function middleware(request: NextRequest) {
   if (!isPrivateProductHost) {
     if (isMediaAuthPath) return NextResponse.next();
 
+    // Customer account creation belongs exclusively to the Prediction host.
+    if (isPredictionAccountPath(pathname)) {
+      if (request.method !== 'GET' && request.method !== 'HEAD') {
+        return new NextResponse('Not found', {status:404, headers:{'Cache-Control':'no-store','Content-Type':'text/plain; charset=utf-8'}});
+      }
+      return NextResponse.redirect(new URL(pathname, 'https://predict.factsport.com'), 302);
+    }
+
     if (isMediaAdminPath) {
       const hasEntraMediaSession = Boolean(request.cookies.get('__Host-factsport_media_session')?.value);
       if (!hasEntraMediaSession) {
@@ -166,13 +182,13 @@ export async function middleware(request: NextRequest) {
   if (isMediaAutomationPath(pathname) || isMediaAdminApiPath(pathname, request.method)) {
     return new NextResponse('Not found', {
       status: 404,
-      headers: { 'Cache-Control': 'no-store' },
+      headers: { 'Cache-Control': 'no-store', 'Content-Type': 'text/plain; charset=utf-8', 'X-Content-Type-Options': 'nosniff' },
     });
   }
   if (isMediaAdminPath || isMediaAuthPath) {
     return new NextResponse('Not found', {
       status: 404,
-      headers: { 'Cache-Control': 'no-store' },
+      headers: { 'Cache-Control': 'no-store', 'Content-Type': 'text/plain; charset=utf-8', 'X-Content-Type-Options': 'nosniff' },
     });
   }
 

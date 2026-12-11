@@ -465,7 +465,7 @@ jobs:
           chmod 600 /tmp/factsport-staging-secrets.json
           npx --no-install cf deploy --mode production --secrets-file /tmp/factsport-staging-secrets.json
           rm -f /tmp/factsport-staging-secrets.json
-      - name: Resolve Factsport staging Worker subdomain and test deny-by-default
+      - name: Resolve Factsport staging Worker subdomain and verify public/private boundary
         shell: bash
         env:
           ENTRA_EXTERNAL_CLIENT_ID: ${{ secrets.ENTRA_EXTERNAL_CLIENT_ID }}
@@ -483,7 +483,7 @@ jobs:
           [ -n "$SUBDOMAIN" ] || { echo "::error::Workers subdomain not present"; exit 1; }
           BASE="https://factsport-v2-staging.$SUBDOMAIN.workers.dev"
           printf 'FACTSPORT_STAGING_BASE=%s\n' "$BASE" >> "$GITHUB_ENV"
-          for path in /api/matches /admin /matches; do
+          for path in /api/v2/health /api/v2/staging/db-preflight /api/admin/users /api/prediction/settings /api/settle; do
             STATUS="$(curl --silent --show-error --max-time 25 --retry 6 --retry-all-errors --retry-delay 3 \
               -o /tmp/factsport-staging-unauthenticated -w '%{http_code}' "$BASE$path")"
             [ "$STATUS" = "404" ] || {
@@ -493,6 +493,22 @@ jobs:
             echo "Factsport staging $path: unauthorized access blocked"
           done
 
+          for path in / /matches /live /standings /tournaments /news /highlights /search /about /contact /privacy-policy /terms /editorial-standards /advertising-policy /disclaimer; do
+            STATUS="$(curl -sS --max-time 30 --retry 4 --retry-all-errors --retry-delay 2 -D /tmp/public-media.headers -o /tmp/public-media.html -w '%{http_code}' "$BASE$path")"
+            [ "$STATUS" = "200" ] && grep -Eiq '^content-type:.*text/html' /tmp/public-media.headers || {
+              echo "::error::Public Media browser page $path returned HTTP $STATUS or non-HTML."
+              exit 1
+            }
+            echo "Public Media browser page $path HTTP 200 (no CI token)"
+          done
+          curl -fsS --max-time 20 "$BASE/robots.txt" | grep -Ei 'disallow:[[:space:]]*/[[:space:]]*$' >/dev/null
+          ADMIN_STATUS="$(curl -sS --max-time 20 -D /tmp/media-admin-entry.headers -o /dev/null -w '%{http_code}' "$BASE/admin")"
+          [[ "$ADMIN_STATUS" == 302 || "$ADMIN_STATUS" == 307 ]] && grep -Eiq '^location:.*\/media-login' /tmp/media-admin-entry.headers
+          for path in /login /register /forgot-password; do
+            STATUS="$(curl -sS --max-time 20 -D /tmp/prediction-account-redirect.headers -o /dev/null -w '%{http_code}' "$BASE$path")"
+            [[ "$STATUS" == 302 || "$STATUS" == 307 ]] && grep -Eiq "^location: https://predict\.factsport\.com$path" /tmp/prediction-account-redirect.headers
+          done
+          echo "Unauthenticated admin redirects to Media login; customer accounts redirect to Prediction."
           LOGIN_PAGE_STATUS="$(curl --silent --show-error --max-time 25 --retry 6 --retry-all-errors --retry-delay 3 \
             -o /tmp/factsport-staging-media-login -w '%{http_code}' "$BASE/media-login")"
           [ "$LOGIN_PAGE_STATUS" = "200" ] || {
@@ -649,8 +665,8 @@ jobs:
           HOME_PAGE_UNAUTH_STATUS="$(curl --silent --show-error --max-time 20 \
             -D /tmp/factsport-staging-home-unauth.headers \
             -o /tmp/factsport-staging-home-unauth.html -w '%{http_code}' "$BASE/" || true)"
-          [ "$HOME_PAGE_UNAUTH_STATUS" = "404" ] || {
-            echo "::error::Unsafe staging access: unauthenticated / returned HTTP $HOME_PAGE_UNAUTH_STATUS instead of 404."
+          [ "$HOME_PAGE_UNAUTH_STATUS" = "200" ] && grep -q 'href="/matches"' /tmp/factsport-staging-home-unauth.html || {
+            echo "::error::Public staging homepage without CI header returned HTTP $HOME_PAGE_UNAUTH_STATUS or missing navigation."
             exit 1
           }
           HOME_PAGE_RECHECK_READY=false
@@ -962,8 +978,8 @@ jobs:
           UNAUTH_MATCH_STATUS="$(curl --silent --show-error --max-time 25 \
             -o /tmp/factsport-staging-after-auth-unauthorized -w '%{http_code}' \
             "$BASE/api/matches?league=Premier%20League&type=fixtures&cursor=2026-11-01")"
-          [ "$UNAUTH_MATCH_STATUS" = "404" ] || {
-            echo "::error::Unauthenticated match request after authorized request returned HTTP $UNAUTH_MATCH_STATUS; possible cache isolation failure."
+          [ "$UNAUTH_MATCH_STATUS" = "200" ] && jq -e 'type == "array" and length > 0' /tmp/factsport-staging-after-auth-unauthorized >/dev/null || {
+            echo "::error::Public match request without CI header returned HTTP $UNAUTH_MATCH_STATUS or invalid data."
             exit 1
           }
           AUTH_MATCH_STATUS=000

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { isMediaAutomationPath, isMediaAdminApiPath } from '../lib/media/staging-access.mjs';
+import { isMediaAutomationPath, isMediaAdminApiPath, isPublicMediaReadPath, isPredictionAccountPath } from '../lib/media/staging-access.mjs';
 
 test('only explicit bearer-authenticated Media automation paths are routed', () => {
   for (const p of ['/api/internal/live-ingest','/api/internal/editorial-ai/generate',
@@ -42,4 +42,14 @@ test('Media Entra session routing does not open legacy or arbitrary admin APIs',
   }
   const middleware = fs.readFileSync('middleware.ts','utf8');
   assert.match(middleware, /isMediaAdminApiPath\(pathname, request.method\)\) &&\s+Boolean\(request.cookies.get/);
+});
+
+test('ordinary browser Media reads work without exposing account, private diagnostics or writes', () => {
+  for (const p of ['/', '/matches', '/live', '/news/a', '/match/a', '/tournaments/PL', '/api/matches', '/api/media/live-scores', '/api/media/live/matches/id/stream', '/api/media/news/cover.png', '/robots.txt']) {
+    assert.equal(isPublicMediaReadPath(p,'GET'),true,p);
+    assert.equal(isPublicMediaReadPath(p,'POST'),false,p);
+  }
+  for (const p of ['/admin','/admin/settings/ai','/api/admin/users','/api/v2/health','/api/v2/staging/db-preflight','/api/internal/live-ingest','/api/cron/morning-post','/api/prediction/submit','/api/settle','/register','/login','/api/media/chat/unknown','/api/media/videos/private/preview']) assert.equal(isPublicMediaReadPath(p,'GET'),false,p);
+  for (const p of ['/register','/login','/forgot-password','/dashboard','/dashboard/settings','/vip/upgrade']) assert.equal(isPredictionAccountPath(p),true,p);
+  assert.equal(isPredictionAccountPath('/media-login'),false);
 });
