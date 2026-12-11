@@ -1,0 +1,78 @@
+name: Factsport v2 newsroom draft and revision diagnosis (rollback only)
+on:
+  push:
+    branches: [refactor/factsport-v2]
+    paths:
+      - '.github/workflows/v2-editorial-draft-diagnose.yml'
+      - 'workers/factsport-editorial-draft-diagnose.mjs'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  receipt:
+    if: github.ref == 'refs/heads/refactor/factsport-v2'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_2 || secrets.CLOUDFLARE_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify restricted staging Hyperdrive
+        run: |
+          set -euo pipefail
+          curl -fsS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/hyperdrive/configs/57ee2a1f84744e74b2a51cee07f830a4" | jq -e '.success and .result.origin.database=="factsport_v2" and .result.origin.user=="factsport_v2_editorial_app" and .result.mtls.sslmode=="require"' >/dev/null
+          npm ci --ignore-scripts --no-audit --no-fund
+          node --check workers/factsport-editorial-draft-diagnose.mjs
+      - name: Exercise draft, tags, revision, source, review and audit then force rollback
+        id: probe
+        run: |
+          set -euo pipefail
+          NAME="factsport-v2-draft-diagnose-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          echo "name=$NAME" >> "$GITHUB_OUTPUT"
+          jq --arg name "$NAME" '.name=$name | .main="workers/factsport-editorial-draft-diagnose.mjs" | .hyperdrive[0].id="57ee2a1f84744e74b2a51cee07f830a4" | .observability.enabled=false | del(.triggers)' wrangler.factsport-espn-reconciliation-preview.jsonc > wrangler.draft-diagnose.jsonc
+          deployed=false
+          for attempt in 1 2 3; do
+            if npx --yes wrangler@4.158.0 deploy --config wrangler.draft-diagnose.jsonc > /tmp/ai-deploy.log 2>&1; then
+              deployed=true
+              break
+            fi
+            if ! grep -q '10007' /tmp/ai-deploy.log; then
+              echo "::error::Temporary diagnostic Worker deployment failed."
+              exit 1
+            fi
+            echo 'Temporary Worker first-upload propagation; retrying.'
+            sleep 5
+          done
+          [[ "$deployed" == true ]]
+          TOKEN="$(openssl rand -hex 32)"
+          echo "::add-mask::$TOKEN"
+          printf '%s' "$TOKEN" | npx --yes wrangler@4.158.0 secret put FACTSPORT_PREVIEW_TOKEN --config wrangler.draft-diagnose.jsonc
+          sleep 12
+          URL="https://$NAME.dry-glitter-7e16.workers.dev/__internal/editorial-draft-diagnose"
+          for attempt in 1 2 3 4 5 6; do
+            STATUS="$(curl -sS --max-time 40 -X POST -o /tmp/ai-diagnose.json -w '%{http_code}' -H "Authorization: Bearer $TOKEN" "$URL")" || STATUS=000
+            if [[ "$STATUS" == 404 || "$STATUS" == 000 ]]; then sleep 5; continue; fi
+            jq '{ok,stage,rolledBack,legacyArraySqlState,legacyJsonType,verifiedDrafts,remaining,sqlState}' /tmp/ai-diagnose.json | tee -a "$GITHUB_STEP_SUMMARY"
+            if [[ "$STATUS" != 200 ]] || ! jq -e '.ok and .rolledBack and .verifiedDrafts==2 and (.remaining|all(.[]; .==0))' /tmp/ai-diagnose.json >/dev/null; then
+              echo "::error::Newsroom transaction diagnosis did not pass."
+              exit 1
+            fi
+            [[ "$(curl -sS --max-time 20 -X POST -o /dev/null -w '%{http_code}' "$URL")" == 404 ]]
+            exit 0
+          done
+          exit 1
+      - name: Delete only this temporary Worker
+        if: always() && steps.probe.outputs.name != ''
+        env:
+          NAME: ${{ steps.probe.outputs.name }}
+        run: |
+          set -euo pipefail
+          [[ "$NAME" == "factsport-v2-draft-diagnose-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" ]]
+          STATUS="$(curl -sS -o /tmp/delete.json -w '%{http_code}' -X DELETE -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/$NAME")"
+          [[ "$STATUS" == 404 ]] || { [[ "$STATUS" == 200 ]] && jq -e '.success' /tmp/delete.json >/dev/null; }
