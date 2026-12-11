@@ -29,31 +29,49 @@ APP_ID="$(az resource show -g "$RG" -n "$APP" --resource-type Microsoft.Logic/wo
 ARM="https://management.azure.com$APP_ID"
 az resource show --ids "$APP_ID" --query '{location:location,state:properties.state,schedule:properties.parameters.scheduleWorkerUrl.value,espn:properties.parameters.espnWriterUrl.value,cup:properties.parameters.espnCupFixtureWorkerUrl.value,competition:properties.parameters.competitionWorkerUrl.value}' -o json > "$TMP/azure.json"
 jq -e '.state == "Enabled" or .state == "Disabled"' "$TMP/azure.json" >/dev/null || fail "Unexpected workflow state"
-read -rp 'Cloudflare account ID: ' CF_ACCOUNT
-[[ "$CF_ACCOUNT" =~ ^[a-fA-F0-9]{32}$ ]] || fail "Invalid account ID"
-read -rsp 'Cloudflare Workers Scripts Write API token: ' CF_TOKEN
-echo
-[[ "$CF_TOKEN" =~ ^[A-Za-z0-9_-]+$ ]] || fail "Invalid API token format"
-printf 'header = "Authorization: Bearer %s"\n' "$CF_TOKEN" > "$TMP/cf.curl"
-unset CF_TOKEN
-CF="https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT"
-cf_get() {
-  curl -fsS --max-time 30 --config "$TMP/cf.curl" "$CF/$1" > "$TMP/cf.json" || fail "Cloudflare read failed: $1"
-  jq -e '.success == true' "$TMP/cf.json" >/dev/null || fail "Cloudflare rejected read: $1"
+REPO=MketyDigital/Factsport
+BRANCH=refactor/factsport-v2
+WORKFLOW=v2-app-staging.yml
+command -v gh >/dev/null || fail "GitHub CLI required"
+gh auth status --hostname github.com >/dev/null 2>&1 || fail "Sign in with gh auth login --hostname github.com --web first"
+RECOVERY_ID="$(openssl rand -hex 12 | tr '[:lower:]' '[:upper:]')"
+SECRET_NAME="FACTSPORT_M181_RECOVERY_$RECOVERY_ID"
+SECRET_SET=0
+cleanup() {
+  local rc=$?
+  if [[ "$SECRET_SET" == 1 ]]; then
+    gh secret delete "$SECRET_NAME" --repo "$REPO" >/dev/null 2>&1 || echo "Remove temporary GitHub secret $SECRET_NAME after checking the workflow state." >&2
+  fi
+  rm -rf "$TMP"
+  if (( rc != 0 )); then
+    echo "Stopped at phase: $PHASE. No production action performed." >&2
+    if [[ "$PHASE" != preflight ]]; then
+      echo "Keep the staging scheduler disabled until recovery succeeds. Ensure no recovery workflow is still running before retrying." >&2
+    fi
+  fi
 }
-cf_get workers/subdomain
-DOMAIN="$(jq -r '.result.subdomain // empty' "$TMP/cf.json")"
-[[ "$DOMAIN" == dry-glitter-7e16 ]] || fail "Unexpected Workers subdomain"
+# Refuse stale origins and mixed staging/production targets.
 for spec in 'schedule|factsport-v2-schedule-sync' 'espn|factsport-v2-espn-live-sync' 'cup|factsport-v2-espn-cup-fixture-sync' 'competition|factsport-v2-competition-sync'; do
   key="$(cut -d '|' -f 1 <<< "$spec")"
   worker="$(cut -d '|' -f 2 <<< "$spec")"
   origin="$(jq -r --arg k "$key" '.[$k] // empty' "$TMP/azure.json")"
-  [[ "$origin" == "https://$worker.$DOMAIN.workers.dev" ]] || fail "Unexpected staging origin for $worker"
-  cf_get "workers/scripts/$worker/schedules"
-  jq -e '.result | if type == "array" then length == 0 else (.schedules | type == "array" and length == 0) end' "$TMP/cf.json" >/dev/null || fail "Unexpected Cron on $worker; review before continuing"
-  cf_get "workers/scripts/$worker/secrets"
-  echo "Verified existing staging Worker and empty Cron: $worker"
+  [[ "$origin" == "https://$worker.dry-glitter-7e16.workers.dev" ]] || fail "Unexpected staging origin for $worker"
 done
+# Dispatch the existing default-branch-registered workflow, selecting the V2 ref.
+# The recovery mode is a separate job: it never deploys the application.
+run_github() {
+  local mode="$1" run_id="" title="M181 sports recovery $RECOVERY_ID $1"
+  gh workflow run "$WORKFLOW" --repo "$REPO" --ref "$BRANCH" -f sports_recovery_mode="$mode" -f sports_recovery_id="$RECOVERY_ID"
+  for attempt in $(seq 1 30); do
+    run_id="$(gh run list --repo "$REPO" --workflow "$WORKFLOW" --branch "$BRANCH" --event workflow_dispatch --limit 50 --json databaseId,displayTitle --jq ".[] | select(.displayTitle == \"$title\") | .databaseId" | head -n1)"
+    [[ -z "$run_id" ]] || break
+    sleep 3
+  done
+  [[ -n "$run_id" ]] || fail "Cannot identify GitHub recovery run"
+  echo "GitHub $mode run: https://github.com/$REPO/actions/runs/$run_id"
+  gh run watch "$run_id" --repo "$REPO" --exit-status || fail "GitHub recovery $mode failed"
+}
+run_github preflight
 # Only generated tokens are included; other Worker bindings are untouched.
 python3 - "$TMP" <<'PY'
 import json, pathlib, secrets, sys
@@ -92,11 +110,14 @@ for attempt in $(seq 1 30); do
   sleep 10
 done
 PHASE=rotate
-for worker in factsport-v2-schedule-sync factsport-v2-espn-live-sync factsport-v2-espn-cup-fixture-sync factsport-v2-competition-sync; do
-  curl -fsS --max-time 60 --config "$TMP/cf.curl" -X PATCH -H 'Content-Type: application/json' --data-binary "@$TMP/$worker.json" "$CF/workers/scripts/$worker/secrets-bulk" > "$TMP/cf.json" || fail "Secret update failed for $worker"
-  jq -e '.success == true' "$TMP/cf.json" >/dev/null || fail "Secret update rejected for $worker"
-  echo "Rotated scheduler authentication: $worker"
-done
+# Transfer only newly generated staging bearer tokens, never the Cloudflare API credential.
+# gh encrypts this temporary secret before sending it; do not put values in workflow inputs.
+jq -c '{scheduleToken:.scheduleToken.value,espnSyncToken:.espnSyncToken.value,footballDataResultToken:.footballDataResultToken.value,espnCupSyncToken:.espnCupSyncToken.value,competitionSyncToken:.competitionSyncToken.value}' "$TMP/params.json" > "$TMP/handoff.json"
+gh secret set "$SECRET_NAME" --repo "$REPO" < "$TMP/handoff.json"
+SECRET_SET=1
+run_github rotate
+gh secret delete "$SECRET_NAME" --repo "$REPO"
+SECRET_SET=0
 PHASE=deploy
 az deployment group create -g "$RG" -n "factsport-m181-recovery-$(date -u +%Y%m%d%H%M%S)" --template-file "$TEMPLATE" --parameters "@$TMP/params.json" --only-show-errors --query properties.provisioningState -o tsv > "$TMP/arm.log" 2>&1 || fail "Disabled ARM deployment failed"
 grep -qx Succeeded "$TMP/arm.log" || fail "ARM deployment not confirmed"
