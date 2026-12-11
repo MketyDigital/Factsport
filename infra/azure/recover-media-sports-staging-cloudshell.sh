@@ -70,6 +70,7 @@ run_github() {
   [[ -n "$run_id" ]] || fail "Cannot identify GitHub recovery run"
   echo "GitHub $mode run: https://github.com/$REPO/actions/runs/$run_id"
   gh run watch "$run_id" --repo "$REPO" --exit-status || fail "GitHub recovery $mode failed"
+  gh run view "$run_id" --repo "$REPO" --json jobs --jq '.jobs[] | select(.name == "sports-credential-recovery") | .conclusion' | grep -qx success || fail "GitHub recovery job did not actually succeed"
 }
 run_github preflight
 # Only generated tokens are included; other Worker bindings are untouched.
@@ -99,6 +100,11 @@ az deployment group validate -g "$RG" --template-file "$TEMPLATE" --parameters "
 echo "Preflight passed. This rotates five staging bearer tokens; no provider keys, production credentials, code, DNS or Cron schedules change."
 read -rp 'Type RECOVER-STAGING to disable, drain and repair the existing scheduler: ' CONFIRM
 [[ "$CONFIRM" == RECOVER-STAGING ]] || exit 0
+# Transfer only newly generated staging bearer tokens, never the Cloudflare API credential.
+# gh encrypts this temporary secret before sending it; do not put values in workflow inputs.
+jq -c '{scheduleToken:.scheduleToken.value,espnSyncToken:.espnSyncToken.value,footballDataResultToken:.footballDataResultToken.value,espnCupSyncToken:.espnCupSyncToken.value,competitionSyncToken:.competitionSyncToken.value}' "$TMP/params.json" > "$TMP/handoff.json"
+gh secret set "$SECRET_NAME" --repo "$REPO" < "$TMP/handoff.json"
+SECRET_SET=1
 PHASE=drain
 az rest --method post --url "$ARM/disable?api-version=$API" -o none
 [[ "$(az resource show --ids "$APP_ID" --query properties.state -o tsv)" == Disabled ]] || fail "Scheduler did not disable"
@@ -110,11 +116,6 @@ for attempt in $(seq 1 30); do
   sleep 10
 done
 PHASE=rotate
-# Transfer only newly generated staging bearer tokens, never the Cloudflare API credential.
-# gh encrypts this temporary secret before sending it; do not put values in workflow inputs.
-jq -c '{scheduleToken:.scheduleToken.value,espnSyncToken:.espnSyncToken.value,footballDataResultToken:.footballDataResultToken.value,espnCupSyncToken:.espnCupSyncToken.value,competitionSyncToken:.competitionSyncToken.value}' "$TMP/params.json" > "$TMP/handoff.json"
-gh secret set "$SECRET_NAME" --repo "$REPO" < "$TMP/handoff.json"
-SECRET_SET=1
 run_github rotate
 gh secret delete "$SECRET_NAME" --repo "$REPO"
 SECRET_SET=0
