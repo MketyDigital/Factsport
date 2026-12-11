@@ -144,11 +144,14 @@ test('Logic Apps sports sync is disabled by default and keeps bearer inputs and 
   assert.equal(competitionSnapshots.actions.Wait_between_competition_calls.inputs.interval.count, 8);
   assert.deepEqual(actions.Run_ESPN_live_sync.runtimeConfiguration.secureData.properties, ['inputs', 'outputs']);
   assert.equal(actions.Run_ESPN_live_sync.inputs.body.dryRun, false);
-  assert.deepEqual(actions.Run_ESPN_live_sync.runAfter, {});
+  assert.deepEqual(actions.Capture_run_minute, { type: 'Compose', inputs: '@utcNow()', runAfter: {} });
+  assert.deepEqual(actions.Run_ESPN_live_sync.runAfter, { Capture_run_minute: ['Succeeded'] });
   assert.deepEqual(actions.Schedule_refresh_due.runAfter, {
     Run_FD_results_due: ['Succeeded', 'Failed', 'Skipped', 'TimedOut'],
   });
-  assert.deepEqual(actions.Competition_snapshots_due.runAfter, { Schedule_refresh_due: ['Succeeded'] });
+  assert.deepEqual(actions.Competition_snapshots_due.runAfter, {
+    Schedule_refresh_due: ['Succeeded', 'Failed', 'Skipped', 'TimedOut'],
+  });
   assert.equal(workflow.parameters.competitionSyncToken.type, 'SecureString');
   assert.equal(workflow.parameters.espnCupSyncToken.type, 'SecureString');
   assert.equal(workflow.parameters.footballDataResultToken.type, 'SecureString');

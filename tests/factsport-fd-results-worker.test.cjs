@@ -136,3 +136,21 @@ test('temporary ESPN preview workflow never deploys or deletes the persistent st
   assert.match(preview, /workers\/scripts\/\$\{\{ steps\.deploy\.outputs\.name \}\}/);
   assert.doesNotMatch(preview, /workers\/scripts\/factsport-v2-espn-live-sync"/);
 });
+
+
+test('sports due checks share the timestamp captured before network calls', () => {
+  const actions = logicApp.resources[0].properties.definition.actions;
+  assert.deepEqual(actions.Capture_run_minute, { type: 'Compose', inputs: '@utcNow()', runAfter: {} });
+  assert.deepEqual(actions.Run_ESPN_live_sync.runAfter, { Capture_run_minute: ['Succeeded'] });
+  for (const name of ['Run_FD_results_due', 'Schedule_refresh_due', 'Competition_snapshots_due']) {
+    assert.ok(actions[name].expression.includes("outputs('Capture_run_minute')"));
+    assert.ok(!actions[name].expression.includes('utcNow()'));
+  }
+  assert.deepEqual(actions.Competition_snapshots_due.runAfter.Schedule_refresh_due,
+    ['Succeeded', 'Failed', 'Skipped', 'TimedOut']);
+});
+
+test('Football-data result lookup uses the Postgres.js parameterized IN-list builder', () => {
+  assert.ok(worker.includes('WHERE api_id IN ${sql(chunk)}'));
+  assert.ok(!worker.includes('sql.join('));
+});
