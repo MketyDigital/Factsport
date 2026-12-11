@@ -67,6 +67,13 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - uses: actions/setup-node@v4
+        if: inputs.sports_recovery_mode == 'rotate'
+        with:
+          node-version: '22'
+      - name: Install committed Worker dependencies
+        if: inputs.sports_recovery_mode == 'rotate'
+        run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Verify existing staging Workers and synchronize scheduler credentials
         shell: bash
         run: bash infra/azure/sync-media-sports-worker-credentials-ci.sh

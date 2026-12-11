@@ -93,3 +93,12 @@ test('staging bootstrap grants only espn_id INSERT to the existing schedule writ
   assert.match(bootstrap, /api_id, espn_id, league, home_team, away_team/);
   assert.match(bootstrap, /'public\.matches','espn_id','UPDATE'\) AS can_change_espn_link/);
 });
+
+
+test('cup fixture preview uses a unique temporary Worker, never the persistent scheduler target', () => {
+  const preview = readFileSync(new URL('../.github/workflows/v2-espn-cup-fixture-preview.yml', import.meta.url), 'utf8');
+  assert.ok(preview.includes('factsport-v2-espn-cup-preview-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}'));
+  assert.ok(preview.includes('workers/scripts/${{ steps.deploy.outputs.name }}'));
+  assert.ok(!preview.includes('workers/scripts/factsport-v2-espn-cup-fixture-sync"'));
+  assert.ok(!preview.includes('deploy --config wrangler.factsport-espn-cup-fixture-sync.jsonc'));
+});

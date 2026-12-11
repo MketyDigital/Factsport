@@ -10,7 +10,7 @@ TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 fail() { echo "ERROR: $*" >&2; exit 1; }
 printf 'header = "Authorization: Bearer %s"\n' "$CLOUDFLARE_API_TOKEN" > "$TMP/cf.curl"
-unset CLOUDFLARE_API_TOKEN
+# Wrangler needs the existing masked credential only if the cup Worker must be restored.
 CF="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID"
 cf_get() {
   curl -fsS --max-time 30 --config "$TMP/cf.curl" "$CF/$1" > "$TMP/cf.json" || fail "Cloudflare read failed: $1"
@@ -19,12 +19,23 @@ cf_get() {
 cf_get workers/subdomain
 [[ "$(jq -r '.result.subdomain // empty' "$TMP/cf.json")" == dry-glitter-7e16 ]] || fail 'Unexpected Workers subdomain'
 workers=(factsport-v2-schedule-sync factsport-v2-espn-live-sync factsport-v2-espn-cup-fixture-sync factsport-v2-competition-sync)
+CUP_MISSING=0
 for worker in "${workers[@]}"; do
+  status="$(curl -sS --max-time 30 --config "$TMP/cf.curl" -o "$TMP/cf.json" -w '%{http_code}' "$CF/workers/scripts/$worker/settings")" || fail "Worker lookup failed: $worker"
+  if [[ "$status" == 404 && "$worker" == factsport-v2-espn-cup-fixture-sync ]]; then
+    CUP_MISSING=1
+    echo "Persistent cup Worker absent; restore only during coordinated rotation after Azure is paused."
+    continue
+  fi
+  [[ "$status" == 200 ]] && jq -e '.success == true' "$TMP/cf.json" >/dev/null || fail "Unexpected Worker lookup HTTP $status: $worker"
   cf_get "workers/scripts/$worker/schedules"
   jq -e '.result | if type == "array" then length == 0 else (.schedules | type == "array" and length == 0) end' "$TMP/cf.json" >/dev/null || fail "Unexpected Cron on $worker"
   cf_get "workers/scripts/$worker/secrets"
   echo "Verified existing staging Worker and empty Cron: $worker"
 done
+# Verify the exact existing least-privilege Hyperdrive before any possible restore.
+cf_get hyperdrive/configs/eb634fef8bb443839fd0847c6c370f85
+jq -e '.result.name == "factsport-v2-schedule-postgres" and .result.origin.database == "factsport_v2" and .result.origin.user == "factsport_v2_schedule_writer" and .result.mtls.sslmode == "require"' "$TMP/cf.json" >/dev/null || fail "Unexpected schedule Hyperdrive"
 [[ "$RECOVERY_MODE" == rotate ]] || { echo 'Cloudflare credential preflight passed; no writes'; exit 0; }
 printf '%s' "${RECOVERY_JSON:-}" > "$TMP/handoff.json"
 unset RECOVERY_JSON
@@ -37,9 +48,22 @@ put_secret() {
   jq -e '.success == true' "$TMP/cf.json" >/dev/null || fail "Secret update rejected: $worker/$binding"
   echo "Updated $worker/$binding"
 }
+if [[ "$CUP_MISSING" == 1 ]]; then
+  node --check workers/factsport-espn-cup-fixture-sync.mjs
+  jq -e '.name == "factsport-v2-espn-cup-fixture-sync" and .main == "workers/factsport-espn-cup-fixture-sync.mjs" and .hyperdrive[0].id == "eb634fef8bb443839fd0847c6c370f85" and (has("triggers") | not)' wrangler.factsport-espn-cup-fixture-sync.jsonc >/dev/null || fail "Unexpected persistent cup config"
+  npx --no-install wrangler deploy --config wrangler.factsport-espn-cup-fixture-sync.jsonc
+  cf_get workers/scripts/factsport-v2-espn-cup-fixture-sync/schedules
+  jq -e '.result | if type == "array" then length == 0 else (.schedules | type == "array" and length == 0) end' "$TMP/cf.json" >/dev/null || fail "Unexpected restored cup Cron"
+  echo "Restored persistent staging cup Worker"
+fi
+unset CLOUDFLARE_API_TOKEN
 put_secret factsport-v2-schedule-sync scheduleToken FACTSPORT_SYNC_TOKEN
 put_secret factsport-v2-espn-live-sync espnSyncToken FACTSPORT_ESPN_SYNC_TOKEN
 put_secret factsport-v2-espn-live-sync footballDataResultToken FACTSPORT_ESPN_RESULT_SYNC_TOKEN
 put_secret factsport-v2-espn-cup-fixture-sync espnCupSyncToken FACTSPORT_ESPN_CUP_SYNC_TOKEN
 put_secret factsport-v2-competition-sync competitionSyncToken FACTSPORT_COMPETITION_SYNC_TOKEN
+# Keep the existing approved write gate; the scheduler is paused, and explicit dryRun probes still cannot write.
+jq -nc '{name:"FACTSPORT_ESPN_CUP_FIXTURES_WRITES_ENABLED",type:"secret_text",text:"1"}' > "$TMP/payload.json"
+curl -fsS --max-time 60 --config "$TMP/cf.curl" -X PUT -H 'Content-Type: application/json' --data-binary "@$TMP/payload.json" "$CF/workers/scripts/factsport-v2-espn-cup-fixture-sync/secrets" > "$TMP/cf.json" || fail "Cup write gate update failed"
+jq -e '.success == true' "$TMP/cf.json" >/dev/null || fail "Cup write gate rejected"
 echo 'Cloudflare recovery complete; Azure helper must verify and enable the scheduler.'
