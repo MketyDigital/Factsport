@@ -1,0 +1,67 @@
+name: Factsport v2 Media operational smoke (staging only)
+on:
+  push:
+    branches: [refactor/factsport-v2]
+    paths:
+      - '.github/workflows/v2-media-operational-smoke.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: factsport-v2-media-operational-smoke
+  cancel-in-progress: false
+jobs:
+  smoke:
+    if: github.ref == 'refs/heads/refactor/factsport-v2'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      LIVE_TOKEN: ${{ secrets.FACTSPORT_LIVE_SYNC_TOKEN }}
+      AI_TOKEN: ${{ secrets.FACTSPORT_MEDIA_AI_AUTOMATION_TOKEN }}
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify cross-cloud auth and read-only AI candidate selection
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'NODE'
+          import { randomUUID } from 'node:crypto';
+          const origin = 'https://factsport-v2-staging.dry-glitter-7e16.workers.dev';
+          const azure = 'https://factsportv2stg693b87c2.azurewebsites.net/api/media/live-room';
+          const live = process.env.LIVE_TOKEN || '';
+          const ai = process.env.AI_TOKEN || '';
+          if (live.length < 32 || ai.length < 32) throw new Error('Existing shared staging credentials missing');
+          async function post(url, token, body) {
+            return fetch(url, {
+              method:'POST',
+              redirect:'error',
+              headers:{'Content-Type':'application/json', ...(token ? {Authorization:'Bearer '+token} : {})},
+              body:JSON.stringify(body),
+              signal:AbortSignal.timeout(25000),
+            });
+          }
+          async function expect(label, url, token, body, status) {
+            const response = await post(url,token,body);
+            console.log(label + ': HTTP ' + response.status);
+            if (response.status !== status) throw new Error(label + ' did not meet contract');
+          }
+          await expect('Azure anonymous deny',azure,'',{},404);
+          await expect('Azure authenticated validation',azure,live,{},400);
+          // A fresh random room/lease pair cannot activate a queue chain.
+          await expect('Azure authenticated no-room deactivate/Table smoke',azure,live,
+            {action:'deactivate',matchId:randomUUID(),leaseId:randomUUID()},204);
+          await expect('Cloudflare ingest anonymous deny',origin+'/api/internal/live-ingest','',{},404);
+          await expect('Cloudflare ingest authenticated validation',origin+'/api/internal/live-ingest',live,{},400);
+          await expect('AI anonymous deny',origin+'/api/internal/editorial-ai/generate','',{},404);
+          for (const task of ['editorial-preview','match-analysis','results-roundup']) {
+            const response = await post(origin+'/api/internal/editorial-ai/generate',ai,{task,dryRun:true});
+            if (response.status !== 200) throw new Error(task+' HTTP '+response.status);
+            const result = await response.json();
+            if (result.ok !== true || result.dryRun !== true) throw new Error(task+' unsafe dry-run response');
+            const count = result.status === 'no_candidate' ? 0 : result.sourceCount;
+            if (!Number.isInteger(count) || count < 0 || count > 12) throw new Error(task+' invalid source count');
+            console.log(JSON.stringify({task,dryRun:true,status:count ? 'candidate_available' : 'no_candidate',sourceCount:count}));
+          }
+          console.log('No AI provider generation, active polling room, social delivery or production changes requested.');
+          NODE
