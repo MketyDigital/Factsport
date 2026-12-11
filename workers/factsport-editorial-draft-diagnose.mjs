@@ -49,11 +49,14 @@ export default {
          SELECT article_id,${next.id}::uuid,source_title,publisher,canonical_url,attribution_text,rights_reference,accessed_at FROM public.editorial_article_sources WHERE revision_id=${revision.id}::uuid`;
        stage='submit_review';
        await tx`UPDATE public.editorial_article_revisions SET workflow_status='in_review',submitted_by=${actor.user_id}::uuid,submitted_at=now() WHERE id=${next.id}::uuid`;
+       stage='submit_article';
        await tx`UPDATE public.editorial_articles SET status='in_review',review_status='pending' WHERE id=${article.id}::uuid`;
+       stage='submit_audit';
        await tx`INSERT INTO public.media_editorial_audit_events(actor_user_id,action,article_id,revision_id) VALUES(${actor.user_id}::uuid,'submitted_for_review',${article.id}::uuid,${next.id}::uuid)`;
+       stage='submit_readback';
        const [checked]=await tx`SELECT (SELECT count(*)::int FROM public.editorial_article_sources WHERE revision_id=${next.id}::uuid) AS sources,
          (SELECT count(*)::int FROM public.media_editorial_audit_events WHERE article_id=${article.id}::uuid) AS audits,
-         (SELECT count(*)::int FROM public.public_editorial_articles WHERE id=${article.id}::uuid) AS published`;
+         (SELECT count(*)::int FROM public.editorial_articles WHERE id=${article.id}::uuid AND status='published') AS published`;
        if(checked.sources!==1||checked.audits!==3||checked.published!==0)throw Error('workflow_receipt_mismatch');
       }
       stage='rollback';throw ROLLBACK;
