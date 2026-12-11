@@ -60,3 +60,12 @@ test('Media admin navigation wraps on narrow screens and AI settings show normal
   assert.match(layout,/w-full min-w-0 max-w-7xl flex-wrap/);
   assert.match(client,/setBaseUrl\(result\.receipt\.api_base_url\)/);
 });
+
+ test('credential save errors expose safe phase and SQLSTATE but not exception text',()=>{
+  const action=read('app/admin/settings/ai/actions.ts');
+  assert.match(action,/AI-SAVE:/);
+  assert.match(action,/phase = 'credential-upsert'/);
+  assert.match(action,/phase = 'audit-insert'/);
+  assert.match(action,/committed = true/);
+  assert.doesNotMatch(action,/console\.error\([^\n]*, error\)/);
+ });

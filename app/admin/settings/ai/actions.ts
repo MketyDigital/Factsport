@@ -30,11 +30,15 @@ export async function saveAiProviderCredential(input: {
     return { success: false, error: 'API key format is invalid.' };
   }
 
+  let phase = 'encryption';
+  let committed = false;
   try {
     const encrypted = apiKey ? await encryptAiProviderKey(apiKey) : null;
     const keyLast4 = apiKey ? apiKey.slice(-4).replace(/[^\x20-\x7e]/g, '_').padStart(4, '_') : null;
     const actorId = authorization.user.domainUserId;
+    phase = 'transaction';
     const saved = await withFactsportEditorialPostgres(sql => sql.begin(async tx => {
+      phase = 'existing-credential';
       const existing = await tx`
         SELECT key_last4, api_key_ciphertext, api_key_iv, key_version
         FROM public.media_ai_provider_credentials
@@ -42,7 +46,9 @@ export async function saveAiProviderCredential(input: {
         FOR UPDATE
       `;
       if (!encrypted && !existing.length) throw new Error('ai_provider_key_required_for_first_save');
+      phase = 'deactivate-previous';
       await tx`UPDATE public.media_ai_provider_credentials SET is_active=false, updated_at=now() WHERE is_active=true`;
+      phase = 'credential-upsert';
       const result = await tx`
         INSERT INTO public.media_ai_provider_credentials (
           provider_id, api_base_url, model_alias, project_id,
@@ -69,6 +75,7 @@ export async function saveAiProviderCredential(input: {
           updated_at=now()
         RETURNING provider_id, api_base_url, model_alias, project_id, key_last4, is_active, updated_at::text
       `;
+      phase = 'audit-insert';
       await tx`
         INSERT INTO public.media_editorial_audit_events (actor_user_id, action, details)
         VALUES (
@@ -76,10 +83,13 @@ export async function saveAiProviderCredential(input: {
           ${JSON.stringify({ providerId: provider, modelAlias, apiHost: new URL(apiBaseUrl).hostname, keyRotated: Boolean(encrypted) })}::jsonb
         )
       `;
+      phase = 'commit';
       return result[0] as CredentialReceipt;
     }));
     // The transaction has committed. Re-read only nonsecret metadata from the same
     // database rather than claiming success from submitted form values.
+    committed = true;
+    phase = 'read-back';
     const rows = await withFactsportEditorialPostgres(sql => sql`
       SELECT provider_id, api_base_url, model_alias, project_id, key_last4, is_active, updated_at::text
       FROM public.media_ai_provider_credentials WHERE provider_id=${provider} AND is_active=true
@@ -88,7 +98,8 @@ export async function saveAiProviderCredential(input: {
     if (!receipt || receipt.updated_at !== saved.updated_at || receipt.key_last4 !== saved.key_last4) {
       return { success:false, error:'The save was submitted but the active database receipt could not be confirmed. Refresh before retrying.' };
     }
-    revalidatePath('/admin/settings/ai');
+    // Revalidation is a display concern; a verified database commit must not be reported as failed if it throws.
+    try { revalidatePath('/admin/settings/ai'); } catch { console.warn('AI settings cache revalidation unavailable'); }
     return { success: true, configuredProvider: provider, keyLast4: receipt.key_last4.trim(), receipt };
   } catch (error) {
     const code = error instanceof Error ? error.message : '';
@@ -96,8 +107,14 @@ export async function saveAiProviderCredential(input: {
       return { success: false, error: 'The AI credential vault is not provisioned yet. Provider keys were not saved.' };
     }
     if (code === 'ai_provider_key_required_for_first_save') return { success: false, error: 'Enter the API key for this provider.' };
-    console.error('AI provider settings save or read-back failed');
-    return { success: false, error: 'Unable to confirm AI provider settings. Refresh to check the stored receipt before retrying.' };
+    const raw = error && typeof error === 'object' && 'code' in error ? String(error.code || '') : '';
+    const state = /^[0-9A-Z]{5}$/.test(raw) ? raw : 'none';
+    // Never include provider key, query text, bound parameters, exception message, or database details.
+    const diagnostic = `AI-SAVE:${phase}:${state}`;
+    console.error('AI provider settings diagnostic', diagnostic);
+    return { success:false, error: committed
+      ? `The transaction committed, but the read-back was not confirmed (${diagnostic}). Refresh before retrying.`
+      : `Provider settings could not be saved (${diagnostic}). No successful save was confirmed. Share this diagnostic with your operator, not your API key.` };
   }
 }
 
