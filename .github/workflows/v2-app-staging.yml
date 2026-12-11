@@ -50,6 +50,44 @@ permissions:
   contents: read
 
 jobs:
+  football-data-result-diagnostic:
+    if: github.ref == 'refs/heads/refactor/factsport-v2' && github.event_name == 'push' && contains(github.event.head_commit.message, '[diagnose-fd]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    env:
+      FD_KEY: ${{ secrets.FOOTBALL_DATA_KEY }}
+    steps:
+      - name: Compare bounded read-only provider query contracts
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -n "$FD_KEY"
+          node --input-type=module <<'NODE'
+          const now = Date.now();
+          const day = n => new Date(now + n * 86400000).toISOString().slice(0,10);
+          const codes = 'CL,PPL,PL,DED,BL1,FL1,SA,PD,ELC,BSA,WC,EC';
+          const variants = [
+            ['old',45,true,true],
+            ['long_without_limit',45,true,false],
+            ['week_without_limit',7,true,false],
+            ['day_without_limit',1,true,false],
+            ['week_no_competition_filter',7,false,false],
+          ];
+          for (const [name,days,competitions,limit] of variants) {
+            const url = new URL('https://api.football-data.org/v4/matches');
+            url.searchParams.set('dateFrom',day(-days));
+            url.searchParams.set('dateTo',day(1));
+            if (competitions) url.searchParams.set('competitions',codes);
+            if (limit) url.searchParams.set('limit','500');
+            const response = await fetch(url,{headers:{'X-Auth-Token':process.env.FD_KEY,Accept:'application/json'},signal:AbortSignal.timeout(20000)});
+            const payload = await response.json().catch(()=>({}));
+            const message = String(payload.message || payload.error || '').replaceAll(process.env.FD_KEY,'[redacted]').slice(0,240);
+            console.log(JSON.stringify({name,status:response.status,count:payload.resultSet?.count,rows:Array.isArray(payload.matches)?payload.matches.length:null,message}));
+            if(response.status===429) throw new Error('Provider quota exhausted; stopping');
+            await new Promise(resolve=>setTimeout(resolve,8500));
+          }
+          NODE
+
   sports-cup-repair:
     # Explicit maintainer continuation after the failed, drained Azure rotation.
     if: github.ref == 'refs/heads/refactor/factsport-v2' && github.event_name == 'push' && contains(github.event.head_commit.message, '[recover-cup]')
