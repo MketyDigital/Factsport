@@ -17,6 +17,7 @@ export async function POST(request: Request) {
   const response = NextResponse.redirect(new URL('/media-login', requestUrl.origin), 303);
   response.cookies.set(entraCookieNames.session, '', { ...entraCookieOptions.session, maxAge: 0 });
   response.cookies.set(entraCookieNames.state, '', { ...entraCookieOptions.state, maxAge: 0 });
+  response.cookies.set(entraCookieNames.enrollment, '', { ...entraCookieOptions.enrollment, maxAge: 0 });
   response.headers.set('Cache-Control', 'no-store');
   return response;
 }

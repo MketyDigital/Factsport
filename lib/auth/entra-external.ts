@@ -5,7 +5,10 @@ import {
   type JWTPayload,
 } from 'jose';
 
+import { createMediaEnrollmentProof, MEDIA_ENROLLMENT_TTL_SECONDS } from './media-enrollment.mjs';
+
 const STATE_COOKIE = '__Host-factsport_entra_state';
+const ENROLLMENT_COOKIE = '__Host-factsport_media_enrollment';
 const SESSION_COOKIE = '__Host-factsport_media_session';
 const STATE_TTL_SECONDS = 10 * 60;
 const SESSION_TTL_SECONDS = 8 * 60 * 60;
@@ -22,6 +25,7 @@ type EntraState = {
   nonce: string;
   verifier: string;
   returnTo: string;
+  requestAccess?: boolean;
 };
 
 export type FactsportEntraSession = {
@@ -136,7 +140,8 @@ export async function createEntraAuthorization(requestUrl: URL) {
   const challenge = base64url(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))));
   const returnTo = safeReturnTo(requestUrl.searchParams.get('returnTo'));
 
-  const stateCookie = await new EncryptJWT({ state, nonce, verifier, returnTo } satisfies EntraState)
+  const requestAccess = requestUrl.searchParams.get('access') === 'request';
+  const stateCookie = await new EncryptJWT({ state, nonce, verifier, returnTo, requestAccess } satisfies EntraState)
     .setProtectedHeader({ alg: 'dir', enc: 'A256GCM' })
     .setIssuedAt()
     .setExpirationTime(`${STATE_TTL_SECONDS}s`)
@@ -158,21 +163,26 @@ export async function createEntraAuthorization(requestUrl: URL) {
   return { authorizationUrl: authorization.toString(), stateCookie };
 }
 
+export class EntraCallbackError extends Error {
+  constructor(public readonly publicCode: string) { super(publicCode); }
+}
+
 export async function completeEntraCallback(input: {
   requestUrl: URL;
   code: string;
   state: string;
   stateCookie: string | undefined;
 }) {
-  if (!input.stateCookie || !input.code || !input.state) throw new Error('Missing OIDC callback state');
+  if (!input.stateCookie || !input.code || !input.state) throw new EntraCallbackError('identity-state-failed');
   if (input.code.length > 8192 || input.state.length > 512 || input.stateCookie.length > 16384) {
-    throw new Error('OIDC callback parameters exceed the accepted size limits');
+    throw new EntraCallbackError('identity-state-failed');
   }
-  const { payload } = await jwtDecrypt(input.stateCookie, sessionKey(), { clockTolerance: 5 });
+  const { payload } = await jwtDecrypt(input.stateCookie, sessionKey(), { clockTolerance: 5 })
+    .catch(() => { throw new EntraCallbackError('identity-state-failed'); });
   const stored = payload as JWTPayload & EntraState;
   if (typeof stored.state !== 'string' || stored.state !== input.state ||
       typeof stored.nonce !== 'string' || typeof stored.verifier !== 'string' ||
-      typeof stored.returnTo !== 'string') throw new Error('OIDC state validation failed');
+      typeof stored.returnTo !== 'string') throw new EntraCallbackError('identity-state-failed');
 
   const metadata = await discovery();
   const clientId = required('ENTRA_EXTERNAL_CLIENT_ID');
@@ -192,11 +202,20 @@ export async function completeEntraCallback(input: {
       code: input.code,
       redirect_uri: redirectUri,
       code_verifier: stored.verifier,
+      ...(process.env.ENTRA_EXTERNAL_CLIENT_SECRET?.trim() ? { client_secret: process.env.ENTRA_EXTERNAL_CLIENT_SECRET.trim() } : {}),
     }),
   });
-  if (!tokenResponse.ok) throw new Error(`Entra token exchange failed with HTTP ${tokenResponse.status}`);
+  if (!tokenResponse.ok) {
+    const failure = await tokenResponse.json().catch(() => ({})) as { error?: string; error_codes?: number[] };
+    // Only an allowlisted provider code is surfaced; never log tokens, URLs, or provider error descriptions.
+    const codes = Array.isArray(failure.error_codes) ? failure.error_codes : [];
+    if (codes.includes(7000218) || codes.includes(7000215) || codes.includes(7000222)) {
+      throw new EntraCallbackError('identity-client-credential-failed');
+    }
+    throw new EntraCallbackError('identity-token-exchange-failed');
+  }
   const tokens = await tokenResponse.json() as { id_token?: string };
-  if (!tokens.id_token) throw new Error('Entra did not return an ID token');
+  if (!tokens.id_token) throw new EntraCallbackError('identity-token-validation-failed');
 
   const jwks = createRemoteJWKSet(new URL(metadata.jwks_uri));
   const verified = await jwtVerify(tokens.id_token, jwks, {
@@ -205,21 +224,27 @@ export async function completeEntraCallback(input: {
     algorithms: ['RS256'],
     requiredClaims: ['iss', 'sub', 'aud', 'exp', 'iat', 'nonce'],
     clockTolerance: 5,
-  });
+  }).catch(() => { throw new EntraCallbackError('identity-token-validation-failed'); });
   const claims = verified.payload;
   if (claims.nonce !== stored.nonce || typeof claims.sub !== 'string' || !claims.sub) {
-    throw new Error('Entra ID token nonce or subject validation failed');
+    throw new EntraCallbackError('identity-token-validation-failed');
   }
   if (Array.isArray(claims.aud) && claims.aud.length > 1 && claims.azp !== clientId) {
-    throw new Error('Entra ID token authorized-party validation failed');
+    throw new EntraCallbackError('identity-token-validation-failed');
   }
 
   const email = typeof claims.email === 'string' ? claims.email :
     typeof claims.preferred_username === 'string' ? claims.preferred_username : null;
   const emailVerified = claims.email_verified === true;
   const identity = { issuer: metadata.issuer, subject: claims.sub };
-  const internalUserId = await findLinkedFactsportUser(identity.issuer, identity.subject);
-  if (!internalUserId) throw new Error('This Entra identity is not linked to an existing Factsport account. Contact a Factsport administrator.');
+  const internalUserId = await findLinkedFactsportUser(identity.issuer, identity.subject)
+    .catch(() => { throw new EntraCallbackError('identity-account-store-unavailable'); });
+  if (!internalUserId || stored.requestAccess === true) {
+    const enrollmentProof = await createMediaEnrollmentProof({
+      ...identity, email: email && email.length <= 320 ? email : null, emailVerified,
+    }, required('FACTSPORT_AUTH_SESSION_SECRET'), metadata.issuer);
+    return { kind: 'enrollment' as const, enrollmentProof };
+  }
 
   const expiresAt = Math.min(
     typeof claims.exp === 'number' ? claims.exp : Math.floor(Date.now() / 1000) + SESSION_TTL_SECONDS,
@@ -238,6 +263,7 @@ export async function completeEntraCallback(input: {
     .encrypt(sessionKey());
 
   return {
+    kind: 'session' as const,
     session,
     expiresAt,
     returnTo: safeReturnTo(stored.returnTo),
@@ -253,7 +279,11 @@ async function findLinkedFactsportUser(issuer: string, subject: string): Promise
     LIMIT 2
   `);
   if (rows.length !== 1 || typeof rows[0].user_id !== 'string') return null;
-  return rows[0].user_id;
+  const memberships = await withFactsportEditorialPostgres(sql => sql`
+    SELECT 1 FROM public.media_editorial_memberships
+    WHERE user_id = ${rows[0].user_id}::uuid AND revoked_at IS NULL LIMIT 1
+  `);
+  return memberships.length ? rows[0].user_id : null;
 }
 
 export async function readFactsportEntraSession(value: string | undefined): Promise<FactsportEntraSession | null> {
@@ -275,5 +305,5 @@ export async function readFactsportEntraSession(value: string | undefined): Prom
   }
 }
 
-export const entraCookieNames = { state: STATE_COOKIE, session: SESSION_COOKIE };
-export const entraCookieOptions = { state: cookieOptions(STATE_TTL_SECONDS), session: cookieOptions(SESSION_TTL_SECONDS) };
+export const entraCookieNames = { state: STATE_COOKIE, session: SESSION_COOKIE, enrollment: ENROLLMENT_COOKIE };
+export const entraCookieOptions = { state: cookieOptions(STATE_TTL_SECONDS), session: cookieOptions(SESSION_TTL_SECONDS), enrollment: cookieOptions(MEDIA_ENROLLMENT_TTL_SECONDS) };
