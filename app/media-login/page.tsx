@@ -25,8 +25,9 @@ export default async function MediaLoginPage({ searchParams }: { searchParams?: 
     'identity-provider-error': 'Microsoft did not complete sign-in. Try again or contact your administrator.',
     'identity-callback-failed': 'Sign-in could not be completed. Contact the Media administrator.',
   };
-  const errorMessage = searchParams?.error ? (errorMessages[searchParams.error] || errorMessages['identity-callback-failed']) : null;
-  const enrollmentCode = searchParams?.access === 'pending' && isConfiguredMediaHost ? cookies().get(entraCookieNames.enrollment)?.value : undefined;
+  const query = await searchParams;
+  const errorMessage = query?.error ? (errorMessages[query.error] || errorMessages['identity-callback-failed']) : null;
+  const enrollmentCode = query?.access === 'pending' && isConfiguredMediaHost ? cookies().get(entraCookieNames.enrollment)?.value : undefined;
   const enrollment = enrollmentCode ? await readMediaEnrollmentProof(enrollmentCode, process.env.FACTSPORT_AUTH_SESSION_SECRET || '', process.env.ENTRA_EXTERNAL_ISSUER || '').catch(() => null) : null;
   const entraHostReady = isEntraExternalConfigured() && isConfiguredMediaHost;
   const editorialDatabaseReady = entraHostReady ? await isFactsportEditorialPostgresReady() : false;
@@ -45,13 +46,22 @@ export default async function MediaLoginPage({ searchParams }: { searchParams?: 
         <p>Share this code privately with your authorized Media administrator. It is not a password or an administrator session. After approval, sign in again.</p>
         <form method="post" action="/api/auth/entra/logout"><button type="submit" className="font-semibold text-blue-800 underline">Clear request and sign out</button></form>
       </div>}
-      {searchParams?.access === 'pending' && !enrollment && <p role="alert" className="mt-4 rounded bg-amber-50 p-3 text-sm">Access request expired. Sign in again to generate a fresh request.</p>}
+      {query?.access === 'pending' && !enrollment && <p role="alert" className="mt-4 rounded bg-amber-50 p-3 text-sm">Access request expired. Sign in again to generate a fresh request.</p>}
       {signInReady
         ? <a href="/api/auth/entra/start?returnTo=%2Fadmin" className="mt-7 block rounded-xl bg-slate-950 px-5 py-3 text-center text-sm font-bold text-white hover:bg-slate-800">Sign in to Factsport</a>
         : <div role="status" className="mt-7 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm leading-6 text-amber-900">
             Media sign-in is not provisioned yet. The Entra external tenant/app registration, HTTPS callback, session secret and dedicated editorial database connection must all be configured before sign-in is enabled. No legacy email allowlist fallback is available.
           </div>}
-      {signInReady && <a href="/api/auth/entra/start?returnTo=%2Fadmin&access=request" className="mt-4 block text-center text-sm font-semibold text-blue-800 underline">Create account or request staff access</a>}
+      {signInReady && <details className="mt-5 rounded-xl border p-3 text-sm">
+        <summary className="cursor-pointer font-semibold">Accept an administrator invitation</summary>
+        <p className="mt-2 text-slate-600">Media accounts are invitation-only. Your administrator supplies the private code. There is no public registration.</p>
+        <form method="post" action="/api/auth/entra/start" className="mt-3 space-y-2">
+          <label htmlFor="invite" className="block font-semibold">Invitation code</label>
+          <textarea name="invite" id="invite" required maxLength={2048} rows={3} className="w-full rounded border p-2 text-xs" />
+          <button type="submit" className="rounded bg-blue-800 px-3 py-2 font-semibold text-white">Continue with invitation</button>
+        </form>
+      </details>}
+      <p className="mt-4 text-center text-xs text-slate-600">Football fan accounts are created only on <a className="font-semibold underline" href="https://predict.factsport.com/register">Factsport Prediction</a>.</p>
       <Link href="/" className="mt-5 block text-center text-xs font-semibold text-slate-500 hover:text-slate-900">Return to Factsport</Link>
     </section>
   </main>;

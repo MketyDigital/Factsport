@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { randomBytes } from 'node:crypto';
 import { EncryptJWT } from 'jose';
 import { readFileSync } from 'node:fs';
-import { createMediaEnrollmentProof, readMediaEnrollmentProof, MEDIA_ACCESS_ROLES } from '../lib/auth/media-enrollment.mjs';
+import { createMediaEnrollmentProof, readMediaEnrollmentProof, MEDIA_ACCESS_ROLES, createMediaStaffInvite, readMediaStaffInvite } from '../lib/auth/media-enrollment.mjs';
 
 const secret=randomBytes(32).toString('base64url');
 const issuer='https://example.invalid/tenant/v2.0';
@@ -35,7 +35,7 @@ test('unlinked callback creates an enrollment proof, not an admin session; appro
   assert.match(pending,/entraCookieNames\.session, '',/);
   assert.doesNotMatch(pending,/result\.session/);
   const actions=read('app/admin/staff/actions.ts');
-  assert.equal((actions.match(/authorizeMediaEditorialAction\('access_admin'\)/g)||[]).length,3);
+  assert.equal((actions.match(/authorizeMediaEditorialAction\('access_admin'\)/g)||[]).length,4);
   const migration=read('db/migrations/0061_factsport_media_staff_access.sql');
   assert.match(migration,/SECURITY DEFINER/);
   assert.match(migration,/REVOKE ALL ON FUNCTION/);
@@ -46,4 +46,17 @@ test('unlinked callback creates an enrollment proof, not an admin session; appro
   assert.match(bootstrap,/history\.count!==0/);
   assert.match(bootstrap,/current_database\(\)/);
   assert.match(bootstrap,/repository_operator_first_owner_bootstrap/);
+});
+
+test('staff invitations are distinct from enrollment proof, bound to issuer, email, inviter and role',async()=>{
+  const actor='10000000-0000-4000-8000-000000000001';
+  const inviteCode=await createMediaStaffInvite({actor,email:identity.email,role:'media_admin'},secret,issuer);
+  const invite=await readMediaStaffInvite(inviteCode,secret,issuer);
+  assert.equal(invite.actor,actor); assert.equal(invite.role,'media_admin');
+  await assert.rejects(readMediaEnrollmentProof(inviteCode,secret,issuer));
+  const enrolled=await createMediaEnrollmentProof(identity,secret,issuer,inviteCode);
+  assert.deepEqual((await readMediaEnrollmentProof(enrolled,secret,issuer)).invite,invite);
+  const wrong=await createMediaEnrollmentProof({...identity,email:'different@example.invalid'},secret,issuer,inviteCode);
+  await assert.rejects(readMediaEnrollmentProof(wrong,secret,issuer));
+  await assert.rejects(readMediaStaffInvite(inviteCode,secret,'https://wrong.invalid'));
 });

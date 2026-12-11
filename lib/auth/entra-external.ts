@@ -5,7 +5,7 @@ import {
   type JWTPayload,
 } from 'jose';
 
-import { createMediaEnrollmentProof, MEDIA_ENROLLMENT_TTL_SECONDS } from './media-enrollment.mjs';
+import { createMediaEnrollmentProof, readMediaStaffInvite, MEDIA_ENROLLMENT_TTL_SECONDS } from './media-enrollment.mjs';
 
 const STATE_COOKIE = '__Host-factsport_entra_state';
 const ENROLLMENT_COOKIE = '__Host-factsport_media_enrollment';
@@ -25,7 +25,7 @@ type EntraState = {
   nonce: string;
   verifier: string;
   returnTo: string;
-  requestAccess?: boolean;
+  inviteCode?: string;
 };
 
 export type FactsportEntraSession = {
@@ -125,7 +125,7 @@ async function discovery(): Promise<OidcMetadata> {
   return metadata;
 }
 
-export async function createEntraAuthorization(requestUrl: URL) {
+export async function createEntraAuthorization(requestUrl: URL, inviteCode?: string) {
   const metadata = await discovery();
   const clientId = required('ENTRA_EXTERNAL_CLIENT_ID');
   const redirectUri = required('ENTRA_EXTERNAL_REDIRECT_URI');
@@ -140,8 +140,11 @@ export async function createEntraAuthorization(requestUrl: URL) {
   const challenge = base64url(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))));
   const returnTo = safeReturnTo(requestUrl.searchParams.get('returnTo'));
 
-  const requestAccess = requestUrl.searchParams.get('access') === 'request';
-  const stateCookie = await new EncryptJWT({ state, nonce, verifier, returnTo, requestAccess } satisfies EntraState)
+  if (inviteCode) {
+    const invite = await readMediaStaffInvite(inviteCode,required('FACTSPORT_AUTH_SESSION_SECRET'),metadata.issuer);
+    if (!await activeInviteAdmin(invite.actor)) throw new Error('inactive_inviting_admin');
+  }
+  const stateCookie = await new EncryptJWT({ state, nonce, verifier, returnTo, ...(inviteCode ? {inviteCode} : {}) } satisfies EntraState)
     .setProtectedHeader({ alg: 'dir', enc: 'A256GCM' })
     .setIssuedAt()
     .setExpirationTime(`${STATE_TTL_SECONDS}s`)
@@ -158,6 +161,7 @@ export async function createEntraAuthorization(requestUrl: URL) {
     nonce,
     code_challenge: challenge,
     code_challenge_method: 'S256',
+    ...(inviteCode ? {prompt:'select_account'} : {}),
   }).toString();
 
   return { authorizationUrl: authorization.toString(), stateCookie };
@@ -234,15 +238,27 @@ export async function completeEntraCallback(input: {
   }
 
   const email = typeof claims.email === 'string' ? claims.email :
+    Array.isArray(claims.emails) && typeof claims.emails[0] === 'string' ? claims.emails[0] :
     typeof claims.preferred_username === 'string' ? claims.preferred_username : null;
   const emailVerified = claims.email_verified === true;
   const identity = { issuer: metadata.issuer, subject: claims.sub };
   const internalUserId = await findLinkedFactsportUser(identity.issuer, identity.subject)
     .catch(() => { throw new EntraCallbackError('identity-account-store-unavailable'); });
-  if (!internalUserId || stored.requestAccess === true) {
+  if (!internalUserId || stored.inviteCode) {
+    if (stored.inviteCode) {
+      const invite = await readMediaStaffInvite(stored.inviteCode,required('FACTSPORT_AUTH_SESSION_SECRET'),metadata.issuer)
+        .catch(() => { throw new EntraCallbackError('identity-invitation-invalid'); });
+      if (email?.trim().toLowerCase() !== invite.email || !await activeInviteAdmin(invite.actor)) {
+        throw new EntraCallbackError('identity-invitation-invalid');
+      }
+    } else if (await mediaAdminHistoryExists().catch(() => { throw new EntraCallbackError('identity-account-store-unavailable'); })) {
+      // Once an administrator has existed, unknown identities cannot even
+      // request staff enrollment without an invitation from the admin portal.
+      throw new EntraCallbackError('identity-invitation-required');
+    }
     const enrollmentProof = await createMediaEnrollmentProof({
-      ...identity, email: email && email.length <= 320 ? email : null, emailVerified,
-    }, required('FACTSPORT_AUTH_SESSION_SECRET'), metadata.issuer);
+      ...identity, email: email && email.length <= 320 ? email.trim().toLowerCase() : null, emailVerified,
+    }, required('FACTSPORT_AUTH_SESSION_SECRET'), metadata.issuer, stored.inviteCode || null);
     return { kind: 'enrollment' as const, enrollmentProof };
   }
 
@@ -268,6 +284,22 @@ export async function completeEntraCallback(input: {
     expiresAt,
     returnTo: safeReturnTo(stored.returnTo),
   };
+}
+
+async function mediaAdminHistoryExists() {
+  const { withFactsportEditorialPostgres } = await import('@/lib/adapters/postgres-client');
+  const rows = await withFactsportEditorialPostgres(sql => sql`
+    SELECT 1 FROM public.media_editorial_memberships WHERE role_key='media_admin' LIMIT 1
+  `);
+  return rows.length > 0;
+}
+
+async function activeInviteAdmin(actor: string) {
+  const { withFactsportEditorialPostgres } = await import('@/lib/adapters/postgres-client');
+  const rows = await withFactsportEditorialPostgres(sql => sql`
+    SELECT 1 FROM public.media_editorial_memberships WHERE user_id=${actor}::uuid AND role_key='media_admin' AND revoked_at IS NULL LIMIT 1
+  `);
+  return rows.length > 0;
 }
 
 async function findLinkedFactsportUser(issuer: string, subject: string): Promise<string | null> {

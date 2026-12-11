@@ -2,11 +2,22 @@
 
 import { revalidatePath } from 'next/cache';
 import { authorizeMediaEditorialAction } from '@/app/lib/admin/v2-editorial-authorization';
-import { readMediaEnrollmentProof, MEDIA_ACCESS_ROLES } from '@/lib/auth/media-enrollment.mjs';
+import { readMediaEnrollmentProof, createMediaStaffInvite, MEDIA_ACCESS_ROLES } from '@/lib/auth/media-enrollment.mjs';
 import { withFactsportEditorialPostgres } from '@/lib/adapters/postgres-client';
 
 async function verifyCode(code: string) {
   return readMediaEnrollmentProof(code, process.env.FACTSPORT_AUTH_SESSION_SECRET || '', process.env.ENTRA_EXTERNAL_ISSUER || '');
+}
+
+export async function createStaffInvitation(email: string, role: string) {
+  const access = await authorizeMediaEditorialAction('access_admin');
+  if (!access.ok) return { ok: false as const, error: access.error };
+  if (typeof email !== 'string' || !MEDIA_ACCESS_ROLES.includes(role)) return { ok:false as const,error:'Choose a valid email and Media role.' };
+  try {
+    const code = await createMediaStaffInvite({actor:access.user.domainUserId,email,role},
+      process.env.FACTSPORT_AUTH_SESSION_SECRET || '',process.env.ENTRA_EXTERNAL_ISSUER || '');
+    return {ok:true as const,code};
+  } catch {return {ok:false as const,error:'Unable to create invitation. Check the email and role.'};}
 }
 
 export async function inspectStaffRequest(code: string) {
@@ -14,9 +25,10 @@ export async function inspectStaffRequest(code: string) {
   if (!access.ok) return { ok: false as const, error: access.error };
   try {
     const identity = await verifyCode(code);
+    if (!identity.invite || identity.invite.actor !== access.user.domainUserId) throw new Error('administrator_invitation_required');
     const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(identity.issuer + '\n' + identity.subject));
     const reference = Array.from(new Uint8Array(digest)).slice(0, 8).map(value => value.toString(16).padStart(2, '0')).join('');
-    return { ok: true as const, email: identity.email, emailVerified: identity.emailVerified, reference };
+    return { ok: true as const, email: identity.email, emailVerified: identity.emailVerified, reference, role:identity.invite.role };
   } catch {
     return { ok: false as const, error: 'Invalid or expired access request. Ask the staff member to sign in again.' };
   }
@@ -28,6 +40,8 @@ export async function grantStaffAccess(code: string, role: string) {
   if (!MEDIA_ACCESS_ROLES.includes(role)) return { ok: false as const, error: 'Choose a permitted Media role.' };
   try {
     const identity = await verifyCode(code);
+    if (!identity.invite || identity.invite.actor !== access.user.domainUserId) throw new Error('administrator_invitation_required');
+    if (role !== identity.invite.role) throw new Error('invitation_role_mismatch');
     await withFactsportEditorialPostgres(sql => sql`
       SELECT public.media_staff_grant(
         ${access.user.domainUserId}::uuid,${identity.issuer},${identity.subject},

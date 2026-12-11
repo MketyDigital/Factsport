@@ -23,7 +23,7 @@ export default {
       if(typeof identity.issuer!=='string'||!identity.issuer.startsWith('https://')||identity.issuer.length>1000||
          typeof identity.subject!=='string'||identity.subject.length<1||identity.subject.length>512||
          (identity.email!==null&&(typeof identity.email!=='string'||identity.email.length>320))||
-         typeof identity.emailVerified!=='boolean'||!Number.isInteger(identity.issuedAt)||
+         typeof identity.emailVerified!=='boolean'||identity.invite||!Number.isInteger(identity.issuedAt)||
          identity.issuedAt < Math.floor(Date.now()/1000)-1805||identity.issuedAt > Math.floor(Date.now()/1000)+5) return json({ok:false,error:'invalid_or_expired_identity'},400);
     } catch { return json({ok:false,error:'invalid_identity'},400); }
     let sql;

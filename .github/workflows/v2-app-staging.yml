@@ -634,12 +634,24 @@ jobs:
             throw new Error('Entra callback did not reach OIDC validation as a redirect');
           }
           const target = new URL(location, process.env.CALLBACK_BASE);
-          if (target.pathname !== '/media-login' ||
+          if (target.pathname !== '/api/auth/entra/status' ||
               target.searchParams.get('error') !== 'identity-state-failed') {
             throw new Error('Entra callback did not fail closed on missing OIDC state');
           }
           NODE
-            echo "Factsport staging Entra callback: opaque OAuth parameters reached state validation and failed closed."
+            STATUS_PAGE="$(curl -sS --max-time 20 "$BASE/api/auth/entra/status?error=identity-state-failed")"
+            grep -q 'Diagnostic: <code>identity-state-failed</code>' <<< "$STATUS_PAGE"
+            echo "Factsport staging Entra callback: invalid state fails closed with a visible diagnostic page."
+            # Real cookie/state round-trip, with an intentionally invalid authorization code.
+            # No actual user sign-in or token is used; only the allowlisted failure code is printed.
+            curl -sS --max-time 25 -c /tmp/entra-diagnostic.cookies -D /tmp/entra-diagnostic.headers -o /dev/null "$BASE/api/auth/entra/start"
+            STATE="$(node -e 'const fs=require("fs");const line=fs.readFileSync("/tmp/entra-diagnostic.headers","utf8").split(/\r?\n/).find(x=>/^location:/i.test(x));process.stdout.write(new URL(line.slice(line.indexOf(":")+1).trim()).searchParams.get("state")||"")')"
+            test -n "$STATE"
+            curl -sS --max-time 30 -b /tmp/entra-diagnostic.cookies -D /tmp/entra-diagnostic-callback.headers -o /dev/null --get --data-urlencode "state=$STATE" --data-urlencode "code=factsport-intentionally-invalid-diagnostic-code" "$BASE/api/auth/entra/callback"
+            DIAGNOSTIC="$(node -e 'const fs=require("fs");const line=fs.readFileSync("/tmp/entra-diagnostic-callback.headers","utf8").split(/\r?\n/).find(x=>/^location:/i.test(x));const code=new URL(line.slice(line.indexOf(":")+1).trim()).searchParams.get("error");if(!["identity-state-failed","identity-client-credential-failed","identity-token-exchange-failed","identity-callback-failed"].includes(code))process.exit(1);console.log(code)')"
+            rm -f /tmp/entra-diagnostic.cookies /tmp/entra-diagnostic.headers /tmp/entra-diagnostic-callback.headers
+            echo "Entra deployed callback cookie/token-exchange diagnostic: $DIAGNOSTIC"
+            [[ "$DIAGNOSTIC" == identity-client-credential-failed || "$DIAGNOSTIC" == identity-token-exchange-failed ]]
           else
             echo "Factsport staging Entra start: skipped because Entra app secrets are not configured."
           fi
