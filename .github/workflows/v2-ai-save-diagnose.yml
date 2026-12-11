@@ -39,7 +39,20 @@ jobs:
           NAME="factsport-v2-ai-diagnose-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
           echo "name=$NAME" >> "$GITHUB_OUTPUT"
           jq --arg name "$NAME" '.name=$name | .main="workers/factsport-ai-save-diagnose.mjs" | .hyperdrive[0].id="57ee2a1f84744e74b2a51cee07f830a4" | .observability.enabled=false | del(.triggers)' wrangler.factsport-espn-reconciliation-preview.jsonc > wrangler.ai-diagnose.jsonc
-          npx --yes wrangler@4.158.0 deploy --config wrangler.ai-diagnose.jsonc
+          deployed=false
+          for attempt in 1 2 3; do
+            if npx --yes wrangler@4.158.0 deploy --config wrangler.ai-diagnose.jsonc > /tmp/ai-deploy.log 2>&1; then
+              deployed=true
+              break
+            fi
+            if ! grep -q '10007' /tmp/ai-deploy.log; then
+              echo "::error::Temporary diagnostic Worker deployment failed."
+              exit 1
+            fi
+            echo 'Temporary Worker first-upload propagation; retrying.'
+            sleep 5
+          done
+          [[ "$deployed" == true ]]
           TOKEN="$(openssl rand -hex 32)"
           echo "::add-mask::$TOKEN"
           printf '%s' "$TOKEN" | npx --yes wrangler@4.158.0 secret put FACTSPORT_PREVIEW_TOKEN --config wrangler.ai-diagnose.jsonc
