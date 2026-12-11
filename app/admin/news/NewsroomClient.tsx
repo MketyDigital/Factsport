@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState, useTransition } from 'react';
+import { useEffect, useMemo, useState, useTransition } from 'react';
 import {
   addEditorialSource, attachExternalVideoToDraft, archiveEditorialArticle, approveEditorialRevision, rejectEditorialRevision, publishApprovedEditorial, restoreEditorialRevision, saveEditorialDraft, generateEditorialAiSuggestion,
   submitEditorialForReview,
@@ -93,6 +93,19 @@ export default function NewsroomClient({ initialArticles }: { initialArticles: A
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [message, setMessage] = useState('');
+  const [saveReceipt, setSaveReceipt] = useState(false);
+  const [saveFailed, setSaveFailed] = useState(false);
+  useEffect(() => {
+    try {
+      const raw=sessionStorage.getItem('factsport-newsroom-save-receipt');
+      if(!raw) return;
+      sessionStorage.removeItem('factsport-newsroom-save-receipt');
+      const saved=JSON.parse(raw);
+      const article=initialArticles.find(item=>item.id===saved.id && item.current_revision_id===saved.revisionId);
+      if(article){edit(article);setSaveReceipt(true);setMessage('Draft saved and reloaded from the database. Revision '+saved.revisionNumber+'. Nothing was published.');}
+      else {setSaveFailed(true);setMessage('The save committed, but the saved revision was not found in this list. Check the article before retrying.');}
+    } catch { /* browser storage may be disabled */ }
+  }, [initialArticles]);
   const [previewOpen, setPreviewOpen] = useState(false);
   const [previewViewport, setPreviewViewport] = useState<'desktop' | 'mobile'>('desktop');
   const [historyArticleId, setHistoryArticleId] = useState<string | null>(null);
@@ -225,7 +238,9 @@ export default function NewsroomClient({ initialArticles }: { initialArticles: A
   }
 
   function save() {
+    setSaveFailed(false); setSaveReceipt(false); setMessage('');
     startTransition(async () => {
+      try {
       const result = await saveEditorialDraft({
         id: form.id, title: form.title, slug: form.slug || slugify(form.title),
         excerpt: form.excerpt, bodyMarkdown: form.bodyMarkdown, category: form.category,
@@ -234,13 +249,16 @@ export default function NewsroomClient({ initialArticles }: { initialArticles: A
         canonicalUrl: form.canonicalUrl, authorDisplayName: form.authorDisplayName,
         isHeadline: form.isHeadline, isBreaking: form.isBreaking,
       });
-      if (!result.success) { setMessage(result.error); return; }
-      if (!result.data) { setMessage('Draft save returned no article identifier.'); return; }
+      if (!result.success) { setSaveFailed(true); setMessage(result.error); return; }
+      if (!result.data) { setSaveFailed(true); setMessage('Draft save returned no article identifier.'); return; }
       const savedArticleId = result.data.id;
       setPublicPolicyConfirmed(current => ({ ...current, [savedArticleId]: false }));
-      setMessage('Draft saved. Refreshing the newsroom to load its revision-scoped media state…');
+      setSaveReceipt(true);
+      setMessage('Draft saved. Revision '+result.data.revisionNumber+'. Nothing was published.');
       setForm(current => ({ ...current, id: savedArticleId }));
+      try { sessionStorage.setItem('factsport-newsroom-save-receipt',JSON.stringify(result.data)); } catch { return; }
       window.location.reload();
+      } catch {setSaveFailed(true);setMessage('The save response could not be confirmed. Check the article list before retrying.');}
     });
   }
 
@@ -620,8 +638,9 @@ export default function NewsroomClient({ initialArticles }: { initialArticles: A
             <label className="text-xs font-bold text-slate-600">SEO title
               <input value={form.seoTitle} onChange={e => setForm({ ...form, seoTitle: e.target.value })} maxLength={240} className="mt-1 w-full rounded-xl border border-slate-200 p-3 text-sm" />
             </label>
-            <label className="text-xs font-bold text-slate-600">Canonical URL
-              <input value={form.canonicalUrl} onChange={e => setForm({ ...form, canonicalUrl: e.target.value })} maxLength={2048} className="mt-1 w-full rounded-xl border border-slate-200 p-3 text-sm" />
+            <label className="text-xs font-bold text-slate-600">Canonical URL (optional)
+              <p className="mt-1 text-xs font-normal text-slate-500">Leave blank for original Factsport content. Only enter the original article’s full URL when intentionally republishing it. Add reporting references in Sources, not here.</p>
+              <input placeholder="Automatic: https://factsport.com/news/your-slug" value={form.canonicalUrl} onChange={e => setForm({ ...form, canonicalUrl: e.target.value })} maxLength={2048} className="mt-1 w-full rounded-xl border border-slate-200 p-3 text-sm" />
             </label>
             <label className="md:col-span-2 text-xs font-bold text-slate-600">SEO description
               <textarea value={form.seoDescription} onChange={e => setForm({ ...form, seoDescription: e.target.value })} maxLength={320} rows={2} className="mt-1 w-full rounded-xl border border-slate-200 p-3 text-sm" />
@@ -637,7 +656,7 @@ export default function NewsroomClient({ initialArticles }: { initialArticles: A
             {form.id && <button disabled={isPending} onClick={() => runAction(submitEditorialForReview, form.id!, 'Submitted for review.')} className="rounded-xl border border-blue-200 bg-blue-50 px-5 py-3 text-sm font-bold text-blue-800">Submit for review</button>}
             <button onClick={reset} className="rounded-xl border border-slate-200 px-5 py-3 text-sm font-bold">Clear</button>
           </div>
-          {message && <p role="status" className="mt-3 rounded-xl bg-slate-50 p-3 text-sm text-slate-700">{message}</p>}
+          {message && <p role={saveFailed?'alert':'status'} className={`mt-3 rounded-xl p-3 text-sm ${saveFailed?'bg-red-50 text-red-900':saveReceipt?'bg-emerald-50 text-emerald-900':'bg-slate-50 text-slate-700'}`}>{message}</p>}
         </div>
 
         <aside className="space-y-4">

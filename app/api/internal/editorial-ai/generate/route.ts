@@ -257,7 +257,7 @@ export async function POST(request: Request) {
           ) VALUES (
             ${metadata.title}, ${metadata.slug}, ${metadata.excerpt}, ${validated.bodyMarkdown}, 'Football',
             ${candidate.facts[0]?.home_team || null}, ${candidate.facts[0]?.away_team || null},
-            ${metadata.tags}, 'FactSport Desk', 'draft', 'pending', 'automated', ${selected.id}, ${generated.modelRef}
+            ARRAY(SELECT jsonb_array_elements_text(${JSON.stringify(metadata.tags || [])}::text::jsonb)), 'FactSport Desk', 'draft', 'pending', 'automated', ${selected.id}, ${generated.modelRef}
           ) RETURNING id::text AS id
         `;
         const articleId = String(articles[0].id);

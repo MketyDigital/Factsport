@@ -18,7 +18,8 @@ const validSlug = (value: string) => /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value);
 
 function safeHttpUrl(value: string | undefined): string | null {
   if (!value?.trim()) return null;
-  const parsed = new URL(value.trim());
+  let parsed: URL;
+  try { parsed = new URL(value.trim()); } catch { throw new Error('Enter a complete HTTP or HTTPS URL, including https://.'); }
   if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') throw new Error('Only HTTP or HTTPS URLs are allowed.');
   if (parsed.username || parsed.password) throw new Error('Source URLs cannot contain embedded credentials.');
   return parsed.toString();
@@ -59,10 +60,20 @@ function assertExternalVideoSourceRights(
 }
 
 function revalidateEditorial() {
-  revalidatePath('/admin/news'); revalidatePath('/'); revalidatePath('/news'); revalidatePath('/sitemap.xml');
+  for (const path of ['/admin/news','/','/news','/sitemap.xml']) {
+    try { revalidatePath(path); } catch { console.warn('Editorial cache refresh unavailable'); }
+  }
+}
+function safeEditorialError(error: unknown, fallback: string) {
+  const code = error && typeof error === 'object' && 'code' in error ? String(error.code || '') : '';
+  if (/^[0-9A-Z]{5}$/.test(code)) {
+    if (code === '23505') return 'A record with this identifier already exists. If saving a draft, choose a different URL slug.';
+    return fallback + ' (database diagnostic: ' + code + ').';
+  }
+  return error instanceof Error ? error.message : fallback;
 }
 
-export async function saveEditorialDraft(input: EditorialInput): Promise<ActionResult<{ id: string }>> {
+export async function saveEditorialDraft(input: EditorialInput): Promise<ActionResult<{ id: string; revisionId: string; revisionNumber: number }>> {
   const authorization = await authorizeMediaEditorialAction('draft');
   if (!authorization.ok) return { success: false, error: authorization.error };
   try {
@@ -75,17 +86,21 @@ export async function saveEditorialDraft(input: EditorialInput): Promise<ActionR
     if (!validSlug(slug)) return { success: false, error: 'Use a lowercase, hyphen-separated article slug.' };
     if (body.length > 100000) return { success: false, error: 'Article body is too large.' };
 
+    let canonicalUrl: string | null;
+    try { canonicalUrl = safeHttpUrl(input.canonicalUrl); } catch { return { success:false,error:'Canonical URL is optional. Leave it blank for your own Factsport article, or enter the full original HTTPS URL.' }; }
+    const author = cleanText(input.authorDisplayName,120) || 'FactSport Desk';
+    if (author.length < 2) return {success:false,error:'Author display name must contain at least 2 characters.'};
     const snapshot = {
       title, slug, excerpt: cleanText(input.excerpt, 500) || null, body_markdown: body,
       category, team_1_name: cleanText(input.team1Name, 120) || null,
       team_2_name: cleanText(input.team2Name, 120) || null, tags, seo_title: cleanText(input.seoTitle, 240) || null,
       seo_description: cleanText(input.seoDescription, 320) || null,
-      canonical_url: safeHttpUrl(input.canonicalUrl),
-      author_display_name: cleanText(input.authorDisplayName, 120) || 'FactSport Desk',
+      canonical_url: canonicalUrl,
+      author_display_name: author,
       is_headline: Boolean(input.isHeadline), is_breaking: Boolean(input.isBreaking),
     };
 
-    const id = await withFactsportEditorialPostgres(async sql => sql.begin(async tx => {
+    const saved = await withFactsportEditorialPostgres(async sql => sql.begin(async tx => {
       const actorId = authorization.user.domainUserId;
 
       let articleId = input.id || null;
@@ -107,7 +122,7 @@ export async function saveEditorialDraft(input: EditorialInput): Promise<ActionR
             UPDATE public.editorial_articles SET
               title=${snapshot.title}, slug=${snapshot.slug}, excerpt=${snapshot.excerpt},
               body_markdown=${snapshot.body_markdown}, category=${snapshot.category},
-              team_1_name=${snapshot.team_1_name}, team_2_name=${snapshot.team_2_name}, tags=${snapshot.tags},
+              team_1_name=${snapshot.team_1_name}, team_2_name=${snapshot.team_2_name}, tags=ARRAY(SELECT jsonb_array_elements_text(${JSON.stringify(snapshot.tags || [])}::text::jsonb)),
               seo_title=${snapshot.seo_title}, seo_description=${snapshot.seo_description},
               canonical_url=${snapshot.canonical_url}, author_display_name=${snapshot.author_display_name},
               is_headline=${snapshot.is_headline}, is_breaking=${snapshot.is_breaking},
@@ -128,7 +143,7 @@ export async function saveEditorialDraft(input: EditorialInput): Promise<ActionR
             origin, created_by, updated_by
           ) VALUES (
             ${snapshot.title}, ${snapshot.slug}, ${snapshot.excerpt}, ${snapshot.body_markdown},
-            ${snapshot.category}, ${snapshot.team_1_name}, ${snapshot.team_2_name}, ${snapshot.tags}, ${snapshot.seo_title}, ${snapshot.seo_description},
+            ${snapshot.category}, ${snapshot.team_1_name}, ${snapshot.team_2_name}, ARRAY(SELECT jsonb_array_elements_text(${JSON.stringify(snapshot.tags || [])}::text::jsonb)), ${snapshot.seo_title}, ${snapshot.seo_description},
             ${snapshot.canonical_url}, ${snapshot.author_display_name}, ${snapshot.is_headline},
             ${snapshot.is_breaking}, 'draft', 'pending', 'manual', ${actorId}::uuid, ${actorId}::uuid
           ) RETURNING id
@@ -142,7 +157,7 @@ export async function saveEditorialDraft(input: EditorialInput): Promise<ActionR
           (article_id, revision_number, snapshot, changed_by, change_note, workflow_status)
         VALUES (
           ${articleId}::uuid, ${Number(revisions[0].current) + 1},
-          ${JSON.stringify(snapshot)}::jsonb, ${actorId}::uuid, 'Editorial revision saved', 'draft'
+          ${JSON.stringify(snapshot)}::text::jsonb, ${actorId}::uuid, 'Editorial revision saved', 'draft'
         ) RETURNING id
       `;
       if (previousRevisionId) {
@@ -218,15 +233,15 @@ export async function saveEditorialDraft(input: EditorialInput): Promise<ActionR
       await tx`
         INSERT INTO public.media_editorial_audit_events (actor_user_id, action, article_id, revision_id, details)
         VALUES (${actorId}::uuid, 'draft_saved', ${articleId}::uuid, ${newRevision[0].id}::uuid,
-          ${JSON.stringify({ title: snapshot.title, slug: snapshot.slug })}::jsonb)
+          ${JSON.stringify({ title: snapshot.title, slug: snapshot.slug })}::text::jsonb)
       `;
-      return articleId!;
+      return {id: String(articleId), revisionId: String(newRevision[0].id), revisionNumber: Number(revisions[0].current)+1};
     }));
     revalidateEditorial();
-    return { success: true, data: { id } };
+    return { success: true, data: saved };
   } catch (error) {
-    console.error('Editorial draft save failed', error);
-    return { success: false, error: error instanceof Error ? error.message : 'Unable to save article.' };
+    console.error('Editorial draft save failed (sanitized)');
+    return { success: false, error: safeEditorialError(error, 'Unable to save article.') };
   }
 }
 
@@ -268,7 +283,7 @@ export async function submitEditorialForReview(articleId: string): Promise<Actio
     }));
     revalidateEditorial(); return { success: true };
   } catch (error) {
-    return { success: false, error: error instanceof Error ? error.message : 'Unable to submit article.' };
+    return { success: false, error: safeEditorialError(error, 'Unable to submit article.') };
   }
 }
 
@@ -300,13 +315,13 @@ export async function approveEditorialRevision(articleId: string, comment?: stri
       await tx`
         INSERT INTO public.media_editorial_audit_events (actor_user_id, action, article_id, revision_id, details)
         VALUES (${actorId}::uuid, 'review_approved', ${articleId}::uuid, ${revision.id}::uuid,
-          ${JSON.stringify({ comment: reviewComment || null })}::jsonb)
+          ${JSON.stringify({ comment: reviewComment || null })}::text::jsonb)
       `;
     }));
     revalidateEditorial(); return { success: true };
   } catch (error) {
-    console.error('Editorial review approval failed', error);
-    return { success: false, error: error instanceof Error ? error.message : 'Unable to approve revision.' };
+    console.error('Editorial review approval failed (sanitized)');
+    return { success: false, error: safeEditorialError(error, 'Unable to approve revision.') };
   }
 }
 
@@ -347,12 +362,12 @@ export async function rejectEditorialRevision(articleId: string, comment: string
       await tx`
         INSERT INTO public.media_editorial_audit_events (actor_user_id, action, article_id, revision_id, details)
         VALUES (${actorId}::uuid, 'review_rejected', ${articleId}::uuid, ${revision.id}::uuid,
-          ${JSON.stringify({ comment: reviewComment })}::jsonb)
+          ${JSON.stringify({ comment: reviewComment })}::text::jsonb)
       `;
     }));
     revalidateEditorial(); return { success: true };
   } catch (error) {
-    return { success: false, error: error instanceof Error ? error.message : 'Unable to reject revision.' };
+    return { success: false, error: safeEditorialError(error, 'Unable to reject revision.') };
   }
 }
 
@@ -453,7 +468,7 @@ export async function publishApprovedEditorial(articleId: string, publicContentC
         UPDATE public.editorial_articles SET
           title=${snapshot.title}, slug=${snapshot.slug}, excerpt=${snapshot.excerpt},
           body_markdown=${snapshot.body_markdown}, category=${snapshot.category},
-          team_1_name=${snapshot.team_1_name}, team_2_name=${snapshot.team_2_name}, tags=${snapshot.tags},
+          team_1_name=${snapshot.team_1_name}, team_2_name=${snapshot.team_2_name}, tags=ARRAY(SELECT jsonb_array_elements_text(${JSON.stringify(snapshot.tags || [])}::text::jsonb)),
           seo_title=${snapshot.seo_title}, seo_description=${snapshot.seo_description},
           canonical_url=${snapshot.canonical_url}, author_display_name=${snapshot.author_display_name},
           is_headline=${snapshot.is_headline}, is_breaking=${snapshot.is_breaking},
@@ -512,7 +527,7 @@ export async function publishApprovedEditorial(articleId: string, publicContentC
         await tx`
           UPDATE public.media_video_assets v
           SET is_public=false, updated_at=now()
-          WHERE v.id = ANY(${oldIds}::uuid[])
+          WHERE v.id = ANY(ARRAY(SELECT value::uuid FROM jsonb_array_elements_text(${JSON.stringify(oldIds)}::text::jsonb) AS entries(value)))
             AND NOT EXISTS (
               SELECT 1 FROM public.editorial_article_videos live
               WHERE live.video_id=v.id
@@ -530,13 +545,13 @@ export async function publishApprovedEditorial(articleId: string, publicContentC
       await tx`
         INSERT INTO public.media_editorial_audit_events (actor_user_id, action, article_id, revision_id, details)
         VALUES (${actorId}::uuid, 'published', ${articleId}::uuid, ${revision.id}::uuid,
-          ${JSON.stringify({ publicMediaPolicyVersion: PUBLIC_MEDIA_POLICY_VERSION, publicContentConfirmed: true })}::jsonb)
+          ${JSON.stringify({ publicMediaPolicyVersion: PUBLIC_MEDIA_POLICY_VERSION, publicContentConfirmed: true })}::text::jsonb)
       `;
     }));
     revalidateEditorial(); return { success: true };
   } catch (error) {
-    console.error('Editorial publish failed', error);
-    return { success: false, error: error instanceof Error ? error.message : 'Unable to publish article.' };
+    console.error('Editorial publish failed (sanitized)');
+    return { success: false, error: safeEditorialError(error, 'Unable to publish article.') };
   }
 }
 
@@ -574,7 +589,7 @@ export async function restoreEditorialRevision(articleId: string, revisionId: st
             title=${snapshot.title}, slug=${snapshot.slug}, excerpt=${snapshot.excerpt || null},
             body_markdown=${snapshot.body_markdown || ''}, category=${snapshot.category || 'Football'},
             team_1_name=${snapshot.team_1_name || null}, team_2_name=${snapshot.team_2_name || null},
-            tags=${Array.isArray(snapshot.tags) ? snapshot.tags : []},
+            tags=ARRAY(SELECT jsonb_array_elements_text(${JSON.stringify(Array.isArray(snapshot.tags) ? snapshot.tags : [])}::text::jsonb)),
             seo_title=${snapshot.seo_title || null}, seo_description=${snapshot.seo_description || null},
             canonical_url=${snapshot.canonical_url || null}, author_display_name=${snapshot.author_display_name || 'FactSport Desk'},
             is_headline=${Boolean(snapshot.is_headline)}, is_breaking=${Boolean(snapshot.is_breaking)},
@@ -588,7 +603,7 @@ export async function restoreEditorialRevision(articleId: string, revisionId: st
           (article_id, revision_number, snapshot, changed_by, change_note, workflow_status)
         VALUES (
           ${articleId}::uuid, ${Number(next[0].current) + 1},
-          ${JSON.stringify(snapshot)}::jsonb, ${actorId}::uuid,
+          ${JSON.stringify(snapshot)}::text::jsonb, ${actorId}::uuid,
           ${'Restored from revision #' + source[0].revision_number}, 'draft'
         ) RETURNING id
       `;
@@ -627,7 +642,7 @@ export async function restoreEditorialRevision(articleId: string, revisionId: st
         INSERT INTO public.media_editorial_audit_events (actor_user_id, action, article_id, revision_id, details)
         VALUES (
           ${actorId}::uuid, 'draft_saved', ${articleId}::uuid, ${created[0].id}::uuid,
-          ${JSON.stringify({ restoredFromRevisionId: revisionId, restoredFromRevisionNumber: source[0].revision_number })}::jsonb
+          ${JSON.stringify({ restoredFromRevisionId: revisionId, restoredFromRevisionNumber: source[0].revision_number })}::text::jsonb
         )
       `;
       return created[0].id as string;
@@ -635,8 +650,8 @@ export async function restoreEditorialRevision(articleId: string, revisionId: st
     revalidateEditorial();
     return { success: true, data: { id: newRevisionId } };
   } catch (error) {
-    console.error('Editorial revision restore failed', error);
-    return { success: false, error: error instanceof Error ? error.message : 'Unable to restore revision.' };
+    console.error('Editorial revision restore failed (sanitized)');
+    return { success: false, error: safeEditorialError(error, 'Unable to restore revision.') };
   }
 }
 
@@ -659,7 +674,7 @@ export async function archiveEditorialArticle(articleId: string): Promise<Action
     }));
     revalidateEditorial(); return { success: true };
   } catch (error) {
-    return { success: false, error: error instanceof Error ? error.message : 'Unable to archive article.' };
+    return { success: false, error: safeEditorialError(error, 'Unable to archive article.') };
   }
 }
 
@@ -709,7 +724,7 @@ export async function addEditorialSource(input: {
           (actor_user_id, action, article_id, revision_id, details)
         VALUES (
           ${authorization.user.domainUserId}::uuid, 'source_added', ${input.articleId}::uuid, ${draftRevision[0].id}::uuid,
-          ${JSON.stringify({ sourceTitle, publisher, canonicalUrl })}::jsonb
+          ${JSON.stringify({ sourceTitle, publisher, canonicalUrl })}::text::jsonb
         )
       `;
       return { id: inserted[0].id as string, slug: articles[0].slug as string, status: articles[0].status as string };
@@ -718,8 +733,8 @@ export async function addEditorialSource(input: {
     if (result.status === 'published') revalidatePath('/news/' + result.slug);
     return { success: true, data: { id: result.id } };
   } catch (error) {
-    console.error('Editorial source creation failed', error);
-    return { success: false, error: error instanceof Error ? error.message : 'Unable to add the editorial source.' };
+    console.error('Editorial source creation failed (sanitized)');
+    return { success: false, error: safeEditorialError(error, 'Unable to add the editorial source.') };
   }
 }
 
@@ -795,8 +810,8 @@ export async function generateEditorialAiSuggestion(articleId: string): Promise<
       sourceIds: result.sourceIds,
     } };
   } catch (error) {
-    console.error('Editorial AI suggestion failed', error);
-    return { success: false, error: error instanceof Error ? error.message : 'Unable to generate an editorial suggestion.' };
+    console.error('Editorial AI suggestion failed (sanitized)');
+    return { success: false, error: safeEditorialError(error, 'Unable to generate an editorial suggestion.') };
   }
 }
 
@@ -892,7 +907,7 @@ export async function attachExternalVideoToDraft(input: {
           ${title}, ${publisher}, ${canonicalUrl}, ${attributionText}, ${rightsReference})
       `;
       await tx`
-        UPDATE public.editorial_article_revisions SET snapshot=${JSON.stringify(updatedSnapshot)}::jsonb
+        UPDATE public.editorial_article_revisions SET snapshot=${JSON.stringify(updatedSnapshot)}::text::jsonb
         WHERE id=${revisions[0].id}::uuid AND workflow_status='draft'
       `;
       if (articles[0].status !== 'published') {
@@ -907,13 +922,13 @@ export async function attachExternalVideoToDraft(input: {
           (actor_user_id, action, article_id, revision_id, details)
         VALUES (${authorization.user.domainUserId}::uuid, 'source_added',
           ${input.articleId}::uuid, ${revisions[0].id}::uuid,
-          ${JSON.stringify({ canonicalUrl, publisher, title, mediaKind: 'external_video' })}::jsonb)
+          ${JSON.stringify({ canonicalUrl, publisher, title, mediaKind: 'external_video' })}::text::jsonb)
       `;
     }));
     revalidateEditorial();
     return { success: true };
   } catch (error) {
-    console.error('External video draft attachment failed', error);
-    return { success: false, error: error instanceof Error ? error.message : 'Unable to attach external video.' };
+    console.error('External video draft attachment failed (sanitized)');
+    return { success: false, error: safeEditorialError(error, 'Unable to attach external video.') };
   }
 }

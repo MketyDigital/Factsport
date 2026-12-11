@@ -67,7 +67,7 @@ export async function generateMetadata({ params }: { params: { slug: string } })
     return {
         title: `${title} | FactSport`,
         description,
-        alternates: article.canonical_url ? { canonical: article.canonical_url } : undefined,
+        alternates: { canonical: article.canonical_url || `https://factsport.com/news/${article.slug}` },
         openGraph: {
             title,
             description,

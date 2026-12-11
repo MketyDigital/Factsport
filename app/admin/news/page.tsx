@@ -28,7 +28,7 @@ export default async function AdminNewsPage() {
         COALESCE(r.snapshot->>'category', a.category) AS category,
         CASE WHEN r.snapshot IS NULL THEN a.team_1_name ELSE r.snapshot->>'team_1_name' END AS team_1_name,
         CASE WHEN r.snapshot IS NULL THEN a.team_2_name ELSE r.snapshot->>'team_2_name' END AS team_2_name,
-        CASE WHEN r.snapshot IS NULL THEN a.tags ELSE ARRAY(SELECT jsonb_array_elements_text(r.snapshot->'tags')) END AS tags,
+        CASE WHEN r.snapshot IS NULL THEN to_jsonb(a.tags) ELSE COALESCE(r.snapshot->'tags', '[]'::jsonb) END AS tags,
         a.status,
         COALESCE(r.workflow_status, a.review_status) AS review_status,
         r.workflow_status AS revision_status,
@@ -110,7 +110,7 @@ export default async function AdminNewsPage() {
           ) ORDER BY rv.position) AS items
         FROM public.editorial_article_revision_videos rv
         LEFT JOIN public.media_video_assets v ON v.id=rv.video_id
-        WHERE rv.revision_id = ANY(${revisionIds}::uuid[])
+        WHERE rv.revision_id = ANY(ARRAY(SELECT value::uuid FROM jsonb_array_elements_text(${JSON.stringify(revisionIds)}::text::jsonb) AS entries(value)))
         GROUP BY rv.revision_id
       ` : [];
       const videosByRevision = new Map(videoRows.map(row => [String(row.revision_id), row.items || []]));

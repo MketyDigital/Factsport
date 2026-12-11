@@ -69,7 +69,12 @@ jq -e 'if type=="array" then map({name,enabledState,originGroup:.originGroup.id,
 while IFS=$'\t' read -r name source template expected_state; do
   az resource show -g "$RG" -n "$source" --resource-type Microsoft.Logic/workflows -o json > "$TMP/$name.json"
   # Compare definitions only, including nested actions, retries, parameters and triggers.
-  jq -S '.properties.definition' "$TMP/$name.json" > "$TMP/$name.actual"
+  jq '.properties.definition' "$TMP/$name.json" > "$TMP/$name.raw"
+  if ! jq -S -e -f "$HERE/normalize-standard-source-definition.jq" "$TMP/$name.raw" > "$TMP/$name.actual"; then
+    echo "STOP: evaluated recurrence does not equal declared recurrence for $source."
+    failed=1
+    cp "$TMP/$name.raw" "$TMP/$name.actual"
+  fi
   jq -S '.resources[0].properties.definition' "$HERE/$template" > "$TMP/$name.expected"
   if cmp -s "$TMP/$name.actual" "$TMP/$name.expected"; then match=true; else match=false; failed=1; fi
   jq --argjson matches "$match" '{name,location,state:.properties.state,sourceDefinitionMatches:$matches,triggers:(.properties.definition.triggers|keys),topLevelActions:(.properties.definition.actions|keys),parameters:[.properties.definition.parameters|to_entries[]|{name:.key,type:.value.type}]}' "$TMP/$name.json"
@@ -82,6 +87,8 @@ while IFS=$'\t' read -r name source template expected_state; do
       map(select(. as $p | (try ($a|getpath($p)) catch null) != (try ($e|getpath($p)) catch null))) |
       map(select(length>0)) | .[:80]'
   fi
+  echo 'Deployed parameter presence only (no values):'
+  jq '[.properties.parameters // {} | to_entries[]|{name:.key,returnedValuePresent:(.value.value!=null and .value.value!="")}]' "$TMP/$name.json"
   ID="$(jq -r .id "$TMP/$name.json")"
   az rest --method get --url "https://management.azure.com${ID}/runs?api-version=2019-05-01&%24top=10" --query 'value[].{status:properties.status,start:properties.startTime,end:properties.endTime}' -o table
 done < <(jq -r '.workflows[]|[.name,.source,.template,.expectedSourceState]|@tsv' "$M")

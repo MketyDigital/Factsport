@@ -89,7 +89,7 @@ export async function reviewRightsAndAttachMedia(input: MediaReviewInput) {
         VALUES (
           ${actorId}::uuid, 'media_rights_reviewed', ${input.articleId}::uuid,
           ${revisions[0].id}::uuid,
-          ${JSON.stringify({ assetId: input.assetId, placement: input.placement, rightsStatus: input.rightsStatus })}::jsonb
+          ${JSON.stringify({ assetId: input.assetId, placement: input.placement, rightsStatus: input.rightsStatus })}::text::jsonb
         )
       `;
     }));
@@ -143,7 +143,7 @@ export async function removeRevisionMedia(input: {
         VALUES (
           ${authorization.user.domainUserId}::uuid, 'media_detached',
           ${input.articleId}::uuid, ${revisions[0].id}::uuid,
-          ${JSON.stringify({ placement: input.placement, position })}::jsonb
+          ${JSON.stringify({ placement: input.placement, position })}::text::jsonb
         )
       `;
     }));
@@ -209,7 +209,7 @@ export async function revokeMediaRights(input: { assetId: string; reason: string
             previousRightsStatus: assets[0].rights_status,
             wasPublic: assets[0].is_public,
             reason,
-          })}::jsonb
+          })}::text::jsonb
         )
       `;
       return linkedArticles.map(article => String((article as any).slug));
@@ -296,7 +296,7 @@ export async function reviewRightsAndAttachVideo(input: {
         VALUES (
           ${authorization.user.domainUserId}::uuid, 'media_video_rights_reviewed',
           ${input.articleId}::uuid, ${revisions[0].id}::uuid,
-          ${JSON.stringify({ videoId: input.videoId, position, rightsStatus: input.rightsStatus })}::jsonb
+          ${JSON.stringify({ videoId: input.videoId, position, rightsStatus: input.rightsStatus })}::text::jsonb
         )
       `;
       await tx`
@@ -305,7 +305,7 @@ export async function reviewRightsAndAttachVideo(input: {
         VALUES (
           ${authorization.user.domainUserId}::uuid, 'media_video_attached',
           ${input.articleId}::uuid, ${revisions[0].id}::uuid,
-          ${JSON.stringify({ videoId: input.videoId, position })}::jsonb
+          ${JSON.stringify({ videoId: input.videoId, position })}::text::jsonb
         )
       `;
     }));
@@ -351,7 +351,7 @@ export async function removeEditorialVideoFromRevision(input: { articleId: strin
         VALUES (
           ${authorization.user.domainUserId}::uuid, 'media_video_detached',
           ${input.articleId}::uuid, ${revisions[0].id}::uuid,
-          ${JSON.stringify({ position: input.position, videoId: existing[0].video_id })}::jsonb
+          ${JSON.stringify({ position: input.position, videoId: existing[0].video_id })}::text::jsonb
         )
       `;
     }));
@@ -403,7 +403,7 @@ export async function revokeMediaVideoRights(input: { videoId: string; reason: s
             previousRightsStatus: videos[0].rights_status,
             wasPublic: videos[0].is_public,
             reason,
-          })}::jsonb
+          })}::text::jsonb
         )
       `;
       return linkedArticles.map(article => String((article as any).slug));

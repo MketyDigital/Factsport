@@ -511,3 +511,11 @@ test('editorial source provenance follows immutable revision lifecycle and publi
   assert.match(sourceMigration, /Existing pending revisions inherit the article's previously published source list/);
   assert.match(sourceMigration, /workflow_status IN \('draft','in_review','approved','rejected'\)/);
 });
+
+ test('newsroom uses explicitly typed text arrays and JSON objects and preserves committed receipt',()=>{
+  assert.match(actions,/ARRAY\(SELECT jsonb_array_elements_text/);
+  assert.match(actions,/JSON\.stringify\(snapshot\)\}::text::jsonb/);
+  assert.match(ui,/Canonical URL \(optional\)/);
+  assert.match(ui,/Draft saved and reloaded from the database/);
+  assert.match(ui,/factsport-newsroom-save-receipt/);
+ });

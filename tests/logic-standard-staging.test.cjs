@@ -46,3 +46,12 @@ test('Standard stateful package preserves both Consumption definitions except pa
   for(const input of [{error:{code:'Unauthorized'}},{},null,[null]])assert.notEqual(parse(input).status,0);
   const script=fs.readFileSync(root+'inspect-logic-standard-staging.sh','utf8');assert.match(script,/hasNextPage==false and \(\.workflows\|length\)==0/);
  });
+
+ test('Azure evaluated recurrence metadata is ignored only when identical to the declared recurrence',()=>{
+  const {spawnSync}=require('node:child_process');const rec={frequency:'Minute',interval:1,timeZone:'UTC'};
+  const run=value=>spawnSync('jq',['-e','-f',root+'normalize-standard-source-definition.jq'],{input:JSON.stringify(value),encoding:'utf8'});
+  const original={triggers:{EveryMinute:{type:'Recurrence',recurrence:rec}},actions:{}};
+  const evaluated=structuredClone(original);evaluated.triggers.EveryMinute.evaluatedRecurrence=rec;
+  const good=run(evaluated);assert.equal(good.status,0,good.stderr);assert.deepEqual(JSON.parse(good.stdout),original);
+  evaluated.triggers.EveryMinute.evaluatedRecurrence={...rec,interval:2};assert.notEqual(run(evaluated).status,0);
+ });
