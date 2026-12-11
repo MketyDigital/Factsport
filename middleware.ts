@@ -1,6 +1,7 @@
 import { createServerClient, type CookieOptions } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
 import { env } from 'cloudflare:workers'
+import { isMediaAutomationPath, isMediaAdminApiPath } from '@/lib/media/staging-access.mjs'
 
 export async function middleware(request: NextRequest) {
   const hostname = request.headers.get('host') || '';
@@ -27,15 +28,20 @@ export async function middleware(request: NextRequest) {
     (pathname === '/api/auth/entra/callback' && request.method === 'GET') ||
     (pathname === '/api/auth/entra/logout' && request.method === 'POST');
   const isMediaAdminBrowserPath =
-    (pathname === '/admin' || pathname.startsWith('/admin/')) &&
+    (pathname === '/admin' || pathname.startsWith('/admin/') || isMediaAdminApiPath(pathname, request.method)) &&
     Boolean(request.cookies.get('__Host-factsport_media_session')?.value);
+  // Only exact POST automation routes can reach their dedicated, fail-closed
+  // bearer-token handlers without the ephemeral CI staging header.
+  const isMediaAutomationRequest = request.method === 'POST' &&
+    isMediaAutomationPath(pathname) &&
+    (request.headers.get('authorization') || '').startsWith('Bearer ');
 
   if (env.FACTSPORT_ENVIRONMENT === 'staging' || isFactsportStagingWorkerHost) {
     // Let the real Entra browser flow reach its routes on staging without an
     // out-of-band header. The callback still requires an existing issuer/subject
     // link; admin pages/actions re-decrypt the session and re-check DB membership.
     // Every other staging path remains behind the short-lived CI-only token.
-    if (!isMediaSignInBrowserPath && !isMediaAdminBrowserPath) {
+    if (!isMediaSignInBrowserPath && !isMediaAdminBrowserPath && !isMediaAutomationRequest) {
       const secret = env.FACTSPORT_STAGING_TOKEN;
       const provided = request.headers.get('x-factsport-staging-token') || '';
       if (typeof secret !== 'string' || !secret || !provided ||
@@ -157,6 +163,12 @@ export async function middleware(request: NextRequest) {
   // Only the private Prediction host retains the legacy Supabase session
   // refresh while its separate Entra/account migration remains outstanding.
   // Media admin and Entra endpoints are never served on the Prediction host.
+  if (isMediaAutomationPath(pathname) || isMediaAdminApiPath(pathname, request.method)) {
+    return new NextResponse('Not found', {
+      status: 404,
+      headers: { 'Cache-Control': 'no-store' },
+    });
+  }
   if (isMediaAdminPath || isMediaAuthPath) {
     return new NextResponse('Not found', {
       status: 404,
