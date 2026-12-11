@@ -142,7 +142,7 @@ async function handleFootballDataResultSync(request, env) {
         SELECT id::text, api_id, espn_id, source, home_score, away_score,
           status, points_distributed, match_date, final_result_provider
         FROM public.matches
-        WHERE api_id IN (${sql.join(chunk.map(id => sql`${id}`), sql`,`)})
+        WHERE api_id IN ${sql(chunk)}
           AND source = 'football-data'
       `;
       matches.push(...rows);

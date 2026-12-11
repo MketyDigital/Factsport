@@ -1,0 +1,16 @@
+# M181 — Media scheduler and result lookup recovery (source proposal)
+
+Date: 2026-12-11
+Baseline: c77086e6b45d114a1e44b8ac860aa2a6bb517efb
+Status: source proposal only; no Azure or production action performed. Full CI and protected runtime acceptance remain required.
+
+## Findings
+- M180 is the latest staging checkpoint: 354 matches, six populated competitions, 227 overdue FD-unlinked scheduled fixtures. The last exact-code staging passed with attribution restored. Azure action receipts have not been obtained.
+- The sports Logic App evaluated three due conditions with separate utcNow() calls after network operations and waits. A minute boundary can skip the result, twice-daily fixture, or half-hourly standings window even when the workflow succeeds. This patch captures one run-start timestamp and uses it consistently. Standings can still run after a failed schedule branch; the existing serial workflow, Football-data request spacing, no-retry guards and ESPN-success result dependency are preserved. This does not guarantee catch-up if Azure skips an entire recurrence.
+- The FD result writer used sql.join, which is not the Postgres.js IN-list builder. Replace it with the supported parameterized sql(chunk) form, retaining the canonical source and exact API ID filters, 100-ID batches, and all score/settlement safeguards. The 45-day/500-row bound can also fail closed on large responses; inspect protected provider receipts before redesigning the backfill.
+
+## Next acceptance
+1. Run the existing read-only receipt inspector before making Azure changes. Verify actual per-action outcomes, secure I/O, cadence and provider coverage, not only workflow success. Keep existing single sports Logic App; never rerun the original one-time setup.
+2. Review this source patch and pass full CI. Deploy only the reviewed staging writer and update the same sports Logic App definition using existing secure parameters. Verify real action receipts and no duplicate scheduler, then observe fixture, snapshot and final-result cycles.
+3. Re-run protected preflight; verify exact links, current fixtures, LIVE/HT/FT, two separated FD final observations, manual disagreement review and no settled-row mutations. Azure primary stays off until live-room evidence and DO fallback/recovery pass.
+4. Complete real Entra/admin role journeys, editorial/rights, AI draft-only validation, social controlled receipt, player/studio/community parity, performance/crawler/AdSense/legal/consent, V2 PITR and route/rollback rehearsal. Media first, TV second, Prediction third; preserve existing Predict production host. No production cutover authorized.

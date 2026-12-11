@@ -144,7 +144,7 @@
                   "TimedOut"
                 ]
               },
-              "expression": "@and(equals(formatDateTime(utcNow(),'mm'),'00'),or(equals(formatDateTime(utcNow(),'HH'),'00'),equals(formatDateTime(utcNow(),'HH'),'12')))",
+              "expression": "@and(equals(formatDateTime(outputs('Capture_run_minute'),'mm'),'00'),or(equals(formatDateTime(outputs('Capture_run_minute'),'HH'),'00'),equals(formatDateTime(outputs('Capture_run_minute'),'HH'),'12')))",
               "actions": {
                 "Refresh_FD_competitions": {
                   "type": "Foreach",
@@ -285,7 +285,7 @@
             },
             "Competition_snapshots_due": {
               "type": "If",
-              "expression": "@or(equals(formatDateTime(utcNow(),'mm'),'00'),equals(formatDateTime(utcNow(),'mm'),'30'))",
+              "expression": "@or(equals(formatDateTime(outputs('Capture_run_minute'),'mm'),'00'),equals(formatDateTime(outputs('Capture_run_minute'),'mm'),'30'))",
               "actions": {
                 "Refresh_competition_snapshots": {
                   "type": "Foreach",
@@ -353,13 +353,20 @@
               },
               "runAfter": {
                 "Schedule_refresh_due": [
-                  "Succeeded"
+                  "Succeeded",
+                  "Failed",
+                  "Skipped",
+                  "TimedOut"
                 ]
               }
             },
             "Run_ESPN_live_sync": {
               "type": "Http",
-              "runAfter": {},
+              "runAfter": {
+                "Capture_run_minute": [
+                  "Succeeded"
+                ]
+              },
               "inputs": {
                 "method": "POST",
                 "uri": "@{concat(parameters('espnWriterUrl'), '/__internal/espn-live-sync')}",
@@ -388,7 +395,7 @@
                   "Succeeded"
                 ]
               },
-              "expression": "@contains(createArray('00','05','10','15','20','25','30','35','40','45','50','55'),formatDateTime(utcNow(),'mm'))",
+              "expression": "@contains(createArray('00','05','10','15','20','25','30','35','40','45','50','55'),formatDateTime(outputs('Capture_run_minute'),'mm'))",
               "actions": {
                 "Verify_Football_data_final_results": {
                   "type": "Http",
@@ -436,6 +443,11 @@
               "else": {
                 "actions": {}
               }
+            },
+            "Capture_run_minute": {
+              "type": "Compose",
+              "inputs": "@utcNow()",
+              "runAfter": {}
             }
           },
           "outputs": {}
