@@ -31,6 +31,17 @@ on:
         type: boolean
         default: false
 
+      media_owner_bootstrap:
+        description: Approve the first verified Media administrator using the private owner enrollment proof secret.
+        required: false
+        type: boolean
+        default: false
+      media_owner_confirmation:
+        description: Type APPROVE-FIRST-MEDIA-ADMIN only for a verified owner enrollment request.
+        required: false
+        type: string
+        default: ''
+
       sports_recovery_mode:
         description: Staging scheduler credential handoff only; do not deploy the app.
         required: false
@@ -50,6 +61,81 @@ permissions:
   contents: read
 
 jobs:
+  media-owner-bootstrap:
+    if: github.repository == 'MketyDigital/Factsport' && github.ref == 'refs/heads/refactor/factsport-v2' && github.event_name == 'workflow_dispatch' && inputs.media_owner_bootstrap == true
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    concurrency:
+      group: factsport-v2-media-owner-bootstrap
+      cancel-in-progress: false
+    env:
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_2 || secrets.CLOUDFLARE_KEY }}
+      OWNER_PROOF: ${{ secrets.FACTSPORT_MEDIA_OWNER_ENROLLMENT_PROOF }}
+      SESSION_SECRET: ${{ secrets.FACTSPORT_AUTH_SESSION_SECRET }}
+      ENTRA_ISSUER: ${{ secrets.ENTRA_EXTERNAL_ISSUER }}
+      OWNER_CONFIRMATION: ${{ inputs.media_owner_confirmation }}
+      RECOVERY_MODE: ${{ inputs.sports_recovery_mode }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify fresh owner enrollment and exact staging admin Hyperdrive
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          [[ "$OWNER_CONFIRMATION" == APPROVE-FIRST-MEDIA-ADMIN && "$RECOVERY_MODE" == none ]]
+          test -n "$OWNER_PROOF" && test -n "$SESSION_SECRET" && test -n "$ENTRA_ISSUER"
+          npm ci --ignore-scripts --no-audit --no-fund
+          node --test tests/media-enrollment-proof.test.mjs
+          node --input-type=module <<'NODE'
+          import { writeFileSync } from 'node:fs';
+          import { readMediaEnrollmentProof } from './lib/auth/media-enrollment.mjs';
+          try {
+            const identity = await readMediaEnrollmentProof(process.env.OWNER_PROOF, process.env.SESSION_SECRET, process.env.ENTRA_ISSUER);
+            writeFileSync('/tmp/factsport-owner-identity.json',JSON.stringify(identity),{mode:0o600});
+            console.log('Fresh verified identity proof accepted; identity claims withheld.');
+          } catch { console.error('Invalid or expired owner enrollment proof; request a new code.'); process.exit(1); }
+          NODE
+          curl -fsS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/hyperdrive/configs/08cee41a81be4c3980450be9563af5e2" | jq -e '.success and .result.name == "factsport-v2-postgres" and .result.origin.database == "factsport_v2" and .result.origin.user == "mketydbadmin" and .result.mtls.sslmode == "require"' >/dev/null
+      - name: Provision only the first Media administrator
+        id: bootstrap
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          NAME="factsport-v2-media-owner-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          echo "name=$NAME" >> "$GITHUB_OUTPUT"
+          jq --arg name "$NAME" '.name=$name | .main="workers/factsport-media-owner-bootstrap.mjs" | .observability.enabled=false | del(.triggers)' wrangler.factsport-db-migrate.jsonc > wrangler.media-owner-bootstrap.jsonc
+          npx --yes wrangler@4.171.0 deploy --config wrangler.media-owner-bootstrap.jsonc
+          TOKEN="$(openssl rand -hex 32)"
+          echo "::add-mask::$TOKEN"
+          printf '%s' "$TOKEN" | npx --yes wrangler@4.171.0 secret put FACTSPORT_OWNER_BOOTSTRAP_TOKEN --config wrangler.media-owner-bootstrap.jsonc
+          DOMAIN="$(curl -fsS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain" | jq -r '.result.subdomain')"
+          [[ "$DOMAIN" == dry-glitter-7e16 ]]
+          URL="https://$NAME.$DOMAIN.workers.dev/__internal/media-owner-bootstrap"
+          sleep 10
+          [[ "$(curl -sS -o /dev/null -w '%{http_code}' -X POST "$URL")" == 404 ]]
+          STATUS="$(curl -sS --max-time 60 -o /tmp/factsport-owner-result.json -w '%{http_code}' -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' --data-binary @/tmp/factsport-owner-identity.json "$URL")"
+          jq '{ok,status,error,sqlState}' /tmp/factsport-owner-result.json
+          [[ "$STATUS" == 200 ]] && jq -e '.ok and (.status == "created" or .status == "already_active")' /tmp/factsport-owner-result.json >/dev/null
+          echo 'First Media administrator provisioning complete; identity details withheld.' >> "$GITHUB_STEP_SUMMARY"
+      - name: Remove one-run Worker and private files
+        if: always()
+        env:
+          NAME: ${{ steps.bootstrap.outputs.name }}
+        run: |
+          set -euo pipefail
+          rm -f /tmp/factsport-owner-identity.json /tmp/factsport-owner-result.json
+          [[ -n "$NAME" ]] || exit 0
+          [[ "$NAME" == "factsport-v2-media-owner-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" ]]
+          STATUS="$(curl -sS -o /tmp/factsport-owner-delete.json -w '%{http_code}' -X DELETE -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/$NAME")"
+          [[ "$STATUS" == 404 ]] || { [[ "$STATUS" == 200 ]] && jq -e '.success' /tmp/factsport-owner-delete.json >/dev/null; }
+
   football-data-result-diagnostic:
     if: github.ref == 'refs/heads/refactor/factsport-v2' && github.event_name == 'push' && contains(github.event.head_commit.message, '[diagnose-fd]')
     runs-on: ubuntu-latest
@@ -112,7 +198,7 @@ jobs:
         run: bash infra/azure/sync-media-sports-worker-credentials-ci.sh
 
   sports-credential-recovery:
-    if: github.ref == 'refs/heads/refactor/factsport-v2' && github.event_name == 'workflow_dispatch' && (inputs.sports_recovery_mode == 'preflight' || inputs.sports_recovery_mode == 'rotate')
+    if: github.ref == 'refs/heads/refactor/factsport-v2' && github.event_name == 'workflow_dispatch' && inputs.media_owner_bootstrap != true && (inputs.sports_recovery_mode == 'preflight' || inputs.sports_recovery_mode == 'rotate')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     concurrency:
@@ -143,7 +229,7 @@ jobs:
     concurrency:
       group: factsport-v2-app-staging
       cancel-in-progress: true
-    if: github.ref == 'refs/heads/refactor/factsport-v2' && ((github.event_name == 'workflow_dispatch' && (inputs.sports_recovery_mode == 'none' || inputs.sports_recovery_mode == '')) || contains(github.event.head_commit.message, '[stage-media]'))
+    if: github.ref == 'refs/heads/refactor/factsport-v2' && ((github.event_name == 'workflow_dispatch' && inputs.media_owner_bootstrap != true && (inputs.sports_recovery_mode == 'none' || inputs.sports_recovery_mode == '')) || (github.event_name == 'push' && contains(github.event.head_commit.message, '[stage-media]')))
     runs-on: ubuntu-latest
     timeout-minutes: 40
     env:
@@ -533,7 +619,7 @@ jobs:
           }
           const target = new URL(location, process.env.CALLBACK_BASE);
           if (target.pathname !== '/media-login' ||
-              target.searchParams.get('error') !== 'identity-callback-failed') {
+              target.searchParams.get('error') !== 'identity-state-failed') {
             throw new Error('Entra callback did not fail closed on missing OIDC state');
           }
           NODE
