@@ -1,0 +1,67 @@
+{
+  "resourceGroup": "rg-factsport-v2-staging",
+  "plan": "asp-factsport-logic-standard-staging",
+  "app": "la-factsport-standard-staging",
+  "region": "westus",
+  "sku": "WS1",
+  "workflows": [
+    {
+      "name": "sports-sync",
+      "source": "la-factsport-media-sports-sync-staging",
+      "template": "logic-app-media-sports-sync-staging.json",
+      "bindings": {
+        "scheduleWorkerUrl": {
+          "setting": "FACTSPORT_STANDARD_SPORTS_SCHEDULE_WORKER_URL",
+          "secret": false
+        },
+        "espnWriterUrl": {
+          "setting": "FACTSPORT_STANDARD_SPORTS_ESPN_WRITER_URL",
+          "secret": false
+        },
+        "espnCupFixtureWorkerUrl": {
+          "setting": "FACTSPORT_STANDARD_SPORTS_ESPN_CUP_FIXTURE_WORKER_URL",
+          "secret": false
+        },
+        "competitionWorkerUrl": {
+          "setting": "FACTSPORT_STANDARD_SPORTS_COMPETITION_WORKER_URL",
+          "secret": false
+        },
+        "scheduleToken": {
+          "setting": "FACTSPORT_STANDARD_SPORTS_SCHEDULE_TOKEN",
+          "secret": true
+        },
+        "espnSyncToken": {
+          "setting": "FACTSPORT_STANDARD_SPORTS_ESPN_SYNC_TOKEN",
+          "secret": true
+        },
+        "footballDataResultToken": {
+          "setting": "FACTSPORT_STANDARD_SPORTS_FOOTBALL_DATA_RESULT_TOKEN",
+          "secret": true
+        },
+        "espnCupSyncToken": {
+          "setting": "FACTSPORT_STANDARD_SPORTS_ESPN_CUP_SYNC_TOKEN",
+          "secret": true
+        },
+        "competitionSyncToken": {
+          "setting": "FACTSPORT_STANDARD_SPORTS_COMPETITION_SYNC_TOKEN",
+          "secret": true
+        }
+      }
+    },
+    {
+      "name": "editorial-ai",
+      "source": "la-factsport-media-ai-staging",
+      "template": "logic-app-media-ai-staging-disabled.json",
+      "bindings": {
+        "factsportBaseUrl": {
+          "setting": "FACTSPORT_STANDARD_AI_FACTSPORT_BASE_URL",
+          "secret": false
+        },
+        "automationToken": {
+          "setting": "FACTSPORT_STANDARD_AI_AUTOMATION_TOKEN",
+          "secret": true
+        }
+      }
+    }
+  ]
+}

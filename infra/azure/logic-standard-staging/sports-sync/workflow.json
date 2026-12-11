@@ -1,0 +1,340 @@
+{
+  "definition": {
+    "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+    "contentVersion": "1.0.0.0",
+    "triggers": {
+      "EveryMinute": {
+        "type": "Recurrence",
+        "recurrence": {
+          "frequency": "Minute",
+          "interval": 1,
+          "timeZone": "UTC"
+        },
+        "runtimeConfiguration": {
+          "concurrency": {
+            "runs": 1
+          }
+        }
+      }
+    },
+    "actions": {
+      "Schedule_refresh_due": {
+        "type": "If",
+        "runAfter": {
+          "Run_FD_results_due": [
+            "Succeeded",
+            "Failed",
+            "Skipped",
+            "TimedOut"
+          ]
+        },
+        "expression": "@and(equals(formatDateTime(outputs('Capture_run_minute'),'mm'),'00'),or(equals(formatDateTime(outputs('Capture_run_minute'),'HH'),'00'),equals(formatDateTime(outputs('Capture_run_minute'),'HH'),'12')))",
+        "actions": {
+          "Refresh_FD_competitions": {
+            "type": "Foreach",
+            "foreach": [
+              "CL",
+              "PPL",
+              "PL",
+              "DED",
+              "BL1",
+              "FL1",
+              "SA",
+              "PD",
+              "ELC",
+              "BSA",
+              "WC",
+              "EC"
+            ],
+            "operationOptions": "Sequential",
+            "actions": {
+              "Import_schedule": {
+                "type": "Http",
+                "inputs": {
+                  "method": "POST",
+                  "uri": "@{concat(parameters('scheduleWorkerUrl'), '/__internal/schedule-sync?competition=', items('Refresh_FD_competitions'))}",
+                  "headers": {
+                    "Authorization": "@{concat('Bearer ', parameters('scheduleToken'))}",
+                    "Content-Type": "application/json"
+                  },
+                  "retryPolicy": {
+                    "type": "none"
+                  }
+                },
+                "runtimeConfiguration": {
+                  "secureData": {
+                    "properties": [
+                      "inputs",
+                      "outputs"
+                    ]
+                  }
+                }
+              },
+              "Wait_between_provider_calls": {
+                "type": "Wait",
+                "runAfter": {
+                  "Import_schedule": [
+                    "Succeeded",
+                    "Failed",
+                    "TimedOut"
+                  ]
+                },
+                "inputs": {
+                  "interval": {
+                    "count": 8,
+                    "unit": "Second"
+                  }
+                }
+              }
+            }
+          },
+          "Import_ESPN_only_cup_fixtures": {
+            "type": "Foreach",
+            "foreach": [
+              "Europa League",
+              "Europa Conference League",
+              "FA Cup",
+              "Carabao Cup",
+              "Copa del Rey",
+              "Coppa Italia",
+              "Coupe de France",
+              "DFB-Pokal",
+              "Copa America",
+              "AFCON",
+              "International Friendlies",
+              "UEFA Nations League",
+              "CONCACAF Nations League",
+              "World Cup Qualifiers (CONMEBOL)",
+              "World Cup Qualifiers (UEFA)",
+              "World Cup Qualifiers (AFC)",
+              "World Cup Qualifiers (CONCACAF)",
+              "AFCON Qualifiers"
+            ],
+            "operationOptions": "Sequential",
+            "runAfter": {
+              "Refresh_FD_competitions": [
+                "Succeeded"
+              ]
+            },
+            "actions": {
+              "Import_ESPN_cup_year": {
+                "type": "Foreach",
+                "foreach": "@union(createArray(formatDateTime(addDays(utcNow(),-3),'yyyy')),createArray(formatDateTime(addDays(utcNow(),35),'yyyy')))",
+                "operationOptions": "Sequential",
+                "actions": {
+                  "Import_ESPN_cup_competition": {
+                    "type": "Http",
+                    "inputs": {
+                      "method": "POST",
+                      "uri": "@{concat(parameters('espnCupFixtureWorkerUrl'), '/__internal/espn-cup-fixtures')}",
+                      "headers": {
+                        "Authorization": "@{concat('Bearer ', parameters('espnCupSyncToken'))}",
+                        "Content-Type": "application/json"
+                      },
+                      "body": {
+                        "dryRun": false,
+                        "competition": "@{items('Import_ESPN_only_cup_fixtures')}",
+                        "calendarYear": "@{items('Import_ESPN_cup_year')}",
+                        "source": "logic-app-media-sports-sync-staging"
+                      }
+                    },
+                    "runtimeConfiguration": {
+                      "secureData": {
+                        "properties": [
+                          "inputs",
+                          "outputs"
+                        ]
+                      }
+                    }
+                  },
+                  "Wait_between_ESPN_cup_years": {
+                    "type": "Wait",
+                    "runAfter": {
+                      "Import_ESPN_cup_competition": [
+                        "Succeeded"
+                      ]
+                    },
+                    "inputs": {
+                      "interval": {
+                        "count": 2,
+                        "unit": "Second"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "Competition_snapshots_due": {
+        "type": "If",
+        "expression": "@or(equals(formatDateTime(outputs('Capture_run_minute'),'mm'),'00'),equals(formatDateTime(outputs('Capture_run_minute'),'mm'),'30'))",
+        "actions": {
+          "Refresh_competition_snapshots": {
+            "type": "Foreach",
+            "foreach": [
+              "PPL",
+              "PL",
+              "DED",
+              "ELC",
+              "PD",
+              "BL1",
+              "SA",
+              "FL1",
+              "BSA",
+              "CL"
+            ],
+            "operationOptions": "Sequential",
+            "actions": {
+              "Refresh_competition_snapshot": {
+                "type": "Http",
+                "inputs": {
+                  "method": "POST",
+                  "uri": "@{concat(parameters('competitionWorkerUrl'), '/__internal/competition-sync')}",
+                  "headers": {
+                    "Authorization": "@{concat('Bearer ', parameters('competitionSyncToken'))}",
+                    "Content-Type": "application/json"
+                  },
+                  "body": {
+                    "competition": "@{items('Refresh_competition_snapshots')}",
+                    "dryRun": false
+                  },
+                  "retryPolicy": {
+                    "type": "none"
+                  }
+                },
+                "runtimeConfiguration": {
+                  "secureData": {
+                    "properties": [
+                      "inputs",
+                      "outputs"
+                    ]
+                  }
+                }
+              },
+              "Wait_between_competition_calls": {
+                "type": "Wait",
+                "runAfter": {
+                  "Refresh_competition_snapshot": [
+                    "Succeeded",
+                    "Failed",
+                    "TimedOut"
+                  ]
+                },
+                "inputs": {
+                  "interval": {
+                    "count": 8,
+                    "unit": "Second"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "else": {
+          "actions": {}
+        },
+        "runAfter": {
+          "Schedule_refresh_due": [
+            "Succeeded",
+            "Failed",
+            "Skipped",
+            "TimedOut"
+          ]
+        }
+      },
+      "Run_ESPN_live_sync": {
+        "type": "Http",
+        "runAfter": {
+          "Capture_run_minute": [
+            "Succeeded"
+          ]
+        },
+        "inputs": {
+          "method": "POST",
+          "uri": "@{concat(parameters('espnWriterUrl'), '/__internal/espn-live-sync')}",
+          "headers": {
+            "Authorization": "@{concat('Bearer ', parameters('espnSyncToken'))}",
+            "Content-Type": "application/json"
+          },
+          "body": {
+            "dryRun": false,
+            "source": "logic-app-media-sports-sync-staging"
+          }
+        },
+        "runtimeConfiguration": {
+          "secureData": {
+            "properties": [
+              "inputs",
+              "outputs"
+            ]
+          }
+        }
+      },
+      "Run_FD_results_due": {
+        "type": "If",
+        "runAfter": {
+          "Run_ESPN_live_sync": [
+            "Succeeded"
+          ]
+        },
+        "expression": "@contains(createArray('00','05','10','15','20','25','30','35','40','45','50','55'),formatDateTime(outputs('Capture_run_minute'),'mm'))",
+        "actions": {
+          "Verify_Football_data_final_results": {
+            "type": "Http",
+            "inputs": {
+              "method": "POST",
+              "uri": "@{concat(parameters('espnWriterUrl'), '/__internal/football-data-result-sync')}",
+              "headers": {
+                "Authorization": "@{concat('Bearer ', parameters('footballDataResultToken'))}",
+                "Content-Type": "application/json"
+              },
+              "body": {
+                "dryRun": false,
+                "source": "logic-app-media-sports-sync-staging"
+              },
+              "retryPolicy": {
+                "type": "none"
+              }
+            },
+            "runtimeConfiguration": {
+              "secureData": {
+                "properties": [
+                  "inputs",
+                  "outputs"
+                ]
+              }
+            }
+          },
+          "Wait_between_FD_result_and_schedule": {
+            "type": "Wait",
+            "runAfter": {
+              "Verify_Football_data_final_results": [
+                "Succeeded",
+                "Failed",
+                "TimedOut"
+              ]
+            },
+            "inputs": {
+              "interval": {
+                "count": 8,
+                "unit": "Second"
+              }
+            }
+          }
+        },
+        "else": {
+          "actions": {}
+        }
+      },
+      "Capture_run_minute": {
+        "type": "Compose",
+        "inputs": "@utcNow()",
+        "runAfter": {}
+      }
+    },
+    "outputs": {}
+  },
+  "kind": "Stateful"
+}
