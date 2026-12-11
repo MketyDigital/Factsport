@@ -58,8 +58,8 @@ jobs:
           for attempt in 1 2 3 4 5 6; do
             STATUS="$(curl -sS --max-time 40 -X POST -o /tmp/ai-diagnose.json -w '%{http_code}' -H "Authorization: Bearer $TOKEN" "$URL")" || STATUS=000
             if [[ "$STATUS" == 404 || "$STATUS" == 000 ]]; then sleep 5; continue; fi
-            jq '{ok,stage,rolledBack,legacyArraySqlState,legacyJsonType,verifiedDrafts,remaining,sqlState}' /tmp/ai-diagnose.json | tee -a "$GITHUB_STEP_SUMMARY"
-            if [[ "$STATUS" != 200 ]] || ! jq -e '.ok and .rolledBack and .verifiedDrafts==2 and (.remaining|all(.[]; .==0))' /tmp/ai-diagnose.json >/dev/null; then
+            jq '{ok,stage,rolledBack,legacyArraySqlState,legacyJsonType,verifiedDrafts,verifiedManualRelease,verifiedAutomatedApproval,remaining,sqlState}' /tmp/ai-diagnose.json | tee -a "$GITHUB_STEP_SUMMARY"
+            if [[ "$STATUS" != 200 ]] || ! jq -e '.ok and .rolledBack and .verifiedDrafts==2 and .verifiedManualRelease and .verifiedAutomatedApproval and (.remaining|all(.[]; .==0))' /tmp/ai-diagnose.json >/dev/null; then
               echo "::error::Newsroom transaction diagnosis did not pass."
               exit 1
             fi
