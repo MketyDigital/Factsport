@@ -21,7 +21,7 @@ const ESPN_COMPETITIONS = Object.freeze({
 });
 const CRON = '0 4,16 * * *';
 const PROVIDER_REQUEST_SPACING_MS = 8000;
-let lastProviderRequestAt = 0;
+// Request-local pacing: never reuse timers or I/O state across Worker requests.
 
 async function tokenMatches(expected, provided) {
   if (!expected || !provided || expected.length > 4096 || provided.length > 4096) return false;
@@ -74,22 +74,27 @@ async function verifyWriter(sql) {
     identity.inherits_roles === true && Number(identity.connection_limit) === 3;
 }
 
-async function providerJson(url, key = null) {
-  const waitMs = Math.max(0, lastProviderRequestAt + PROVIDER_REQUEST_SPACING_MS - Date.now());
-  if (waitMs) await new Promise(resolve => setTimeout(resolve, waitMs));
-  lastProviderRequestAt = Date.now();
-  const headers = { Accept: 'application/json' };
-  if (key) headers['X-Auth-Token'] = key;
-  const response = await fetch(url, {
-    headers,
-    signal: AbortSignal.timeout(20000),
-  });
-  if (!response.ok) return { ok: false, status: response.status };
-  const payload = await response.json();
-  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
-    return { ok: false, status: 502 };
-  }
-  return { ok: true, payload };
+function createProviderReader() {
+  let lastProviderRequestAt = 0;
+  return async function providerJson(url, key = null) {
+    const waitMs = Math.max(0, lastProviderRequestAt + PROVIDER_REQUEST_SPACING_MS - Date.now());
+    if (waitMs) await new Promise(resolve => setTimeout(resolve, waitMs));
+    lastProviderRequestAt = Date.now();
+    const headers = { Accept: 'application/json' };
+    if (key) headers['X-Auth-Token'] = key;
+    try {
+      const response = await fetch(url, { headers, signal: AbortSignal.timeout(15000), redirect: 'error' });
+      if (!response.ok) return { ok: false, status: response.status };
+      if (Number(response.headers.get('content-length') || 0) > 1250000) return { ok: false, status: 502 };
+      const raw = await response.text();
+      if (raw.length > 1250000) return { ok: false, status: 502 };
+      const payload = JSON.parse(raw);
+      if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return { ok: false, status: 502 };
+      return { ok: true, payload };
+    } catch (error) {
+      return { ok: false, status: ['AbortError','TimeoutError'].includes(error?.name) ? 504 : 502 };
+    }
+  };
 }
 
 async function saveStandings(tx, snapshot) {
@@ -126,7 +131,7 @@ async function saveStandings(tx, snapshot) {
   return snapshot.rows.length;
 }
 
-async function loadCompetition(env, code) {
+async function loadCompetition(env, code, providerJson) {
   const key = env.FACTSPORT_FOOTBALL_DATA_KEY;
   if (!key) throw new Error('Provider key missing');
   const root = `https://api.football-data.org/v4/competitions/${code}`;
@@ -188,12 +193,13 @@ export default {
     try {
       if (!(await verifyWriter(sql))) throw new Error('Competition writer identity failed');
       const loaded = [];
-      for (const code of COMPETITIONS) loaded.push(await loadCompetition(env, code));
+      const providerJson = createProviderReader();
+      for (const code of COMPETITIONS) loaded.push(await loadCompetition(env, code, providerJson));
       if (loaded.some(item => item.result.error)) throw new Error('Competition provider batch rejected before writes');
       const saved = await saveSnapshots(sql, loaded.map(item => item.snapshot));
       for (const result of saved) console.log('Factsport competition snapshot', JSON.stringify(result));
     } finally {
-      await sql.end();
+      try { await sql.end({timeout: 1}); } catch { /* preserve the job result */ }
     }
   },
 
@@ -207,8 +213,10 @@ export default {
         ], (request.headers.get('Authorization') || '').replace(/^Bearer /, '')))) {
       return new Response('Not found', { status: 404 });
     }
-    const sql = database(env);
+    let sql;
+    let phase = 'database';
     try {
+      sql = database(env);
       if (!(await verifyWriter(sql))) {
         return Response.json({ ok: false, error: 'writer_identity_check_failed' },
           { status: 503, headers: { 'Cache-Control': 'no-store' } });
@@ -233,6 +241,7 @@ export default {
       try { body = await request.json(); } catch {
         return Response.json({ ok: false, error: 'invalid_json' }, { status: 400 });
       }
+      if (!body || typeof body !== 'object' || Array.isArray(body)) return Response.json({ok:false,error:'invalid_sync_request'},{status:400,headers:{'Cache-Control':'no-store'}});
       const competition = body.competition || 'all';
       const dryRun = body.dryRun === true;
       const selected = competition === 'all' ? COMPETITIONS :
@@ -240,13 +249,16 @@ export default {
       if (!selected || typeof body.dryRun !== 'boolean') {
         return Response.json({ ok: false, error: 'invalid_sync_request' }, { status: 400 });
       }
+      phase = 'provider';
       const loaded = [];
-      for (const code of selected) loaded.push(await loadCompetition(env, code));
+      const providerJson = createProviderReader();
+      for (const code of selected) loaded.push(await loadCompetition(env, code, providerJson));
       const valid = loaded.every(item => item.snapshot !== null && !item.result.error);
       if (!valid) {
         return Response.json({ ok: false, dryRun, competitions: loaded.map(item => item.result) },
           { status: 503, headers: { 'Cache-Control': 'no-store' } });
       }
+      phase = 'snapshot_write';
       const results = dryRun
         ? loaded.map(item => item.result)
         : await saveSnapshots(sql, loaded.map(item => item.snapshot));
@@ -255,11 +267,11 @@ export default {
     } catch (error) {
       const code = error && typeof error === 'object' && 'code' in error ? String(error.code) : '';
       return Response.json({
-        ok: false, error: 'competition_sync_failed',
+        ok: false, error: 'competition_sync_failed', phase,
         sqlState: /^[A-Z0-9]{5}$/.test(code) ? code : 'none',
       }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
     } finally {
-      await sql.end();
+      if (sql) { try { await sql.end({timeout: 1}); } catch { /* preserve the handler receipt */ } }
     }
   },
 };
