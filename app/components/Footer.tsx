@@ -17,7 +17,7 @@ export default function Footer() {
                 <img 
                     src="/logo.png" 
                     alt="FactSport Logo" 
-                    className="h-8 md:h-10 w-auto max-w-full object-contain drop-shadow-lg" 
+                    className="h-8 md:h-10 w-auto max-w-full object-contain drop-shadow-lg"
                 />
             </div>
 
