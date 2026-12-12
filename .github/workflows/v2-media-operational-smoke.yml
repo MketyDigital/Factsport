@@ -5,6 +5,23 @@ on:
     paths:
       - '.github/workflows/v2-media-operational-smoke.yml'
   workflow_dispatch:
+    inputs:
+      generate_one_draft:
+        description: "Make one real provider request for one unpublished staging draft (may incur AI cost)"
+        type: boolean
+        default: false
+      draft_task:
+        description: "One eligible canonical-data task"
+        type: choice
+        options:
+          - editorial-preview
+          - match-analysis
+          - results-roundup
+        default: editorial-preview
+      draft_confirmation:
+        description: "Type GENERATE-ONE-STAGING-DRAFT only after checking provider budget"
+        type: string
+        default: ''
 permissions:
   contents: read
 concurrency:
@@ -64,4 +81,55 @@ jobs:
             console.log(JSON.stringify({task,dryRun:true,status:count ? 'candidate_available' : 'no_candidate',sourceCount:count}));
           }
           console.log('No AI provider generation, active polling room, social delivery or production changes requested.');
+          NODE
+
+  one-draft:
+    needs: smoke
+    if: github.repository == 'MketyDigital/Factsport' && github.ref == 'refs/heads/refactor/factsport-v2' && github.event_name == 'workflow_dispatch' && inputs.generate_one_draft == true
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      AI_TOKEN: ${{ secrets.FACTSPORT_MEDIA_AI_AUTOMATION_TOKEN }}
+      DRAFT_TASK: ${{ inputs.draft_task }}
+      DRAFT_CONFIRMATION: ${{ inputs.draft_confirmation }}
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Generate at most one unpublished staging draft
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'NODE'
+          const task = process.env.DRAFT_TASK;
+          const token = process.env.AI_TOKEN || '';
+          if (process.env.DRAFT_CONFIRMATION !== 'GENERATE-ONE-STAGING-DRAFT') throw new Error('Explicit owner confirmation required');
+          if (!['editorial-preview','match-analysis','results-roundup'].includes(task) || token.length < 32) throw new Error('Missing task or staging credential');
+          const url = 'https://factsport-v2-staging.dry-glitter-7e16.workers.dev/api/internal/editorial-ai/generate';
+          async function post(dryRun) {
+            let response;
+            try {
+              response = await fetch(url, {
+                method: 'POST', redirect: 'error',
+                headers: {'Content-Type':'application/json', Authorization:'Bearer '+token},
+                body: JSON.stringify({task,dryRun}),
+                signal: AbortSignal.timeout(dryRun ? 25000 : 120000)
+              });
+            } catch {
+              throw new Error(dryRun ? 'Dry-run transport failure' : 'Generation response unknown; reconcile in admin before any retry');
+            }
+            let result;
+            try { result = await response.json(); }
+            catch { throw new Error('Non-JSON response; inspect staging before retrying'); }
+            const allowed = ['no_candidate','draft_created','daily_limit','generating','needs_reconciliation','not_started'];
+            console.log(JSON.stringify({task,dryRun,httpStatus:response.status,status:allowed.includes(result?.status) ? result.status : 'other'}));
+            if (!response.ok || result?.ok !== true || result?.dryRun !== dryRun) throw new Error('Request did not meet receipt contract; inspect staging before retrying');
+            return result;
+          }
+          const preview = await post(true);
+          if (preview.status === 'no_candidate') throw new Error('No eligible candidate; no generation requested');
+          if (!Number.isInteger(preview.sourceCount) || preview.sourceCount < 1 || preview.sourceCount > 12 || preview.task !== task) throw new Error('Invalid candidate receipt; no generation requested');
+          const created = await post(false);
+          const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+          if (created.status !== 'draft_created' || created.task !== task || !uuid.test(created.articleId || '') || !uuid.test(created.revisionId || '')) throw new Error('No verified new draft receipt; reconcile before retrying');
+          console.log('ONE STAGING DRAFT CREATED: article/revision IDs withheld. Review in protected Newsroom; do not enable scheduled generation yet.');
           NODE
