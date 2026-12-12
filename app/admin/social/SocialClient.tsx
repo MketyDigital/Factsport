@@ -64,6 +64,24 @@ export default function SocialClient({ channels, publications, reconciliations, 
 
   const selectedChannel = channels.find(channel => channel.id === channelId && channel.is_enabled);
 
+  async function chooseArticleCover(){
+    const requested=articleId.trim();
+    if(!/^[0-9a-f-]{36}$/i.test(requested)||!selectedChannel?.supports_media)return;
+    setMediaLoading(true);
+    try{
+      const response=await fetch('/api/admin/social/media?articleId='+encodeURIComponent(requested),{cache:'no-store',credentials:'same-origin'});
+      const result=await response.json();
+      if(!response.ok||!result.success)throw Error(result.error||'Article cover unavailable.');
+      const assets:SocialAsset[]=Array.isArray(result.assets)?result.assets:[];
+      if(assets.length!==1){setMessage('No single approved published hero image was found for that article.');return;}
+      // The selected asset stays explicit and subject to the existing attestation.
+      setAvailableAssets(current=>[assets[0],...current.filter(a=>a.id!==assets[0].id)]);
+      setSelectedMediaAssetIds([assets[0].id]);
+      invalidatePublicApproval();
+      setMessage('Approved article cover selected. Confirm the post before scheduling.');
+    }catch{setMessage('Unable to select the approved article cover.');}finally{setMediaLoading(false);}
+  }
+
   function updateChannelDraft(channelId: string, patch: Partial<{ isEnabled: boolean; supportsMedia: boolean; providerSetting: string }>) {
     setChannelDrafts(current => ({ ...current, [channelId]: { ...current[channelId], ...patch } }));
   }
@@ -178,10 +196,11 @@ export default function SocialClient({ channels, publications, reconciliations, 
               <span className="mt-1 block text-right font-normal">{contentText.length}/10000</span>
             </label>
             <label className="block text-xs font-bold text-slate-600">Published article ID (optional)
-              <input value={articleId} onChange={e => { setArticleId(e.target.value); invalidatePublicApproval(); }} placeholder="UUID of an approved published article" className="mt-1 w-full rounded-xl border border-slate-200 p-3 text-sm" />
+              <input value={articleId} onChange={e => { setArticleId(e.target.value); setSelectedMediaAssetIds([]); invalidatePublicApproval(); }} placeholder="UUID of an approved published article" className="mt-1 w-full rounded-xl border border-slate-200 p-3 text-sm" />
             </label>
             {selectedChannel?.supports_media ? <fieldset className="rounded-xl border border-slate-200 p-3">
               <legend className="px-1 text-xs font-bold text-slate-700">Attach public media (up to four images)</legend>
+              <button type="button" disabled={mediaLoading||!articleId.trim()} onClick={()=>void chooseArticleCover()} className="mb-2 rounded-lg border border-blue-300 px-3 py-2 text-xs font-bold text-blue-800 disabled:opacity-50">Use approved article cover</button>
               <p className="mb-2 text-[11px] text-slate-500">Only assets already rights-reviewed and attached to published public Media articles are available here.</p>
               {mediaLoading && <p className="text-xs text-slate-500">Loading approved media…</p>}
               {!mediaLoading && availableAssets.length === 0 && <p className="text-xs text-slate-500">No eligible public images are available yet.</p>}

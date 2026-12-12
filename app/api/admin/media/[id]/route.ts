@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { authorizeMediaEditorialAction } from '@/app/lib/admin/v2-editorial-authorization';
 import { withFactsportEditorialPostgres } from '@/lib/adapters/postgres-client';
+import { renderArtworkMotion } from '@/lib/media/render-artwork-motion';
 import { factsportMediaBucket } from '@/lib/adapters/factsport-cloudflare-bindings';
 
 export const runtime = 'edge';
@@ -25,7 +26,7 @@ export async function GET(_request: Request, context: { params: { id: string } }
 
   try {
     const rows = await withFactsportEditorialPostgres(async sql => sql`
-      SELECT object_key, content_type, byte_size
+      SELECT object_key, content_type, byte_size, rights_status, usage_expires_at
       FROM public.media_assets
       WHERE id = ${id}::uuid AND media_kind = 'image'
       LIMIT 1
@@ -35,6 +36,13 @@ export async function GET(_request: Request, context: { params: { id: string } }
       return new Response('Not found', { status: 404, headers: { 'Cache-Control': 'private, no-store' } });
     }
 
+    if(new URL(_request.url).searchParams.get('motion')==='1'){
+      if(asset.content_type!=='image/png'||!String(asset.object_key).startsWith('editorial/generated/')||['rejected','expired'].includes(asset.rights_status)||(asset.usage_expires_at&&Date.parse(asset.usage_expires_at)<=Date.now())||Number(asset.byte_size)>2_500_000)return new Response('Motion export not available',{status:404,headers:{'Cache-Control':'private, no-store'}});
+      const source=await factsportMediaBucket().get(asset.object_key);
+      if(!source||source.size>2_500_000||source.size!==Number(asset.byte_size))return new Response('Artwork not found',{status:404,headers:{'Cache-Control':'private, no-store'}});
+      const gif=renderArtworkMotion(new Uint8Array(await source.arrayBuffer()));
+      return new Response(gif.buffer as ArrayBuffer,{headers:{'Content-Type':'image/gif','Content-Disposition':'attachment; filename="factsport-artwork.gif"','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; sandbox"}});
+    }
     const object = await factsportMediaBucket().get(asset.object_key) as PrivateR2Object | null;
     if (!object?.body) {
       return new Response('Not found', { status: 404, headers: { 'Cache-Control': 'private, no-store' } });

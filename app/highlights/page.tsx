@@ -47,7 +47,7 @@ function PublicHighlightCard({ item }: { item: PublicHighlight }) {
       target={opensNewTab ? '_blank' : undefined}
       rel={opensNewTab ? 'noopener noreferrer' : undefined}
       aria-label={`${opensNewTab ? 'Play highlight' : 'Open match center'}: ${title}${opensNewTab ? ' (opens in a new tab)' : ''}`}
-      className="group flex flex-col overflow-hidden rounded-2xl border border-slate-800 bg-slate-900 shadow-xl fs-editorial-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0a1428]"
+      className="group min-w-0 flex flex-col overflow-hidden rounded-2xl border border-slate-800 bg-slate-900 shadow-xl fs-editorial-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0a1428]"
     >
       <div className="relative aspect-video overflow-hidden border-b border-slate-800 bg-black">
         {item.thumbnail_url && <img src={item.thumbnail_url} alt="" loading="lazy" decoding="async" className="fs-editorial-artwork absolute inset-0 h-full w-full object-cover" />}
@@ -188,14 +188,14 @@ export default async function HighlightsPage({ searchParams }: { searchParams: {
         </div>
         
         {dynamicLeagues.length > 1 && (
-            <div className="border-t border-white/5 mt-2 bg-[#0a1428]/50 overflow-x-auto scrollbar-hide">
-                <div className="max-w-7xl mx-auto flex px-4 py-2.5 space-x-2 min-w-max">
+            <div className="w-full min-w-0 max-w-full border-t border-white/5 mt-2 bg-[#0a1428]/50 overflow-x-auto overscroll-x-contain scrollbar-hide">
+                <div className="w-max max-w-none flex px-4 py-2.5 gap-2">
                     {dynamicLeagues.map((league) => (
                         <Link 
                             key={league} 
                             href={`/highlights?league=${encodeURIComponent(league)}&page=1`} 
                             scroll={false}
-                            className={`px-4 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all border ${currentLeague === league ? 'bg-red-600 border-red-500 text-white shadow-[0_0_10px_rgba(220,38,38,0.4)]' : 'bg-white/5 border-white/10 text-slate-400 hover:bg-white/10 hover:text-white'}`}
+                            className={`shrink-0 whitespace-nowrap px-4 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all border ${currentLeague === league ? 'bg-red-600 border-red-500 text-white shadow-[0_0_10px_rgba(220,38,38,0.4)]' : 'bg-white/5 border-white/10 text-slate-400 hover:bg-white/10 hover:text-white'}`}
                         >
                             {league === 'Premier League' ? 'EPL' : league}
                         </Link>
@@ -209,7 +209,7 @@ export default async function HighlightsPage({ searchParams }: { searchParams: {
         
         {safeHighlights.length > 0 ? (
             <>
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 md:gap-6">
+                <div className="grid min-w-0 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 md:gap-6">
                     {safeHighlights.map((item: PublicHighlight) => <PublicHighlightCard key={item.highlight_id || item.id} item={item} />)}
                 </div>
 

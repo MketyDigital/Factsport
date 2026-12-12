@@ -154,6 +154,8 @@ async function main() {
           report.keyboard.push({ route, width: viewport.width, keys: ['End', 'ArrowRight', 'ArrowLeft', 'Home'], result: 'passed' });
         }
         if (layout.documentWidth > layout.viewportWidth || layout.bodyWidth > layout.viewportWidth) {
+          const overflow=await page.evaluate(()=>[...document.querySelectorAll('body *')].filter(e=>{const r=e.getBoundingClientRect();return r.right>innerWidth+4&&r.width>0&&!e.closest('.overflow-x-auto');}).slice(0,12).map(e=>({tag:e.tagName,cls:String(e.className).slice(0,160),right:Math.round(e.getBoundingClientRect().right)})));
+          console.log('Horizontal overflow diagnostic: '+JSON.stringify(overflow));
           throw new Error(`${route} overflows at ${viewport.width}px (${layout.documentWidth}/${layout.bodyWidth}px).`);
         }
         await page.screenshot({
