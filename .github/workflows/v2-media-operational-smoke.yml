@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       generate_one_draft:
-        description: "Make one real provider request for one unpublished staging draft (may incur AI cost)"
+        description: "Generate one unpublished staging draft (uses AI credits; uncheck for diagnostics only)"
         type: boolean
-        default: false
+        default: true
       draft_task:
         description: "One eligible canonical-data task"
         type: choice
@@ -18,10 +18,6 @@ on:
           - match-analysis
           - results-roundup
         default: editorial-preview
-      draft_confirmation:
-        description: "Type GENERATE-ONE-STAGING-DRAFT only after checking provider budget"
-        type: string
-        default: ''
 permissions:
   contents: read
 concurrency:
@@ -99,7 +95,6 @@ jobs:
     env:
       AI_TOKEN: ${{ secrets.FACTSPORT_MEDIA_AI_AUTOMATION_TOKEN }}
       DRAFT_TASK: ${{ inputs.draft_task }}
-      DRAFT_CONFIRMATION: ${{ inputs.draft_confirmation }}
     steps:
       - uses: actions/setup-node@v4
         with:
@@ -110,7 +105,6 @@ jobs:
           node --input-type=module <<'NODE'
           const task = process.env.DRAFT_TASK;
           const token = process.env.AI_TOKEN || '';
-          if (process.env.DRAFT_CONFIRMATION !== 'GENERATE-ONE-STAGING-DRAFT') throw new Error('Explicit owner confirmation required');
           if (!['editorial-preview','match-analysis','results-roundup'].includes(task) || token.length < 32) throw new Error('Missing task or staging credential');
           const url = 'https://factsport-v2-staging.dry-glitter-7e16.workers.dev/api/internal/editorial-ai/generate';
           async function post(dryRun) {
@@ -137,47 +131,33 @@ jobs:
           if (preview.status === 'no_candidate') throw new Error('No eligible candidate; no generation requested');
           if (preview.contextVersion !== 5) throw new Error('Enriched context deployment not verified; no generation requested');
           if (!Number.isInteger(preview.sourceCount) || preview.sourceCount < 1 || preview.sourceCount > 12 || preview.task !== task) throw new Error('Invalid candidate receipt; no generation requested');
+          // Known rejected JSON, with no article, can be closed without another
+          // provider call. The original row, error and daily budget are retained.
+          // All other unresolved outcomes still stop the test.
+          async function receiptRequest(body) {
+            const response = await fetch(url,{method:'POST',redirect:'error',
+              headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},
+              body:JSON.stringify({task,...body}),signal:AbortSignal.timeout(25000)});
+            if (!response.ok) throw new Error('Ledger operation HTTP '+response.status);
+            const result=await response.json();
+            if (result.ok!==true || result.task!==task) throw new Error('Ledger receipt invalid');
+            return result;
+          }
+          const before=await receiptRequest({receiptOnly:true});
+          if (before.receiptOnly!==true || !Array.isArray(before.receipts)) throw new Error('Ledger receipt unavailable');
+          const pending=before.receipts.filter(row=>['generating','needs_reconciliation'].includes(row.status));
+          if (pending.some(row=>row.status!=='needs_reconciliation' || row.errorCode!=='ai_editorial_output_not_json' || row.hasArticle!==false || typeof row.createdAt!=='string' || !Number.isFinite(Date.parse(row.createdAt)))) throw new Error('Unresolved provider outcome needs inspection; no generation requested');
+          for (const row of pending) {
+            const closed=await receiptRequest({dryRun:true,acknowledgeInvalidOutputAt:row.createdAt});
+            if (closed.status!=='invalid_output_acknowledged') throw new Error('Rejected output was not closed');
+            console.log('Previous invalid JSON output retained as skipped.');
+          }
+          const after=await receiptRequest({receiptOnly:true});
+          if (after.receiptOnly!==true || !Array.isArray(after.receipts) || after.receipts.some(row=>['generating','needs_reconciliation'].includes(row.status))) throw new Error('Unresolved ledger row; no generation requested');
+          if (pending.some(row=>!after.receipts.some(receipt=>receipt.createdAt===row.createdAt && receipt.status==='skipped' && receipt.errorCode==='ai_editorial_output_not_json' && receipt.hasArticle===false))) throw new Error('Rejection receipt not verified');
           const created = await post(false);
           const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
           if (created.status !== 'draft_created' || created.task !== task || !uuid.test(created.articleId || '') || !uuid.test(created.revisionId || '')) throw new Error('No verified new draft receipt; reconcile before retrying');
           console.log('ONE STAGING DRAFT CREATED: article/revision IDs withheld. Review in protected Newsroom; do not enable scheduled generation yet.');
           NODE
 
-  acknowledge-invalid-output:
-    needs: smoke
-    if: github.repository == 'MketyDigital/Factsport' && github.ref == 'refs/heads/refactor/factsport-v2' && github.event_name == 'workflow_dispatch' && inputs.generate_one_draft == false && startsWith(inputs.draft_confirmation, 'ACKNOWLEDGE-INVALID-OUTPUT:')
-    runs-on: ubuntu-latest
-    timeout-minutes: 3
-    env:
-      AI_TOKEN: ${{ secrets.FACTSPORT_MEDIA_AI_AUTOMATION_TOKEN }}
-      DRAFT_TASK: ${{ inputs.draft_task }}
-      DRAFT_CONFIRMATION: ${{ inputs.draft_confirmation }}
-    steps:
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-      - name: Close one known rejected staging output without generation
-        run: |
-          set -euo pipefail
-          node --input-type=module <<'NODE'
-          const task=process.env.DRAFT_TASK;
-          const token=process.env.AI_TOKEN || '';
-          const match=/^ACKNOWLEDGE-INVALID-OUTPUT:(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z)$/.exec(process.env.DRAFT_CONFIRMATION || '');
-          if (!match || token.length<32 || !['editorial-preview','match-analysis','results-roundup'].includes(task)) throw new Error('Explicit acknowledgement and receipt timestamp required');
-          const url='https://factsport-v2-staging.dry-glitter-7e16.workers.dev/api/internal/editorial-ai/generate';
-          async function post(body) {
-            const response=await fetch(url,{method:'POST',redirect:'error',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify(body),signal:AbortSignal.timeout(25000)});
-            if (!response.ok) throw new Error('Acknowledgement request HTTP '+response.status);
-            return response.json();
-          }
-          const check=await post({task,receiptOnly:true});
-          if (check.receiptOnly!==true || !Array.isArray(check.receipts) || !check.receipts.some(r=>r.createdAt===match[1] && r.status==='needs_reconciliation' && r.errorCode==='ai_editorial_output_not_json' && r.hasArticle===false)) throw new Error('Exact failed receipt not found; no update requested');
-          // Prevent older endpoint versions from misinterpreting the request.
-          const ready=await post({task,dryRun:true});
-          if (ready.contextVersion!==5) throw new Error('V5 endpoint not verified; no update requested');
-          const result=await post({task,dryRun:true,acknowledgeInvalidOutputAt:match[1]});
-          if(result.ok!==true || result.status!=='invalid_output_acknowledged') throw new Error('Acknowledgement not verified');
-          const after=await post({task,receiptOnly:true});
-          if(!after.receipts?.some(r=>r.createdAt===match[1] && r.status==='skipped' && r.errorCode==='ai_editorial_output_not_json' && r.hasArticle===false)) throw new Error('Post-update receipt mismatch; inspect before continuing');
-          console.log('INVALID OUTPUT ACKNOWLEDGED: failed record retained, no draft created, no provider call or retry requested.');
-          NODE
