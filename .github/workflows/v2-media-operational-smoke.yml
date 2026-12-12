@@ -129,7 +129,7 @@ jobs:
           }
           const preview = await post(true);
           if (preview.status === 'no_candidate') throw new Error('No eligible candidate; no generation requested');
-          if (preview.contextVersion !== 9) throw new Error('Enriched context deployment not verified; no generation requested');
+          if (preview.contextVersion !== 10) throw new Error('Enriched context deployment not verified; no generation requested');
           if (!Number.isInteger(preview.coverageCount) || preview.coverageCount < preview.sourceCount || preview.coverageCount > 300) throw new Error('Invalid daily coverage receipt');
           if (!Number.isInteger(preview.sourceCount) || preview.sourceCount < 1 || preview.sourceCount > 12 || preview.task !== task) throw new Error('Invalid candidate receipt; no generation requested');
           // Known rejected JSON, with no article, can be closed without another
