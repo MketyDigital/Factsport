@@ -133,7 +133,7 @@ export default function MatchHeaderClient({ dbData }: any) {
                       {isLive && (
                           <div className="mb-2 flex flex-wrap items-center justify-center gap-2">
                               <div className={`inline-flex items-center gap-2 rounded-full border px-3 py-1 text-[10px] font-black tracking-wider text-white md:text-xs ${isCalmLiveStatus ? 'border-amber-300/30 bg-amber-700' : 'border-red-300/30 bg-red-600 shadow-[0_0_18px_rgba(220,38,38,0.3)]'}`}>
-                                  {!isCalmLiveStatus && <span className="h-2 w-2 motion-safe:animate-pulse rounded-full bg-white"></span>} {isPaused ? currentStatus : isHT ? 'HALF TIME' : 'LIVE'} {liveData?.displayClock && !isCalmLiveStatus && <span className="text-red-100">{liveData.displayClock}</span>}
+                                  {!isCalmLiveStatus && <span className="h-2 w-2 motion-safe:animate-pulse rounded-full bg-white"></span>} {isPaused ? currentStatus : isHT ? 'HALF TIME' : 'LIVE'} {liveData?.displayClock && !isCalmLiveStatus && <span className="text-white">{liveData.displayClock}</span>}
                               </div>
                               {!dbData?.espn_id && dbData?.source === 'football-data' && (
                                   <span className="rounded-full border border-sky-200/25 bg-sky-950/70 px-2.5 py-1 text-[9px] font-bold tracking-wide text-sky-100 md:text-[10px]">

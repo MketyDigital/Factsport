@@ -326,3 +326,9 @@ test('match timeline adds motion-safe 2.5D event cards without changing event da
   assert.match(css, /\.fs-match-timeline-entry:hover \.fs-match-timeline-card/);
   assert.match(css, /prefers-reduced-motion: reduce[\s\S]*?\.fs-match-timeline-entry \{ animation: none/);
 });
+
+test('live match clock retains sufficient contrast on its red badge',()=>{
+ const header=read('app/components/MatchHeaderClient.tsx');
+ assert.match(header,/<span className="text-white">\{liveData.displayClock\}<\/span>/);
+ assert.doesNotMatch(header,/<span className="text-red-100">\{liveData.displayClock\}/);
+});

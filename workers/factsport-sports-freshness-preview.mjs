@@ -93,8 +93,14 @@ export default {
           SELECT count(*) FILTER (WHERE espn_id IS NOT NULL)::int AS espn_linked,
             count(*) FILTER (WHERE final_result_provider IN ('espn','football-data') AND final_result_verified_at IS NOT NULL)::int AS verified_result_rows,
             count(*) FILTER (WHERE jsonb_typeof(lineups)='object' AND (lineups <> '{}'::jsonb))::int AS rows_with_lineup_object,
+            count(*) FILTER (WHERE jsonb_array_length(CASE WHEN jsonb_typeof(lineups->'home')='array' THEN lineups->'home' ELSE '[]'::jsonb END)>0)::int AS rows_with_home_players,
+            count(*) FILTER (WHERE jsonb_array_length(CASE WHEN jsonb_typeof(lineups->'away')='array' THEN lineups->'away' ELSE '[]'::jsonb END)>0)::int AS rows_with_away_players,
+            count(*) FILTER (WHERE nullif(btrim(lineups->'formations'->>'home'),'') IS NOT NULL AND nullif(btrim(lineups->'formations'->>'away'),'') IS NOT NULL)::int AS rows_with_both_formations,
+            count(*) FILTER (WHERE nullif(btrim(venue),'') IS NOT NULL)::int AS rows_with_venue,
             count(*) FILTER (WHERE jsonb_array_length(CASE WHEN jsonb_typeof(referees)='array' THEN referees ELSE '[]'::jsonb END)>0)::int AS rows_with_referees,
-            count(*) FILTER (WHERE nullif(btrim(season),'') IS NOT NULL)::int AS rows_with_season
+            count(*) FILTER (WHERE nullif(btrim(season),'') IS NOT NULL)::int AS rows_with_season,
+            has_column_privilege('factsport_v2_schedule_writer','public.matches','season','UPDATE') AS schedule_season_grant,
+            (SELECT bool_and(has_column_privilege('factsport_v2_espn_writer','public.matches',c,'UPDATE')) FROM unnest(ARRAY['lineups','referees','venue','season']::text[]) AS c) AS espn_metadata_grant
           FROM public.matches
         `;
         return {...identity,...summary,overdueByAge,standingsByCompetition,detailsCoverage};

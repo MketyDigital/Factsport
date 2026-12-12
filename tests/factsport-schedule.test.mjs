@@ -61,3 +61,10 @@ test('requests only the exact 12 football-data Free-tier competitions', () => {
   assert.equal(normalizeFactsportSchedule(base, 'AFCON', now).league, 'AFCON');
   assert.equal(normalizeFactsportSchedule(base, 'Copa America', now).league, 'Copa America');
 });
+
+test('uses provider season start year across calendar years and rejects invalid edition dates',()=>{
+ const season={startDate:'2026-08-15',endDate:'2027-05-31'};
+ assert.equal(normalizeFactsportSchedule({...base,season},'Premier League',now).season,'2026');
+ for(const invalid of [null,{startDate:'2026-02-30',endDate:'2027-05-31'},{startDate:'2027-08-01',endDate:'2026-05-31'},{startDate:'2020-01-01',endDate:'2027-01-01'}])assert.equal(normalizeFactsportSchedule({...base,season:invalid},'Premier League',now).season,null);
+ assert.equal(normalizeFactsportSchedule({...base,competition:{code:'BL1'}},'Premier League',now),null);
+});

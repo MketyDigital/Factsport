@@ -114,27 +114,35 @@ const worker = {
       const league = FACTSPORT_COMPETITIONS[code];
       const apiKey = env.FACTSPORT_FOOTBALL_DATA_KEY;
       if (!apiKey) return Response.json({ ok: false, error: 'provider_key_missing' }, { status: 503 });
+      const [grant]=await sql`SELECT has_column_privilege(current_user,'public.matches','season','UPDATE') AS ready`;
+      const seasonReady=grant?.ready===true;
       const window = factsportDateWindow(new Date(), 21);
       const api = new URL(`https://api.football-data.org/v4/competitions/${code}/matches`);
       api.searchParams.set('dateFrom', window.dateFrom);
       api.searchParams.set('dateTo', window.dateTo);
       const res = await fetch(api.toString(), {
         headers: { 'X-Auth-Token': apiKey, Accept: 'application/json' },
-        signal: AbortSignal.timeout(20000),
+        signal: AbortSignal.timeout(20000), redirect:'manual',
       });
       if (!res.ok) {
         return Response.json({ ok: false, error: 'provider_request_failed', providerHttpStatus: res.status },
           { status: 503, headers: { 'Cache-Control': 'no-store' } });
       }
-      const body = await res.json();
-      if (!Array.isArray(body.matches) || body.matches.length > 1000) {
+      if(Number(res.headers.get('content-length')||0)>2_500_000)return Response.json({ok:false,error:'provider_payload_too_large'},{status:503,headers:{'Cache-Control':'no-store'}});
+      const rawBody=await res.text();
+      if(rawBody.length>2_500_000)return Response.json({ok:false,error:'provider_payload_too_large'},{status:503,headers:{'Cache-Control':'no-store'}});
+      let body;
+      try{body=JSON.parse(rawBody);}catch{return Response.json({ok:false,error:'provider_payload_invalid'},{status:503,headers:{'Cache-Control':'no-store'}});}
+      if (!body || !Array.isArray(body.matches) || body.matches.length >= 1000 ||
+          (body.competition?.code!=null&&body.competition.code!==code) ||
+          (Number.isInteger(body.resultSet?.count)&&body.resultSet.count!==body.matches.length)) {
         return Response.json({ ok: false, error: 'provider_payload_invalid' },
           { status: 503, headers: { 'Cache-Control': 'no-store' } });
       }
       const now = new Date();
       const normalized = body.matches.map(raw => normalizeFactsportSchedule(raw, league, now))
         .filter(Boolean);
-      let applied = 0;
+      let applied = 0, seasonUpdates=0;
       for (const match of normalized) {
         const saved = await sql`
           INSERT INTO public.matches (
@@ -154,9 +162,9 @@ const worker = {
             status = excluded.status,
             home_logo = excluded.home_logo,
             away_logo = excluded.away_logo,
-            venue = excluded.venue,
-            stage = excluded.stage,
-            match_group = excluded.match_group,
+            venue = COALESCE(excluded.venue,public.matches.venue),
+            stage = COALESCE(excluded.stage,public.matches.stage),
+            match_group = COALESCE(excluded.match_group,public.matches.match_group),
             source_updated_at = now()
           WHERE public.matches.source = 'football-data'
             AND public.matches.espn_id IS NULL
@@ -165,16 +173,27 @@ const worker = {
           RETURNING id
         `;
         applied += saved.length;
+        // Separate metadata-only fill. Even a pre-existing ESPN link is safe
+        // when the canonical provider ID, ordered names and kickoff agree.
+        if(seasonReady&&match.season){
+          const filled=await sql`UPDATE public.matches SET season=${match.season}
+            WHERE api_id=${match.api_id} AND source='football-data' AND league=${match.league}
+              AND home_team=${match.home_team} AND away_team=${match.away_team}
+              AND match_date=${match.match_date}::timestamptz AND points_distributed=false
+              AND status IN ('SCHEDULED','TIMED','PRE','PRE_MATCH','TBD','POSTPONED','SUSPENDED','CANCELLED')
+              AND nullif(btrim(season),'') IS NULL RETURNING id`;
+          seasonUpdates+=filled.length;
+        }
       }
       return Response.json({ ok: true, competition: code, fetched: body.matches.length,
-        eligible: normalized.length, applied, skipLiveAndFinished: true },
+        eligible: normalized.length, applied, seasonReady, seasonUpdates, seasonEligible:normalized.filter(m=>m.season).length, skipLiveAndFinished: true },
         { headers: { 'Cache-Control': 'no-store' } });
     } catch (error) {
       const code = error && typeof error === 'object' && 'code' in error ? String(error.code) : '';
       return Response.json({ ok: false, error: 'factsport_schedule_sync_failed',
         sqlState: /^[A-Z0-9]{5}$/.test(code) ? code : 'none' },
         { status: 503, headers: { 'Cache-Control': 'no-store' } });
-    } finally { await sql.end(); }
+    } finally { try{await sql.end();}catch{/* preserve the response */} }
   },
 };
 export default worker;
