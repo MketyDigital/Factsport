@@ -1064,6 +1064,7 @@ jobs:
             exit 0
           fi
           node scripts/verify-staging-editorial-candidates.mjs
+          node scripts/verify-staging-admin-workspaces.mjs
 
       - name: Install temporary Playwright browser audit tooling
         shell: bash

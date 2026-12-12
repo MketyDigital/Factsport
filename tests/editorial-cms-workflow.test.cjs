@@ -19,7 +19,7 @@ const newsListing = read('app/news/page.tsx');
 const newsArticle = read('app/news/[slug]/page.tsx');
 const actions = read('app/admin/news/actions.ts');
 const socialActions = read('app/admin/social/actions.ts');
-const page = read('app/admin/news/page.tsx');
+const page = read('lib/adapters/postgres-admin-workspace.ts');
 const adapter = read('lib/adapters/postgres-client.ts');
 const ui = read('app/admin/news/NewsroomClient.tsx');
 const mediaUpload = read('app/api/admin/media/route.ts');
@@ -314,7 +314,7 @@ test('editorial revision history is role-protected and restore creates a new dra
 
 test('revision history compares metadata, media, videos and sources without activating paid private VOD', () => {
   const revisionRoute = read('app/api/admin/news/[id]/revisions/route.ts');
-  const newsroomPage = read('app/admin/news/page.tsx');
+  const newsroomPage = read('lib/adapters/postgres-admin-workspace.ts');
   const videoPreview = read('app/admin/media/MediaVideoPreview.tsx');
   const previewRoute = read('app/api/admin/media/videos/[id]/preview/route.ts');
   assert.match(revisionRoute, /revision_media/);
@@ -368,7 +368,7 @@ test('draft saves carry forward the previous draft revision media attachments', 
 });
 
 test('newsroom lists current revision media and allows audited removal from a draft', () => {
-  const newsroomPage = read('app/admin/news/page.tsx');
+  const newsroomPage = read('lib/adapters/postgres-admin-workspace.ts');
   assert.match(newsroomPage, /COALESCE\(revision_media\.items, '\[\]'::jsonb\) AS revision_media/);
   assert.match(newsroomPage, /LEFT JOIN LATERAL \([\s\S]*editorial_article_revision_media/);
   assert.match(ui, /Attached to this draft revision/);
@@ -429,7 +429,7 @@ test('social publishing can attach only rights-cleared assets already exposed by
   const socialAction = read('app/admin/social/actions.ts');
   const socialMediaRoute = read('app/api/admin/social/media/route.ts');
   const socialClient = read('app/admin/social/SocialClient.tsx');
-  const socialPage = read('app/admin/social/page.tsx');
+  const socialPage = read('lib/adapters/postgres-admin-workspace.ts');
   assert.match(socialAction, /mediaAssetIds\?: string\[\]/);
   const capabilityMigration = read('db/migrations/0031_factsport_social_channel_media_capability.sql');
   assert.match(capabilityMigration, /supports_media boolean NOT NULL DEFAULT false/);
@@ -450,7 +450,7 @@ test('social publishing can attach only rights-cleared assets already exposed by
 
 test('editorial source provenance is append-only in the CMS and public only with an approved article', () => {
   const sourceAction = read('app/admin/news/actions.ts');
-  const newsroomPage = read('app/admin/news/page.tsx');
+  const newsroomPage = read('lib/adapters/postgres-admin-workspace.ts');
   const newsroomClient = read('app/admin/news/NewsroomClient.tsx');
   const sourceMigration = read('db/migrations/0033_factsport_public_editorial_sources.sql');
   const publicAdapter = read('lib/adapters/postgres-editorial.ts');
@@ -473,7 +473,7 @@ test('editorial source provenance is append-only in the CMS and public only with
 
 test('social channel administration is role-gated, secret-free and readiness-gated', () => {
   const socialAction = read('app/admin/social/actions.ts');
-  const socialPage = read('app/admin/social/page.tsx');
+  const socialPage = read('lib/adapters/postgres-admin-workspace.ts');
   const socialClient = read('app/admin/social/SocialClient.tsx');
   const migration = read('db/migrations/0034_factsport_editorial_audit_and_social_channel_admin.sql');
   assert.match(socialAction, /authorizeMediaEditorialAction\('social_admin'\)/);
@@ -498,7 +498,7 @@ test('social channel administration is role-gated, secret-free and readiness-gat
 
 test('editorial source provenance follows immutable revision lifecycle and publishes only with the latest published revision', () => {
   const sourceAction = read('app/admin/news/actions.ts');
-  const newsroomPage = read('app/admin/news/page.tsx');
+  const newsroomPage = read('lib/adapters/postgres-admin-workspace.ts');
   const sourceMigration = read('db/migrations/0035_factsport_revision_scoped_editorial_sources.sql');
   assert.match(sourceAction, /workflow_status='draft'[\s\S]*INSERT INTO public\.editorial_article_sources[\s\S]*revision_id/);
   assert.match(sourceAction, /WHERE revision_id=\$\{previousRevisionId\}::uuid/);

@@ -17,6 +17,8 @@ const mediaNavigation = [
 
 export default function SiteHeader() {
   const pathname = usePathname() || '/';
+  // The public sticky header otherwise covers the multi-row admin navigation on mobile.
+  if (pathname === '/admin' || pathname.startsWith('/admin/')) return null;
 
   return (
     <header className="sticky top-0 z-50 border-b border-white/10 bg-[#0a1428] text-white shadow-lg">

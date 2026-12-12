@@ -1,0 +1,7 @@
+# M210 — Admin workspace visibility and exact read diagnostics
+
+Owner screenshot 2026-12-12: Newsroom returned generic "Editorial workspace is not connected yet", with public sticky navigation overlapping the multi-row admin navigation on mobile (only AI Keys row visible). M209 exact staging, isolated, native and smoke passed, proving the automation binding can read and write its ledger but not that the full Newsroom query succeeds. No evidence the dedicated editorial binding was removed.
+
+Share the actual four authorized admin page read loaders (Newsroom, Social, settings, AI keys) with staging-only GET metadata probe protected by existing automation bearer. No returned article/credential/channel rows, no writes, no session bypass for pages; fixed workspace name, success boolean and safe error code only. Post-deploy gate checks anonymous deny and all four real loaders. Existing role authorization and optional-video readiness behavior retained. Generic fallback now reports a safe diagnostic and does not assert missing binding for all errors. Root cause of Newsroom SQL/read failure remains open until actual receipt. No change to database grants, credentials, AI calls or production. Staff, Studio, Media asset library and result review not covered by these four probes; owner browser acceptance remains required.
+
+Public sticky header hidden on admin paths to prevent overlapping navigation; admin header nonsticky on small screens, View site link provided. No change to public routes.
