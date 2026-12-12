@@ -3,9 +3,9 @@ on:
   workflow_dispatch:
     inputs:
       generate_one_draft:
-        description: "Make one real provider request for one unpublished staging draft (may incur AI cost)"
+        description: "Generate one unpublished staging draft (uses AI credits; uncheck for diagnostics only)"
         type: boolean
-        default: false
+        default: true
       draft_task:
         description: "One eligible canonical-data task"
         type: choice
@@ -14,10 +14,6 @@ on:
           - match-analysis
           - results-roundup
         default: editorial-preview
-      draft_confirmation:
-        description: "Type GENERATE-ONE-STAGING-DRAFT only after checking provider budget"
-        type: string
-        default: ''
 permissions:
   contents: read
 jobs:
