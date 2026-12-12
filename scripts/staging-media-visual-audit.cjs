@@ -153,10 +153,17 @@ async function main() {
           }
           report.keyboard.push({ route, width: viewport.width, keys: ['End', 'ArrowRight', 'ArrowLeft', 'Home'], result: 'passed' });
         }
-        if (layout.documentWidth > layout.viewportWidth || layout.bodyWidth > layout.viewportWidth) {
-          const overflow=await page.evaluate(()=>[...document.querySelectorAll('body *')].filter(e=>{const r=e.getBoundingClientRect();return r.right>innerWidth+4&&r.width>0&&!e.closest('.overflow-x-auto');}).slice(0,12).map(e=>({tag:e.tagName,cls:String(e.className).slice(0,160),right:Math.round(e.getBoundingClientRect().right)})));
-          console.log('Horizontal overflow diagnostic: '+JSON.stringify(overflow));
-          throw new Error(`${route} overflows at ${viewport.width}px (${layout.documentWidth}/${layout.bodyWidth}px).`);
+        if (layout.viewportWidth !== viewport.width || layout.documentWidth > viewport.width || layout.bodyWidth > viewport.width) {
+          const overflow = await page.evaluate((expectedWidth) => [...document.querySelectorAll('body *')].map(e => {
+            const r = e.getBoundingClientRect();
+            const style = getComputedStyle(e);
+            return { tag: e.tagName, cls: String(e.className).slice(0, 160), left: Math.round(r.left), right: Math.round(r.right), width: Math.round(r.width), scrollWidth: e.scrollWidth, overflowX: style.overflowX, minWidth: style.minWidth, insideScroller: Boolean(e.closest('.overflow-x-auto')) };
+          }).filter(e => e.width > 0 && (e.right > expectedWidth || e.left < 0) && !e.insideScroller).sort((a, b) => b.width - a.width).slice(0, 16), viewport.width);
+          console.log('Horizontal overflow diagnostic: '+JSON.stringify({ expectedWidth: viewport.width, ...layout, elements: overflow }));
+          report.pages.push({ route, ...viewport, status: response.status(), ...layout, runtimeErrors: [...runtimeErrors], overflow });
+          await page.screenshot({ path: path.join(outputDir, `${safeName(route)}-${viewport.width}-overflow.png`), animations: 'disabled' }).catch(() => {});
+          await fs.writeFile(path.join(outputDir, 'visual-audit.json'), JSON.stringify(report, null, 2));
+          throw new Error(`${route} overflows at ${viewport.width}px (inner/document/body: ${layout.viewportWidth}/${layout.documentWidth}/${layout.bodyWidth}px).`);
         }
         await page.screenshot({
           path: path.join(outputDir, `${safeName(route)}-${viewport.width}.png`),

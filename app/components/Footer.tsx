@@ -6,18 +6,18 @@ export default function Footer() {
   const currentYear = new Date().getFullYear();
 
   return (
-    <footer className="bg-[#0a1428] text-slate-400 py-12 px-6 mt-12 border-t border-white/5 font-sans">
+    <footer className="w-full min-w-0 max-w-full bg-[#0a1428] text-slate-400 py-12 px-6 mt-12 border-t border-white/5 font-sans">
       <div className="max-w-4xl mx-auto grid grid-cols-1 md:grid-cols-4 gap-8 mb-8">
         
         {/* Brand Section */}
-        <div className="col-span-1 md:col-span-2">
+        <div className="col-span-1 min-w-0 md:col-span-2">
             
             {/* 🟢 REAL LOGO (Using logo.png from public folder) */}
-            <div className="mb-4 inline-block">
+            <div className="mb-4 inline-block max-w-full">
                 <img 
                     src="/logo.png" 
                     alt="FactSport Logo" 
-                    className="h-8 md:h-10 w-auto object-contain drop-shadow-lg" 
+                    className="h-8 md:h-10 w-auto max-w-full object-contain drop-shadow-lg"
                 />
             </div>
 
