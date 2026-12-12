@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { fingerprintAiFacts, validateAiEditorialBody } from '../lib/media/ai-editorial-jobs.mjs';
+import { buildAiEvidenceCatalog, fingerprintAiFacts, validateAiEditorialBody } from '../lib/media/ai-editorial-jobs.mjs';
 
 const sources = [
   {
@@ -105,4 +105,18 @@ test('compact editorial JSON and a single outer JSON fence preserve exact eviden
   assert.throws(()=>validateAiEditorialBody(JSON.stringify(altered),sources),/field_value_mismatch/);
   altered.paragraphs[1].extra='unexpected';
   assert.throws(()=>validateAiEditorialBody(JSON.stringify(altered),sources),/schema_invalid/);
+});
+
+test('v6 references resolve to exact canonical fields without model-generated paths or values', () => {
+  const original = JSON.parse(good);
+  const catalog = buildAiEvidenceCatalog(sources);
+  const compact = {paragraphs:original.claimEvidence.map(p=>({text:p.text,refs:p.claims.map(c=>catalog.find(f=>f.sourceId===c.sourceId && f.path===c.path).ref)}))};
+  assert.deepEqual(validateAiEditorialBody(JSON.stringify(compact),sources,undefined,true),validateAiEditorialBody(good,sources));
+  const bad = structuredClone(compact); bad.paragraphs[0].refs[0]=catalog.length+1;
+  assert.throws(()=>validateAiEditorialBody(JSON.stringify(bad),sources,undefined,true),/claim_field_invalid/);
+  bad.paragraphs[0].refs[0]='1';
+  assert.throws(()=>validateAiEditorialBody(JSON.stringify(bad),sources,undefined,true),/claim_field_invalid/);
+  const dup=structuredClone(compact); dup.paragraphs[0].refs.push(dup.paragraphs[0].refs[0]);
+  assert.throws(()=>validateAiEditorialBody(JSON.stringify(dup),sources,undefined,true),/claim_duplicate/);
+  assert.throws(()=>validateAiEditorialBody(good,sources,undefined,true),/schema_invalid/);
 });

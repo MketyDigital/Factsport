@@ -129,7 +129,7 @@ jobs:
           }
           const preview = await post(true);
           if (preview.status === 'no_candidate') throw new Error('No eligible candidate; no generation requested');
-          if (preview.contextVersion !== 5) throw new Error('Enriched context deployment not verified; no generation requested');
+          if (preview.contextVersion !== 6) throw new Error('Enriched context deployment not verified; no generation requested');
           if (!Number.isInteger(preview.sourceCount) || preview.sourceCount < 1 || preview.sourceCount > 12 || preview.task !== task) throw new Error('Invalid candidate receipt; no generation requested');
           // Known rejected JSON, with no article, can be closed without another
           // provider call. The original row, error and daily budget are retained.
@@ -146,15 +146,15 @@ jobs:
           const before=await receiptRequest({receiptOnly:true});
           if (before.receiptOnly!==true || !Array.isArray(before.receipts)) throw new Error('Ledger receipt unavailable');
           const pending=before.receipts.filter(row=>['generating','needs_reconciliation'].includes(row.status));
-          if (pending.some(row=>row.status!=='needs_reconciliation' || row.errorCode!=='ai_editorial_output_not_json' || row.hasArticle!==false || typeof row.createdAt!=='string' || !Number.isFinite(Date.parse(row.createdAt)))) throw new Error('Unresolved provider outcome needs inspection; no generation requested');
+          if (pending.some(row=>row.status!=='needs_reconciliation' || !['ai_editorial_output_not_json','ai_editorial_claim_field_invalid'].includes(row.errorCode) || row.hasArticle!==false || typeof row.createdAt!=='string' || !Number.isFinite(Date.parse(row.createdAt)))) throw new Error('Unresolved provider outcome needs inspection; no generation requested');
           for (const row of pending) {
             const closed=await receiptRequest({dryRun:true,acknowledgeInvalidOutputAt:row.createdAt});
             if (closed.status!=='invalid_output_acknowledged') throw new Error('Rejected output was not closed');
-            console.log('Previous invalid JSON output retained as skipped.');
+            console.log('Previous rejected output retained as skipped.');
           }
           const after=await receiptRequest({receiptOnly:true});
           if (after.receiptOnly!==true || !Array.isArray(after.receipts) || after.receipts.some(row=>['generating','needs_reconciliation'].includes(row.status))) throw new Error('Unresolved ledger row; no generation requested');
-          if (pending.some(row=>!after.receipts.some(receipt=>receipt.createdAt===row.createdAt && receipt.status==='skipped' && receipt.errorCode==='ai_editorial_output_not_json' && receipt.hasArticle===false))) throw new Error('Rejection receipt not verified');
+          if (pending.some(row=>!after.receipts.some(receipt=>receipt.createdAt===row.createdAt && receipt.status==='skipped' && receipt.errorCode===row.errorCode && receipt.hasArticle===false))) throw new Error('Rejection receipt not verified');
           const created = await post(false);
           const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
           if (created.status !== 'draft_created' || created.task !== task || !uuid.test(created.articleId || '') || !uuid.test(created.revisionId || '')) throw new Error('No verified new draft receipt; reconcile before retrying');
