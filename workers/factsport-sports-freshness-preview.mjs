@@ -57,7 +57,40 @@ export default {
             AND match_date < now()-interval '6 hours'
           GROUP BY 1 ORDER BY 1
         `;
-        return {...identity,...summary,overdueByAge};
+        // Compare every supported table against its expected row count. Read
+        // only the published snapshot view; no teams, scores or private IDs.
+        const standingsByCompetition = await tx`
+          WITH expected(code, expected_rows) AS (
+            VALUES ('PPL',18),('PL',20),('DED',18),('ELC',24),('PD',20),
+              ('BL1',18),('SA',20),('FL1',18),('BSA',20),('CL',36)
+          ), snapshots AS (
+            SELECT league_code, season, count(*)::int AS rows,
+              min(source_updated_at) AS oldest_update,
+              max(source_updated_at) AS latest_update,
+              count(*) FILTER (WHERE source_updated_at >= now() - interval '90 minutes')::int AS fresh_rows
+            FROM public.public_competition_standings
+            GROUP BY league_code, season
+          )
+          SELECT e.code AS competition, e.expected_rows,
+            s.season, coalesce(s.rows,0)::int AS rows,
+            s.oldest_update, s.latest_update,
+            coalesce(s.fresh_rows,0)::int AS fresh_rows,
+            CASE WHEN s.rows IS NULL THEN 'missing'
+              WHEN s.rows < e.expected_rows THEN 'incomplete'
+              WHEN s.fresh_rows < s.rows THEN 'stale_or_mixed'
+              ELSE 'fresh' END AS snapshot_health
+          FROM expected e LEFT JOIN snapshots s ON s.league_code=e.code
+          ORDER BY e.code, s.season DESC
+        `;
+        const [detailsCoverage] = await tx`
+          SELECT count(*) FILTER (WHERE espn_id IS NOT NULL)::int AS espn_linked,
+            count(*) FILTER (WHERE final_result_provider IN ('espn','football-data') AND final_result_verified_at IS NOT NULL)::int AS verified_result_rows,
+            count(*) FILTER (WHERE jsonb_typeof(lineups)='object' AND (lineups <> '{}'::jsonb))::int AS rows_with_lineup_object,
+            count(*) FILTER (WHERE jsonb_array_length(CASE WHEN jsonb_typeof(referees)='array' THEN referees ELSE '[]'::jsonb END)>0)::int AS rows_with_referees,
+            count(*) FILTER (WHERE nullif(btrim(season),'') IS NOT NULL)::int AS rows_with_season
+          FROM public.matches
+        `;
+        return {...identity,...summary,overdueByAge,standingsByCompetition,detailsCoverage};
       });
       return Response.json({ok:true,dryRun:true,writesPerformed:0,...result},{headers:{'Cache-Control':'no-store'}});
     } catch (error) {
