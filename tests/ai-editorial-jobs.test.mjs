@@ -93,3 +93,16 @@ test('result drafts must cite both teams and scores for every selected result', 
   assert.doesNotThrow(() => validateAiEditorialBody(JSON.stringify(output), [fixture], 'results-roundup'));
   assert.throws(() => validateAiEditorialBody(JSON.stringify(output), [fixture,{...sources[1], home_score:0,away_score:0}], 'results-roundup'), /result_coverage/);
 });
+
+test('compact editorial JSON and a single outer JSON fence preserve exact evidence', () => {
+  const old = JSON.parse(good);
+  const compact = JSON.stringify({paragraphs:old.claimEvidence});
+  assert.deepEqual(validateAiEditorialBody(compact,sources),validateAiEditorialBody(good,sources));
+  assert.deepEqual(validateAiEditorialBody('\x60\x60\x60json\n'+compact+'\n\x60\x60\x60',sources),validateAiEditorialBody(good,sources));
+  assert.throws(()=>validateAiEditorialBody('Here is the draft: '+compact,sources),/not_json/);
+  assert.throws(()=>validateAiEditorialBody(compact.slice(0,-2),sources),/not_json/);
+  const altered=JSON.parse(compact); altered.paragraphs[1].claims[0].value='Wrong team';
+  assert.throws(()=>validateAiEditorialBody(JSON.stringify(altered),sources),/field_value_mismatch/);
+  altered.paragraphs[1].extra='unexpected';
+  assert.throws(()=>validateAiEditorialBody(JSON.stringify(altered),sources),/schema_invalid/);
+});

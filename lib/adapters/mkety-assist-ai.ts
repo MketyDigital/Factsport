@@ -42,6 +42,7 @@ export class MketyAssistRawModelAdapter implements AiProvider {
       body: JSON.stringify({
         model: modelAlias,
         stream: false,
+        ...(request.promptVersion === 'factsport-media-verified-draft-v5' ? { max_tokens: 2048, temperature: 0.2 } : {}),
         messages: [
           { role: 'system', content: `Draft factual football editorial content from supplied source data only; mark uncertainties and do not invent match facts.${contractInstruction}` },
           { role: 'user', content: JSON.stringify({ task: request.task, version: request.promptVersion, facts: request.input, sourceIds: request.sourceIds }) }

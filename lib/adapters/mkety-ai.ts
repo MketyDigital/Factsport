@@ -49,6 +49,7 @@ export class MketyAiAdapter implements AiProvider {
       body: JSON.stringify({
         model: this.config.model,
         stream: false,
+        ...(request.promptVersion === 'factsport-media-verified-draft-v5' ? { max_tokens: 2048 } : {}),
         messages: [
           { role: 'system', content: `Create a factual sports editorial draft. Use only the supplied verified facts, identify uncertainty, and never invent a score, quotation or source.${contractInstruction}` },
           { role: 'user', content: JSON.stringify({ task: request.task, promptVersion: request.promptVersion, facts: request.input, sourceIds: request.sourceIds }) }
