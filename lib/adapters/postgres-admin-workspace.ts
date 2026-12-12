@@ -1,13 +1,37 @@
 import 'server-only';
 import { withFactsportEditorialPostgres, isFactsportSocialReconciliationReady } from '@/lib/adapters/postgres-client';
 import { isFactsportMediaVideoSchemaReady } from '@/lib/media/readiness';
+import { canReleaseEditorial, decodeMediaRoles } from '@/lib/media/editorial-role-values.mjs';
 
 // Used by authorized admin pages and the staging metadata-only smoke probe.
-export function adminReadErrorCode(error: unknown): string {
+export function adminReadErrorCode(error: unknown, phase='workspace_read'): string {
   const code=error && typeof error==='object' && 'code' in error ? String(error.code) : '';
   if (/^[A-Z0-9]{5}$/.test(code)) return code;
   if (error instanceof Error && error.message==='Factsport editorial writer PostgreSQL binding is not configured') return 'binding_missing';
-  return 'workspace_read_failed';
+  if (['CONNECTION_ENDED','CONNECTION_CLOSED','CONNECT_TIMEOUT','CONNECTION_DESTROYED','ECONNRESET','ETIMEDOUT'].includes(code)) return 'db_'+code.toLowerCase();
+  if (error instanceof TypeError) return phase+'_type_error';
+  if (error instanceof RangeError) return phase+'_range_error';
+  return phase+'_failed';
+}
+
+export function buildAdminNewsroomPayload(articles: Awaited<ReturnType<typeof loadAdminNewsroom>>,roles: string[]) {
+  if (!Array.isArray(roles) || !Array.isArray(articles)) throw new TypeError('Invalid workspace data');
+  return {ok:true,articles,canRelease:canReleaseEditorial(roles)};
+}
+
+/** Staging diagnostic: fixed synthetic roles only, no user identities or grants. */
+export async function verifyAdminNewsroomPayload() {
+  const [row] = await withFactsportEditorialPostgres(sql=>sql`
+    SELECT ARRAY['media_admin']::text[] AS legacy_roles,
+      COALESCE(jsonb_agg(DISTINCT role_key),'[]'::jsonb)::text AS roles_json
+    FROM (VALUES ('media_admin'::text)) AS sample(role_key)
+  `);
+  const roles=decodeMediaRoles(row?.roles_json);
+  if (!roles || !canReleaseEditorial(roles)) throw new TypeError('Role transport invalid');
+  const payload=buildAdminNewsroomPayload(await loadAdminNewsroom(),roles);
+  // Verify the actual JSON response construction, not just the query.
+  JSON.stringify(payload);
+  return {legacyRoleTransport:Array.isArray(row.legacy_roles)?'array':typeof row.legacy_roles==='string'?'text':'other'};
 }
 
 export async function loadAdminNewsroom() {

@@ -26,7 +26,7 @@ if(!Array.isArray(data.receipts)||data.receipts.length!==names.length)throw Erro
 for(const name of names){
  const row=data.receipts.find(r=>r.workspace===name);
  if(!row||typeof row.ok!=='boolean')throw Error('Missing workspace result');
- const code=typeof row.code==='string'&&/^(?:[A-Z0-9]{5}|binding_missing|workspace_read_failed)$/.test(row.code)?row.code:undefined;
- console.log(JSON.stringify({workspace:name,ok:row.ok,code}));
+ const code=typeof row.code==='string'&&/^(?:[A-Z0-9]{5}|[a-z_]{1,64})$/.test(row.code)?row.code:undefined;
+ console.log(JSON.stringify({workspace:name,ok:row.ok,code,legacyRoleTransport:['array','text','other'].includes(row.legacyRoleTransport)?row.legacyRoleTransport:undefined}));
 }
 if(!res.ok||data.ok!==true||data.receipts.some(r=>r.ok!==true))throw Error('One or more admin workspace queries failed');

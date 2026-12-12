@@ -3,6 +3,7 @@ import 'server-only';
 import { cookies } from 'next/headers';
 import { entraCookieNames, readFactsportEntraSession } from '@/lib/auth/entra-external';
 import { withFactsportEditorialPostgres } from '@/lib/adapters/postgres-client';
+import { decodeMediaRoles } from '@/lib/media/editorial-role-values.mjs';
 
 export type MediaEditorialCapability = 'workspace' | 'read' | 'draft' | 'review' | 'publish' | 'archive' | 'media' | 'social' | 'social_admin' | 'rights_admin' | 'broadcast' | 'tv' | 'ai_admin' | 'results_admin' | 'access_admin';
 export type MediaEditorialAuthorization =
@@ -54,8 +55,8 @@ export async function authorizeMediaEditorialAction(
           AND user_id = ${internalUserId!}::uuid
       )
       SELECT mapped.user_id,
-        COALESCE(array_agg(DISTINCT membership.role_key)
-          FILTER (WHERE membership.role_key IS NOT NULL), ARRAY[]::text[]) AS roles
+        COALESCE(jsonb_agg(DISTINCT membership.role_key)
+          FILTER (WHERE membership.role_key IS NOT NULL), '[]'::jsonb)::text AS roles_json
       FROM mapped
       LEFT JOIN public.media_editorial_memberships membership
         ON membership.user_id = mapped.user_id AND membership.revoked_at IS NULL
@@ -65,7 +66,11 @@ export async function authorizeMediaEditorialAction(
     if (memberships.length !== 1) {
       return { ok: false, status: 403, error: 'This issuer and subject are not uniquely linked to a Factsport account.' };
     }
-    const roles = memberships[0].roles as string[];
+    const roles = decodeMediaRoles(memberships[0].roles_json);
+    if (roles === null) {
+      console.error('Media editorial role data invalid');
+      return { ok:false, status:503, error:'Media role data could not be verified.' };
+    }
     if (!allowedRoles[capability].some(role => roles.includes(role))) {
       return { ok: false, status: 403, error: 'Your Factsport Media role does not permit this action.' };
     }

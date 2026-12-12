@@ -13,7 +13,7 @@ test('admin workspace diagnostic uses the same loaders but never discloses priva
   const actual=path==='news'?read('app/api/admin/news/route.ts'):page;
   assert.ok(actual.includes('await '+loader+'()'));
   assert.match(actual,/authorizeMediaEditorialAction\(/);
-  assert.ok(route.includes(loader));
+  assert.ok(route.includes(path==='news'?'verifyAdminNewsroomPayload':loader));
  }
  assert.match(read('.github/workflows/v2-app-staging.yml'),/node scripts\/verify-staging-admin-workspaces.mjs/);
 });
