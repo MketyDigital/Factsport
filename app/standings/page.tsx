@@ -119,7 +119,7 @@ export default async function StandingsPage({ searchParams }: { searchParams: Pr
     const groupKeys = Object.keys(groupedStandings).sort();
 
     return (
-        <div className="min-h-screen bg-[#F0F2F5] text-slate-900 pb-20 font-sans">
+        <div className="min-h-screen w-full min-w-0 max-w-full bg-[#F0F2F5] text-slate-900 pb-20 font-sans">
             <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd(jsonLd) }} />
 
             <div className="bg-[#0a1428] text-white p-3 md:p-4 flex items-center gap-3 md:gap-4 sticky top-0 z-50 shadow-lg">
@@ -131,15 +131,15 @@ export default async function StandingsPage({ searchParams }: { searchParams: Pr
                 </h1>
             </div>
 
-            <div className="bg-white border-b border-slate-200 sticky top-[52px] md:top-[60px] z-40 overflow-x-auto scrollbar-hide shadow-sm">
-                <div className="flex px-2 md:px-4 py-2.5 md:py-3 space-x-1.5 md:space-x-2 min-w-max">
+            <div className="bg-white border-b border-slate-200 sticky top-[52px] md:top-[60px] z-40 w-full min-w-0 max-w-full overflow-x-auto scrollbar-hide shadow-sm">
+                <div className="flex px-2 md:px-4 py-2.5 md:py-3 space-x-1.5 md:space-x-2 w-max min-w-full">
                     {ALL_LEAGUES.map((league) => (
                         <Link 
                             key={league} 
                             href={`/standings?league=${encodeURIComponent(league)}`} 
                             aria-current={validLeague === league ? 'page' : undefined}
                             scroll={false} 
-                            className={`rounded-lg px-3 py-1.5 text-[9px] font-black uppercase tracking-wider motion-safe:transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 focus-visible:ring-offset-2 md:px-4 md:py-2 md:text-[10px] ${validLeague === league ? 'bg-blue-600 text-white shadow-md' : 'border border-slate-200 bg-slate-50 text-slate-500 hover:bg-slate-100'}`}
+                            className={`shrink-0 whitespace-nowrap rounded-lg px-3 py-1.5 text-[9px] font-black uppercase tracking-wider motion-safe:transition-colors motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 focus-visible:ring-offset-2 md:px-4 md:py-2 md:text-[10px] ${validLeague === league ? 'bg-blue-600 text-white shadow-md' : 'border border-slate-200 bg-slate-50 text-slate-500 hover:bg-slate-100'}`}
                         >
                             {league === 'Premier League' ? 'EPL' : league}
                         </Link>
@@ -147,7 +147,7 @@ export default async function StandingsPage({ searchParams }: { searchParams: Pr
                 </div>
             </div>
 
-            <div className="p-1.5 md:p-4 max-w-5xl mx-auto mt-2">
+            <div className="w-full min-w-0 p-1.5 md:p-4 max-w-5xl mx-auto mt-2">
                 
                 {error && (
                     <div className="bg-red-50 border-2 border-red-500 text-red-700 p-4 rounded-xl mb-4 shadow-sm flex flex-col items-center text-center">
@@ -157,8 +157,8 @@ export default async function StandingsPage({ searchParams }: { searchParams: Pr
                     </div>
                 )}
 
-                <div className="flex flex-col lg:flex-row gap-4 mt-4">
-                    <div className="w-full lg:w-2/3 fs-visual-panel overflow-hidden">
+                <div className="flex min-w-0 flex-col lg:flex-row gap-4 mt-4">
+                    <div className="w-full min-w-0 lg:flex-[2] fs-visual-panel overflow-hidden">
                         <div className="bg-slate-50 p-2.5 md:p-4 border-b border-slate-200 flex justify-between items-center">
                              <h2 className="font-black text-slate-700 uppercase tracking-widest text-[10px] md:text-sm">{validLeague} Table</h2>
                              {standings.length>0&&<span className="text-xs font-semibold text-slate-700">Season {standings[0].season}</span>}
@@ -175,7 +175,7 @@ export default async function StandingsPage({ searchParams }: { searchParams: Pr
                                         <span className="text-xs font-black text-slate-700 uppercase tracking-widest">{groupKey}</span>
                                     </div>
                                 )}
-                                <div role="region" aria-label={`${validLeague} ${groupKey === 'League' ? 'standings' : `${groupKey} group standings`} table`} tabIndex={0} className="overflow-x-auto scrollbar-hide focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-600">
+                                <div role="region" aria-label={`${validLeague} ${groupKey === 'League' ? 'standings' : `${groupKey} group standings`} table`} tabIndex={0} className="w-full min-w-0 max-w-full overflow-x-auto scrollbar-hide focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-600">
                                     <table className={`w-full text-[10px] md:text-xs ${hasFormData ? 'min-w-[340px] md:min-w-[550px]' : 'min-w-[280px] md:min-w-[400px]'}`}>
                                         <caption className="sr-only">{validLeague} {groupKey === 'League' ? 'standings' : `${groupKey} group standings`}, ordered by the provider supplied position.</caption>
                                         <thead className="bg-[#f8f9fa] border-b-2 border-slate-200 text-slate-500 font-black uppercase tracking-widest text-[8px] md:text-[9px]">
@@ -256,7 +256,7 @@ export default async function StandingsPage({ searchParams }: { searchParams: Pr
                     )}
                 </div>
 
-                <div className="w-full lg:w-1/3 flex flex-col gap-4">
+                <div className="w-full min-w-0 lg:flex-1 flex flex-col gap-4">
                     {standings.length > 0 && ['PL','PD','BL1','SA','FL1'].includes(LEAGUE_MAP[validLeague]) && (
                         <LeagueLeaders leagueName={validLeague} />
                     )}
