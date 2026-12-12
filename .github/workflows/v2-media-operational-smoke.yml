@@ -67,14 +67,28 @@ jobs:
           await expect('Cloudflare ingest anonymous deny',origin+'/api/internal/live-ingest','',{},404);
           await expect('Cloudflare ingest authenticated validation',origin+'/api/internal/live-ingest',live,{},400);
           await expect('AI anonymous deny',origin+'/api/internal/editorial-ai/generate','',{},404);
-          for (const task of ['editorial-preview','match-analysis','results-roundup']) {
-            const response = await post(origin+'/api/internal/editorial-ai/generate',ai,{task,dryRun:true});
-            if (response.status !== 200) throw new Error(task+' HTTP '+response.status);
-            const result = await response.json();
+          const errors = [];
+          const candidates = [{task:'editorial-preview',digest:true},{task:'editorial-preview',digest:false},{task:'match-analysis',digest:false},{task:'results-roundup',digest:true}];
+          for (const {task,digest} of candidates) {
+            let response, result;
+            try {
+              response = await post(origin+'/api/internal/editorial-ai/generate',ai,{task,digest,dryRun:true});
+              result = await response.json();
+            } catch {
+              errors.push(task+' transport or JSON failure');
+              console.log(JSON.stringify({task,digest,dryRun:true,httpStatus:response?.status ?? null,errorCode:'transport_or_non_json'}));
+              continue;
+            }
+            if (response.status !== 200) {
+              const code = typeof result?.error === 'string' && /^[a-zA-Z0-9_.-]{1,100}$/.test(result.error) ? result.error : 'unclassified';
+              console.log(JSON.stringify({task,digest,dryRun:true,httpStatus:response.status,errorCode:code}));
+              errors.push(task+' HTTP '+response.status+' '+code);
+              continue;
+            }
             if (result.ok !== true || result.dryRun !== true) throw new Error(task+' unsafe dry-run response');
             const count = result.status === 'no_candidate' ? 0 : result.sourceCount;
             if (!Number.isInteger(count) || count < 0 || count > 12) throw new Error(task+' invalid source count');
-            console.log(JSON.stringify({task,dryRun:true,status:count ? 'candidate_available' : 'no_candidate',sourceCount:count,contextVersion:result.contextVersion,contextCoverage:result.contextCoverage,coverageCount:result.coverageCount}));
+            console.log(JSON.stringify({task,digest,dryRun:true,status:count ? 'candidate_available' : 'no_candidate',sourceCount:count,contextVersion:result.contextVersion,contextCoverage:result.contextCoverage,coverageCount:result.coverageCount}));
           }
           for (const task of ['editorial-preview','match-analysis','results-roundup']) {
             const response = await post(origin+'/api/internal/editorial-ai/generate',ai,{task,receiptOnly:true});
@@ -85,6 +99,7 @@ jobs:
             } else console.log('Generation receipt endpoint not deployed; no ledger receipt available.');
           }
           console.log('No AI provider generation, active polling room, social delivery or production changes requested.');
+          if (errors.length) throw new Error('Read-only candidate checks failed: '+errors.join('; '));
           NODE
 
   one-draft:
