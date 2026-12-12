@@ -528,3 +528,32 @@ test('editorial source provenance follows immutable revision lifecycle and publi
  assert.match(ui,/Original Factsport reporting and match-statistics articles need no invented external source/);
  assert.match(actions,/assertExternalVideoSourceRights/);
  });
+
+
+test('missing automated covers are recoverable without a new AI generation claim', () => {
+  const generate = read('app/api/internal/editorial-ai/generate/route.ts');
+  const store = read('lib/media/store-generated-cover.ts');
+  const recovery = generate.slice(generate.indexOf('async function recoverGeneratedCover'), generate.indexOf('export async function POST'));
+  assert.match(recovery, /g\.status='draft_created'/);
+  assert.match(recovery, /a\.origin='automated' AND a\.status='draft'/);
+  assert.match(recovery, /newer\.revision_number>r\.revision_number/);
+  assert.match(recovery, /rm\.placement='hero' AND rm\.position=0/);
+  assert.match(recovery, /LIMIT 1/);
+  assert.ok(recovery.indexOf('if (dryRun) return') < recovery.indexOf('const cover = await createPrivateGeneratedCover'));
+  assert.doesNotMatch(recovery, /createConfiguredAiProvider|generateDraft|UPDATE public\.media_ai_generation_runs/);
+  assert.ok(generate.indexOf('if (input.coverRecovery !== undefined)') < generate.indexOf("diagnosticPhase = 'candidate_selection'"));
+  assert.match(store, /input\.automatedRecovery/);
+  assert.match(store, /revision\[0\]\?\.workflow_status!=='draft'/);
+  assert.match(store, /if\(existing\.length\)return null/);
+});
+
+test('social cover requests cannot attach stale selections or bypass fresh confirmation', () => {
+  const social = read('app/admin/social/SocialClient.tsx');
+  assert.match(social, /const requestNumber=\+\+coverRequest\.current/);
+  assert.match(social, /if\(requestNumber!==coverRequest\.current\)return/);
+  assert.match(social, /cancelCoverSelection\(\); setChannelId/);
+  assert.match(social, /cancelCoverSelection\(\); setArticleId/);
+  assert.match(social, /cancelCoverSelection\(\);\s+setSelectedMediaAssetIds\(current/);
+  assert.match(social, /if\(coverLoading\)return/);
+  assert.match(social, /checked=\{publicContentConfirmed\} disabled=\{coverLoading\}/);
+});
