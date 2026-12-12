@@ -6,7 +6,7 @@ import {
   addEditorialSource, attachExternalVideoToDraft, archiveEditorialArticle, approveEditorialRevision, rejectEditorialRevision, publishApprovedEditorial, restoreEditorialRevision, saveEditorialDraft, generateEditorialAiSuggestion,
   submitEditorialForReview,
 } from './actions';
-import { removeRevisionMedia, reviewRightsAndAttachMedia } from './media-actions';
+import { generateOriginalDraftCover, removeRevisionMedia, reviewRightsAndAttachMedia } from './media-actions';
 import MarkdownRenderer from '@/app/components/MarkdownRenderer';
 import NewsArtwork from '@/app/components/NewsArtwork';
 import { isHumanManagedEditorial } from '@/lib/media/editorial-release-policy.mjs';
@@ -360,6 +360,12 @@ export default function NewsroomClient({ initialArticles, canRelease }: { initia
                 })} className="mt-3 rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-bold disabled:opacity-50">
                   {mediaPending ? 'Uploading…' : 'Upload image'}
                 </button>
+                <div className="mt-4 rounded-xl border border-blue-200 bg-blue-50 p-3 space-y-2">
+                  <p className="text-xs font-bold text-slate-800">Original Factsport artwork</p>
+                  <p className="text-xs text-slate-700">Generate a private illustrated cover from the saved story. No external photographs or player likenesses are used.</p>
+                  {!previewHero && <button type="button" disabled={mediaPending||!canEditRevisionMedia||hasUnsavedEditorialChanges} onClick={()=>startMediaTransition(async()=>{const result=await generateOriginalDraftCover(form.id!);if(!result.success){setMessage(result.error||'Cover generation failed.');return;}window.location.reload();})} className="rounded-lg bg-blue-700 px-3 py-2 text-xs font-bold text-white disabled:opacity-50">Generate illustrated cover</button>}
+                  {previewHero?.media_id && previewHero.rights_status==='pending' && previewHero.object_key?.startsWith('editorial/generated/') && <button type="button" disabled={mediaPending||!canEditRevisionMedia} onClick={()=>{setUploadedAsset({id:previewHero.media_id!,object_key:previewHero.object_key!,rights_status:'pending',source:'upload'});setPlacement('hero');setRightsStatus('owned');setRightsReference('factsport-original-illustration-v1');setAttributionText('');setAssetAltText(previewHero.alt_text||form.title);setUsageExpiresAt('');setMessage('Review this original illustration and approve it with the existing rights control below.');}} className="rounded-lg bg-blue-700 px-3 py-2 text-xs font-bold text-white disabled:opacity-50">Review generated cover</button>}
+                </div>
                 <div className="mt-4 rounded-xl border border-slate-200 bg-white p-3">
                   <h4 className="text-xs font-black uppercase tracking-wide text-slate-700">Reuse an existing approved asset</h4>
                   <div className="mt-2 flex flex-col gap-2 sm:flex-row">
@@ -579,7 +585,7 @@ export default function NewsroomClient({ initialArticles, canRelease }: { initia
                   </div>
                   <aside className="h-fit rounded-xl border border-slate-200 bg-slate-50 p-4">
                     <p className="text-[10px] font-black uppercase tracking-widest text-slate-500">Media placement preview</p>
-                    <p className="mt-2 text-xs text-slate-700">Hero: {previewHero ? 'Attached' : 'No image'}</p>
+                    <p className="mt-2 text-xs text-slate-700">Hero: {previewHero ? 'Attached · '+previewHero.rights_status : 'Original illustration fallback'}</p>
                     <p className="mt-1 text-xs text-slate-700">Team marks: {previewTeam1 || previewTeam2 ? 'Attached' : 'None'}</p>
                     <p className="mt-1 text-xs text-slate-700">Inline gallery: {previewInline.length} image(s)</p>
                     <p className="mt-3 text-[11px] leading-5 text-slate-500">Private preview only. The public article layout may include live match context and approved site modules; no advertising is shown in this editor preview.</p>

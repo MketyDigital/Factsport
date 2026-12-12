@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { isFactsportSocialMediaProviderReady, isFactsportSocialProviderReady, withFactsportSocialDispatcherPostgres, type FactsportSocialProvider } from '@/lib/adapters/postgres-client';
+import { decodeDispatchMedia } from '@/lib/media/visual-artwork.mjs';
 import { isSocialDispatcherRequestAuthorized } from '../_auth';
 
 export const runtime = 'edge';
@@ -101,8 +102,8 @@ export async function POST(request: Request) {
             AND p.scheduled_at <= now()
             AND c.is_enabled=true
             AND c.surface_scope='public_media'
-            AND c.provider = ANY(${readyProviders}::text[])
-            AND (cardinality(p.media_asset_ids)=0 OR (c.supports_media=true AND c.provider = ANY(${mediaReadyProviders}::text[])))
+            AND c.provider IN (SELECT jsonb_array_elements_text(${JSON.stringify(readyProviders)}::text::jsonb))
+            AND (cardinality(p.media_asset_ids)=0 OR (c.supports_media=true AND c.provider IN (SELECT jsonb_array_elements_text(${JSON.stringify(mediaReadyProviders)}::text::jsonb))))
             AND p.distribution_scope='public_media'
             AND p.public_content_confirmed_by IS NOT NULL
             AND p.public_content_confirmed_at IS NOT NULL
@@ -139,7 +140,7 @@ export async function POST(request: Request) {
             WHEN 'make' THEN jsonb_build_object('routeKey', c.settings->>'route_key')
             ELSE '{}'::jsonb
           END AS provider_config,
-          media.items AS media_assets
+          cardinality(publishing.media_asset_ids)::int AS expected_assets, media.items::text AS media_assets
         FROM publishing
         JOIN public.media_social_channels c ON c.id=publishing.channel_id
         LEFT JOIN LATERAL (
@@ -159,9 +160,8 @@ export async function POST(request: Request) {
 
       const ready: any[] = [];
       for (const job of jobs) {
-        const assets = Array.isArray(job.media_assets) ? job.media_assets : [];
-        const expectedAssets = Array.isArray(job.media_asset_ids) ? job.media_asset_ids.length : 0;
-        if ((expectedAssets > 0 && !job.supports_media) || assets.length !== expectedAssets) {
+        const assets = decodeDispatchMedia(job.expected_assets,job.media_assets);
+        if (!assets || (assets.length > 0 && !job.supports_media)) {
           await tx`
             INSERT INTO public.media_social_delivery_attempts
               (publication_id, attempt_number, outcome, error_code, error_message, finished_at)

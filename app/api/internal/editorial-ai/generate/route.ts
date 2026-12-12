@@ -3,6 +3,7 @@ import { env } from 'cloudflare:workers';
 import { historicalTeamNameVariants, sameTeamIdentity } from '@/lib/ingestion/factsport-team-identity.mjs';
 import { getPostgresVerifiedHeadToHead } from '@/lib/adapters/postgres-matches';
 import { getEspnEditorialSupplement } from '@/lib/adapters/espn-editorial-supplement';
+import { createPrivateGeneratedCover } from '@/lib/media/store-generated-cover';
 import { createConfiguredAiProvider } from '@/lib/adapters/ai-provider';
 import { withFactsportEditorialPostgres, withFactsportPostgres } from '@/lib/adapters/postgres-client';
 import { selectRoundupSubject, roundupResultHints } from '@/lib/media/roundup-recovery.mjs';
@@ -579,7 +580,9 @@ export async function POST(request: Request) {
         `;
         return { articleId, revisionId };
       }));
-      return NextResponse.json({ ok: true, dryRun: false, task, status: 'draft_created', ...created }, {
+      // The draft is already committed. Cover failure must not cause another paid text generation.
+      const cover=await createPrivateGeneratedCover({...created,data:{...metadata,category:'Football',task,facts:candidate.facts}});
+      return NextResponse.json({ ok: true, dryRun: false, task, status: 'draft_created', ...created, coverStatus:cover.status }, {
         headers: { 'Cache-Control': 'private, no-store' },
       });
     } catch (error) {

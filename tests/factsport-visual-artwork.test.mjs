@@ -1,0 +1,36 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import {editorialArtworkSpec,matchArtworkSpec,decodeDispatchMedia} from '../lib/media/visual-artwork.mjs';
+test('article art uses different scene types and only verified scores',()=>{
+ const f={home_team:'North',away_team:'South',home_score:2,away_score:1,status:'FT',final_result_provider:'football-data',final_result_verified_at:'2026-12-12T20:00:00Z'};
+ assert.equal(editorialArtworkSpec({task:'editorial-preview',facts:[f]}).lines[0],'North vs South');
+ assert.equal(editorialArtworkSpec({task:'results-roundup',facts:[f]}).lines[0],'North 2 – 1 South');
+ assert.equal(editorialArtworkSpec({task:'match-analysis',facts:[{...f,final_result_provider:null}]}).lines[0],'North vs South');
+ assert.equal(editorialArtworkSpec({slug:'ai-match-analysis-abc'}).scene,'tactics');
+ assert.equal(editorialArtworkSpec({slug:'evening-football-roundup-2026-12-12'}).scene,'scoreboard');
+ assert.equal(matchArtworkSpec('goals',{...f,home_score:null}).lines.length,0);
+ assert.equal(matchArtworkSpec('unknown',f),null);
+});
+test('driver-neutral media decoding fails closed for malformed and revoked assets',()=>{
+ const asset={id:'abc',url:'https://factsport.com/api/media/editorial/generated/abc'};
+ assert.deepEqual(decodeDispatchMedia('1',JSON.stringify([asset])),[asset]);
+ assert.deepEqual(decodeDispatchMedia(0,'[]'),[]);
+ assert.equal(decodeDispatchMedia(1,'[]'),null);
+ assert.equal(decodeDispatchMedia(1,'invalid'),null);
+ assert.equal(decodeDispatchMedia(null,'[]'),null);
+ assert.equal(decodeDispatchMedia(5,Array(5).fill(asset)),null);
+});
+test('generated cover stays private and human rights review is preserved',()=>{
+ const store=fs.readFileSync('lib/media/store-generated-cover.ts','utf8');
+ assert.match(store,/'pending',\$\{ARTWORK_VERSION\},false/);
+ assert.match(store,/if\(existing.length\)return null/);
+ assert.match(store,/workflow_status='draft'/);
+ const generate=fs.readFileSync('app/api/internal/editorial-ai/generate/route.ts','utf8');
+ assert.match(generate,/const cover=await createPrivateGeneratedCover/);
+ assert.match(generate,/coverStatus:cover.status/);
+ const claim=fs.readFileSync('app/api/internal/social/claim/route.ts','utf8');
+ const deliver=fs.readFileSync('app/api/internal/social/deliver/route.ts','utf8');
+ for(const code of [claim,deliver]){assert.match(code,/cardinality\(/);assert.match(code,/decodeDispatchMedia/);}
+ assert.match(deliver,/channel_no_longer_eligible/);
+});

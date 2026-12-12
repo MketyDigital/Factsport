@@ -1,6 +1,9 @@
 export const runtime = 'edge';
 import { ImageResponse } from 'next/og';
 import { NextRequest } from 'next/server';
+import { editorialArtworkSpec,matchArtworkSpec } from '@/lib/media/visual-artwork.mjs';
+import { renderFactsportArtwork } from '@/lib/media/render-factsport-artwork';
+import { getPublicEditorialArticle } from '@/lib/adapters/postgres-editorial';
 
 type ParsedData = Record<string, any>;
 
@@ -301,6 +304,14 @@ export async function GET(req: NextRequest) {
   try {
     const { searchParams } = new URL(req.url);
     const dataParam = searchParams.get('data');
+    const publishedSlug=searchParams.get('article');
+    if(publishedSlug!==null){
+      const article=await getPublicEditorialArticle(publishedSlug);
+      if(!article)return new Response('Not found',{status:404,headers:{'Cache-Control':'no-store'}});
+      const image=renderFactsportArtwork(editorialArtworkSpec(article));
+      // Publication and rights can be withdrawn, so never cache indefinitely.
+      return new Response(image.body,{status:200,headers:{'Content-Type':'image/png','Cache-Control':'public, max-age=0, s-maxage=15, must-revalidate','X-Content-Type-Options':'nosniff'}});
+    }
 
     if (!dataParam) {
       return fallbackImage('MATCH UPDATE');
@@ -1281,6 +1292,7 @@ export async function GET(req: NextRequest) {
 
     return fallbackImage(parsedData.label || 'MATCH UPDATE');
   } catch {
+    if(new URL(req.url).searchParams.has('article'))return new Response('Artwork temporarily unavailable',{status:503,headers:{'Cache-Control':'no-store'}});
     return fallbackImage('MATCH UPDATE');
   }
 }

@@ -6,6 +6,7 @@ import {
   withFactsportSocialDispatcherPostgres,
   type FactsportSocialProvider,
 } from '@/lib/adapters/postgres-client';
+import { decodeDispatchMedia } from '@/lib/media/visual-artwork.mjs';
 import { isSocialDispatcherRequestAuthorized } from '../_auth';
 
 export const runtime = 'edge';
@@ -64,12 +65,13 @@ async function dispatchMeta(job: any, token: string, version: string) {
       method: 'POST',
       headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/x-www-form-urlencoded' },
       body,
-      cache: 'no-store',
+      cache: 'no-store', redirect:'manual',
       signal: AbortSignal.timeout(15_000),
     });
   } catch {
     return providerError('unknown_result', 'meta_network_result_unknown', 'Meta did not return a confirmed result; reconcile before retrying.');
   }
+  if(response.status>=300&&response.status<400)return providerError('unknown_result','meta_redirect_result_unknown','Meta redirected the request; reconcile before retrying.');
   const data = await readJson(response);
   if (!response.ok || data?.error) {
     const code = String(data?.error?.code || response.status);
@@ -128,7 +130,7 @@ async function dispatchTelegram(job: any, token: string) {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
-        cache: 'no-store',
+        cache: 'no-store', redirect:'manual',
         signal: AbortSignal.timeout(15_000),
       });
     } catch {
@@ -136,6 +138,7 @@ async function dispatchTelegram(job: any, token: string) {
         ? 'Telegram accepted some destinations but a later result is unknown; reconcile before retrying.'
         : 'Telegram did not return a confirmed result; reconcile before retrying.');
     }
+    if(response.status>=300&&response.status<400)return providerError('unknown_result','telegram_redirect_result_unknown','Telegram redirected the request; reconcile before retrying.');
     const data = await readJson(response);
     if (response.ok && !data) return providerError('unknown_result', 'telegram_response_unparseable', 'Telegram returned an unreadable result; reconcile before retrying.');
     if (!response.ok || data?.ok !== true) {
@@ -192,12 +195,13 @@ async function dispatchLogicApps(job: any, adapterUrl: string, adapterToken: str
         linkUrl: job.linkUrl,
         media: job.media,
       }),
-      cache: 'no-store',
+      cache: 'no-store', redirect:'manual',
       signal: AbortSignal.timeout(20_000),
     });
   } catch {
     return providerError('unknown_result', 'logic_apps_adapter_result_unknown', 'The Logic Apps provider adapter did not return a confirmed result; reconcile before retrying.');
   }
+  if(response.status>=300&&response.status<400)return providerError('unknown_result','adapter_redirect_result_unknown','Provider adapter redirected the request; reconcile before retrying.');
   const data = await readJson(response);
   if (!response.ok) {
     if (response.status === 429) return providerError('retryable_failure', 'logic_apps_adapter_rate_limited', 'The Logic Apps adapter is rate-limited; the post will be retried.');
@@ -242,9 +246,10 @@ export async function POST(request: Request) {
         SELECT o.id AS outbox_id, o.publication_id, o.status AS outbox_status,
                o.lease_owner, o.lease_expires_at, o.attempts,
                p.idempotency_key, p.content_text, p.link_url, p.media_asset_ids,
-               c.provider, c.channel_key, c.settings, c.supports_media,
+               c.provider, c.channel_key, c.settings, c.supports_media, c.is_enabled,
+               c.surface_scope,p.distribution_scope,p.public_content_confirmed_by,p.public_content_confirmed_at,p.status AS publication_status,
                attempt.id AS attempt_id, attempt.outcome, attempt.provider_started_at,
-               media.items AS media_assets
+               cardinality(p.media_asset_ids)::int AS expected_assets, media.items::text AS media_assets
         FROM public.media_social_outbox o
         JOIN public.media_social_publications p ON p.id=o.publication_id
         JOIN public.media_social_channels c ON c.id=p.channel_id
@@ -270,9 +275,10 @@ export async function POST(request: Request) {
         throw new Error('Dispatch claim is missing, expired or already consumed.');
       }
       if (row.provider_started_at) throw new Error('This delivery attempt has already started a provider request.');
-      const media = Array.isArray(row.media_assets) ? row.media_assets : [];
-      const expected = Array.isArray(row.media_asset_ids) ? row.media_asset_ids.length : 0;
-      const mediaInvalid = media.length !== expected || (expected > 0 && !row.supports_media);
+      const decodedMedia=decodeDispatchMedia(row.expected_assets,row.media_assets);
+      const media = decodedMedia||[];
+      const mediaInvalid = !decodedMedia || (media.length>0 && !row.supports_media);
+      const channelInvalid = row.is_enabled!==true || row.surface_scope!=='public_media' || row.distribution_scope!=='public_media' || row.publication_status!=='publishing' || !row.public_content_confirmed_by || !row.public_content_confirmed_at;
       const supportedProvider = ['meta', 'telegram', 'buffer', 'make'].includes(String(row.provider));
       await tx`
         UPDATE public.media_social_delivery_attempts
@@ -285,13 +291,14 @@ export async function POST(request: Request) {
         provider: row.provider as FactsportSocialProvider,
         channelKey: row.channel_key, settings: row.settings || {},
         contentText: row.content_text, linkUrl: row.link_url,
-        media, mediaInvalid, supportedProvider,
+        media, mediaInvalid, supportedProvider, channelInvalid,
       };
     }));
 
     if (!job.supportedProvider) {
       return NextResponse.json(providerError('permanent_failure', 'social_provider_unsupported', 'This social provider is not supported by the V2 dispatcher.'), { headers: { 'Cache-Control': 'no-store' } });
     }
+    if (job.channelInvalid) return NextResponse.json(providerError('permanent_failure','channel_no_longer_eligible','Public channel or publication approval is no longer valid.'),{headers:{'Cache-Control':'no-store'}});
     if (job.mediaInvalid) {
       return NextResponse.json(providerError('permanent_failure', 'media_no_longer_public', 'One or more attached images are no longer eligible for public delivery.'), { headers: { 'Cache-Control': 'no-store' } });
     }

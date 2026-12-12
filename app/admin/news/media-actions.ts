@@ -2,6 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { withFactsportEditorialPostgres } from '@/lib/adapters/postgres-client';
+import { createPrivateGeneratedCover } from '@/lib/media/store-generated-cover';
 import { authorizeMediaEditorialAction } from '@/app/lib/admin/v2-editorial-authorization';
 
 type MediaReviewInput = {
@@ -416,4 +417,21 @@ export async function revokeMediaVideoRights(input: { videoId: string; reason: s
     console.error('Media video rights revocation failed', error);
     return { success: false, error: error instanceof Error ? error.message : 'Unable to withdraw video rights.' };
   }
+}
+
+/** Generate an original cover from the latest saved draft, never unsaved client facts. */
+export async function generateOriginalDraftCover(articleId:string){
+ const auth=await authorizeMediaEditorialAction('media');
+ if(!auth.ok)return {success:false,error:auth.error};
+ if(!/^[0-9a-f-]{36}$/i.test(articleId||''))return {success:false,error:'Invalid article identifier.'};
+ try{
+  const [row]=await withFactsportEditorialPostgres(sql=>sql`SELECT r.id::text AS revision_id,r.snapshot::text AS snapshot
+    FROM public.editorial_article_revisions r JOIN public.editorial_articles a ON a.id=r.article_id
+    WHERE a.id=${articleId}::uuid AND a.status<>'archived' AND r.workflow_status='draft'
+    ORDER BY r.revision_number DESC LIMIT 1`);
+  if(!row)return {success:false,error:'Save a draft revision first.'};
+  const result=await createPrivateGeneratedCover({articleId,revisionId:String(row.revision_id),data:JSON.parse(String(row.snapshot)),actorId:auth.user.domainUserId});
+  revalidatePath('/admin/news');
+  return result.status==='pending_review'?{success:true}:{success:false,error:result.status==='existing_or_changed'?'A hero image or explicit removal already exists, or the draft changed.':'Cover generation unavailable; the draft is unchanged.'};
+ }catch{return {success:false,error:'Original cover could not be generated.'};}
 }

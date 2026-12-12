@@ -23,7 +23,7 @@ const getArticleData = cache(async (slug: string) => {
       ...article,
       body: article.body_markdown,
       content: article.body_markdown,
-      image_url: article.hero_media_key ? `/api/media/${article.hero_media_key}` : null,
+      image_url: article.hero_media_key ? `/api/media/${article.hero_media_key}` : `/api/og?article=${encodeURIComponent(article.slug)}`,
       team_1_logo: article.team_1_logo_key ? `/api/media/${article.team_1_logo_key}` : null,
       team_2_logo: article.team_2_logo_key ? `/api/media/${article.team_2_logo_key}` : null,
       created_at: article.original_created_at || article.published_at,
@@ -63,7 +63,7 @@ export async function generateMetadata({ params }: { params: { slug: string } })
     const raw = Array.from(bytes, byte => String.fromCodePoint(byte)).join('');
     const data = btoa(raw).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
     const appUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://factsport.com';
-    const ogImage = `${appUrl}/api/og?data=${data}`;
+    const ogImage = article.hero_media_key ? `${appUrl}/api/media/${article.hero_media_key}` : process.env.FACTSPORT_EDITORIAL_BACKEND==='postgres' ? `${appUrl}/api/og?article=${encodeURIComponent(article.slug)}` : `${appUrl}/api/og?data=${data}`;
 
     return {
         title: `${title} | FactSport`,
