@@ -7,7 +7,7 @@ import { renderFactsportArtwork } from '@/lib/media/render-factsport-artwork';
 
 // The caller supplies a server-loaded saved revision or already-validated AI
 // snapshot. No browser URLs or arbitrary external artwork may enter this path.
-export async function createPrivateGeneratedCover(input:{articleId:string;revisionId:string;data:any;actorId?:string|null}){
+export async function createPrivateGeneratedCover(input:{articleId:string;revisionId:string;data:any;actorId?:string|null;automatedRecovery?:boolean}){
  let key:string|null=null;
  try{
    const spec=editorialArtworkSpec(input.data);
@@ -22,10 +22,11 @@ export async function createPrivateGeneratedCover(input:{articleId:string;revisi
    const objectKey=key;
    await factsportMediaBucket().put(objectKey,bytes.buffer as ArrayBuffer,{httpMetadata:{contentType:'image/png',cacheControl:'private, no-store'},customMetadata:{sha256,renderer:ARTWORK_VERSION}});
    const saved=await withFactsportEditorialPostgres(sql=>sql.begin(async tx=>{
-     const article=await tx`SELECT id FROM public.editorial_articles WHERE id=${input.articleId}::uuid AND status<>'archived' FOR UPDATE`;
+     const article=await tx`SELECT id,origin,status,review_status FROM public.editorial_articles WHERE id=${input.articleId}::uuid AND status<>'archived' FOR UPDATE`;
      if(!article.length)return null;
-     const revision=await tx`SELECT id FROM public.editorial_article_revisions WHERE article_id=${input.articleId}::uuid AND workflow_status='draft' ORDER BY revision_number DESC LIMIT 1 FOR UPDATE`;
-     if(String(revision[0]?.id)!==input.revisionId)return null;
+     if(input.automatedRecovery&&(article[0].origin!=='automated'||article[0].status!=='draft'||article[0].review_status!=='pending'))return null;
+     const revision=await tx`SELECT id,workflow_status FROM public.editorial_article_revisions WHERE article_id=${input.articleId}::uuid ORDER BY revision_number DESC LIMIT 1 FOR UPDATE`;
+     if(String(revision[0]?.id)!==input.revisionId||revision[0]?.workflow_status!=='draft')return null;
      const existing=await tx`SELECT media_id,remove_media FROM public.editorial_article_revision_media WHERE revision_id=${input.revisionId}::uuid AND placement='hero' AND position=0 FOR UPDATE`;
      // Never replace human artwork or undo an explicit removal.
      if(existing.length)return null;
