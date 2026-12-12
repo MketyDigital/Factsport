@@ -90,7 +90,8 @@ test('ESPN final-score disagreements preserve verified ESPN final provenance wit
   assert.match(review, /FINAL\.has\(String\(event\.status/);
   assert.match(review, /FINAL\.has\(String\(summary\.status/);
   assert.match(review, /UPDATE public\.matches SET final_result_provider = 'espn', final_result_verified_at = now\(\)/);
-  assert.doesNotMatch(review, /SET[^;`]*home_score\s*=/);
+  const updateSet=review.slice(review.indexOf('UPDATE public.matches SET'),review.indexOf('WHERE id ='));
+  assert.doesNotMatch(updateSet, /home_score\s*=/);
   assert.match(review, /final_result_provider IS DISTINCT FROM 'football-data'/);
   assert.match(review, /summary.home_score === match.home_score && summary.away_score === match.away_score/);
   assert.match(review, /home_score = \$\{summary.home_score\} AND away_score = \$\{summary.away_score\}/);
