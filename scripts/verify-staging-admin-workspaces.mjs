@@ -1,11 +1,19 @@
 const origin=process.env.FACTSPORT_STAGING_BASE;
 const token=process.env.AI_AUTOMATION_TOKEN;
-if(origin!=='https://factsport-v2-staging.dry-glitter-7e16.workers.dev'||!token||token.length<32)throw Error('Unexpected staging target');
+const stagingToken=process.env.FACTSPORT_STAGING_TOKEN;
+if(origin!=='https://factsport-v2-staging.dry-glitter-7e16.workers.dev'||!token||token.length<32||!stagingToken||stagingToken.length<32)throw Error('Unexpected staging target');
 const url=origin+'/api/internal/editorial-ai/workspace';
 const anonymous=await fetch(url,{redirect:'error',signal:AbortSignal.timeout(15000)});
 if(anonymous.status!==404)throw Error('Workspace receipt anonymous deny failed');
-const res=await fetch(url,{redirect:'error',headers:{Authorization:'Bearer '+token},signal:AbortSignal.timeout(45000)});
-const data=await res.json();
+const stagingHeaders={'x-factsport-staging-token':stagingToken};
+const stagingOnly=await fetch(url,{redirect:'error',headers:stagingHeaders,signal:AbortSignal.timeout(15000)});
+if(stagingOnly.status!==404)throw Error('Workspace receipt bearer deny failed');
+const bearerOnly=await fetch(url,{redirect:'error',headers:{Authorization:'Bearer '+token},signal:AbortSignal.timeout(15000)});
+if(bearerOnly.status!==404)throw Error('Workspace receipt staging gate deny failed');
+const res=await fetch(url,{redirect:'error',headers:{...stagingHeaders,Authorization:'Bearer '+token},signal:AbortSignal.timeout(45000)});
+if(![200,503].includes(res.status))throw Error('Workspace receipt HTTP '+res.status);
+let data;
+try{data=await res.json();}catch{throw Error('Workspace receipt non-JSON response');}
 const names=['newsroom','social','settings','ai_keys'];
 if(!Array.isArray(data.receipts)||data.receipts.length!==names.length)throw Error('Invalid workspace receipt');
 for(const name of names){

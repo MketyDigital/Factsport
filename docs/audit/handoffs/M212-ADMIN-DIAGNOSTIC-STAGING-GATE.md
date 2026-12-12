@@ -1,0 +1,3 @@
+# M212 — Preserve staging security for admin diagnostics
+
+M211 isolated/native passed. Staging run 48955700172 deployed the Worker and passed all four editorial dry runs; failed new workspace diagnostic with middleware plain-text 404 (not a SQL failure). The existing staging gate requires its ephemeral header for GET; POST automation allowlist does not exempt this route. Reuse the existing masked CI staging token plus existing AI automation bearer in the diagnostic request. Verify anonymous, staging-only and bearer-only deny. No middleware, navigation, credentials, database or production changes. Actual workspace query receipts remain required; do not claim the Newsroom is restored until observed.

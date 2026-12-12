@@ -15,3 +15,13 @@ test('admin workspace diagnostic uses the same loaders but never discloses priva
  }
  assert.match(read('.github/workflows/v2-app-staging.yml'),/node scripts\/verify-staging-admin-workspaces.mjs/);
 });
+
+test('workspace diagnostic retains both existing security gates',()=>{
+ const script=read('scripts/verify-staging-admin-workspaces.mjs');
+ assert.match(script,/process.env.FACTSPORT_STAGING_TOKEN/);
+ assert.match(script,/x-factsport-staging-token/);
+ assert.match(script,/stagingOnly.status!==404/);
+ assert.match(script,/bearerOnly.status!==404/);
+ assert.match(script,/\.\.\.stagingHeaders,Authorization/);
+ assert.match(script,/Workspace receipt HTTP/);
+});
