@@ -4,6 +4,7 @@ import { getPostgresVerifiedHeadToHead } from '@/lib/adapters/postgres-matches';
 import { createConfiguredAiProvider } from '@/lib/adapters/ai-provider';
 import { withFactsportEditorialPostgres, withFactsportPostgres } from '@/lib/adapters/postgres-client';
 import { buildAiEvidenceCatalog, fingerprintAiFacts, validateAiEditorialBody } from '@/lib/media/ai-editorial-jobs.mjs';
+import { digestHighlights, editorialDay, editorialDayWindow, renderDailyMatchCoverage, verifiedDigestResult } from '@/lib/media/daily-editorial.mjs';
 import { isEditorialAiAutomationAuthorized } from '../_auth';
 
 export const runtime = 'edge';
@@ -69,8 +70,37 @@ function projectMatch(row: Record<string, unknown>): MatchFact {
   };
 }
 
-async function selectFacts(task: Task, recheckSubject: string | null = null): Promise<{ subjectKey: string; facts: MatchFact[] } | null> {
+async function selectFacts(task: Task, recheckSubject: string | null = null, digest = false): Promise<{ subjectKey: string; facts: MatchFact[]; coverage?: MatchFact[]; day?: string } | null> {
   return withFactsportEditorialPostgres(async sql => {
+    if (digest && (task === 'editorial-preview' || task === 'results-roundup')) {
+      const day = recheckSubject ? recheckSubject.replace(/^daily-/, '') : editorialDay(task);
+      const {from,to} = editorialDayWindow(day);
+      const subjectKey = 'daily-' + day;
+      if (recheckSubject === null) {
+        const prior = await sql`SELECT 1 FROM public.media_ai_generation_runs WHERE task=${task} AND subject_key=${subjectKey} LIMIT 1`;
+        if (prior.length) return null;
+      }
+      // One exact WAT matchday, including postponed and unverified fixtures.
+      // Fail rather than silently truncate an exceptionally large day.
+      const rows = await sql`
+        SELECT m.id::text AS id, m.league, m.home_team, m.away_team, m.match_date, m.status,
+          m.home_score, m.away_score, m.venue, m.stage, m.match_group, m.source,
+          m.source_updated_at, m.version, m.stats, m.match_events,
+          m.final_result_provider, m.final_result_verified_at
+        FROM public.matches m WHERE m.match_date >= ${from}::timestamptz AND m.match_date < ${to}::timestamptz
+        ORDER BY m.match_date, m.id LIMIT 301
+      `;
+      if (rows.length > 300) throw new Error('editorial_daily_coverage_limit');
+      const all = rows.map(row=>projectMatch(row as Record<string,unknown>));
+      // Unverified result scores are never passed to AI or rendered as final.
+      const safe = all.map(fact=>verifiedDigestResult(fact)?fact:{...fact,home_score:null,away_score:null});
+      const facts = digestHighlights(safe,task) as MatchFact[];
+      if (!facts.length) return null;
+      // Keep only the public, stable coverage projection, not rich per-match data.
+      const coverage = safe.map(fact=>({...fact,stats:{},match_events:[],event_count:0,version:0,source_updated_at:null,
+        final_result_verified_at: verifiedDigestResult(fact) ? fact.final_result_verified_at : null}));
+      return {subjectKey,facts,coverage,day};
+    }
     if (task === 'editorial-preview') {
       const rows = await sql`
         SELECT m.id::text AS id, m.league, m.home_team, m.away_team, m.match_date, m.status,
@@ -152,8 +182,8 @@ async function selectFacts(task: Task, recheckSubject: string | null = null): Pr
 
 // Read additional public football facts using the existing reader, not a new
 // editorial-role grant. Exact match identity/version must agree with selection.
-async function findFacts(task: Task, recheckSubject: string | null = null) {
-  const candidate = await selectFacts(task, recheckSubject);
+async function findFacts(task: Task, recheckSubject: string | null = null, digest = false) {
+  const candidate = await selectFacts(task, recheckSubject, digest);
   if (!candidate) return null;
   const facts = await withFactsportPostgres(async sql => {
     const enriched: MatchFact[] = [];
@@ -215,7 +245,7 @@ async function findFacts(task: Task, recheckSubject: string | null = null) {
         `;
         // A complete returned table/group is needed to reason about rivals.
         // Never infer qualification or elimination without verified format/rules.
-        if (standings.length <= 64) context.competition_table = standings.map(s => ({
+        if (!digest && standings.length <= 64) context.competition_table = standings.map(s => ({
           ...s, source_updated_at: new Date(String(s.source_updated_at)).toISOString()
         }));
         for (const [side, name] of [['home',fact.home_team],['away',fact.away_team]]) {
@@ -265,7 +295,7 @@ export async function POST(request: Request) {
   if (!(await isEditorialAiAutomationAuthorized(request))) {
     return NextResponse.json({ error: 'Not found' }, { status: 404, headers: { 'Cache-Control': 'private, no-store' } });
   }
-  let input: { task?: unknown; dryRun?: unknown; receiptOnly?: unknown; acknowledgeInvalidOutputAt?: unknown };
+  let input: { task?: unknown; dryRun?: unknown; receiptOnly?: unknown; acknowledgeInvalidOutputAt?: unknown; digest?: unknown };
   try {
     const text = await request.text();
     if (text.length > 2048) return NextResponse.json({ error: 'Request too large.' }, { status: 413 });
@@ -275,6 +305,7 @@ export async function POST(request: Request) {
   if (!tasks.includes(input?.task as Task)) return NextResponse.json({ error: 'Unsupported task.' }, { status: 400 });
   const task = input.task as Task;
   const dryRun = input.dryRun !== false;
+  const digest = task !== 'match-analysis' && input.digest !== false;
 
   try {
     if (input.acknowledgeInvalidOutputAt !== undefined) {
@@ -318,17 +349,20 @@ export async function POST(request: Request) {
         createdAt:row.created_at, updatedAt:row.updated_at, hasArticle:row.has_article === true
       }))},{headers:{'Cache-Control':'private, no-store'}});
     }
-    const candidate = await findFacts(task);
+    const candidate = await findFacts(task, null, digest);
     if (!candidate) return NextResponse.json({ ok: true, dryRun, status: 'no_candidate' }, { headers: { 'Cache-Control': 'private, no-store' } });
     const sourceIds = candidate.facts.map(fact => fact.id);
     const evidenceCatalog = buildAiEvidenceCatalog(candidate.facts);
     if (new TextEncoder().encode(JSON.stringify(evidenceCatalog)).length > 160_000) throw new Error('editorial_evidence_catalog_too_large');
-    const sourceFingerprint = await fingerprintAiFacts(candidate.facts);
+    const coverageBody = candidate.coverage && candidate.day && task !== 'match-analysis'
+      ? renderDailyMatchCoverage(candidate.coverage,task,candidate.day) : '';
+    const sourceFingerprint = await fingerprintAiFacts({facts:candidate.facts,coverageBody});
     const runKey = `media-ai:${task}:${candidate.subjectKey}`;
     if (dryRun) return NextResponse.json({
       ok: true, dryRun: true, task, subjectKey: candidate.subjectKey,
       sourceCount: sourceIds.length, sourceFingerprint,
-      contextVersion: 6,
+      contextVersion: 7,
+      coverageCount: candidate.coverage?.length ?? sourceIds.length,
       contextCoverage: { lineups: candidate.facts.filter(f => Object.keys(jsonObject(f.context?.lineups)).length > 0).length, referees: candidate.facts.filter(f => jsonArray(f.context?.referees).length > 0).length, recentResults: candidate.facts.filter(f => jsonArray(f.context?.home_recent).length + jsonArray(f.context?.away_recent).length > 0).length, standings: candidate.facts.filter(f => Boolean(f.context?.home_standing || f.context?.away_standing)).length },
     }, { headers: { 'Cache-Control': 'private, no-store' } });
 
@@ -370,7 +404,7 @@ export async function POST(request: Request) {
           (run_key, task, subject_key, source_fingerprint, status, source_snapshot, provider_id)
         VALUES (
           ${runKey}, ${task}, ${candidate.subjectKey}, ${sourceFingerprint}, 'generating',
-          ${JSON.stringify({ sourceIds, facts: candidate.facts })}::text::jsonb, ${selected.id}
+          ${JSON.stringify({ sourceIds, facts: candidate.facts, coverage: candidate.coverage, day:candidate.day })}::text::jsonb, ${selected.id}
         )
       `;
       return { claimed: true, status: 'generating' };
@@ -385,24 +419,32 @@ export async function POST(request: Request) {
         task,
         promptVersion: 'factsport-media-verified-draft-v6',
         sourceIds,
-        input: { jobRunKey: runKey, sourceIds, evidenceCatalog, outputContract },
+        input: { jobRunKey: runKey, sourceIds, evidenceCatalog, outputContract: outputContract + (digest ? ' This is a daily digest narrative about selected highlights. The system appends all recorded fixtures and results. Do not claim the highlights are the complete list. Matchday is '+candidate.day+' WAT.' : '') },
       });
       const validated = validateAiEditorialBody(generated.content, candidate.facts, task, true);
-      const current = await findFacts(task, candidate.subjectKey);
+      const current = await findFacts(task, candidate.subjectKey, digest);
+      const currentCoverage = current?.coverage && current.day && task !== 'match-analysis' ? renderDailyMatchCoverage(current.coverage,task,current.day) : '';
       if (!current || current.subjectKey !== candidate.subjectKey ||
-          await fingerprintAiFacts(current.facts) !== sourceFingerprint) {
+          await fingerprintAiFacts({facts:current.facts,coverageBody:currentCoverage}) !== sourceFingerprint) {
         throw new Error('source_facts_changed_during_generation');
       }
-      const metadata = taskTitle(task, candidate.facts, candidate.subjectKey);
-      const contentHash = await fingerprintAiFacts({ bodyMarkdown: validated.bodyMarkdown });
+      const metadata = digest && candidate.day ? {
+        title: task === 'editorial-preview' ? 'Morning football preview: '+candidate.day : 'Evening football roundup: '+candidate.day,
+        slug: (task === 'editorial-preview' ? 'morning-football-preview-' : 'evening-football-roundup-')+candidate.day,
+        excerpt: 'Matchday coverage and selected football stories for '+candidate.day+' (WAT).',
+        tags: [task === 'editorial-preview' ? 'Morning preview' : 'Evening roundup','Football'],
+      } : taskTitle(task, candidate.facts, candidate.subjectKey);
+      const bodyMarkdown = validated.bodyMarkdown + (coverageBody ? '\n\n'+coverageBody : '');
+      if (bodyMarkdown.length > 100000) throw new Error('editorial_daily_body_too_large');
+      const contentHash = await fingerprintAiFacts({ bodyMarkdown });
       const created = await withFactsportEditorialPostgres(sql => sql.begin(async tx => {
         const articles = await tx`
           INSERT INTO public.editorial_articles (
             title, slug, excerpt, body_markdown, category, team_1_name, team_2_name, tags,
             author_display_name, status, review_status, origin, generation_provider, generation_model
           ) VALUES (
-            ${metadata.title}, ${metadata.slug}, ${metadata.excerpt}, ${validated.bodyMarkdown}, 'Football',
-            ${candidate.facts[0]?.home_team || null}, ${candidate.facts[0]?.away_team || null},
+            ${metadata.title}, ${metadata.slug}, ${metadata.excerpt}, ${bodyMarkdown}, 'Football',
+            ${digest ? null : candidate.facts[0]?.home_team || null}, ${digest ? null : candidate.facts[0]?.away_team || null},
             ARRAY(SELECT jsonb_array_elements_text(${JSON.stringify(metadata.tags || [])}::text::jsonb)), 'FactSport Desk', 'draft', 'pending', 'automated', ${selected.id}, ${generated.modelRef}
           ) RETURNING id::text AS id
         `;
@@ -414,9 +456,9 @@ export async function POST(request: Request) {
             ${articleId}::uuid, 1,
             ${JSON.stringify({
               title: metadata.title, slug: metadata.slug, excerpt: metadata.excerpt,
-              body_markdown: validated.bodyMarkdown, category: 'Football',
-              team_1_name: candidate.facts[0]?.home_team || null,
-              team_2_name: candidate.facts[0]?.away_team || null, tags: metadata.tags,
+              body_markdown: bodyMarkdown, category: 'Football',
+              team_1_name: digest ? null : candidate.facts[0]?.home_team || null,
+              team_2_name: digest ? null : candidate.facts[0]?.away_team || null, tags: metadata.tags,
               seo_title: metadata.title, seo_description: metadata.excerpt,
               canonical_url: null, author_display_name: 'FactSport Desk',
               is_headline: false, is_breaking: false,
@@ -443,7 +485,7 @@ export async function POST(request: Request) {
           VALUES (
             'ai_draft_created', ${articleId}::uuid, ${revisionId}::uuid,
             ${JSON.stringify({
-              task, runKey, sourceFingerprint, sourceIds, providerId: selected.id,
+              task, runKey, sourceFingerprint, sourceIds, coverageCount: candidate.coverage?.length ?? sourceIds.length, providerId: selected.id,
               modelRef: generated.modelRef, claimReferencesCovered: true, claimSourceFieldsValidated: true,
               publicationState: 'unpublished-review-required',
             })}::text::jsonb
