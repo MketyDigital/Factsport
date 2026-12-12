@@ -81,3 +81,11 @@ test('individual generated match stories stay out of general feed and use publis
   assert.match(match,/listPublicMatchEditorial\(String\(dbData\.id\)\)/);
   assert.match(match,/Match preview &amp; analysis/);
 });
+
+test('feed placement repair keeps exactly one adapter definition and complete SQL predicates',()=>{
+ assert.equal((adapter.match(/export async function listPublicEditorialArticles\(/g)||[]).length,1);
+ assert.equal((adapter.match(/export async function searchPublicEditorialArticles\(/g)||[]).length,1);
+ assert.equal((adapter.match(/NOT \(origin = 'automated' AND slug ~ /g)||[]).length,5);
+ assert.match(adapter,/AND \(title ILIKE \$\{pattern\}/);
+ assert.ok(adapter.split('\n').length<225);
+});

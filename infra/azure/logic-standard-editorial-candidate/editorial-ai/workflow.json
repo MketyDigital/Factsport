@@ -1,0 +1,200 @@
+{
+  "kind": "Stateful",
+  "definition": {
+    "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+    "contentVersion": "1.0.0.0",
+    "triggers": {
+      "Editorial_slots": {
+        "type": "Recurrence",
+        "recurrence": {
+          "frequency": "Hour",
+          "interval": 1,
+          "timeZone": "UTC",
+          "schedule": {
+            "minutes": [
+              0,
+              40
+            ]
+          }
+        },
+        "runtimeConfiguration": {
+          "concurrency": {
+            "runs": 1
+          }
+        }
+      }
+    },
+    "actions": {
+      "Capture_slot": {
+        "type": "Compose",
+        "inputs": "@utcNow()",
+        "runAfter": {}
+      },
+      "Morning_preview": {
+        "type": "If",
+        "expression": "@and(equals(formatDateTime(outputs('Capture_slot'),'HH'),'08'),less(int(formatDateTime(outputs('Capture_slot'),'mm')),20))",
+        "actions": {
+          "Generate_draft": {
+            "type": "Http",
+            "inputs": {
+              "method": "POST",
+              "uri": "https://factsport-v2-staging.dry-glitter-7e16.workers.dev/api/internal/editorial-ai/generate",
+              "headers": {
+                "Authorization": "@concat('Bearer ', appsetting('FACTSPORT_STANDARD_EDITORIAL_AI_TOKEN'))",
+                "Content-Type": "application/json"
+              },
+              "body": {
+                "task": "editorial-preview",
+                "digest": true,
+                "dryRun": false
+              },
+              "retryPolicy": {
+                "type": "none"
+              }
+            },
+            "runtimeConfiguration": {
+              "secureData": {
+                "properties": [
+                  "inputs",
+                  "outputs"
+                ]
+              }
+            }
+          }
+        },
+        "else": {
+          "actions": {}
+        },
+        "runAfter": {
+          "Capture_slot": [
+            "Succeeded"
+          ]
+        }
+      },
+      "Individual_preview": {
+        "type": "If",
+        "expression": "@and(contains(createArray('10','14'),formatDateTime(outputs('Capture_slot'),'HH')),less(int(formatDateTime(outputs('Capture_slot'),'mm')),20))",
+        "actions": {
+          "Generate_draft": {
+            "type": "Http",
+            "inputs": {
+              "method": "POST",
+              "uri": "https://factsport-v2-staging.dry-glitter-7e16.workers.dev/api/internal/editorial-ai/generate",
+              "headers": {
+                "Authorization": "@concat('Bearer ', appsetting('FACTSPORT_STANDARD_EDITORIAL_AI_TOKEN'))",
+                "Content-Type": "application/json"
+              },
+              "body": {
+                "task": "editorial-preview",
+                "digest": false,
+                "dryRun": false
+              },
+              "retryPolicy": {
+                "type": "none"
+              }
+            },
+            "runtimeConfiguration": {
+              "secureData": {
+                "properties": [
+                  "inputs",
+                  "outputs"
+                ]
+              }
+            }
+          }
+        },
+        "else": {
+          "actions": {}
+        },
+        "runAfter": {
+          "Capture_slot": [
+            "Succeeded"
+          ]
+        }
+      },
+      "Match_analysis": {
+        "type": "If",
+        "expression": "@and(contains(createArray('06','12','18','21'),formatDateTime(outputs('Capture_slot'),'HH')),less(int(formatDateTime(outputs('Capture_slot'),'mm')),20))",
+        "actions": {
+          "Generate_draft": {
+            "type": "Http",
+            "inputs": {
+              "method": "POST",
+              "uri": "https://factsport-v2-staging.dry-glitter-7e16.workers.dev/api/internal/editorial-ai/generate",
+              "headers": {
+                "Authorization": "@concat('Bearer ', appsetting('FACTSPORT_STANDARD_EDITORIAL_AI_TOKEN'))",
+                "Content-Type": "application/json"
+              },
+              "body": {
+                "task": "match-analysis",
+                "digest": false,
+                "dryRun": false
+              },
+              "retryPolicy": {
+                "type": "none"
+              }
+            },
+            "runtimeConfiguration": {
+              "secureData": {
+                "properties": [
+                  "inputs",
+                  "outputs"
+                ]
+              }
+            }
+          }
+        },
+        "else": {
+          "actions": {}
+        },
+        "runAfter": {
+          "Capture_slot": [
+            "Succeeded"
+          ]
+        }
+      },
+      "Evening_roundup": {
+        "type": "If",
+        "expression": "@and(equals(formatDateTime(outputs('Capture_slot'),'HH'),'22'),greaterOrEquals(int(formatDateTime(outputs('Capture_slot'),'mm')),40))",
+        "actions": {
+          "Generate_draft": {
+            "type": "Http",
+            "inputs": {
+              "method": "POST",
+              "uri": "https://factsport-v2-staging.dry-glitter-7e16.workers.dev/api/internal/editorial-ai/generate",
+              "headers": {
+                "Authorization": "@concat('Bearer ', appsetting('FACTSPORT_STANDARD_EDITORIAL_AI_TOKEN'))",
+                "Content-Type": "application/json"
+              },
+              "body": {
+                "task": "results-roundup",
+                "digest": true,
+                "dryRun": false
+              },
+              "retryPolicy": {
+                "type": "none"
+              }
+            },
+            "runtimeConfiguration": {
+              "secureData": {
+                "properties": [
+                  "inputs",
+                  "outputs"
+                ]
+              }
+            }
+          }
+        },
+        "else": {
+          "actions": {}
+        },
+        "runAfter": {
+          "Capture_slot": [
+            "Succeeded"
+          ]
+        }
+      }
+    },
+    "outputs": {}
+  }
+}

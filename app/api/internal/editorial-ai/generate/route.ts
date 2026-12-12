@@ -5,6 +5,7 @@ import { createConfiguredAiProvider } from '@/lib/adapters/ai-provider';
 import { withFactsportEditorialPostgres, withFactsportPostgres } from '@/lib/adapters/postgres-client';
 import { buildAiEvidenceCatalog, fingerprintAiFacts, validateAiEditorialBody } from '@/lib/media/ai-editorial-jobs.mjs';
 import { EDITORIAL_COMPETITIONS, digestHighlights, editorialDay, editorialDayWindow, localTimeMarkdown, renderDailyMatchCoverage, verifiedDigestResult } from '@/lib/media/daily-editorial.mjs';
+import { editorialSeason, exactEditorialStanding } from '@/lib/media/editorial-standings.mjs';
 import { isEditorialAiAutomationAuthorized } from '../_auth';
 
 export const runtime = 'edge';
@@ -237,25 +238,25 @@ async function findFacts(task: Task, recheckSubject: string | null = null, diges
         context.away_recent = await history(fact.away_team, null);
         context.head_to_head = await getPostgresVerifiedHeadToHead(fact);
       }
-      if (typeof row.season === 'string' && row.season) {
+      const tableSeason = editorialSeason(row.season, fact.league, fact.match_date);
+      if (tableSeason) {
         const standings = await sql`
-          SELECT team_name, season, match_group, position, played_games, won, draw, lost,
+          SELECT team_name, team_short_name, season, match_group, position, played_games, won, draw, lost,
                  goals_for, goals_against, goal_difference, points, source_updated_at
           FROM public.public_competition_standings
-          WHERE league_name = ${fact.league} AND season = ${row.season}
+          WHERE league_name = ${fact.league} AND season = ${tableSeason}
             AND (${fact.match_group}::text IS NULL OR match_group = ${fact.match_group})
             AND source_updated_at >= now() - interval '24 hours'
           ORDER BY match_group, position, team_name LIMIT 65
         `;
         // A complete returned table/group is needed to reason about rivals.
         // Never infer qualification or elimination without verified format/rules.
-        if (!digest && standings.length <= 64) context.competition_table = standings.map(s => ({
+        if (!digest && standings.length > 0 && standings.length <= 64) context.competition_table = standings.map(s => ({
           ...s, source_updated_at: new Date(String(s.source_updated_at)).toISOString()
         }));
         for (const [side, name] of [['home',fact.home_team],['away',fact.away_team]]) {
-          const exact = standings.filter(s => s.team_name === name);
-          if (exact.length === 1) {
-            const s = exact[0];
+          const s = exactEditorialStanding(standings,name);
+          if (s) {
             context[side + '_standing'] = { ...s, source_updated_at: new Date(String(s.source_updated_at)).toISOString() };
           }
         }
