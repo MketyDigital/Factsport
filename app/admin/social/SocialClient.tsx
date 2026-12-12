@@ -1,7 +1,7 @@
 'use client';
 
 import ViewerDateTime from '@/app/components/ViewerDateTime';
-import { useEffect, useState, useTransition } from 'react';
+import { useEffect, useRef, useState, useTransition } from 'react';
 import { cancelSocialPublication, reconcileSocialDelivery, scheduleSocialPublication, updateSocialChannel } from './actions';
 
 type Channel = { id: string; channel_key: string; display_name: string; provider: 'meta' | 'telegram' | 'buffer' | 'make'; is_enabled: boolean; supports_media: boolean; settings: Record<string, unknown> };
@@ -43,6 +43,8 @@ export default function SocialClient({ channels, publications, reconciliations, 
   const [availableAssets, setAvailableAssets] = useState<SocialAsset[]>([]);
   const [selectedMediaAssetIds, setSelectedMediaAssetIds] = useState<string[]>([]);
   const [mediaLoading, setMediaLoading] = useState(false);
+  const [coverLoading, setCoverLoading] = useState(false);
+  const coverRequest = useRef(0);
   const [reconciliationDrafts, setReconciliationDrafts] = useState<Record<string, {
     providerPostId: string; providerPostUrl: string; evidence: string; confirmed: boolean;
   }>>({});
@@ -55,7 +57,10 @@ export default function SocialClient({ channels, publications, reconciliations, 
       .then(async response => {
         const data = await response.json();
         if (!response.ok || !data.success) throw new Error(data.error || 'Public media library unavailable.');
-        if (active) setAvailableAssets(data.assets || []);
+        if (active) setAvailableAssets(current => {
+          const incoming: SocialAsset[] = Array.isArray(data.assets) ? data.assets : [];
+          return [...incoming, ...current.filter(asset => !incoming.some(item => item.id === asset.id))];
+        });
       })
       .catch(error => { if (active) setMessage(error instanceof Error ? error.message : 'Unable to load public media assets.'); })
       .finally(() => { if (active) setMediaLoading(false); });
@@ -64,13 +69,21 @@ export default function SocialClient({ channels, publications, reconciliations, 
 
   const selectedChannel = channels.find(channel => channel.id === channelId && channel.is_enabled);
 
+  function cancelCoverSelection() {
+    ++coverRequest.current;
+    setCoverLoading(false);
+  }
+
   async function chooseArticleCover(){
     const requested=articleId.trim();
-    if(!/^[0-9a-f-]{36}$/i.test(requested)||!selectedChannel?.supports_media)return;
-    setMediaLoading(true);
+    if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(requested)||!selectedChannel?.supports_media)return;
+    const requestNumber=++coverRequest.current;
+    setCoverLoading(true);
+    invalidatePublicApproval();
     try{
       const response=await fetch('/api/admin/social/media?articleId='+encodeURIComponent(requested),{cache:'no-store',credentials:'same-origin'});
       const result=await response.json();
+      if(requestNumber!==coverRequest.current)return;
       if(!response.ok||!result.success)throw Error(result.error||'Article cover unavailable.');
       const assets:SocialAsset[]=Array.isArray(result.assets)?result.assets:[];
       if(assets.length!==1){setMessage('No single approved published hero image was found for that article.');return;}
@@ -79,7 +92,8 @@ export default function SocialClient({ channels, publications, reconciliations, 
       setSelectedMediaAssetIds([assets[0].id]);
       invalidatePublicApproval();
       setMessage('Approved article cover selected. Confirm the post before scheduling.');
-    }catch{setMessage('Unable to select the approved article cover.');}finally{setMediaLoading(false);}
+    }catch{if(requestNumber===coverRequest.current)setMessage('Unable to select the approved article cover.');}
+    finally{if(requestNumber===coverRequest.current)setCoverLoading(false);}
   }
 
   function updateChannelDraft(channelId: string, patch: Partial<{ isEnabled: boolean; supportsMedia: boolean; providerSetting: string }>) {
@@ -139,6 +153,7 @@ export default function SocialClient({ channels, publications, reconciliations, 
   }
 
   function schedule() {
+    if(coverLoading)return;
     startTransition(async () => {
       if (!scheduledAt) { setMessage('Choose a publishing date and time.'); return; }
       const requestKey = idempotencyKey || crypto.randomUUID();
@@ -187,7 +202,7 @@ export default function SocialClient({ channels, publications, reconciliations, 
           <p className="mt-1 text-sm text-slate-500">Create a public Media post without changing article publication status. Private Prediction channels use a separate system.</p>
           <div className="mt-4 space-y-4">
             <label className="block text-xs font-bold text-slate-600">Destination channel
-              <select value={channelId} onChange={e => { setChannelId(e.target.value); setSelectedMediaAssetIds([]); invalidatePublicApproval(); }} className="mt-1 w-full rounded-xl border border-slate-200 p-3 text-sm">
+              <select value={channelId} onChange={e => { cancelCoverSelection(); setChannelId(e.target.value); setSelectedMediaAssetIds([]); invalidatePublicApproval(); }} className="mt-1 w-full rounded-xl border border-slate-200 p-3 text-sm">
                 {channels.filter(channel => channel.is_enabled).map(channel => <option key={channel.id} value={channel.id}>{channel.display_name} · {channel.provider}</option>)}
               </select>
             </label>
@@ -196,19 +211,20 @@ export default function SocialClient({ channels, publications, reconciliations, 
               <span className="mt-1 block text-right font-normal">{contentText.length}/10000</span>
             </label>
             <label className="block text-xs font-bold text-slate-600">Published article ID (optional)
-              <input value={articleId} onChange={e => { setArticleId(e.target.value); setSelectedMediaAssetIds([]); invalidatePublicApproval(); }} placeholder="UUID of an approved published article" className="mt-1 w-full rounded-xl border border-slate-200 p-3 text-sm" />
+              <input value={articleId} onChange={e => { cancelCoverSelection(); setArticleId(e.target.value); setSelectedMediaAssetIds([]); invalidatePublicApproval(); }} placeholder="UUID of an approved published article" className="mt-1 w-full rounded-xl border border-slate-200 p-3 text-sm" />
             </label>
             {selectedChannel?.supports_media ? <fieldset className="rounded-xl border border-slate-200 p-3">
               <legend className="px-1 text-xs font-bold text-slate-700">Attach public media (up to four images)</legend>
-              <button type="button" disabled={mediaLoading||!articleId.trim()} onClick={()=>void chooseArticleCover()} className="mb-2 rounded-lg border border-blue-300 px-3 py-2 text-xs font-bold text-blue-800 disabled:opacity-50">Use approved article cover</button>
+              <button type="button" disabled={mediaLoading||coverLoading||!articleId.trim()} onClick={()=>void chooseArticleCover()} className="mb-2 rounded-lg border border-blue-300 px-3 py-2 text-xs font-bold text-blue-800 disabled:opacity-50">Use approved article cover</button>
               <p className="mb-2 text-[11px] text-slate-500">Only assets already rights-reviewed and attached to published public Media articles are available here.</p>
-              {mediaLoading && <p className="text-xs text-slate-500">Loading approved media…</p>}
-              {!mediaLoading && availableAssets.length === 0 && <p className="text-xs text-slate-500">No eligible public images are available yet.</p>}
+              {(mediaLoading||coverLoading) && <p className="text-xs text-slate-500">Loading approved media…</p>}
+              {!mediaLoading && !coverLoading && availableAssets.length === 0 && <p className="text-xs text-slate-500">No eligible public images are available yet.</p>}
               {availableAssets.length > 0 && <div className="grid gap-2 sm:grid-cols-2">
                 {availableAssets.map(asset => {
                   const checked = selectedMediaAssetIds.includes(asset.id);
                   return <label key={asset.id} className={checked ? 'flex cursor-pointer gap-2 rounded-lg border border-blue-300 bg-blue-50 p-2' : 'flex cursor-pointer gap-2 rounded-lg border border-slate-200 p-2'}>
                     <input type="checkbox" checked={checked} disabled={!checked && selectedMediaAssetIds.length >= 4} onChange={event => {
+                      cancelCoverSelection();
                       setSelectedMediaAssetIds(current => event.target.checked ? [...current, asset.id] : current.filter(id => id !== asset.id));
                       invalidatePublicApproval();
                     }} />
@@ -229,10 +245,10 @@ export default function SocialClient({ channels, publications, reconciliations, 
               <input type="datetime-local" value={scheduledAt} onChange={e => { setScheduledAt(e.target.value); invalidatePublicApproval(); }} className="mt-1 w-full rounded-xl border border-slate-200 p-3 text-sm" />
             </label>
             <label className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs leading-5 text-amber-950">
-              <input type="checkbox" checked={publicContentConfirmed} onChange={e => setPublicContentConfirmed(e.target.checked)} className="mt-1" />
+              <input type="checkbox" checked={publicContentConfirmed} disabled={coverLoading} onChange={e => setPublicContentConfirmed(e.target.checked)} className="mt-1" />
               <span>I confirm this is appropriate for public Factsport Media distribution: no bookmaker or betting-affiliate promotion, bonus code, wagering call-to-action, paid-prize inducement or private Prediction details. Linked content is approved for public sharing.</span>
             </label>
-            <button disabled={pending || !channelId || channels.length === 0 || !publicContentConfirmed} onClick={schedule} className="rounded-xl bg-slate-950 px-5 py-3 text-sm font-bold text-white disabled:opacity-50">
+            <button disabled={pending || coverLoading || !channelId || channels.length === 0 || !publicContentConfirmed} onClick={schedule} className="rounded-xl bg-slate-950 px-5 py-3 text-sm font-bold text-white disabled:opacity-50">
               {pending ? 'Scheduling…' : 'Schedule post'}
             </button>
             {message && <p role="status" className="rounded-xl bg-slate-50 p-3 text-sm text-slate-700">{message}</p>}
