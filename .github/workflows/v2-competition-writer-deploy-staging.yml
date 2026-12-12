@@ -30,7 +30,7 @@ jobs:
       - run: |
           npm ci --ignore-scripts --no-audit --no-fund
           node --check workers/factsport-competition-sync.mjs
-          node --test tests/factsport-competition-worker.test.mjs tests/factsport-competition-ingestion.test.mjs tests/competition-worker-hardening.test.mjs
+          node --test tests/factsport-competition-worker.test.mjs tests/factsport-competition-ingestion.test.mjs tests/competition-worker-hardening.test.mjs tests/competition-provider-fetch.test.mjs
       - name: Verify existing staging writer, Hyperdrive and disabled Cron
         shell: bash
         run: |

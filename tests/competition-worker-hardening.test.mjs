@@ -3,8 +3,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 const worker=fs.readFileSync(new URL('../workers/factsport-competition-sync.mjs',import.meta.url),'utf8');
 test('provider pacing is request scoped and provider exceptions allow fallback',()=>{
- assert.match(worker,/function createProviderReader\(\) \{\s+let lastProviderRequestAt = 0/);
- assert.match(worker,/return \{ ok: false, status: \['AbortError','TimeoutError'\]/);
+ assert.match(worker,/function createProviderReader\([^\n]*\) \{\s+let lastProviderRequestAt = 0/);
+ assert.match(worker,/const timedOut = \['AbortError','TimeoutError'\]/);
+ assert.match(worker,/redirect: 'manual'/);
+ assert.doesNotMatch(worker,/redirect: 'error'/);
  assert.match(worker,/loadCompetition\(env, code, providerJson\)/);
  assert.match(worker,/if \(sql\) \{ try \{ await sql.end/);
 });

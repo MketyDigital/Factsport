@@ -74,25 +74,32 @@ async function verifyWriter(sql) {
     identity.inherits_roles === true && Number(identity.connection_limit) === 3;
 }
 
-function createProviderReader() {
+export function createProviderReader({fetchImpl=fetch, spacingMs=PROVIDER_REQUEST_SPACING_MS}={}) {
   let lastProviderRequestAt = 0;
   return async function providerJson(url, key = null) {
-    const waitMs = Math.max(0, lastProviderRequestAt + PROVIDER_REQUEST_SPACING_MS - Date.now());
+    const waitMs = Math.max(0, lastProviderRequestAt + spacingMs - Date.now());
     if (waitMs) await new Promise(resolve => setTimeout(resolve, waitMs));
     lastProviderRequestAt = Date.now();
     const headers = { Accept: 'application/json' };
     if (key) headers['X-Auth-Token'] = key;
+    // Compatibility date 2026-11-03 predates fetch_redirect_error support.
+    // Manual mode plus explicit rejection never forwards a provider API key.
+    let phase = 'fetch';
     try {
-      const response = await fetch(url, { headers, signal: AbortSignal.timeout(15000), redirect: 'error' });
-      if (!response.ok) return { ok: false, status: response.status };
-      if (Number(response.headers.get('content-length') || 0) > 1250000) return { ok: false, status: 502 };
+      const response = await fetchImpl(url, { headers, signal: AbortSignal.timeout(15000), redirect: 'manual' });
+      if (response.status >= 300 && response.status < 400) return { ok:false, status:response.status, reason:'redirect_rejected' };
+      if (!response.ok) return { ok:false, status:response.status, reason:'upstream_http' };
+      if (Number(response.headers.get('content-length') || 0) > 1250000) return { ok:false,status:502,reason:'body_too_large' };
+      phase = 'body';
       const raw = await response.text();
-      if (raw.length > 1250000) return { ok: false, status: 502 };
+      if (raw.length > 1250000) return { ok:false,status:502,reason:'body_too_large' };
+      phase = 'json';
       const payload = JSON.parse(raw);
-      if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return { ok: false, status: 502 };
-      return { ok: true, payload };
+      if (!payload || typeof payload !== 'object' || Array.isArray(payload)) return { ok:false,status:502,reason:'invalid_json_shape' };
+      return { ok:true, payload };
     } catch (error) {
-      return { ok: false, status: ['AbortError','TimeoutError'].includes(error?.name) ? 504 : 502 };
+      const timedOut = ['AbortError','TimeoutError'].includes(error?.name);
+      return { ok:false,status:timedOut?504:502,reason:timedOut?'timeout':phase==='json'?'invalid_json':phase==='body'?'body_read_failed':error?.name==='TypeError'?'fetch_type_error':'fetch_failed' };
     }
   };
 }
@@ -137,19 +144,22 @@ async function loadCompetition(env, code, providerJson) {
   const root = `https://api.football-data.org/v4/competitions/${code}`;
   let standings = null;
   let standingsSource = null;
+  const providerReceipts = {};
   if (STANDINGS_COMPETITIONS.has(code)) {
     const standingsResult = await providerJson(root + '/standings', key);
     if (standingsResult.ok) standings = normalizeFootballDataStandings(standingsResult.payload, code);
+    providerReceipts.footballData = {status:standingsResult.ok?200:standingsResult.status,reason:standings?'validated':standingsResult.ok?'snapshot_rejected':standingsResult.reason};
     if (standings) {
       standingsSource = 'football-data';
     } else {
-      const espnUrl = `https://site.api.espn.com/apis/site/v2/sports/soccer/${ESPN_COMPETITIONS[code]}/standings`;
+      const espnUrl = `https://site.api.espn.com/apis/v2/sports/soccer/${ESPN_COMPETITIONS[code]}/standings`;
       const espnResult = await providerJson(espnUrl);
       standings = espnResult.ok ? normalizeEspnStandings(espnResult.payload, code) : null;
+      providerReceipts.espn = {status:espnResult.ok?200:espnResult.status,reason:standings?'validated':espnResult.ok?'snapshot_rejected':espnResult.reason};
       if (!standings) {
         return { snapshot: null, result: { competition: code,
           standings: 'football_data_' + (standingsResult.ok ? 'invalid' : 'provider_error_' + standingsResult.status) +
-            '_and_espn_' + (espnResult.ok ? 'invalid' : 'provider_error_' + espnResult.status), error: true } };
+            '_and_espn_' + (espnResult.ok ? 'invalid' : 'provider_error_' + espnResult.status), providerReceipts, error: true } };
       }
       standingsSource = 'espn';
     }
@@ -163,6 +173,7 @@ async function loadCompetition(env, code, providerJson) {
       competition: code,
       standings: standings ? 'ready' : 'not_supported',
       standingsSource,
+      providerReceipts,
       standingsRows: standings?.rows.length || 0,
       scorers: 'not_requested_free_tier',
     },
