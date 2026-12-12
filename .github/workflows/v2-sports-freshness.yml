@@ -1,0 +1,13 @@
+name: Factsport v2 sports freshness receipt (read-only)
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  default-branch-registration:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Refuse execution on the default branch
+        run: |
+          echo "Select refactor/factsport-v2 when dispatching this staging-only workflow."
+          exit 1
