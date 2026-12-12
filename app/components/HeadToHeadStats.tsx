@@ -156,7 +156,7 @@ export default function HeadToHeadStats({ dbData }: { dbData: any }) {
 
                     <div id="h2h-recent-meetings-panel" role="region" aria-label={`Recent meetings between ${homeTeamName} and ${awayTeamName}`} hidden={!isExpanded} className={isExpanded ? 'mt-1 flex flex-col gap-1.5 motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-top-2 motion-safe:duration-300' : 'hidden'}>
                         {stats.recentMeetings.map((match: any, idx: number) => {
-                                const formattedDate = <ViewerDateTime date={match.utcDate || match.match_date} format="date" />;
+                                const formattedDate = <ViewerDateTime date={match.utcDate || match.match_date} format="date" fallback="Date unavailable" />;
                                 const hName = match.homeTeam?.shortName || match.homeTeam?.name || 'Home';
                                 const aName = match.awayTeam?.shortName || match.awayTeam?.name || 'Away';
                                 const hScore = safeScore(match.score?.fullTime?.home ?? match.score?.regularTime?.home);
