@@ -94,7 +94,7 @@ test('one room poll broadcasts a shared frame and suppresses unchanged ESPN payl
   globalThis.fetch = async () => {
     providerReads++;
     return new Response(JSON.stringify({
-      header: { competitions: [{
+      header: { id: 'espn-1', competitions: [{ id: 'espn-1',
         competitors: [
           { homeAway: 'home', score: homeScore, team: { id: 'home', displayName: 'Home' } },
           { homeAway: 'away', score: '0', team: { id: 'away', displayName: 'Away' } },
@@ -169,7 +169,7 @@ test('ten thousand viewers share one ESPN poll and clock-only changes do not fan
   globalThis.fetch = async () => {
     providerReads++;
     return new Response(JSON.stringify({
-      header: { competitions: [{
+      header: { id: 'espn-1', competitions: [{ id: 'espn-1',
         competitors: [
           { homeAway: 'home', score: homeScore, team: { id: 'home' } },
           { homeAway: 'away', score: '0', team: { id: 'away' } },
@@ -201,10 +201,12 @@ test('ten thousand viewers share one ESPN poll and clock-only changes do not fan
 test('provider reads scale with unique active matches, not with viewers', async () => {
   let providerReads = 0;
   const originalFetch = globalThis.fetch;
-  globalThis.fetch = async () => {
+  globalThis.fetch = async input => {
+    const eventId = new URL(String(input)).searchParams.get('event');
+    assert.ok(eventId);
     providerReads++;
     return new Response(JSON.stringify({
-      header: { competitions: [{
+      header: { id: eventId, competitions: [{ id: eventId,
         competitors: [
           { homeAway: 'home', score: '0', team: { id: 'home' } },
           { homeAway: 'away', score: '0', team: { id: 'away' } },
@@ -276,7 +278,7 @@ test('healthy Azure updates avoid DO ESPN polls and a stale Azure feed activates
     FACTSPORT_LIVE_SYNC_TOKEN: 'x'.repeat(64),
   });
   const summary = {
-    header: { competitions: [{
+    header: { id: 'espn-1', competitions: [{ id: 'espn-1',
       competitors: [
         { homeAway: 'home', score: '1', team: { id: 'home', displayName: 'Home' } },
         { homeAway: 'away', score: '0', team: { id: 'away', displayName: 'Away' } },

@@ -1,0 +1,3 @@
+# M219 — Live fanout provider contract fixtures
+
+M218 follow-up staging ESPN writer deployment 48965187265 passed. Isolated 48965187268, native 48965187248 and app staging 48965187266 failed three fanout regressions because pre-existing synthetic ESPN summaries omitted event identity, now mandatory. Update mock summaries to include matching header and competition IDs; derive IDs from requested event in multi-room test. Preserve actual assertions for broadcast, scaling and Azure fallback. No weakening of provider identity checks. No new infrastructure or paid calls. Actual live-room acceptance and standings recovery still outstanding.
