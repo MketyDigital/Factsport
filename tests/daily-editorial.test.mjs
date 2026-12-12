@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {editorialDay,editorialDayWindow,digestHighlights,renderDailyMatchCoverage} from '../lib/media/daily-editorial.mjs';
+import {EDITORIAL_COMPETITIONS,isEditorialCompetition,editorialDay,editorialDayWindow,digestHighlights,renderDailyMatchCoverage} from '../lib/media/daily-editorial.mjs';
 const match=(n,extra={})=>({id:'00000000-0000-4000-8000-'+String(n).padStart(12,'0'),league:EDITORIAL_COMPETITIONS[n%6],home_team:'Home '+n,away_team:'Away '+n,match_date:'2026-12-12T15:00:00.000Z',status:'FT',home_score:2,away_score:1,final_result_provider:'espn',final_result_verified_at:'2026-12-12T17:00:00Z',...extra});
 test('WAT day windows and early roundup use exact dates, not rolling 24 hours',()=>{
  assert.deepEqual(editorialDayWindow('2026-12-12'),{from:'2026-12-11T23:00:00.000Z',to:'2026-12-12T23:00:00.000Z'});

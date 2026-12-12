@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { Trophy, Calendar, MapPin, Play, Tv, ChevronRight, Activity, Award, Star, Compass } from 'lucide-react';
 import Link from 'next/link';
+import ViewerDateTime from '@/app/components/ViewerDateTime';
 import { isFinishedMatchStatus, isHalfTimeMatchStatus, isLiveMatchStatus, isPausedMatchStatus, isScheduledMatchStatus } from '@/lib/media/match-phase';
 import { hasPublicMediaKnockoutBracket } from '@/lib/media/competition-catalog';
 
@@ -38,6 +39,8 @@ const STAGE_DISPLAY_MAP: Record<string, string> = {
 };
 
 export default function LeagueMatchGroup({ leagueName, matches }: LeagueMatchGroupProps) {
+    const [viewerReady,setViewerReady] = useState(false);
+    useEffect(()=>{setViewerReady(true)},[]);
     const cleanLeagueName = leagueName.replace(' Matches', '');
     const isCup = hasPublicMediaKnockoutBracket(cleanLeagueName);
     
@@ -109,16 +112,10 @@ export default function LeagueMatchGroup({ leagueName, matches }: LeagueMatchGro
     const groupedFixtures: Record<string, Match[]> = {};
     groupStageMatches.forEach(m => {
         // Use group name or date as key
-        const key = m.match_group || (m.match_date ? new Date(m.match_date).toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' }) : 'Scheduled Matches');
+        const key = m.match_group || (m.match_date ? new Date(m.match_date).toLocaleDateString(viewerReady?undefined:'en-GB', { weekday: 'long', month: 'short', day: 'numeric', year:'numeric', ...(!viewerReady?{timeZone:'UTC'}:{}) }) : 'Scheduled Matches');
         if (!groupedFixtures[key]) groupedFixtures[key] = [];
         groupedFixtures[key].push(m);
     });
-
-    const formatMatchTime = (isoString: string) => {
-        if (!isoString) return '';
-        const date = new Date(isoString);
-        return date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-    };
 
     const getWinnerBadge = (m: Match) => {
         if (!isFinishedMatchStatus(m.status)) return null;
@@ -177,7 +174,7 @@ export default function LeagueMatchGroup({ leagueName, matches }: LeagueMatchGro
                                 </div>
                                 {groupedKnockout['ROUND_OF_32'].length > 0 ? (
                                     groupedKnockout['ROUND_OF_32'].map((m) => (
-                                        <BracketMatchCard key={m.id || m.api_id} match={m} getWinnerBadge={getWinnerBadge} formatMatchTime={formatMatchTime} />
+                                        <BracketMatchCard key={m.id || m.api_id} match={m} getWinnerBadge={getWinnerBadge} />
                                     ))
                                 ) : (
                                     <BracketPlaceholder count={8} text="Matches to be determined" />
@@ -193,7 +190,7 @@ export default function LeagueMatchGroup({ leagueName, matches }: LeagueMatchGro
                             </div>
                             {groupedKnockout['ROUND_OF_16'].length > 0 ? (
                                 groupedKnockout['ROUND_OF_16'].map((m) => (
-                                    <BracketMatchCard key={m.id || m.api_id} match={m} getWinnerBadge={getWinnerBadge} formatMatchTime={formatMatchTime} />
+                                    <BracketMatchCard key={m.id || m.api_id} match={m} getWinnerBadge={getWinnerBadge} />
                                 ))
                             ) : (
                                 <BracketPlaceholder count={hasRoundOf32 ? 4 : 8} text="Matches to be announced" />
@@ -208,7 +205,7 @@ export default function LeagueMatchGroup({ leagueName, matches }: LeagueMatchGro
                             </div>
                             {groupedKnockout['QUARTER_FINALS'].length > 0 ? (
                                 groupedKnockout['QUARTER_FINALS'].map((m) => (
-                                    <BracketMatchCard key={m.id || m.api_id} match={m} getWinnerBadge={getWinnerBadge} formatMatchTime={formatMatchTime} />
+                                    <BracketMatchCard key={m.id || m.api_id} match={m} getWinnerBadge={getWinnerBadge} />
                                 ))
                             ) : (
                                 <BracketPlaceholder count={4} text="TBD" />
@@ -223,7 +220,7 @@ export default function LeagueMatchGroup({ leagueName, matches }: LeagueMatchGro
                             </div>
                             {groupedKnockout['SEMI_FINALS'].length > 0 ? (
                                 groupedKnockout['SEMI_FINALS'].map((m) => (
-                                    <BracketMatchCard key={m.id || m.api_id} match={m} getWinnerBadge={getWinnerBadge} formatMatchTime={formatMatchTime} />
+                                    <BracketMatchCard key={m.id || m.api_id} match={m} getWinnerBadge={getWinnerBadge} />
                                 ))
                             ) : (
                                 <BracketPlaceholder count={2} text="TBD" />
@@ -240,7 +237,7 @@ export default function LeagueMatchGroup({ leagueName, matches }: LeagueMatchGro
                             </div>
                             {groupedKnockout['FINAL'].length > 0 ? (
                                 groupedKnockout['FINAL'].map((m) => (
-                                    <BracketMatchCard key={m.id || m.api_id} match={m} getWinnerBadge={getWinnerBadge} formatMatchTime={formatMatchTime} isFinal={true} />
+                                    <BracketMatchCard key={m.id || m.api_id} match={m} getWinnerBadge={getWinnerBadge} isFinal={true} />
                                 ))
                             ) : (
                                 <BracketPlaceholder count={1} text="TBD" isFinal={true} />
@@ -293,7 +290,7 @@ export default function LeagueMatchGroup({ leagueName, matches }: LeagueMatchGro
                                                     ) : isFinished ? (
                                                         <span className="text-slate-500 text-[8px] font-black">FT</span>
                                                     ) : isScheduled ? (
-                                                        <span>{m.match_date ? new Date(m.match_date).toLocaleDateString([], { month: 'short', day: 'numeric' }) : ''}</span>
+                                                        <span>{m.match_date ? <ViewerDateTime date={m.match_date} format="short" /> : ''}</span>
                                                     ) : (
                                                         <span className="text-amber-700">STATUS UNCONFIRMED</span>
                                                     )}
@@ -375,7 +372,7 @@ function BracketPlaceholder({ count, text, isFinal }: { count: number; text: str
 }
 
 // Sub-component: Bracket Match Card
-function BracketMatchCard({ match, getWinnerBadge, formatMatchTime, isFinal }: { match: Match; getWinnerBadge: (m: Match) => string | null; formatMatchTime: (s: string) => string; isFinal?: boolean }) {
+function BracketMatchCard({ match, getWinnerBadge, isFinal }: { match: Match; getWinnerBadge: (m: Match) => string | null; isFinal?: boolean }) {
     const isLive = isLiveMatchStatus(match.status);
     const isPaused = isPausedMatchStatus(match.status);
     const isHalfTime = isHalfTimeMatchStatus(match.status);
@@ -396,13 +393,13 @@ function BracketMatchCard({ match, getWinnerBadge, formatMatchTime, isFinal }: {
             <div className="absolute top-0 right-0 w-16 h-16 bg-blue-500/5 rounded-full blur-xl"></div>
             
             <div className="flex justify-between items-center text-[7px] font-black text-slate-500 uppercase tracking-widest mb-2.5">
-                <span>{match.match_date ? new Date(match.match_date).toLocaleDateString([], { month: 'short', day: 'numeric' }) : 'Date TBD'}</span>
+                <span>{match.match_date ? <ViewerDateTime date={match.match_date} format="short" /> : 'Date TBD'}</span>
                 {isLive ? (
                     <span className={`${isCalmLiveStatus ? 'bg-amber-700' : 'bg-red-600'} text-white text-[7px] font-black px-1.5 py-0.5 rounded uppercase tracking-widest ${isCalmLiveStatus ? '' : 'motion-safe:animate-pulse'}`}>{isPaused ? String(match.status).trim().toUpperCase() : isHalfTime ? 'HT' : 'LIVE'}</span>
                 ) : isFinished ? (
                     <span className="text-slate-400">FT</span>
                 ) : isScheduled ? (
-                    <span>{match.match_date ? formatMatchTime(match.match_date) : ''}</span>
+                    <span>{match.match_date ? <ViewerDateTime date={match.match_date} format="time" /> : ''}</span>
                 ) : (
                     <span className="text-amber-300">STATUS UNCONFIRMED</span>
                 )}

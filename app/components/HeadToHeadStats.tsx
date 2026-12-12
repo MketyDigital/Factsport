@@ -1,5 +1,6 @@
 'use client';
 import { useState, useMemo } from 'react';
+import ViewerDateTime from '@/app/components/ViewerDateTime';
 import { History, CalendarDays, ChevronDown, ChevronUp } from 'lucide-react';
 
 const safeCount = (value: unknown) => {
@@ -12,14 +13,6 @@ const safeCount = (value: unknown) => {
 const safeScore = (value: unknown) => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
     ? String(value)
     : '—';
-
-const formatMeetingDate = (value: unknown) => {
-    if (typeof value !== 'string') return 'Date unavailable';
-    const date = new Date(value);
-    return Number.isFinite(date.getTime())
-        ? date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: '2-digit' })
-        : 'Date unavailable';
-};
 
 const sanitizeUrl = (url: string | null | undefined) => {
     if (!url) return null;
@@ -163,7 +156,7 @@ export default function HeadToHeadStats({ dbData }: { dbData: any }) {
 
                     <div id="h2h-recent-meetings-panel" role="region" aria-label={`Recent meetings between ${homeTeamName} and ${awayTeamName}`} hidden={!isExpanded} className={isExpanded ? 'mt-1 flex flex-col gap-1.5 motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-top-2 motion-safe:duration-300' : 'hidden'}>
                         {stats.recentMeetings.map((match: any, idx: number) => {
-                                const formattedDate = formatMeetingDate(match.utcDate || match.match_date);
+                                const formattedDate = <ViewerDateTime date={match.utcDate || match.match_date} format="date" />;
                                 const hName = match.homeTeam?.shortName || match.homeTeam?.name || 'Home';
                                 const aName = match.awayTeam?.shortName || match.awayTeam?.name || 'Away';
                                 const hScore = safeScore(match.score?.fullTime?.home ?? match.score?.regularTime?.home);

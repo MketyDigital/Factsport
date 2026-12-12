@@ -71,3 +71,13 @@ test('public article artwork uses reviewed media alt text and meaningful team na
   assert.match(article, /team1Alt=\{article\.team_1_name/);
   assert.match(newsroom, /imageAlt=\{previewHero\?\.alt_text \|\| form\.title\}/);
 });
+
+test('individual generated match stories stay out of general feed and use published-only match sources',()=>{
+  const match=read('app/match/[id]/page.tsx');
+  assert.match(adapter,/NOT \(origin = 'automated' AND slug ~/);
+  assert.match(adapter,/listPublicMatchEditorial\(matchId: string\)/);
+  assert.match(adapter,/FROM public\.public_editorial_article_sources s/);
+  assert.match(adapter,/s\.article_id=a\.id AND s\.canonical_url=/);
+  assert.match(match,/listPublicMatchEditorial\(String\(dbData\.id\)\)/);
+  assert.match(match,/Match preview &amp; analysis/);
+});

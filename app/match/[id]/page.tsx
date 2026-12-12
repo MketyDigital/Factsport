@@ -21,6 +21,9 @@ import MatchMobileHub from '@/app/components/MatchMobileHub';
 import ScoreAxisWidget from '@/app/components/ScoreAxisWidget';
 import { getPostgresVerifiedHeadToHead } from '@/lib/adapters/postgres-matches';
 import HeadToHeadStats from '@/app/components/HeadToHeadStats';
+import { listPublicMatchEditorial } from '@/lib/adapters/postgres-editorial';
+import MarkdownRenderer from '@/app/components/MarkdownRenderer';
+import ViewerDateTime from '@/app/components/ViewerDateTime';
 
 import { getExternalData } from '@/app/lib/matchService';
 import { getTeamForm } from '@/app/lib/teamForm';
@@ -106,7 +109,9 @@ export async function generateMetadata({ params, searchParams }: Props, parent: 
         };
     }
     const match = matchResult.value;
-    const playback = playbackResult.status === 'fulfilled' ? playbackResult.value : null;
+    const matchEditorial = process.env.FACTSPORT_EDITORIAL_BACKEND === 'postgres'
+    ? await listPublicMatchEditorial(String(dbData.id)).catch(()=>[]) : [];
+  const playback = playbackResult.status === 'fulfilled' ? playbackResult.value : null;
     
     if (!match) return { title: 'Match Not Found | FactSport' };
 
@@ -509,6 +514,19 @@ export default async function MatchDetailsPage({ params, searchParams }: Props) 
                   <ScoreAxisWidget matchId={dbData.widget_id} />
               )}
 
+              {matchEditorial.length > 0 && (
+                  <section aria-label="Match editorial" className="my-4 rounded-2xl border border-slate-200 bg-white p-4 md:p-6">
+                      <h2 className="mb-4 text-xl font-black text-slate-900">Match preview &amp; analysis</h2>
+                      {matchEditorial.map(story=>(
+                          <article key={String(story.id)} className="border-t border-slate-100 py-4">
+                              <h3 className="mb-2 text-lg font-bold">{String(story.title)}</h3>
+                              <p className="mb-4 text-xs text-slate-500">{String(story.author_display_name)} · <ViewerDateTime date={String(story.published_at)} /></p>
+                              <MarkdownRenderer content={String(story.body_markdown)} />
+                              <Link href={'/news/'+String(story.slug)} className="text-sm font-semibold text-blue-700 underline">Full article and sources</Link>
+                          </article>
+                      ))}
+                  </section>
+              )}
               <PredictMatchSubmission matchId={dbData.id} matchDate={dbData.match_date} homeTeam={dbData.home_team} awayTeam={dbData.away_team} matchStatus={dbData.status || ''} />
 
 

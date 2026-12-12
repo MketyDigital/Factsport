@@ -278,7 +278,7 @@ function taskTitle(task: Task, facts: MatchFact[], subjectKey: string): { title:
     tags: ['Results', 'Football'],
   };
   const fact = facts[0];
-  const id = fact.id.replaceAll('-', '').slice(0, 20);
+  const id = fact.id.replaceAll('-', '');
   if (task === 'match-analysis') return {
     title: `${fact.home_team} ${fact.home_score}–${fact.away_score} ${fact.away_team}: match analysis`,
     slug: `ai-match-analysis-${id}`,
