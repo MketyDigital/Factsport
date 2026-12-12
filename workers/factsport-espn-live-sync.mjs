@@ -3,6 +3,7 @@
  * Logic Apps is the only intended scheduler. This Worker has no Cron trigger.
  */
 import postgres from 'postgres';
+import { mergeMatchMetadata } from '../lib/ingestion/factsport-match-metadata.mjs';
 import { normalizeEspnScoreboardEvent, linkedEspnIdentityMatches, FACTSPORT_ESPN_SOCCER_COMPETITIONS } from '../lib/ingestion/factsport-espn-reconciliation.mjs';
 import { planEspnFixtureLinks, decideEspnLiveUpdate, canonicalJson } from '../lib/ingestion/factsport-espn-live-sync.mjs';
 import { normalizeLegacyEspnSummary } from '../lib/live/legacy-espn-summary.mjs';
@@ -383,10 +384,13 @@ async function handleRequest(request, env) {
       if (identity.database !== 'factsport_v2' || identity.role !== 'factsport_v2_espn_writer') {
         return Response.json({ ok: false, error: 'unexpected_database_identity' }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
       }
+      // The existing score writer remains operational before the additive grant.
+      const [metadataGrant]=await sql`SELECT bool_and(has_column_privilege(current_user,'public.matches',c,'UPDATE')) AS ready FROM unnest(ARRAY['lineups','referees','venue','season']::text[]) AS c`;
+      const metadataReady=metadataGrant?.ready===true;
       const fixtures = await sql`
         SELECT id::text, espn_id, source, league, home_team, away_team,
           match_date, home_score, away_score, status, points_distributed,
-          match_events, stats, final_result_provider
+          match_events, stats, final_result_provider, lineups, referees, venue, season
         FROM public.matches
         WHERE league IN ${sql(Object.keys(COMPETITIONS))}
           AND match_date >= now() - interval '1 day'
@@ -414,7 +418,7 @@ async function handleRequest(request, env) {
       let proposedLinks = 0, linksApplied = 0, rowsUpdated = 0, scoreUpdates = 0, detailUpdates = 0;
       const linkCandidates = [];
       let proposedStatusUpdates = 0, proposedScoreUpdates = 0, proposedDetailUpdates = 0, reviewCount = 0, ignoredCount = 0;
-      let statusUpdates = 0;
+      let statusUpdates = 0, proposedMetadataUpdates=0, metadataUpdates=0;
       for (const result of fetched) {
         if (result.error) continue;
         const { group, rawEvents } = result;
@@ -525,13 +529,16 @@ async function handleRequest(request, env) {
             changes.match_events = summary.match_events || [];
             changes.stats = summary.stats || {};
           }
-          if (!Object.keys(changes).length) continue;
+          const metadata=summary?mergeMatchMetadata(match,summary):{};
+          const metadataChanged=Object.entries(metadata).some(([key,value])=>canonicalJson(value)!==canonicalJson(match[key]));
+          if(metadataChanged)proposedMetadataUpdates++;
+          if (!Object.keys(changes).length && !metadataChanged) continue;
           const hasStatusChange = changes.status !== undefined;
           const hasScoreValueChange = changes.home_score !== undefined || changes.away_score !== undefined;
           proposedStatusUpdates += Number(hasStatusChange);
           proposedScoreUpdates += Number(hasScoreValueChange);
           proposedDetailUpdates += Number(Boolean(detailsChanged));
-          if (!dryRun) {
+          if (!dryRun && Object.keys(changes).length) {
             const saved = await sql`
               UPDATE public.matches SET
                 status = COALESCE(${changes.status ?? null}, status),
@@ -556,15 +563,33 @@ async function handleRequest(request, env) {
               detailUpdates += Number(Boolean(detailsChanged));
             }
           }
+          // Metadata never changes scores, status or settlement. Preserve any
+          // concurrent metadata update with compare-and-set on the read snapshot.
+          if (!dryRun && metadataReady && metadataChanged) {
+            const saved=await sql`UPDATE public.matches SET
+              lineups=COALESCE(${metadata.lineups?sql.json(metadata.lineups):null},lineups),
+              referees=COALESCE(${metadata.referees?sql.json(metadata.referees):null},referees),
+              venue=COALESCE(${metadata.venue??null},venue), season=COALESCE(${metadata.season??null},season),
+              updated_at=now(), version=version+1
+              WHERE id=${match.id} AND espn_id=${espnId} AND points_distributed=false
+                AND home_team=${match.home_team} AND away_team=${match.away_team}
+                AND lineups IS NOT DISTINCT FROM ${sql.json(match.lineups??{})}
+                AND referees IS NOT DISTINCT FROM ${sql.json(match.referees??[])}
+                AND venue IS NOT DISTINCT FROM ${match.venue??null}
+                AND season IS NOT DISTINCT FROM ${match.season??null}
+              RETURNING id::text`;
+            metadataUpdates+=saved.length;
+          }
         }
       }
       return Response.json({ ok: providerErrors.length === 0,
-        dryRun, writesPerformed: dryRun ? 0 : linksApplied + rowsUpdated,
+        dryRun, writesPerformed: dryRun ? 0 : linksApplied + rowsUpdated + metadataUpdates,
         database: 'factsport_v2', role: 'factsport_v2_espn_writer',
         competitionsChecked: groups.length, fixturesScanned: fixtures.length,
         proposedLinks, linksApplied, scoreUpdates, detailUpdates,
         linkCandidates,
         proposedStatusUpdates, proposedScoreUpdates, proposedDetailUpdates, statusUpdates, reviewCount, ignoredCount,
+        metadataReady, proposedMetadataUpdates, metadataUpdates,
         providerErrors }, { status: providerErrors.length ? 503 : 200, headers: { 'Cache-Control': 'no-store' } });
     } catch (error) {
       const code = error && typeof error === 'object' && 'code' in error ? String(error.code) : '';

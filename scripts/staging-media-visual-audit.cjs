@@ -209,7 +209,10 @@ async function main() {
       .map((violation) => `${entry.route}@${entry.width}px: ${violation.id}`));
     console.log(`Media browser visual audit passed: ${report.pages.length} viewport/page captures; ${serious.length} serious axe findings recorded.`);
     if (serious.length) console.log(`Serious findings: ${serious.join('; ')}`);
-    if (serious.length) throw new Error(`Serious accessibility violations: ${serious.join('; ')}`);
+    if (serious.length) {
+      for(const entry of report.axe)for(const violation of entry.violations.filter(v=>v.impact==='serious'))for(const node of violation.nodes.slice(0,8))console.log(JSON.stringify({route:entry.route,width:entry.width,rule:violation.id,target:node.target,summary:node.summary}));
+      throw new Error(`Serious accessibility violations: ${serious.join('; ')}`);
+    }
     const runtimeErrors = report.pages.flatMap((page) => (page.runtimeErrors || []).map((error) => `${page.route}@${page.width}px: ${error}`));
     if (runtimeErrors.length) throw new Error(`Browser runtime errors: ${runtimeErrors.join('; ')}`);
   } finally {
