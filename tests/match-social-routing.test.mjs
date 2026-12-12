@@ -61,3 +61,23 @@ test('verified final only, canonical link, stale transitions and unsafe template
  const p=planMatchSocialDeliveries({...input,templates:[{channel_id:meta,event_key:'goals',template_text:'Bet now [LINK]'}]});
  assert.deepEqual(p.deliveries.map(d=>d.channelId),[make]);
 });
+
+test('event and per-channel plans persist atomically and duplicate events do not fan out again',async()=>{
+ const {persistMatchSocialPlan}=await import('../lib/media/persist-match-social-plan.mjs');
+ const plan=planMatchSocialDeliveries(input);
+ const statements=[];
+ const sql={begin:async work=>work(async(strings,...values)=>{
+   const statement=strings.join('?'); statements.push({statement,values});
+   return statement.includes('INSERT INTO public.media_social_match_events')?[{id:other}]:[];
+ })};
+ assert.deepEqual(await persistMatchSocialPlan(sql,plan),{status:'queued',deliveries:2});
+ assert.equal(statements.length,3);
+ assert.match(statements[0].statement,/ON CONFLICT DO NOTHING/);
+ assert.ok(statements.slice(1).every(s=>s.statement.includes('media_social_match_deliveries')));
+ let duplicateCalls=0;
+ const duplicate={begin:async work=>work(async()=>{duplicateCalls++;return []})};
+ assert.deepEqual(await persistMatchSocialPlan(duplicate,plan),{status:'duplicate',deliveries:0});
+ assert.equal(duplicateCalls,1);
+ const invalid={...plan,deliveries:[plan.deliveries[0],plan.deliveries[0]]};
+ await assert.rejects(()=>persistMatchSocialPlan(sql,invalid),/invalid_social_event_plan/);
+});
