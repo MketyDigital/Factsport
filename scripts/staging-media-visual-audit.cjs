@@ -31,6 +31,28 @@ async function main() {
   const report = { baseUrl, publicBrowser, matchId, checkedAt: new Date().toISOString(), pages: [], axe: [], keyboard: [] };
 
   try {
+    // Render original static share-card variants using the deployed renderer,
+    // no article generation, R2 write, paid AI or external social delivery.
+    const artCases=[
+      {type:'article',title:'Factsport football editorial',category:'Football'},
+      {type:'article',title:'Factsport transfer editorial',category:'Transfers'},
+      {type:'live',home:'North FC',away:'South FC',league:'Illustration test',homeScore:2,awayScore:1},
+      {type:'result',home:'North FC',away:'South FC',league:'Illustration test',homeScore:2,awayScore:1}
+    ];
+    const artHeaders=publicBrowser?{}:{'x-factsport-staging-token':token};
+    report.artwork=[];
+    for(const [index,payload] of artCases.entries()){
+      const url=new URL('/api/og',baseUrl);
+      url.searchParams.set('data',Buffer.from(JSON.stringify(payload)).toString('base64url'));
+      const response=await fetch(url,{headers:artHeaders,signal:AbortSignal.timeout(30000),redirect:'manual'});
+      const bytes=Buffer.from(await response.arrayBuffer());
+      if(!response.ok||!String(response.headers.get('content-type')).startsWith('image/png')||bytes.length<1000||
+         bytes.subarray(0,8).toString('hex')!=='89504e470d0a1a0a'||bytes.readUInt32BE(16)!==1200||bytes.readUInt32BE(20)!==630)throw Error('Original artwork render failed: '+payload.type+' HTTP '+response.status);
+      const filename='artwork-'+index+'.png';
+      await fs.writeFile(path.join(outputDir,filename),bytes);
+      report.artwork.push({type:payload.type,filename,width:1200,height:630,bytes:bytes.length});
+    }
+    console.log('Original artwork render receipts: '+JSON.stringify(report.artwork));
     for (const viewport of viewports) {
       const context = await browser.newContext({
         viewport,

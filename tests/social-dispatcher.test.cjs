@@ -21,7 +21,9 @@ test('social claim endpoint is fail-closed and uses the dedicated dispatcher dat
   assert.match(claim, /public\.public_social_media_assets/);
   assert.match(claim, /readyProviders/);
   assert.match(claim, /mediaReadyProviders/);
-  assert.match(claim, /c\.provider = ANY/);
+  assert.match(claim, /c\.provider IN \(SELECT jsonb_array_elements_text/);
+  assert.match(claim, /JSON.stringify\(readyProviders\)/);
+  assert.match(claim, /JSON.stringify\(mediaReadyProviders\)/);
   assert.match(claim, /unknown_result/);
   assert.match(claim, /c\.settings->>'page_id'/);
   assert.match(claim, /c\.settings->'chat_ids'/);

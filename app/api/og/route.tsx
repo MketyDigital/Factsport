@@ -310,7 +310,7 @@ export async function GET(req: NextRequest) {
       if(!article)return new Response('Not found',{status:404,headers:{'Cache-Control':'no-store'}});
       const image=renderFactsportArtwork(editorialArtworkSpec(article));
       // Publication and rights can be withdrawn, so never cache indefinitely.
-      return new Response(image.body,{status:200,headers:{'Content-Type':'image/png','Cache-Control':'public, max-age=0, s-maxage=15, must-revalidate','X-Content-Type-Options':'nosniff'}});
+      return new Response(await image.arrayBuffer(),{status:200,headers:{'Content-Type':'image/png','Cache-Control':'public, max-age=0, s-maxage=15, must-revalidate','X-Content-Type-Options':'nosniff'}});
     }
 
     if (!dataParam) {
@@ -322,54 +322,11 @@ export async function GET(req: NextRequest) {
     // Live share cards use only the supplied match snapshot. Missing scores
     // remain unknown; the renderer never infers a 0–0 result or fetches logos.
     if (parsedData.type === 'live') {
-      const validScore = (value: unknown) => Number.isSafeInteger(value) && Number(value) >= 0;
-      const homeScore = validScore(parsedData.homeScore) ? String(parsedData.homeScore) : '–';
-      const awayScore = validScore(parsedData.awayScore) ? String(parsedData.awayScore) : '–';
-      const home = shortTeamName(parsedData.home, 'HOME').slice(0, 18);
-      const away = shortTeamName(parsedData.away, 'AWAY').slice(0, 18);
-      const league = cleanText(parsedData.league || 'FOOTBALL').slice(0, 28);
-      const homeNameSize = home.length > 13 ? 28 : 36;
-      const awayNameSize = away.length > 13 ? 28 : 36;
-      return new ImageResponse(
-        (
-          <div style={{
-            width: 1200, height: 630, display: 'flex', flexDirection: 'column',
-            justifyContent: 'space-between', padding: '58px 72px',
-            color: '#fff', fontFamily: 'Arial, sans-serif',
-            background: 'linear-gradient(140deg, #071226 0%, #102b57 58%, #07556a 100%)',
-          }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span style={{ display: 'flex', color: '#facc15', fontSize: 28, fontWeight: 900, letterSpacing: 5 }}>FACTSPORT</span>
-              <span style={{ display: 'flex', color: '#dbeafe', fontSize: league.length > 20 ? 16 : 20, fontWeight: 800, letterSpacing: 2 }}>{league}</span>
-            </div>
-            <div style={{
-              display: 'flex', flexDirection: 'column', alignItems: 'center',
-              justifyContent: 'center', gap: 28, padding: '42px',
-              borderRadius: 32, background: 'linear-gradient(145deg, #0b213f 0%, #081a34 65%, #0a2d3b 100%)',
-              border: '1px solid #31537d', boxShadow: '0 24px 50px rgba(0,0,0,.28)',
-            }}>
-              <span style={{ display: 'flex', alignItems: 'center', gap: 12, color: '#fda4af', fontSize: 22, fontWeight: 900, letterSpacing: 5 }}>
-                <span style={{ display: 'flex', width: 13, height: 13, borderRadius: 20, background: '#fb4056' }} /> LIVE MATCH
-              </span>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', gap: 28 }}>
-                <span style={{ display: 'flex', flex: 1, justifyContent: 'flex-end', textAlign: 'right', fontSize: homeNameSize, lineHeight: 1.1, fontWeight: 900 }}>{home}</span>
-                <span style={{ display: 'flex', padding: '16px 30px', borderRadius: 22, background: '#10264a', border: '2px solid #31537d', color: '#fff', fontSize: 78, fontWeight: 900, letterSpacing: 4 }}>{homeScore} - {awayScore}</span>
-                <span style={{ display: 'flex', flex: 1, textAlign: 'left', fontSize: awayNameSize, lineHeight: 1.1, fontWeight: 900 }}>{away}</span>
-              </div>
-              <span style={{ display: 'flex', color: '#9fc9ec', fontSize: 18, fontWeight: 700, letterSpacing: 3 }}>LIVE COVERAGE · MATCH CENTRE</span>
-            </div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', color: '#cbd5e1', fontSize: 21 }}>
-              <span>FOLLOW THE MATCH</span>
-              <span>factsport.com</span>
-            </div>
-          </div>
-        ),
-        { width: 1200, height: 630 },
-      );
+      const spec=matchArtworkSpec('live',{home_team:parsedData.home,away_team:parsedData.away,league:parsedData.league,home_score:parsedData.homeScore,away_score:parsedData.awayScore});
+      if(!spec)return fallbackImage('MATCH UPDATE');
+      return renderFactsportArtwork(spec);
     }
 
-    // Fan-vote share cards use only persisted public totals. This is clearly
-    // labeled as a fan vote, not an official award or editorial judgement.
     if (parsedData.type === 'motm') {
       const votes = parsedData.votes;
       if (!Number.isSafeInteger(votes) || votes < 1 || typeof parsedData.player !== 'string' || !parsedData.player.trim()) {
@@ -462,105 +419,19 @@ export async function GET(req: NextRequest) {
 
     // Factsport-owned editorial share card. No remote assets are fetched here.
     if (parsedData.type === 'article') {
-      const title = String(parsedData.title || 'FACTSPORT NEWS')
-        .replace(/\\s+/g, ' ')
-        .trim()
-        .slice(0, 110) || 'FACTSPORT NEWS';
-      const summary = String(parsedData.summary || 'Independent football coverage and sports analysis.')
-        .replace(/\\s+/g, ' ')
-        .trim()
-        .slice(0, 190);
-      const category = cleanText(parsedData.category || 'SPORTS NEWS').slice(0, 32);
-      return new ImageResponse(
-        (
-          <div style={{
-            width: 1200, height: 630, display: 'flex', flexDirection: 'column',
-            justifyContent: 'space-between', padding: '58px 72px',
-            color: '#fff', fontFamily: 'Arial, sans-serif',
-            background: 'linear-gradient(140deg, #071226 0%, #102b57 58%, #07556a 100%)',
-          }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span style={{ display: 'flex', color: '#facc15', fontSize: 28, fontWeight: 900, letterSpacing: 5 }}>FACTSPORT</span>
-              <span style={{
-                display: 'flex', border: '1px solid #52749c', borderRadius: 30,
-                padding: '12px 22px', color: '#dbeafe', fontSize: 18, fontWeight: 800,
-                letterSpacing: 2, background: '#10264a',
-              }}>{category}</span>
-            </div>
-            <div style={{
-              display: 'flex', flexDirection: 'column', gap: 24, padding: '38px 42px',
-              borderRadius: 30, background: '#081a34', border: '1px solid #31537d',
-            }}>
-              <span style={{ display: 'flex', color: '#64c7f2', fontSize: 20, fontWeight: 800, letterSpacing: 4 }}>THE FACTSPORT NEWSROOM</span>
-              <span style={{
-                display: 'flex', fontSize: title.length > 70 ? 48 : 62, lineHeight: 1.08,
-                fontWeight: 900, overflow: 'hidden', maxHeight: 140,
-              }}>{title}</span>
-              <span style={{
-                display: 'flex', color: '#cbd5e1', fontSize: 25, lineHeight: 1.3,
-                overflow: 'hidden', maxHeight: 68,
-              }}>{summary}</span>
-            </div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', color: '#cbd5e1', fontSize: 21 }}>
-              <span>INDEPENDENT FOOTBALL COVERAGE</span>
-              <span>factsport.com</span>
-            </div>
-          </div>
-        ),
-        { width: 1200, height: 630 },
-      );
+      return renderFactsportArtwork(editorialArtworkSpec({title:parsedData.title,category:parsedData.category}));
     }
 
     // Factsport match-result share card. It uses only the supplied final score
     // and team names, with no remote image fetch or inferred match statistic.
     if (parsedData.type === 'result') {
-      const homeScore = parsedData.homeScore;
-      const awayScore = parsedData.awayScore;
-      if (!Number.isSafeInteger(homeScore) || homeScore < 0 ||
-          !Number.isSafeInteger(awayScore) || awayScore < 0) {
-        return fallbackImage('RESULT UNAVAILABLE');
-      }
-      const home = shortTeamName(parsedData.home, 'HOME').slice(0, 16);
-      const away = shortTeamName(parsedData.away, 'AWAY').slice(0, 16);
-      const league = cleanText(parsedData.league || 'FOOTBALL').slice(0, 28);
-      const homeNameSize = home.length > 12 ? 28 : 36;
-      const awayNameSize = away.length > 12 ? 28 : 36;
-      return new ImageResponse(
-        (
-          <div style={{
-            width: 1200, height: 630, display: 'flex', flexDirection: 'column',
-            justifyContent: 'space-between', padding: '58px 72px',
-            color: '#fff', fontFamily: 'Arial, sans-serif',
-            background: 'linear-gradient(140deg, #071226 0%, #102b57 58%, #07556a 100%)',
-          }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span style={{ display: 'flex', color: '#facc15', fontSize: 28, fontWeight: 900, letterSpacing: 5 }}>FACTSPORT</span>
-              <span style={{ display: 'flex', color: '#dbeafe', fontSize: league.length > 20 ? 16 : 20, fontWeight: 800, letterSpacing: 2 }}>{league}</span>
-            </div>
-            <div style={{
-              display: 'flex', flexDirection: 'column', alignItems: 'center',
-              justifyContent: 'center', gap: 28, padding: '42px',
-              borderRadius: 32, background: '#081a34', border: '1px solid #31537d',
-            }}>
-              <span style={{ display: 'flex', color: '#64c7f2', fontSize: 22, fontWeight: 900, letterSpacing: 5 }}>FULL TIME</span>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', width: '100%', gap: 28 }}>
-                <span style={{ display: 'flex', flex: 1, justifyContent: 'flex-end', textAlign: 'right', fontSize: homeNameSize, lineHeight: 1.1, fontWeight: 900 }}>{home}</span>
-                <span style={{ display: 'flex', padding: '16px 30px', borderRadius: 22, background: '#10264a', border: '2px solid #31537d', color: '#fff', fontSize: 78, fontWeight: 900, letterSpacing: 4 }}>{homeScore}-{awayScore}</span>
-                <span style={{ display: 'flex', flex: 1, textAlign: 'left', fontSize: awayNameSize, lineHeight: 1.1, fontWeight: 900 }}>{away}</span>
-              </div>
-            </div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', color: '#cbd5e1', fontSize: 21 }}>
-              <span>FINAL SCORE · MATCH REPORT</span>
-              <span>factsport.com</span>
-            </div>
-          </div>
-        ),
-        { width: 1200, height: 630 },
-      );
+      const homeScore=parsedData.homeScore,awayScore=parsedData.awayScore;
+      if(!Number.isSafeInteger(homeScore)||homeScore<0||!Number.isSafeInteger(awayScore)||awayScore<0)return fallbackImage('RESULT UNAVAILABLE');
+      const spec=matchArtworkSpec('fulltime',{home_team:parsedData.home,away_team:parsedData.away,league:parsedData.league,home_score:homeScore,away_score:awayScore});
+      if(!spec)return fallbackImage('RESULT UNAVAILABLE');
+      return renderFactsportArtwork(spec);
     }
 
-    // Starting-XI preview requires eleven named starters for both teams.
-    // It intentionally omits crests and player photos to avoid remote asset fetching.
     if (parsedData.type === 'lineups') {
       const getStarters = (players: unknown): string[] => {
         if (!Array.isArray(players)) return [];

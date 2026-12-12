@@ -102,8 +102,10 @@ test('live match social preview is branded and preserves unknown scores', () => 
   assert.match(page, /const ogDataObj = motmLeader[\s\S]*?: isLive[\s\S]*?type: 'live'/);
   assert.match(page, /homeScore: hScore[\s\S]*?awayScore: aScore/);
   assert.match(og, /parsedData\.type === 'live'/);
-  assert.match(og, /validScore\(parsedData\.homeScore\) \? String\(parsedData\.homeScore\) : '–'/);
-  assert.match(og, /LIVE MATCH/);
+  assert.match(og, /matchArtworkSpec\('live'/);
+  const visual=read('lib/media/visual-artwork.mjs');
+  assert.match(visual,/verifiedScore\(fact.home_score\)&&verifiedScore\(fact.away_score\)/);
+  assert.match(visual,/LIVE MATCH/);
   assert.match(og, /width: 1200, height: 630/);
 });
 
@@ -280,8 +282,9 @@ test('editorial article metadata uses the branded text-only Factsport share rend
   assert.match(page, /images: \[\{ url: ogImage, width: 1200, height: 630/);
   assert.match(page, /twitter:[\s\S]*images: \[ogImage\]/);
   assert.match(og, /parsedData\.type === 'article'/);
-  assert.match(og, /THE FACTSPORT NEWSROOM/);
-  assert.match(og, /INDEPENDENT FOOTBALL COVERAGE/);
+  assert.match(og, /renderFactsportArtwork\(editorialArtworkSpec/);
+  assert.match(og, /getPublicEditorialArticle\(publishedSlug\)/);
+  assert.match(read('lib/media/render-factsport-artwork.tsx'),/ORIGINAL EDITORIAL ILLUSTRATION/);
   assert.doesNotMatch(og, /fetch\([^)]*parsedData/);
 });
 

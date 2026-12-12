@@ -1,0 +1,3 @@
+# M226 — Shared original live and editorial share-card renderer
+
+M225 checks failed only the old test expecting PostgreSQL ANY interpolation; update assertion to verify the safer JSON conversion. Replace existing live, full-time and article OG renderers with shared 2.5D artwork. Preserve unknown scores and invalid result fallback; existing query-based share cards are illustrations, not a trusted provider event receipt. Add staging browser audit PNG size/signature/dimension checks and store four render captures; no posting or AI calls. Actual rendering, draft cover persistence and dispatcher acceptance remain pending. No production or new infrastructure.
