@@ -109,9 +109,7 @@ export async function generateMetadata({ params, searchParams }: Props, parent: 
         };
     }
     const match = matchResult.value;
-    const matchEditorial = process.env.FACTSPORT_EDITORIAL_BACKEND === 'postgres'
-    ? await listPublicMatchEditorial(String(dbData.id)).catch(()=>[]) : [];
-  const playback = playbackResult.status === 'fulfilled' ? playbackResult.value : null;
+    const playback = playbackResult.status === 'fulfilled' ? playbackResult.value : null;
     
     if (!match) return { title: 'Match Not Found | FactSport' };
 
@@ -297,6 +295,8 @@ export default async function MatchDetailsPage({ params, searchParams }: Props) 
   }
   const dbData = matchResult.value;
   if (!dbData) return notFound();
+  const matchEditorial = process.env.FACTSPORT_EDITORIAL_BACKEND === 'postgres'
+    ? await listPublicMatchEditorial(String(dbData.id)).catch(()=>[]) : [];
 
   const playback = playbackResult.status === 'fulfilled' ? playbackResult.value : null;
   let matchSupplementUnavailable = playbackResult.status === 'rejected';

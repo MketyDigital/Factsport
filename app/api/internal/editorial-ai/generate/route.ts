@@ -439,10 +439,10 @@ export async function POST(request: Request) {
         excerpt: 'Matchday coverage and selected football stories for '+candidate.day+'.',
         tags: [task === 'editorial-preview' ? 'Morning preview' : 'Evening roundup','Football'],
       } : taskTitle(task, candidate.facts, candidate.subjectKey);
-      const bodyMarkdown = digest && candidate.coverage && candidate.day && task !== 'match-analysis'
-        ? renderDailyMatchCoverage(candidate.coverage,task,candidate.day,validated.bodyMarkdown.split('\n\n').map((text,index)=>{
-          const leagues = new Set(validated.claimSourceRefs[index].claims.map(claim=>candidate.facts.find(f=>f.id===claim.sourceId)?.league).filter(Boolean));
-          return {text,league:leagues.size===1 ? String([...leagues][0]) : null};
+      const bodyMarkdown = digest && candidate.coverage && candidate.day
+        ? renderDailyMatchCoverage(candidate.coverage,task,candidate.day,validated.bodyMarkdown.split('\n\n').map((text: string,index: number)=>{
+          const leagues = new Set<string>(validated.claimSourceRefs[index].claims.map((claim: {sourceId:string})=>candidate.facts.find(f=>f.id===claim.sourceId)?.league).filter((league: string | undefined): league is string => Boolean(league)));
+          return {text,league:leagues.size===1 ? Array.from(leagues)[0] : null};
         }))
         : task==='editorial-preview'
           ? 'Kickoff: '+localTimeMarkdown(candidate.facts[0].match_date)+'\n\n'+validated.bodyMarkdown

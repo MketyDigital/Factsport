@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
-type Format = 'time'|'date'|'short'|'daytime'|'relative-date'|'weekday';
+type Format = 'time'|'date'|'short'|'daytime'|'relative-date'|'weekday'|'full';
 export default function ViewerDateTime({ date, format='daytime', fallback='—' }: {date: string | Date | null | undefined; format?: Format; fallback?: string}) {
   const [mounted,setMounted]=useState(false);
   useEffect(()=>{setMounted(true)},[]);
@@ -10,6 +10,7 @@ export default function ViewerDateTime({ date, format='daytime', fallback='—' 
   const iso=value.toISOString();
   const opts: Intl.DateTimeFormatOptions = format==='time' ? {hour:'2-digit',minute:'2-digit'} :
     format==='date' ? {day:'numeric',month:'long',year:'numeric'} :
+    format==='full' ? {day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'} :
     format==='weekday' ? {weekday:'long',day:'numeric',month:'short',year:'numeric'} :
     format==='short'||format==='relative-date' ? {day:'numeric',month:'short'} :
     {weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'};

@@ -1,0 +1,5 @@
+# M202 — Early morning draft, build correction and local time
+
+M201 isolated/native/staging failed TypeScript, not provider or database: narrowed task compared redundantly, missing explicit callback types, Set spread below ES2015 target, and match editorial lookup accidentally inserted into generateMetadata rather than the match page. Fixed all reported issues; typed paragraph/source mapping, Array.from, correct lookup scope after canonical match resolution. No production changes. Exact-head CI required.
+
+Owner requested 6 AM or 7:30 AM morning preview. Selected 06:00 WAT (05:00 UTC) for review time before morning kickoffs. Existing candidate Standard schedule remains outside deployed sports package; other slots unchanged, no automatic publication. Added slot assertion. Updated viewer-local dates in highlights, Newsroom revisions/articles, social job display and results review; stored values unchanged. Browser and residual timezone audit still open. No paid call or active scheduler modification. ESPN historical ingestion and tournament rules not yet implemented; do not claim ready until real data and acceptance receipts.

@@ -1,5 +1,6 @@
 'use client';
 
+import ViewerDateTime from '@/app/components/ViewerDateTime';
 import { useEffect, useMemo, useState, useTransition } from 'react';
 import {
   addEditorialSource, attachExternalVideoToDraft, archiveEditorialArticle, approveEditorialRevision, rejectEditorialRevision, publishApprovedEditorial, restoreEditorialRevision, saveEditorialDraft, generateEditorialAiSuggestion,
@@ -698,7 +699,7 @@ export default function NewsroomClient({ initialArticles, canRelease }: { initia
             {historyRecords.map(revision => <div key={revision.id} className={historySelectedId === revision.id ? 'rounded-xl border border-blue-300 bg-blue-50 p-3' : 'rounded-xl border border-slate-200 p-3'}>
               <button type="button" onClick={() => setHistorySelectedId(revision.id)} className="w-full text-left">
                 <span className="flex items-center justify-between gap-2 text-xs font-black text-slate-800"><span>Revision {revision.revision_number}</span><span className="uppercase text-slate-500">{revision.workflow_status.replace('_', ' ')}</span></span>
-                <span className="mt-1 block text-[11px] text-slate-500">{new Date(revision.created_at).toLocaleString()}</span>
+                <span className="mt-1 block text-[11px] text-slate-500"><ViewerDateTime date={revision.created_at} format="full" /></span>
                 {revision.change_note && <span className="mt-1 block text-[11px] text-slate-600">{revision.change_note}</span>}
                 {revision.review_comment && <span className="mt-1 block text-[11px] text-amber-800">Review: {revision.review_comment}</span>}
               </button>
@@ -788,7 +789,7 @@ export default function NewsroomClient({ initialArticles, canRelease }: { initia
                   {article.is_headline && <span className="text-blue-700">Headline</span>}
                 </div>
                 <h3 className="truncate font-bold text-slate-900">{article.title}</h3>{article.revision_status === 'rejected' && article.review_comment && <p className="mt-1 text-xs text-amber-800">Review feedback: {article.review_comment}</p>}
-                <p className="mt-1 truncate text-xs text-slate-500">/{article.slug} · Updated {new Date(article.updated_at).toLocaleString()}</p>
+                <p className="mt-1 truncate text-xs text-slate-500">/{article.slug} · Updated <ViewerDateTime date={article.updated_at} format="full" /></p>
               </div>
               <div className="flex shrink-0 flex-wrap gap-2">
                 <button onClick={() => edit(article)} className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-bold">Edit</button>

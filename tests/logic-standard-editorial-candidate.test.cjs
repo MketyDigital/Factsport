@@ -21,3 +21,8 @@ test('candidate editorial workflow is not bundled into active Standard sports pa
  assert.equal(wf.definition.actions.Individual_preview.actions.Generate_draft.inputs.body.digest,false);
  assert.equal(wf.definition.actions.Evening_roundup.actions.Generate_draft.inputs.body.digest,true);
 });
+
+test('morning editorial slot begins at 05 UTC / 06 WAT',()=>{
+ const wf=JSON.parse(fs.readFileSync('infra/azure/logic-standard-editorial-candidate/editorial-ai/workflow.json','utf8'));
+ assert.match(wf.definition.actions.Morning_preview.expression, /'HH'\),'05'/);
+});

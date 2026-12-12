@@ -1,5 +1,6 @@
 'use client';
 
+import ViewerDateTime from '@/app/components/ViewerDateTime';
 import { useEffect, useState, useTransition } from 'react';
 import { cancelSocialPublication, reconcileSocialDelivery, scheduleSocialPublication, updateSocialChannel } from './actions';
 
@@ -293,7 +294,7 @@ export default function SocialClient({ channels, publications, reconciliations, 
                   <span>{post.display_name}</span><span>·</span><span>{post.provider}</span><span>·</span><span>{post.status}</span>{post.media_asset_ids?.length > 0 && <span>· {post.media_asset_ids.length} image(s)</span>}
                 </div>
                 <p className="mt-1 line-clamp-2 text-sm font-medium">{post.content_text}</p>
-                <p className="mt-1 text-xs text-slate-500">{post.scheduled_at ? 'Scheduled ' + new Date(post.scheduled_at).toLocaleString() : post.published_at ? 'Published ' + new Date(post.published_at).toLocaleString() : 'Not scheduled'}</p>
+                <p className="mt-1 text-xs text-slate-500">{post.scheduled_at ? <>Scheduled <ViewerDateTime date={post.scheduled_at} format="full" /></> : post.published_at ? <>Published <ViewerDateTime date={post.published_at} format="full" /></> : 'Not scheduled'}</p>
                 {post.provider_post_url && <a className="mt-1 inline-block text-xs font-bold text-blue-700 underline" href={post.provider_post_url} target="_blank" rel="noreferrer">View live post</a>}
               </div>
               {['draft', 'scheduled', 'queued'].includes(post.status) &&

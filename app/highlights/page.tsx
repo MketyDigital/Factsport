@@ -1,6 +1,7 @@
 export const runtime = 'edge';
 export const revalidate = 60;
 
+import ViewerDateTime from '@/app/components/ViewerDateTime';
 import { createClient } from '@supabase/supabase-js';
 import { countPublicMatchHighlights, listPublicHighlightLeagues, listPublicMatchHighlightsPage } from '@/lib/adapters/postgres-homepage';
 import { serializeJsonLd } from '@/lib/seo/json-ld';
@@ -35,7 +36,7 @@ function PublicHighlightCard({ item }: { item: PublicHighlight }) {
     Number.isSafeInteger(item.away_score) && item.away_score! >= 0;
   const matchDate = item.match_date ? new Date(item.match_date) : null;
   const dateLabel = matchDate && Number.isFinite(matchDate.getTime())
-    ? matchDate.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
+    ? <ViewerDateTime date={matchDate.toISOString()} format="date" fallback="Date unavailable" />
     : 'Date unavailable';
   const opensNewTab = Boolean(item.canonical_url);
   const href = item.canonical_url || `/match/${encodeURIComponent(item.id)}`;

@@ -1,6 +1,7 @@
 export const runtime = 'edge';
 export const dynamic = 'force-dynamic';
 
+import ViewerDateTime from '@/app/components/ViewerDateTime';
 import Link from 'next/link';
 import { authorizeMediaEditorialAction } from '@/app/lib/admin/v2-editorial-authorization';
 import { withFactsportEditorialPostgres } from '@/lib/adapters/postgres-client';
@@ -79,7 +80,7 @@ export default async function MatchResultsReviewPage({ searchParams }: {
                   {finalDisagreement ? `Proposed Football-data result · ${item.league}` : `Result check · ${item.reason}`}
                 </p>
                 <h2 className="mt-1 text-lg font-black">{item.home_team} vs {item.away_team}</h2>
-                <p className="mt-1 text-xs text-slate-500">{new Date(item.match_date).toLocaleString('en-GB', { timeZone: 'UTC', dateStyle: 'medium', timeStyle: 'short' })} UTC</p>
+                <p className="mt-1 text-xs text-slate-500"><ViewerDateTime date={String(item.match_date)} format="full" /></p>
               </div>
               <span className="rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-900">Awaiting admin decision</span>
             </div>

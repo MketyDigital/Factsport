@@ -32,7 +32,7 @@
       },
       "Morning_preview": {
         "type": "If",
-        "expression": "@and(equals(formatDateTime(outputs('Capture_slot'),'HH'),'08'),less(int(formatDateTime(outputs('Capture_slot'),'mm')),20))",
+        "expression": "@and(equals(formatDateTime(outputs('Capture_slot'),'HH'),'05'),less(int(formatDateTime(outputs('Capture_slot'),'mm')),20))",
         "actions": {
           "Generate_draft": {
             "type": "Http",
