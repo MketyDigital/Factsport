@@ -81,7 +81,7 @@ jobs:
             }
             if (response.status !== 200) {
               const code = typeof result?.error === 'string' && /^[a-zA-Z0-9_.-]{1,100}$/.test(result.error) ? result.error : 'unclassified';
-              console.log(JSON.stringify({task,digest,dryRun:true,httpStatus:response.status,errorCode:code}));
+              console.log(JSON.stringify({task,digest,dryRun:true,httpStatus:response.status,errorCode:code,phase:['request','candidate_selection','evidence_catalog','coverage_render','generation_preflight'].includes(result?.phase)?result.phase:undefined,sqlState:typeof result?.sqlState==='string'&&/^[A-Z0-9]{5}$/.test(result.sqlState)?result.sqlState:undefined}));
               errors.push(task+' HTTP '+response.status+' '+code);
               continue;
             }

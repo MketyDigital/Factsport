@@ -1053,6 +1053,18 @@ jobs:
           fi
           # The deliberately invalid empty bodies cannot start a job or ingest data.
 
+      - name: Verify deployed editorial candidate selection (read-only)
+        shell: bash
+        env:
+          AI_AUTOMATION_TOKEN: ${{ secrets.FACTSPORT_MEDIA_AI_AUTOMATION_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "$AI_AUTOMATION_TOKEN" ]; then
+            echo "::notice::AI automation not configured; candidate checks skipped."
+            exit 0
+          fi
+          node scripts/verify-staging-editorial-candidates.mjs
+
       - name: Install temporary Playwright browser audit tooling
         shell: bash
         run: |

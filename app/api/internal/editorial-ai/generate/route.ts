@@ -91,7 +91,7 @@ async function selectFacts(task: Task, recheckSubject: string | null = null, dig
           m.source_updated_at, m.version, m.stats, m.match_events,
           m.final_result_provider, m.final_result_verified_at
         FROM public.matches m WHERE m.match_date >= ${from}::timestamptz AND m.match_date < ${to}::timestamptz
-          AND m.league = ANY(${EDITORIAL_COMPETITIONS}::text[])
+          AND m.league IN ${sql(EDITORIAL_COMPETITIONS)}
         ORDER BY m.match_date, m.id LIMIT 301
       `;
       if (rows.length > 300) throw new Error('editorial_daily_coverage_limit');
@@ -112,7 +112,7 @@ async function selectFacts(task: Task, recheckSubject: string | null = null, dig
           m.source_updated_at, m.version, m.stats, m.match_events,
           m.final_result_provider, m.final_result_verified_at
         FROM public.matches m
-        WHERE m.league = ANY(${EDITORIAL_COMPETITIONS}::text[])
+        WHERE m.league IN ${sql(EDITORIAL_COMPETITIONS)}
           AND m.status IN ('SCHEDULED','TIMED')
           AND m.match_date >= now() + interval '2 hours'
           AND m.match_date <= now() + interval '48 hours'
@@ -136,7 +136,7 @@ async function selectFacts(task: Task, recheckSubject: string | null = null, dig
           m.source_updated_at, m.version, m.stats, m.match_events,
           m.final_result_provider, m.final_result_verified_at
         FROM public.matches m
-        WHERE m.league = ANY(${EDITORIAL_COMPETITIONS}::text[])
+        WHERE m.league IN ${sql(EDITORIAL_COMPETITIONS)}
         AND m.status IN ('FT','FINISHED','AET','PEN','AWARDED')
           AND m.final_result_provider IN ('espn','football-data')
           AND m.final_result_verified_at >= now() - interval '24 hours'
@@ -163,7 +163,7 @@ async function selectFacts(task: Task, recheckSubject: string | null = null, dig
         m.source_updated_at, m.version, m.stats, m.match_events,
         m.final_result_provider, m.final_result_verified_at
       FROM public.matches m
-      WHERE m.league = ANY(${EDITORIAL_COMPETITIONS}::text[])
+      WHERE m.league IN ${sql(EDITORIAL_COMPETITIONS)}
         AND m.status IN ('FT','FINISHED','AET','PEN','AWARDED')
         AND m.final_result_provider IN ('espn','football-data')
         AND m.final_result_verified_at >= now() - interval '24 hours'
@@ -345,6 +345,7 @@ export async function POST(request: Request) {
   const task = input.task as Task;
   const dryRun = input.dryRun !== false;
   const digest = task !== 'match-analysis' && input.digest !== false;
+  let diagnosticPhase = 'request';
 
   try {
     if (input.acknowledgeInvalidOutputAt !== undefined) {
@@ -388,11 +389,14 @@ export async function POST(request: Request) {
         createdAt:row.created_at, updatedAt:row.updated_at, hasArticle:row.has_article === true
       }))},{headers:{'Cache-Control':'private, no-store'}});
     }
+    diagnosticPhase = 'candidate_selection';
     const candidate = await findFacts(task, null, digest);
     if (!candidate) return NextResponse.json({ ok: true, dryRun, status: 'no_candidate' }, { headers: { 'Cache-Control': 'private, no-store' } });
+    diagnosticPhase = 'evidence_catalog';
     const sourceIds = candidate.facts.map(fact => fact.id);
     const evidenceCatalog = buildAiEvidenceCatalog(candidate.facts);
     if (new TextEncoder().encode(JSON.stringify(evidenceCatalog)).length > 160_000) throw new Error('editorial_evidence_catalog_too_large');
+    diagnosticPhase = 'coverage_render';
     const coverageBody = candidate.coverage && candidate.day && task !== 'match-analysis'
       ? renderDailyMatchCoverage(candidate.coverage,task,candidate.day) : '';
     const sourceFingerprint = await fingerprintAiFacts({facts:candidate.facts,coverageBody});
@@ -405,6 +409,7 @@ export async function POST(request: Request) {
       contextCoverage: { lineups: candidate.facts.filter(f => jsonArray(jsonObject(f.context?.lineups).home).length + jsonArray(jsonObject(f.context?.lineups).away).length > 0).length, referees: candidate.facts.filter(f => jsonArray(f.context?.referees).length > 0).length, recentResults: candidate.facts.filter(f => jsonArray(f.context?.home_recent).length + jsonArray(f.context?.away_recent).length > 0).length, standings: candidate.facts.filter(f => Boolean(f.context?.home_standing || f.context?.away_standing)).length, progression: candidate.facts.filter(f => Boolean(f.context?.competition_progression)).length },
     }, { headers: { 'Cache-Control': 'private, no-store' } });
 
+    diagnosticPhase = 'generation_preflight';
     const unresolved = await withFactsportEditorialPostgres(sql => sql`
       SELECT 1 FROM public.media_ai_generation_runs WHERE task=${task}
       AND status IN ('generating','needs_reconciliation') LIMIT 1
@@ -577,8 +582,10 @@ export async function POST(request: Request) {
     }
   } catch (error) {
     const code = safeCode(error);
-    console.error('Editorial AI job did not start', code);
-    return NextResponse.json({ ok: false, status: 'not_started', error: code }, {
+    const rawState = error && typeof error === 'object' && 'code' in error ? String(error.code) : '';
+    const sqlState = /^[A-Z0-9]{5}$/.test(rawState) ? rawState : undefined;
+    console.error('Editorial AI job did not start', code, diagnosticPhase, sqlState || 'none');
+    return NextResponse.json({ ok: false, status: 'not_started', error: code, phase: diagnosticPhase, sqlState }, {
       status: code === 'factsport_ai_provider_not_configured' ? 424 : 503,
       headers: { 'Cache-Control': 'private, no-store' },
     });

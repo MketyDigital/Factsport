@@ -167,7 +167,7 @@ export async function listPublicMatchEditorial(matchId: string) {
   return withFactsportPostgres(async sql=>sql`
     SELECT a.id, a.slug, a.title, a.body_markdown, a.published_at, a.author_display_name
     FROM public.public_editorial_articles a
-    WHERE a.origin='automated' AND a.slug = ANY(${slugs}::text[])
+    WHERE a.origin='automated' AND a.slug IN ${sql(slugs)}
       AND EXISTS (
         SELECT 1 FROM public.public_editorial_article_sources s
         WHERE s.article_id=a.id AND s.canonical_url=${'https://factsport.com/match/'+matchId.toLowerCase()}
