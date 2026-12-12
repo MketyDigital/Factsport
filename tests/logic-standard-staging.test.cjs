@@ -90,3 +90,14 @@ test('Standard stateful package preserves both Consumption definitions except pa
  const script=fs.readFileSync(root+'verify-logic-standard-staging-deployed.sh','utf8');assert.equal(require('node:child_process').spawnSync('bash',['-n',root+'verify-logic-standard-staging-deployed.sh']).status,0);
  assert.match(script,/\/workflows\?api-version=2025-03-01/);assert.match(script,/health.state=="Healthy"/);assert.doesNotMatch(script,/az (?:webapp config appsettings set|deployment|logicapp deployment|rest --method post)/);
  });
+
+ test('Standard scheduler handoff disables and drains the old scheduler before enabling the new one, and rollback reverses ordering',()=>{
+ const s=fs.readFileSync(root+'switch-logic-standard-sports-staging.sh','utf8');
+ assert.equal(require('node:child_process').spawnSync('bash',['-n',root+'switch-logic-standard-sports-staging.sh']).status,0);
+ assert.ok(s.indexOf('PHASE=disable-consumption')<s.indexOf('PHASE=drain-consumption'));
+ assert.ok(s.indexOf('PHASE=drain-consumption')<s.indexOf('PHASE=enable-standard'));
+ assert.ok(s.indexOf('PHASE=rollback-disable-standard')<s.indexOf('PHASE=rollback-drain-standard'));
+ assert.ok(s.indexOf('PHASE=rollback-drain-standard')<s.indexOf('PHASE=rollback-enable-consumption'));
+ assert.match(s,/Verify_Football_data_final_results/);assert.match(s,/CUTOVER-STAGING-SPORTS/);assert.match(s,/RESTORE-CONSUMPTION/);
+ assert.doesNotMatch(s,/az (?:deployment group create|group create|logicapp deployment|storage account create)/);
+ });

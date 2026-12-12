@@ -36,7 +36,9 @@ test('AI Newsroom output remains a review-only manual suggestion', () => {
   const action = read('app/admin/news/actions.ts');
   const settings = read('app/admin/settings/ai/AiProviderSettingsClient.tsx');
   assert.match(action, /Save an article draft before requesting an AI suggestion/);
-  assert.match(action, /Add at least one recorded source/);
+  assert.doesNotMatch(action, /Add at least one recorded source/);
+  assert.match(action, /const sourceIds = \[source.revision_id, \.\.\.source.sources.map/);
+  assert.match(action, /Do not invent citations or sources/);
   assert.match(action, /result\.content/);
   assert.doesNotMatch(action.slice(action.indexOf('export async function generateEditorialAiSuggestion'), action.indexOf('export async function attachExternalVideoToDraft')), /INSERT INTO public\.editorial_articles|UPDATE public\.editorial_articles|publishApprovedEditorial/);
   assert.match(settings, /editor must verify every claim/);
