@@ -41,10 +41,24 @@ if [[ -n "$url" ]]; then echo "History truncated at 20 pages; report covers retr
 # Approximate slot selection, because queued runs can start later than expected.
 jq -r '[.[]|select(.status=="Succeeded" or .status=="Failed")|select((.start[14:16]|tonumber)%30 <= 2)][:40][]|.name' "$TMP/history.json" > "$TMP/candidates"
 : > "$TMP/actions.jsonl"
+: > "$TMP/snapshots.jsonl"
 while IFS= read -r run; do
   [[ "$run" =~ ^[A-Za-z0-9_-]+$ ]] || fail "Invalid run identifier"
   get "$STD/runs/$run/actions?api-version=2025-03-01" "$TMP/actions.json" || fail "Action list unavailable"
   jq -c --arg run "$run" 'if type=="array" then . elif type=="object" and (.value|type)=="array" and .nextLink==null then .value else error("invalid or paginated action receipt") end | .[] | select(.name|split("/")[-1]|IN("Run_ESPN_live_sync","Verify_Football_data_final_results","Refresh_competition_snapshots","Refresh_FD_competitions","Import_ESPN_only_cup_fixtures")) | {run:$run,action:(.name|split("/")[-1]),status:.properties.status,start:.properties.startTime}' "$TMP/actions.json" >> "$TMP/actions.jsonl" || fail "Action metadata unavailable"
+  # The parent foreach can succeed after handling failed HTTP calls.
+  if jq -e '.value[] | select((.name|split("/")[-1])=="Refresh_competition_snapshot" and .properties.status!="Skipped")' "$TMP/actions.json" >/dev/null; then
+    get "$STD/runs/$run/actions/Refresh_competition_snapshot/repetitions?api-version=2025-03-01" "$TMP/repetitions.json" || fail "Snapshot repetition receipts unavailable"
+    jq -ce --arg run "$run" '
+      if (.value|type)=="array" and .nextLink==null then .value else error("invalid repetition page") end
+      | .[] | .properties as $p
+      | ($p.repetitionIndexes | map(select(.scopeName=="Refresh_competition_snapshots")) | .[0].itemIndex) as $i
+      | if ($i|type)=="number" and $i>=0 and $i<10 and ($i|floor)==$i
+        then {run:$run,index:$i,competition:(["PPL","PL","DED","ELC","PD","BL1","SA","FL1","BSA","CL"][$i]),status:$p.status,code:$p.code,start:$p.startTime}
+        else error("invalid repetition index") end
+    ' "$TMP/repetitions.json" >> "$TMP/snapshots.jsonl" || fail "Invalid or empty snapshot receipts"
+  fi
 done < "$TMP/candidates"
 jq -s '{successfulActions:(map(select(.status=="Succeeded"))|group_by(.action)|map({action:.[0].action,count:length,last:(map(.start)|max)})),nonSuccessActions:map(select(.status!="Succeeded" and .status!="Skipped"))}' "$TMP/actions.jsonl"
-echo "Read-only receipt collection complete. Parent loop success is not proof of every repetition: inspect individual HTTP repetition receipts before closing fixture/snapshot acceptance. No scheduler change performed."
+jq -s 'group_by(.run) | map({run:.[0].run,iterations:length,uniqueIterations:(map(.index)|unique|length),succeeded:(map(select(.status=="Succeeded"))|length),failed:map(select(.status!="Succeeded")|{competition,status,code}),fullySuccessful:(length==10 and (map(.index)|unique|length)==10 and all(.[];.status=="Succeeded"))})' "$TMP/snapshots.jsonl"
+echo "Read-only receipt collection complete. Parent loop success is not proof of every repetition. Fixture imports require separate nested receipts. No scheduler change performed."

@@ -11,3 +11,11 @@ test('Standard history receipt helper is read-only and does not expose secure ac
  assert.match(text,/Parent loop success is not proof/);
  assert.match(text,/pages>=20/);
 });
+
+test('snapshot acceptance verifies each of ten unique successful repetitions',()=>{
+ const text=fs.readFileSync('infra/azure/inspect-standard-sports-history.sh','utf8');
+ assert.match(text,/Refresh_competition_snapshot\/repetitions/);
+ assert.match(text,/repetitionIndexes/);
+ assert.match(text,/fullySuccessful:\(length==10/);
+ assert.match(text,/map\(\.index\)\|unique\|length/);
+});
