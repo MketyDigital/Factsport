@@ -13,7 +13,7 @@ for(const mode of modes){
     const phase=['request','candidate_selection','evidence_catalog','coverage_render','generation_preflight'].includes(data.phase)?data.phase:undefined;
     const counts=Object.fromEntries(['lineups','referees','recentResults','standings','progression'].map(k=>[k,Number.isInteger(data.contextCoverage?.[k])?data.contextCoverage[k]:null]));
     const empty=data.status==='no_candidate';
-    const valid=res.ok&&data.ok===true&&data.dryRun===true&&(empty||(data.task===mode.task&&data.contextVersion===10&&Number.isInteger(data.sourceCount)&&data.sourceCount>0&&data.sourceCount<=12&&Number.isInteger(data.coverageCount)&&data.coverageCount>=data.sourceCount&&data.coverageCount<=300));
+    const valid=res.ok&&data.ok===true&&data.dryRun===true&&(empty||(data.task===mode.task&&data.contextVersion===11&&Number.isInteger(data.sourceCount)&&data.sourceCount>0&&data.sourceCount<=12&&Number.isInteger(data.coverageCount)&&data.coverageCount>=data.sourceCount&&data.coverageCount<=300));
     console.log(JSON.stringify({...mode,httpStatus:res.status,valid,status:empty?'no_candidate':valid?'candidate_available':'error',contextVersion:Number.isInteger(data.contextVersion)?data.contextVersion:undefined,sourceCount:Number.isInteger(data.sourceCount)?data.sourceCount:undefined,coverageCount:Number.isInteger(data.coverageCount)?data.coverageCount:undefined,counts,errorCode:code,sqlState:state,phase}));
     if(!valid)failures++;
   }catch{

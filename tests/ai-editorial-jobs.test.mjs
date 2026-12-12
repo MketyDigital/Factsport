@@ -120,3 +120,14 @@ test('v6 references resolve to exact canonical fields without model-generated pa
   assert.throws(()=>validateAiEditorialBody(JSON.stringify(dup),sources,undefined,true),/claim_duplicate/);
   assert.throws(()=>validateAiEditorialBody(good,sources,undefined,true),/schema_invalid/);
 });
+
+test('roundup accepts up to twelve distinct verified references but other tasks retain eight',()=>{
+ const fixture={...sources[0],status:'FT',home_score:2,away_score:1,stats:{shots:10,onTarget:4,corners:3,fouls:7},context:{season:'2026',home_standing:{position:2}}};
+ const catalog=buildAiEvidenceCatalog([fixture]);
+ const core=['home_team','away_team','home_score','away_score'];
+ const fields=core.map(path=>catalog.find(r=>r.path===path).ref);
+ const optional=catalog.filter(r=>!fields.includes(r.ref)).slice(0,5).map(r=>r.ref);
+ const output=JSON.stringify({paragraphs:[{text:'North FC beat South FC by two goals to one in the Premier Division, with several other recorded match statistics available.',refs:[...fields,...optional]},{text:'The result is recorded in the competition match record, which contains the confirmed teams and final score.',refs:fields}]});
+ assert.doesNotThrow(()=>validateAiEditorialBody(output,[fixture],'results-roundup',true));
+ assert.throws(()=>validateAiEditorialBody(output,[fixture],'match-analysis',true),/claim_evidence_invalid/);
+});

@@ -4,6 +4,7 @@ import { getPostgresVerifiedHeadToHead } from '@/lib/adapters/postgres-matches';
 import { getEspnEditorialSupplement } from '@/lib/adapters/espn-editorial-supplement';
 import { createConfiguredAiProvider } from '@/lib/adapters/ai-provider';
 import { withFactsportEditorialPostgres, withFactsportPostgres } from '@/lib/adapters/postgres-client';
+import { selectRoundupSubject, roundupResultHints } from '@/lib/media/roundup-recovery.mjs';
 import { buildAiEvidenceCatalog, fingerprintAiFacts, validateAiEditorialBody } from '@/lib/media/ai-editorial-jobs.mjs';
 import { EDITORIAL_COMPETITIONS, digestHighlights, editorialDay, editorialDayWindow, localTimeMarkdown, renderDailyMatchCoverage, verifiedDigestResult } from '@/lib/media/daily-editorial.mjs';
 import { competitionProgression } from '@/lib/media/competition-progression.mjs';
@@ -73,15 +74,20 @@ function projectMatch(row: Record<string, unknown>): MatchFact {
   };
 }
 
-async function selectFacts(task: Task, recheckSubject: string | null = null, digest = false): Promise<{ subjectKey: string; facts: MatchFact[]; coverage?: MatchFact[]; day?: string } | null> {
+async function selectFacts(task: Task, recheckSubject: string | null = null, digest = false, recoverRoundup = false): Promise<{ subjectKey: string; facts: MatchFact[]; coverage?: MatchFact[]; day?: string } | null> {
   return withFactsportEditorialPostgres(async sql => {
     if (digest && (task === 'editorial-preview' || task === 'results-roundup')) {
-      const day = recheckSubject ? recheckSubject.replace(/^daily-/, '') : editorialDay(task);
+      const day = recheckSubject ? recheckSubject.replace(/^daily-/, '').replace(/-retry1$/, '') : editorialDay(task);
       const {from,to} = editorialDayWindow(day);
-      const subjectKey = 'daily-' + day;
+      const primary = 'daily-' + day;
+      let subjectKey = recheckSubject || primary;
       if (recheckSubject === null) {
-        const prior = await sql`SELECT 1 FROM public.media_ai_generation_runs WHERE task=${task} AND subject_key=${subjectKey} LIMIT 1`;
-        if (prior.length) return null;
+        const prior = await sql`SELECT subject_key,status,error_code,article_id,revision_id
+          FROM public.media_ai_generation_runs WHERE task=${task}
+          AND subject_key IN (${primary},${primary+'-retry1'})`;
+        const selected = selectRoundupSubject(primary,prior,task==='results-roundup'&&recoverRoundup);
+        if (!selected) return null;
+        subjectKey=selected;
       }
       // One exact WAT matchday, including postponed and unverified fixtures.
       // Fail rather than silently truncate an exceptionally large day.
@@ -189,8 +195,8 @@ async function selectFacts(task: Task, recheckSubject: string | null = null, dig
 
 // Read additional public football facts using the existing reader, not a new
 // editorial-role grant. Exact match identity/version must agree with selection.
-async function findFacts(task: Task, recheckSubject: string | null = null, digest = false) {
-  const candidate = await selectFacts(task, recheckSubject, digest);
+async function findFacts(task: Task, recheckSubject: string | null = null, digest = false, recoverRoundup = false) {
+  const candidate = await selectFacts(task, recheckSubject, digest,recoverRoundup);
   if (!candidate) return null;
   const facts = await withFactsportPostgres(async sql => {
     const enriched: MatchFact[] = [];
@@ -334,7 +340,7 @@ export async function POST(request: Request) {
   if (!(await isEditorialAiAutomationAuthorized(request))) {
     return NextResponse.json({ error: 'Not found' }, { status: 404, headers: { 'Cache-Control': 'private, no-store' } });
   }
-  let input: { task?: unknown; dryRun?: unknown; receiptOnly?: unknown; acknowledgeInvalidOutputAt?: unknown; digest?: unknown };
+  let input: { task?: unknown; dryRun?: unknown; receiptOnly?: unknown; acknowledgeInvalidOutputAt?: unknown; digest?: unknown; recoverRejectedRoundup?: unknown };
   try {
     const text = await request.text();
     if (text.length > 2048) return NextResponse.json({ error: 'Request too large.' }, { status: 413 });
@@ -345,6 +351,7 @@ export async function POST(request: Request) {
   const task = input.task as Task;
   const dryRun = input.dryRun !== false;
   const digest = task !== 'match-analysis' && input.digest !== false;
+  const recoverRoundup = env.FACTSPORT_ENVIRONMENT === 'staging' && task==='results-roundup' && digest && input.recoverRejectedRoundup===true;
   let diagnosticPhase = 'request';
 
   try {
@@ -362,14 +369,14 @@ export async function POST(request: Request) {
         const rows = await tx`
           SELECT run_key FROM public.media_ai_generation_runs
           WHERE task=${task} AND date_trunc('milliseconds',created_at)=${at}::timestamptz
-            AND status='needs_reconciliation' AND error_code IN ('ai_editorial_output_not_json','ai_editorial_claim_field_invalid')
+            AND status='needs_reconciliation' AND error_code IN ('ai_editorial_output_not_json','ai_editorial_claim_field_invalid','ai_editorial_claim_evidence_invalid')
             AND article_id IS NULL AND revision_id IS NULL FOR UPDATE
         `;
         if (rows.length !== 1) return false;
         const updated = await tx`
           UPDATE public.media_ai_generation_runs SET status='skipped', completed_at=now(), updated_at=now()
           WHERE run_key=${String(rows[0].run_key)} AND status='needs_reconciliation'
-            AND error_code IN ('ai_editorial_output_not_json','ai_editorial_claim_field_invalid') AND article_id IS NULL AND revision_id IS NULL
+            AND error_code IN ('ai_editorial_output_not_json','ai_editorial_claim_field_invalid','ai_editorial_claim_evidence_invalid') AND article_id IS NULL AND revision_id IS NULL
           RETURNING status
         `;
         return updated.length === 1;
@@ -390,7 +397,7 @@ export async function POST(request: Request) {
       }))},{headers:{'Cache-Control':'private, no-store'}});
     }
     diagnosticPhase = 'candidate_selection';
-    const candidate = await findFacts(task, null, digest);
+    const candidate = await findFacts(task, null, digest,recoverRoundup);
     if (!candidate) return NextResponse.json({ ok: true, dryRun, status: 'no_candidate' }, { headers: { 'Cache-Control': 'private, no-store' } });
     diagnosticPhase = 'evidence_catalog';
     const sourceIds = candidate.facts.map(fact => fact.id);
@@ -404,7 +411,8 @@ export async function POST(request: Request) {
     if (dryRun) return NextResponse.json({
       ok: true, dryRun: true, task, subjectKey: candidate.subjectKey,
       sourceCount: sourceIds.length, sourceFingerprint,
-      contextVersion: 10,
+      contextVersion: 11,
+      recoveryAttempt: candidate.subjectKey.endsWith('-retry1'),
       coverageCount: candidate.coverage?.length ?? sourceIds.length,
       contextCoverage: { lineups: candidate.facts.filter(f => jsonArray(jsonObject(f.context?.lineups).home).length + jsonArray(jsonObject(f.context?.lineups).away).length > 0).length, referees: candidate.facts.filter(f => jsonArray(f.context?.referees).length > 0).length, recentResults: candidate.facts.filter(f => jsonArray(f.context?.home_recent).length + jsonArray(f.context?.away_recent).length > 0).length, standings: candidate.facts.filter(f => Boolean(f.context?.home_standing || f.context?.away_standing)).length, progression: candidate.facts.filter(f => Boolean(f.context?.competition_progression)).length },
     }, { headers: { 'Cache-Control': 'private, no-store' } });
@@ -438,11 +446,18 @@ export async function POST(request: Request) {
         }
         return { claimed: false, status: existing[0].status, articleId: existing[0].article_id };
       }
+      const recoveryAttempt = candidate.subjectKey.endsWith('-retry1');
+      if (recoveryAttempt) {
+        if (!recoverRoundup) return {claimed:false,status:'needs_reconciliation'};
+        const primary=candidate.subjectKey.replace(/-retry1$/,'');
+        const prior=await tx`SELECT subject_key,status,error_code,article_id,revision_id FROM public.media_ai_generation_runs WHERE task=${task} AND subject_key IN (${primary},${candidate.subjectKey}) FOR UPDATE`;
+        if(selectRoundupSubject(primary,prior,true)!==candidate.subjectKey) return {claimed:false,status:'needs_reconciliation'};
+      }
       const daily = await tx`
         SELECT count(*)::integer AS count FROM public.media_ai_generation_runs
         WHERE task=${task} AND created_at >= date_trunc('day', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC'
       `;
-      if (Number(daily[0]?.count || 0) >= TASK_DAILY_LIMIT[task]) return { claimed: false, status: 'daily_limit' };
+      if (Number(daily[0]?.count || 0) >= TASK_DAILY_LIMIT[task]+(recoveryAttempt?1:0)) return { claimed: false, status: 'daily_limit' };
       await tx`
         INSERT INTO public.media_ai_generation_runs
           (run_key, task, subject_key, source_fingerprint, status, source_snapshot, provider_id)
@@ -459,14 +474,15 @@ export async function POST(request: Request) {
     }, { headers: { 'Cache-Control': 'private, no-store' } });
 
     try {
+      const roundupHints=task==='results-roundup'?roundupResultHints(evidenceCatalog,candidate.facts):undefined;
       const generated = await selected.provider.generateDraft({
         task,
         promptVersion: 'factsport-media-verified-draft-v6',
         sourceIds,
-        input: { jobRunKey: runKey, sourceIds, evidenceCatalog, outputContract: outputContract + (digest ? ' This is a daily digest. Open with a concise cross-competition overview only when supported, then write self-contained paragraphs about one competition at a time, citing only facts from that competition per paragraph. The system places each paragraph directly inside its competition section before the verified fixtures and results. Do not reproduce the full fixture list or claim the highlights are the complete list. The editorial matchday key is '+candidate.day+'. Do not repeat this key or a fixed timezone in the narrative.' : '') },
+        input: { jobRunKey: runKey, sourceIds, evidenceCatalog, ...(roundupHints?{roundupHints}:{}), outputContract: (task==='results-roundup'?outputContract.replace('1 to 8 integer IDs','1 to 12 integer IDs')+' For roundup, write one concise result paragraph per roundupHints entry. Copy its four requiredRefs exactly into refs; add only directly supporting integer IDs for the same match (maximum 12 total). Each paragraph object must contain exactly text and refs; no nested claims, no string IDs, no repeated IDs. No separate overview is required. Include each highlighted result once.':outputContract) + (digest ? ' This is a daily digest. Open with a concise cross-competition overview only when supported, then write self-contained paragraphs about one competition at a time, citing only facts from that competition per paragraph. The system places each paragraph directly inside its competition section before the verified fixtures and results. Do not reproduce the full fixture list or claim the highlights are the complete list. The editorial matchday key is '+candidate.day+'. Do not repeat this key or a fixed timezone in the narrative.' : '') },
       });
       const validated = validateAiEditorialBody(generated.content, candidate.facts, task, true);
-      const current = await findFacts(task, candidate.subjectKey, digest);
+      const current = await findFacts(task, candidate.subjectKey, digest,recoverRoundup);
       const currentCoverage = current?.coverage && current.day && task !== 'match-analysis' ? renderDailyMatchCoverage(current.coverage,task,current.day) : '';
       if (!current || current.subjectKey !== candidate.subjectKey ||
           await fingerprintAiFacts({facts:current.facts,coverageBody:currentCoverage}) !== sourceFingerprint) {

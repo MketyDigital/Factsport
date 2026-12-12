@@ -14,5 +14,5 @@ test('staging deployment checks editorial candidate modes after deployment authe
  assert.match(wf,/node scripts\/verify-staging-editorial-candidates.mjs/);
  assert.match(script,/dryRun:true/);
  assert.doesNotMatch(script,/dryRun:false/);
- assert.match(script,/contextVersion===10/);
+ assert.match(script,/contextVersion===11/);
 });
