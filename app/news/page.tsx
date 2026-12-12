@@ -1,6 +1,7 @@
 export const runtime = 'edge';
 export const revalidate = 180;
 
+import ViewerDateTime from '@/app/components/ViewerDateTime';
 import { createClient } from '@supabase/supabase-js';
 import { listPublicEditorialArticles } from '@/lib/adapters/postgres-editorial';
 import { serializeJsonLd } from '@/lib/seo/json-ld'; 
@@ -144,7 +145,7 @@ export default async function NewsListingPage({ searchParams }: { searchParams: 
                     </div>
                     <div className="p-6 md:p-10 md:w-1/3 flex flex-col justify-center bg-white relative">
                         <div className="flex items-center gap-2 text-[10px] text-slate-400 font-black mb-4 uppercase tracking-widest">
-                            <Calendar size={14} /> {new Date(featured.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric'})}
+                            <Calendar size={14} /> <ViewerDateTime date={featured.created_at} format="date" />
                         </div>
                         <h2 className="text-2xl md:text-3xl font-black text-slate-900 leading-tight group-hover:text-blue-600 transition-colors tracking-tight">{featured.title}</h2>
                         <p className="text-slate-500 text-sm mt-4 line-clamp-3 leading-relaxed font-medium">{featured.body?.substring(0, 200)}...</p>
@@ -166,7 +167,7 @@ export default async function NewsListingPage({ searchParams }: { searchParams: 
                         </div>
                     </div>
                     <div className="p-5 flex flex-col flex-1">
-                        <div className="text-[9px] text-slate-400 font-black mb-3 uppercase tracking-widest flex items-center gap-1.5"><Calendar size={12} className="text-blue-500" /> {new Date(item.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric'})}</div>
+                        <div className="text-[9px] text-slate-400 font-black mb-3 uppercase tracking-widest flex items-center gap-1.5"><Calendar size={12} className="text-blue-500" /> <ViewerDateTime date={item.created_at} format="date" /></div>
                         <h3 className="font-black text-slate-800 text-lg leading-snug group-hover:text-blue-600 transition-colors line-clamp-3 mb-4">{item.title}</h3>
                         {item.body && <p className="mb-4 line-clamp-3 text-xs leading-5 text-slate-500">{item.body.length > 150 ? `${item.body.slice(0, 150).trimEnd()}…` : item.body}</p>}
                         <div className="mt-auto pt-4 border-t border-slate-50 flex items-center text-[10px] font-black uppercase tracking-widest text-slate-400 group-hover:text-blue-600 transition-colors">Read Article <ArrowRight size={12} className="ml-1 transition-transform duration-300 group-hover:translate-x-1" /></div>

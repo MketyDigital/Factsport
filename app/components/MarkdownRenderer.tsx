@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
+import ViewerDateTime from '@/app/components/ViewerDateTime';
 import rehypeRaw from 'rehype-raw';
 import rehypeSanitize, { defaultSchema } from 'rehype-sanitize';
 import Link from 'next/link';
@@ -102,7 +103,7 @@ function EmbeddedMatchCard({ matchId }: { matchId: string }) {
                     </span>
                 ) : isScheduled ? (
                     <span className="text-[9px] font-bold text-slate-400 uppercase tracking-widest flex items-center gap-1">
-                        <Calendar size={12} /> {new Date(match.match_date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })}
+                        <Calendar size={12} /> <ViewerDateTime date={match.match_date} format="short" />
                     </span>
                 ) : isFinished ? (
                     <span className="text-[9px] font-bold text-slate-500 uppercase tracking-widest">FT</span>
@@ -163,6 +164,8 @@ export default function MarkdownRenderer({ content, disableExternalMedia = false
               ? <div className="my-6 rounded-xl border border-dashed border-slate-300 bg-slate-50 p-4 text-xs text-slate-500">Embedded match card is represented by a placeholder in the private editor preview.</div>
               : <EmbeddedMatchCard matchId={matchId} />;
           }
+          const localTime = /^\/__factsport-time\/(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z)$/.exec(href || '');
+          if (localTime) return <ViewerDateTime date={localTime[1]} format="daytime" />;
           const isInternal = href?.startsWith('/');
           const buttonClasses = "inline-flex items-center gap-1.5 bg-blue-50 text-blue-700 px-3 py-1 rounded-lg font-black text-xs uppercase tracking-wider hover:bg-blue-600 hover:text-white transition shadow-sm border border-blue-100 my-1 no-underline group active:scale-95";
 

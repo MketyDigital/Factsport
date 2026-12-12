@@ -1,4 +1,5 @@
 'use client';
+import ViewerDateTime from '@/app/components/ViewerDateTime';
 import Link from "next/link";
 import { Newspaper, Clock, Flame, ChevronRight } from "lucide-react";
 import NewsArtwork from '@/app/components/NewsArtwork';
@@ -37,7 +38,7 @@ export default function LatestNewsList({ latestNews }: { latestNews: any[] }) {
                         
                         <div className="flex items-center gap-3 mt-2.5">
                             <span className="text-[9px] text-slate-400 font-bold uppercase tracking-wider flex items-center gap-1">
-                                <Clock size={10} /> {new Date(item.created_at).toLocaleDateString('en-GB', {day: 'numeric', month: 'short'})}
+                                <Clock size={10} /> <ViewerDateTime date={item.created_at} format="short" />
                             </span>
                             <span className="text-[8px] font-black text-slate-300 uppercase tracking-widest">Update</span>
                         </div>

@@ -1,5 +1,6 @@
 'use client';
 
+import ViewerDateTime from '@/app/components/ViewerDateTime';
 import { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { useSmartInterval } from '@/app/hooks/useSmartInterval'; // 🟢 NEW SHIELD
@@ -64,10 +65,10 @@ export default function MatchRow({ match }: { match: any }) {
                     ) : (
                         <div className="text-center">
                             <span className="text-[10px] font-bold text-slate-800 block">
-                                {new Date(match.match_date).toLocaleTimeString('en-GB', {hour:'2-digit', minute:'2-digit'})}
+                                <ViewerDateTime date={match.match_date} format="time" />
                             </span>
                             <span className="text-[8px] font-bold text-slate-400 uppercase mt-0.5 block">
-                                {new Date(match.match_date).getDate() === new Date().getDate() ? 'Today' : new Date(match.match_date).toLocaleDateString(undefined, {month:'short', day:'numeric'})}
+                                <ViewerDateTime date={match.match_date} format="relative-date" />
                             </span>
                         </div>
                     )}

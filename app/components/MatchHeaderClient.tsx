@@ -1,5 +1,6 @@
 // @ts-nocheck
 'use client';
+import ViewerDateTime from '@/app/components/ViewerDateTime';
 import { useEffect, useState, useRef } from 'react';
 import Link from 'next/link';
 import ScoreAxisWidget from '@/app/components/ScoreAxisWidget'; 
@@ -62,7 +63,7 @@ export default function MatchHeaderClient({ dbData }: any) {
   const awayTeamName = dbData?.away_team || '';
   const homeScore = liveData?.home_score ?? dbData?.home_score ?? null;
   const awayScore = liveData?.away_score ?? dbData?.away_score ?? null;
-  const formattedDate = dbData?.match_date ? new Date(dbData.match_date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+  const formattedDate = dbData?.match_date ? <ViewerDateTime date={dbData.match_date} format="date" /> : null;
   
   let refName = null;
   if (liveData?.referees && liveData.referees.length > 0) {

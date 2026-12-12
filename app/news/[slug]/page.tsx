@@ -1,6 +1,7 @@
 export const runtime = 'edge';
 export const revalidate = 180; 
 
+import ViewerDateTime from '@/app/components/ViewerDateTime';
 import { createClient } from '@supabase/supabase-js';
 import { getPublicEditorialArticle } from '@/lib/adapters/postgres-editorial';
 import { serializeJsonLd, toPlainText } from '@/lib/seo/json-ld';
@@ -177,8 +178,8 @@ export default async function ArticlePage({ params }: { params: { slug: string }
             
             
             <div className="flex items-center gap-6 text-xs font-bold text-slate-300 uppercase tracking-widest">
-                <span className="flex items-center gap-1.5"><Calendar size={14} className="text-blue-500"/> {new Date(article.created_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric'})}</span>
-                <span className="flex items-center gap-1.5"><Clock size={14} className="text-blue-500"/> {new Date(article.created_at).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}</span>
+                <span className="flex items-center gap-1.5"><Calendar size={14} className="text-blue-500"/> <ViewerDateTime date={article.created_at} format="date" /></span>
+                <span className="flex items-center gap-1.5"><Clock size={14} className="text-blue-500"/> <ViewerDateTime date={article.created_at} format="time" /></span>
             </div>
         </div>
       </div>
@@ -240,7 +241,7 @@ export default async function ArticlePage({ params }: { params: { slug: string }
                                     <a href={source.canonical_url} target="_blank" rel="noopener noreferrer" className="text-sm font-bold text-blue-700 underline underline-offset-2">{source.source_title}</a>
                                     {source.publisher && <span className="ml-2 text-xs text-slate-500">— {source.publisher}</span>}
                                     {source.attribution_text && <p className="mt-1 text-xs leading-5 text-slate-600">{source.attribution_text}</p>}
-                                    <p className="mt-2 text-[10px] text-slate-400">Source checked {new Date(source.accessed_at).toLocaleDateString('en-GB')}</p>
+                                    <p className="mt-2 text-[10px] text-slate-400">Source checked <ViewerDateTime date={source.accessed_at} format="date" /></p>
                                 </li>
                             ))}
                         </ol>
@@ -283,7 +284,7 @@ export default async function ArticlePage({ params }: { params: { slug: string }
                                         <span className="group-hover:text-blue-600 transition-colors truncate max-w-[40%] text-right">{match.away_team}</span>
                                     </div>
                                     <div className="text-[9px] text-slate-400 flex items-center justify-between font-bold uppercase tracking-widest">
-                                        <span className="flex items-center gap-1"><Calendar size={10} /> {new Date(match.match_date).toLocaleDateString('en-GB', { day: 'numeric', month: 'short'})}</span>
+                                        <span className="flex items-center gap-1"><Calendar size={10} /> <ViewerDateTime date={match.match_date} format="short" /></span>
                                         <span className="text-blue-500 bg-blue-50 px-2 py-0.5 rounded flex items-center gap-1 group-hover:bg-blue-600 group-hover:text-white transition-colors">Match Centre <ChevronRight size={10}/></span>
                                     </div>
                                 </Link>
