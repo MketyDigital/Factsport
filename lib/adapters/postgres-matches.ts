@@ -6,6 +6,7 @@
 import 'server-only';
 import { withFactsportPostgres } from '@/lib/adapters/postgres-client';
 import { buildVerifiedHeadToHead } from '@/lib/media/verified-h2h.mjs';
+import { mergeVerifiedMeetingRows } from '@/lib/media/espn-editorial-supplement.mjs';
 import { getTeamSearchVariations } from '@/app/lib/teamAliases';
 
 const MATCH_UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -277,12 +278,12 @@ export async function listPostgresLiveCoverageWindow(input: { from: string; to: 
 }
 
 /** Shared read path for Media match centre and editorial generation. No new provider calls or writes. */
-export async function getPostgresVerifiedHeadToHead(fixture: {id:string; home_team:string; away_team:string; match_date:string}) {
+export async function getPostgresVerifiedHeadToHead(fixture: {id:string; home_team:string; away_team:string; match_date:string}, historicalRows: Array<Record<string,unknown>> = []) {
   const cutoff = new Date(fixture.match_date);
   if (!MATCH_UUID_PATTERN.test(fixture.id) || !Number.isFinite(cutoff.valueOf()) || !fixture.home_team || !fixture.away_team || fixture.home_team === fixture.away_team) return null;
   return withFactsportPostgres(async sql => {
     const rows = await sql`
-      SELECT id::text AS id, league, home_team, away_team, home_score, away_score, status,
+      SELECT id::text AS id, espn_id, league, home_team, away_team, home_score, away_score, status,
              match_date, final_result_provider, final_result_verified_at
       FROM public.matches
       WHERE id <> ${fixture.id}::uuid AND match_date < LEAST(${cutoff.toISOString()}::timestamptz, now())
@@ -293,9 +294,9 @@ export async function getPostgresVerifiedHeadToHead(fixture: {id:string; home_te
         AND home_score IS NOT NULL AND away_score IS NOT NULL
       ORDER BY match_date DESC, id DESC LIMIT 5
     `;
-    return buildVerifiedHeadToHead(rows.map(row => ({
+    return buildVerifiedHeadToHead(mergeVerifiedMeetingRows(rows.map(row => ({
       ...row, match_date: new Date(String(row.match_date)).toISOString(),
       final_result_verified_at: new Date(String(row.final_result_verified_at)).toISOString(),
-    })), fixture);
+    })), historicalRows), fixture);
   });
 }

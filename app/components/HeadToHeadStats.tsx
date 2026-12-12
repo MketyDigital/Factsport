@@ -108,7 +108,7 @@ export default function HeadToHeadStats({ dbData }: { dbData: any }) {
                 <h2 id="h2h-heading" className="text-[10px] md:text-xs font-black uppercase text-slate-800 tracking-wider">H2H (LAST {stats.h2hTotal} RECORDED)</h2>
             </div>
             
-            {dbData?.h2h?.source === 'factsport-verified-results' && <p className="text-[10px] text-slate-500">Verified recorded meetings across competitions; not a complete historical record.</p>}
+            {['factsport-verified-results','factsport-and-espn-verified-results'].includes(dbData?.h2h?.source) && <p className="text-[10px] text-slate-500">Verified recorded meetings across competitions; not a complete historical record.</p>}
             {stats.hasOutcomeCounts ? <div className="flex items-center justify-between text-[11px] md:text-xs font-black px-1">
                 <div className="flex items-center justify-between w-[33%] pr-2">
                     <div className="flex items-center gap-1.5">

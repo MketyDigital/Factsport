@@ -20,6 +20,7 @@ import MatchHeaderClient from '@/app/components/MatchHeaderClient';
 import MatchMobileHub from '@/app/components/MatchMobileHub'; 
 import ScoreAxisWidget from '@/app/components/ScoreAxisWidget';
 import { getPostgresVerifiedHeadToHead } from '@/lib/adapters/postgres-matches';
+import { getEspnEditorialSupplement } from '@/lib/adapters/espn-editorial-supplement';
 import HeadToHeadStats from '@/app/components/HeadToHeadStats';
 import { listPublicMatchEditorial } from '@/lib/adapters/postgres-editorial';
 import MarkdownRenderer from '@/app/components/MarkdownRenderer';
@@ -344,7 +345,12 @@ export default async function MatchDetailsPage({ params, searchParams }: Props) 
   
   if (isPostgresMatchDetail()) {
       try {
-          data.h2h = await getPostgresVerifiedHeadToHead({id:dbData.id,home_team:dbData.home_team,away_team:dbData.away_team,match_date:new Date(dbData.match_date).toISOString()});
+          const fixture={id:String(dbData.id),home_team:String(dbData.home_team),away_team:String(dbData.away_team),match_date:new Date(dbData.match_date).toISOString()};
+          data.h2h = await getPostgresVerifiedHeadToHead(fixture);
+          if ((!data.h2h || data.h2h.matches.length<5) && dbData.espn_id) {
+              const extra=await getEspnEditorialSupplement({...fixture,espn_id:String(dbData.espn_id)});
+              if(extra?.historicalRows.length) data.h2h=await getPostgresVerifiedHeadToHead(fixture,extra.historicalRows);
+          }
           clientMatchData.h2h = data.h2h;
       } catch {
           data.h2h = null;

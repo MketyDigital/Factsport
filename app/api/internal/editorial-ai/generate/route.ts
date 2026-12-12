@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { env } from 'cloudflare:workers';
 import { getPostgresVerifiedHeadToHead } from '@/lib/adapters/postgres-matches';
+import { getEspnEditorialSupplement } from '@/lib/adapters/espn-editorial-supplement';
 import { createConfiguredAiProvider } from '@/lib/adapters/ai-provider';
 import { withFactsportEditorialPostgres, withFactsportPostgres } from '@/lib/adapters/postgres-client';
 import { buildAiEvidenceCatalog, fingerprintAiFacts, validateAiEditorialBody } from '@/lib/media/ai-editorial-jobs.mjs';
@@ -194,7 +195,7 @@ async function findFacts(task: Task, recheckSubject: string | null = null, diges
     const enriched: MatchFact[] = [];
     for (const fact of candidate.facts) {
       const rows = await sql`
-        SELECT version, source_updated_at, season, lineups, referees
+        SELECT version, source_updated_at, season, lineups, referees, espn_id
         FROM public.matches WHERE id = ${fact.id}::uuid
       `;
       const row = rows[0];
@@ -207,6 +208,14 @@ async function findFacts(task: Task, recheckSubject: string | null = null, diges
         lineups: jsonObject(row.lineups),
         referees: jsonArray(row.referees),
       };
+      const supplement = row.espn_id ? await getEspnEditorialSupplement({id:fact.id,espn_id:String(row.espn_id),home_team:fact.home_team,away_team:fact.away_team,match_date:fact.match_date}) : null;
+      if (supplement) {
+        const stored=jsonObject(context.lineups);
+        const hasPlayers=jsonArray(stored.home).length+jsonArray(stored.away).length>0;
+        if(!hasPlayers && (supplement.lineups.home.length+supplement.lineups.away.length>0)) context.lineups=supplement.lineups;
+        if(!jsonArray(context.referees).length && supplement.referees.length) context.referees=supplement.referees;
+        context.detail_source=supplement.source;
+      }
       if (task !== 'results-roundup') {
         // Exact names and same competition only; no fuzzy joins or unverified
         // results. A short list is observed history, not a complete form record.
@@ -236,7 +245,7 @@ async function findFacts(task: Task, recheckSubject: string | null = null, diges
         };
         context.home_recent = await history(fact.home_team, null);
         context.away_recent = await history(fact.away_team, null);
-        context.head_to_head = await getPostgresVerifiedHeadToHead(fact);
+        context.head_to_head = await getPostgresVerifiedHeadToHead(fact,supplement?.historicalRows ?? []);
       }
       const tableSeason = editorialSeason(row.season, fact.league, fact.match_date);
       if (tableSeason) {
@@ -366,9 +375,9 @@ export async function POST(request: Request) {
     if (dryRun) return NextResponse.json({
       ok: true, dryRun: true, task, subjectKey: candidate.subjectKey,
       sourceCount: sourceIds.length, sourceFingerprint,
-      contextVersion: 8,
+      contextVersion: 9,
       coverageCount: candidate.coverage?.length ?? sourceIds.length,
-      contextCoverage: { lineups: candidate.facts.filter(f => Object.keys(jsonObject(f.context?.lineups)).length > 0).length, referees: candidate.facts.filter(f => jsonArray(f.context?.referees).length > 0).length, recentResults: candidate.facts.filter(f => jsonArray(f.context?.home_recent).length + jsonArray(f.context?.away_recent).length > 0).length, standings: candidate.facts.filter(f => Boolean(f.context?.home_standing || f.context?.away_standing)).length },
+      contextCoverage: { lineups: candidate.facts.filter(f => jsonArray(jsonObject(f.context?.lineups).home).length + jsonArray(jsonObject(f.context?.lineups).away).length > 0).length, referees: candidate.facts.filter(f => jsonArray(f.context?.referees).length > 0).length, recentResults: candidate.facts.filter(f => jsonArray(f.context?.home_recent).length + jsonArray(f.context?.away_recent).length > 0).length, standings: candidate.facts.filter(f => Boolean(f.context?.home_standing || f.context?.away_standing)).length },
     }, { headers: { 'Cache-Control': 'private, no-store' } });
 
     const unresolved = await withFactsportEditorialPostgres(sql => sql`
