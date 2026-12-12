@@ -105,16 +105,17 @@ export default function HeadToHeadStats({ dbData }: { dbData: any }) {
         };
     }, [dbData?.h2h, homeTeamName]);
 
-    if (stats.isEmpty) return null;
+    if (stats.isEmpty) return <p className="px-3 py-2 text-xs text-slate-600">Verified head-to-head history is not available.</p>;
 
     return (
         <div role="region" aria-labelledby="h2h-heading" className="w-full bg-white border-b border-slate-200 px-3 py-3 md:py-4 flex flex-col gap-3 shadow-sm">
             
             <div className="flex items-center gap-1.5">
                 <History size={14} className="text-blue-600" aria-hidden="true" />
-                <h2 id="h2h-heading" className="text-[10px] md:text-xs font-black uppercase text-slate-800 tracking-wider">H2H (LAST {stats.h2hTotal})</h2>
+                <h2 id="h2h-heading" className="text-[10px] md:text-xs font-black uppercase text-slate-800 tracking-wider">H2H (LAST {stats.h2hTotal} RECORDED)</h2>
             </div>
             
+            {dbData?.h2h?.source === 'factsport-verified-results' && <p className="text-[10px] text-slate-500">Verified recorded meetings across competitions; not a complete historical record.</p>}
             {stats.hasOutcomeCounts ? <div className="flex items-center justify-between text-[11px] md:text-xs font-black px-1">
                 <div className="flex items-center justify-between w-[33%] pr-2">
                     <div className="flex items-center gap-1.5">

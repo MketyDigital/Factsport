@@ -80,6 +80,14 @@ jobs:
             if (!Number.isInteger(count) || count < 0 || count > 12) throw new Error(task+' invalid source count');
             console.log(JSON.stringify({task,dryRun:true,status:count ? 'candidate_available' : 'no_candidate',sourceCount:count,contextVersion:result.contextVersion,contextCoverage:result.contextCoverage}));
           }
+          for (const task of ['editorial-preview','match-analysis','results-roundup']) {
+            const response = await post(origin+'/api/internal/editorial-ai/generate',ai,{task,receiptOnly:true});
+            if (response.status !== 200) throw new Error('Generation receipt HTTP '+response.status);
+            const result = await response.json();
+            if (result.receiptOnly === true && Array.isArray(result.receipts)) {
+              for (const row of result.receipts) console.log(JSON.stringify({task,status:row.status,errorCode:row.errorCode,createdAt:row.createdAt,hasArticle:row.hasArticle}));
+            } else console.log('Generation receipt endpoint not deployed; no ledger receipt available.');
+          }
           console.log('No AI provider generation, active polling room, social delivery or production changes requested.');
           NODE
 
@@ -127,7 +135,7 @@ jobs:
           }
           const preview = await post(true);
           if (preview.status === 'no_candidate') throw new Error('No eligible candidate; no generation requested');
-          if (preview.contextVersion !== 3) throw new Error('Enriched context deployment not verified; no generation requested');
+          if (preview.contextVersion !== 4) throw new Error('Enriched context deployment not verified; no generation requested');
           if (!Number.isInteger(preview.sourceCount) || preview.sourceCount < 1 || preview.sourceCount > 12 || preview.task !== task) throw new Error('Invalid candidate receipt; no generation requested');
           const created = await post(false);
           const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

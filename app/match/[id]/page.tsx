@@ -19,6 +19,7 @@ import ShareButton from '@/app/components/ShareButton';
 import MatchHeaderClient from '@/app/components/MatchHeaderClient'; 
 import MatchMobileHub from '@/app/components/MatchMobileHub'; 
 import ScoreAxisWidget from '@/app/components/ScoreAxisWidget';
+import { getPostgresVerifiedHeadToHead } from '@/lib/adapters/postgres-matches';
 import HeadToHeadStats from '@/app/components/HeadToHeadStats';
 
 import { getExternalData } from '@/app/lib/matchService';
@@ -337,6 +338,14 @@ export default async function MatchDetailsPage({ params, searchParams }: Props) 
   delete data.predictor;
   
   if (isPostgresMatchDetail()) {
+      try {
+          data.h2h = await getPostgresVerifiedHeadToHead({id:dbData.id,home_team:dbData.home_team,away_team:dbData.away_team,match_date:new Date(dbData.match_date).toISOString()});
+          clientMatchData.h2h = data.h2h;
+      } catch {
+          data.h2h = null;
+          clientMatchData.h2h = null;
+          matchSupplementUnavailable = true;
+      }
       const [homeFormResult, awayFormResult] = await Promise.allSettled([
           getPostgresTeamForm(dbData.home_team),
           getPostgresTeamForm(dbData.away_team),
