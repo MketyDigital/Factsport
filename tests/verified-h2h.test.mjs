@@ -9,3 +9,15 @@ const result=buildVerifiedHeadToHead([a,b,c,a,row('d','North','Other',4,0),row('
 assert.equal(result.aggregates.numberOfMatches,3);assert.equal(result.aggregates.homeTeam.wins,2);assert.equal(result.aggregates.homeTeam.draws,1);assert.equal(result.aggregates.awayTeam.wins,0);
 assert.equal(buildVerifiedHeadToHead([],f),null);
 });
+
+test('H2H resolves proven provider aliases in both orientations without merging derby or reserve teams',()=>{
+ const fixture={...f,home_team:'Man City',away_team:'Newcastle'};
+ const result=buildVerifiedHeadToHead([
+  row('a','Manchester City','Newcastle United',2,0),
+  row('b','Newcastle United','Manchester City FC',1,2),
+  row('c','Man Utd','Newcastle',5,0),
+  row('d','Manchester City U21','Newcastle',5,0)
+ ],fixture);
+ assert.equal(result.aggregates.numberOfMatches,2);
+ assert.equal(result.aggregates.homeTeam.wins,2);
+});

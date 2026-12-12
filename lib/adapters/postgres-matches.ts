@@ -5,6 +5,7 @@
  */
 import 'server-only';
 import { withFactsportPostgres } from '@/lib/adapters/postgres-client';
+import { historicalTeamNameVariants, sameTeamIdentity } from '@/lib/ingestion/factsport-team-identity.mjs';
 import { buildVerifiedHeadToHead } from '@/lib/media/verified-h2h.mjs';
 import { mergeVerifiedMeetingRows } from '@/lib/media/espn-editorial-supplement.mjs';
 import { getTeamSearchVariations } from '@/app/lib/teamAliases';
@@ -280,19 +281,21 @@ export async function listPostgresLiveCoverageWindow(input: { from: string; to: 
 /** Shared read path for Media match centre and editorial generation. No new provider calls or writes. */
 export async function getPostgresVerifiedHeadToHead(fixture: {id:string; home_team:string; away_team:string; match_date:string}, historicalRows: Array<Record<string,unknown>> = []) {
   const cutoff = new Date(fixture.match_date);
-  if (!MATCH_UUID_PATTERN.test(fixture.id) || !Number.isFinite(cutoff.valueOf()) || !fixture.home_team || !fixture.away_team || fixture.home_team === fixture.away_team) return null;
+  if (!MATCH_UUID_PATTERN.test(fixture.id) || !Number.isFinite(cutoff.valueOf()) || !fixture.home_team || !fixture.away_team || sameTeamIdentity(fixture.home_team,fixture.away_team)) return null;
+  const homeNames=historicalTeamNameVariants(fixture.home_team),awayNames=historicalTeamNameVariants(fixture.away_team);
+  if(!homeNames.length||!awayNames.length)return null;
   return withFactsportPostgres(async sql => {
     const rows = await sql`
       SELECT id::text AS id, espn_id, league, home_team, away_team, home_score, away_score, status,
              match_date, final_result_provider, final_result_verified_at
       FROM public.matches
       WHERE id <> ${fixture.id}::uuid AND match_date < LEAST(${cutoff.toISOString()}::timestamptz, now())
-        AND ((home_team = ${fixture.home_team} AND away_team = ${fixture.away_team})
-          OR (home_team = ${fixture.away_team} AND away_team = ${fixture.home_team}))
+        AND ((lower(home_team) IN ${sql(homeNames)} AND lower(away_team) IN ${sql(awayNames)})
+          OR (lower(home_team) IN ${sql(awayNames)} AND lower(away_team) IN ${sql(homeNames)}))
         AND status IN ('FT','FINISHED','AET')
         AND final_result_provider IN ('espn','football-data') AND final_result_verified_at IS NOT NULL
         AND home_score IS NOT NULL AND away_score IS NOT NULL
-      ORDER BY match_date DESC, id DESC LIMIT 5
+      ORDER BY match_date DESC, id DESC LIMIT 50
     `;
     return buildVerifiedHeadToHead(mergeVerifiedMeetingRows(rows.map(row => ({
       ...row, match_date: new Date(String(row.match_date)).toISOString(),

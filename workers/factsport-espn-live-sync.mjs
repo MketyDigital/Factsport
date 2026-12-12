@@ -3,7 +3,7 @@
  * Logic Apps is the only intended scheduler. This Worker has no Cron trigger.
  */
 import postgres from 'postgres';
-import { normalizeEspnScoreboardEvent, FACTSPORT_ESPN_SOCCER_COMPETITIONS } from '../lib/ingestion/factsport-espn-reconciliation.mjs';
+import { normalizeEspnScoreboardEvent, linkedEspnIdentityMatches, FACTSPORT_ESPN_SOCCER_COMPETITIONS } from '../lib/ingestion/factsport-espn-reconciliation.mjs';
 import { planEspnFixtureLinks, decideEspnLiveUpdate, canonicalJson } from '../lib/ingestion/factsport-espn-live-sync.mjs';
 import { normalizeLegacyEspnSummary } from '../lib/live/legacy-espn-summary.mjs';
 import { normalizeFootballDataResult, planFootballDataResult, isConfirmedFootballDataFinal, RESULT_COMPETITIONS, footballDataResultWindow } from '../lib/ingestion/factsport-fd-results.mjs';
@@ -450,7 +450,12 @@ async function handleRequest(request, env) {
             UPDATE public.matches SET espn_id = ${proposal.event.espn_id}, updated_at = now()
             WHERE id = ${proposal.fixture.id} AND espn_id IS NULL
               AND source = 'football-data' AND points_distributed = false
-              AND status IN ('SCHEDULED', 'TBD', 'POSTPONED', 'SUSPENDED', 'PRE', 'PRE_MATCH', 'TIMED')
+              AND status = ${proposal.fixture.status}
+              AND home_team = ${proposal.fixture.home_team} AND away_team = ${proposal.fixture.away_team}
+              AND match_date = ${fixtureKickoff.toISOString()}::timestamptz
+              AND home_score IS NOT DISTINCT FROM ${proposal.fixture.home_score ?? null}
+              AND away_score IS NOT DISTINCT FROM ${proposal.fixture.away_score ?? null}
+              AND final_result_provider IS NOT DISTINCT FROM ${proposal.fixture.final_result_provider ?? null}
             RETURNING id::text
           `;
           if (changed.length === 1) {
@@ -461,6 +466,7 @@ async function handleRequest(request, env) {
         for (const [espnId, match] of linkedFixtures) {
           const event = eventsById.get(espnId);
           if (!event) continue;
+          if (!linkedEspnIdentityMatches(match,event)) { reviewCount++; continue; }
           const decision = decideEspnLiveUpdate(match, event);
           if (decision.action === 'review') {
             reviewCount++;

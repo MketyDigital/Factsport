@@ -159,3 +159,10 @@ test('Logic Apps sports sync is disabled by default and keeps bearer inputs and 
   assert.equal(workflow.parameters.espnCupSyncToken.type, 'SecureString');
   assert.equal(workflow.parameters.footballDataResultToken.type, 'SecureString');
 });
+
+test('late live linking requires exact aliases, matching current scores and a tight kickoff window',()=>{
+ const live=fixture({status:'LIVE',home_score:1,away_score:0});
+ assert.equal(planEspnFixtureLinks([live],[event()],'Premier League').links.length,1);
+ for(const f of [{...live,home_score:2},{...live,points_distributed:true},{...live,final_result_provider:'football-data'},{...live,match_date:'2026-12-05T12:46:00.000Z'},{...live,status:'FT'}])assert.equal(planEspnFixtureLinks([f],[event()],'Premier League').links.length,0);
+ assert.equal(planEspnFixtureLinks([live],[event({status:{type:{state:'pre'}}})],'Premier League').links.length,0);
+});

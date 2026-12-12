@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { env } from 'cloudflare:workers';
+import { historicalTeamNameVariants, sameTeamIdentity } from '@/lib/ingestion/factsport-team-identity.mjs';
 import { getPostgresVerifiedHeadToHead } from '@/lib/adapters/postgres-matches';
 import { getEspnEditorialSupplement } from '@/lib/adapters/espn-editorial-supplement';
 import { createConfiguredAiProvider } from '@/lib/adapters/ai-provider';
@@ -224,9 +225,11 @@ async function findFacts(task: Task, recheckSubject: string | null = null, diges
         context.detail_source=supplement.source;
       }
       if (task !== 'results-roundup') {
-        // Exact names and same competition only; no fuzzy joins or unverified
-        // results. A short list is observed history, not a complete form record.
-        const history = async (team: string, opponent: string | null) => {
+        // Exact verified identity aliases, same competition, no fuzzy joins.
+        // A short list is observed history, not a complete form record.
+        const history = async (team: string) => {
+          const names=historicalTeamNameVariants(team);
+          if(!names.length)return [];
           const matches = await sql`
             SELECT id::text AS match_id, home_team, away_team, home_score, away_score,
               match_date, status, final_result_provider, final_result_verified_at
@@ -238,11 +241,10 @@ async function findFacts(task: Task, recheckSubject: string | null = null, diges
               AND final_result_provider IN ('espn','football-data')
               AND final_result_verified_at IS NOT NULL
               AND home_score IS NOT NULL AND away_score IS NOT NULL
-              AND (home_team = ${team} OR away_team = ${team})
-              AND (${opponent}::text IS NULL OR home_team = ${opponent} OR away_team = ${opponent})
-            ORDER BY match_date DESC, id DESC LIMIT 5
+              AND (lower(home_team) IN ${sql(names)} OR lower(away_team) IN ${sql(names)})
+            ORDER BY match_date DESC, id DESC LIMIT 50
           `;
-          return matches.map(m => ({
+          return matches.filter(m=>sameTeamIdentity(m.home_team,team)||sameTeamIdentity(m.away_team,team)).slice(0,5).map(m => ({
             match_id: String(m.match_id), home_team: String(m.home_team), away_team: String(m.away_team),
             home_score: Number(m.home_score), away_score: Number(m.away_score),
             match_date: new Date(String(m.match_date)).toISOString(), status: String(m.status),
@@ -250,8 +252,8 @@ async function findFacts(task: Task, recheckSubject: string | null = null, diges
             final_result_verified_at: new Date(String(m.final_result_verified_at)).toISOString(),
           }));
         };
-        context.home_recent = await history(fact.home_team, null);
-        context.away_recent = await history(fact.away_team, null);
+        context.home_recent = await history(fact.home_team);
+        context.away_recent = await history(fact.away_team);
         context.head_to_head = await getPostgresVerifiedHeadToHead(fact,supplement?.historicalRows ?? []);
       }
       const tableSeason = editorialSeason(row.season, fact.league, fact.match_date);
