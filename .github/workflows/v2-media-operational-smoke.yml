@@ -78,7 +78,7 @@ jobs:
             if (result.ok !== true || result.dryRun !== true) throw new Error(task+' unsafe dry-run response');
             const count = result.status === 'no_candidate' ? 0 : result.sourceCount;
             if (!Number.isInteger(count) || count < 0 || count > 12) throw new Error(task+' invalid source count');
-            console.log(JSON.stringify({task,dryRun:true,status:count ? 'candidate_available' : 'no_candidate',sourceCount:count}));
+            console.log(JSON.stringify({task,dryRun:true,status:count ? 'candidate_available' : 'no_candidate',sourceCount:count,contextVersion:result.contextVersion,contextCoverage:result.contextCoverage}));
           }
           console.log('No AI provider generation, active polling room, social delivery or production changes requested.');
           NODE
@@ -127,6 +127,7 @@ jobs:
           }
           const preview = await post(true);
           if (preview.status === 'no_candidate') throw new Error('No eligible candidate; no generation requested');
+          if (preview.contextVersion !== 3) throw new Error('Enriched context deployment not verified; no generation requested');
           if (!Number.isInteger(preview.sourceCount) || preview.sourceCount < 1 || preview.sourceCount > 12 || preview.task !== task) throw new Error('Invalid candidate receipt; no generation requested');
           const created = await post(false);
           const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;

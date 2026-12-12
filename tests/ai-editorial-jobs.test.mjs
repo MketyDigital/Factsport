@@ -70,3 +70,26 @@ test('AI article body rejects non-JSON and canned AI language', () => {
   canned.claimEvidence[0].text = 'As an AI, I cannot verify that, and this sentence is deliberately long enough to pass the minimum article body check.';
   assert.throws(() => validateAiEditorialBody(JSON.stringify(canned), sources), /coverage/);
 });
+
+test('enriched canonical evidence is validated, including nested arrays and late events', () => {
+  const fixture = structuredClone(sources[0]);
+  fixture.context = { lineups: { home: { players: [{ name: 'Ada Player' }] } }, home_standing: { points: 25 }, home_recent: [{ home_score: 2 }] };
+  fixture.match_events = Array.from({length: 65}, (_, i) => ({time: i, type: 'event'}));
+  const output = JSON.parse(good);
+  output.claimEvidence[0].claims = [
+    {sourceId: fixture.id, path: 'context.lineups.home.players.0.name', value: 'Ada Player'},
+    {sourceId: fixture.id, path: 'context.home_standing.points', value: 25},
+    {sourceId: fixture.id, path: 'context.home_recent.0.home_score', value: 2},
+    {sourceId: fixture.id, path: 'match_events.64.time', value: 64},
+  ];
+  assert.equal(validateAiEditorialBody(JSON.stringify(output), [fixture]).claimSourceRefs[0].claims.length, 4);
+  output.claimEvidence[0].claims[1].value = 99;
+  assert.throws(() => validateAiEditorialBody(JSON.stringify(output), [fixture]), /field_value_mismatch/);
+});
+test('result drafts must cite both teams and scores for every selected result', () => {
+  const fixture = {...sources[0], status:'FT', home_score:2, away_score:1};
+  const output = JSON.parse(good);
+  output.claimEvidence[0].claims = ['home_team','away_team','home_score','away_score'].map(path => ({sourceId: fixture.id,path,value:fixture[path]}));
+  assert.doesNotThrow(() => validateAiEditorialBody(JSON.stringify(output), [fixture], 'results-roundup'));
+  assert.throws(() => validateAiEditorialBody(JSON.stringify(output), [fixture,{...sources[1], home_score:0,away_score:0}], 'results-roundup'), /result_coverage/);
+});
