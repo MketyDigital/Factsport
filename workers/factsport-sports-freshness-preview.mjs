@@ -65,6 +65,9 @@ export default {
               ('BL1',18),('SA',20),('FL1',18),('BSA',20),('CL',36)
           ), snapshots AS (
             SELECT league_code, season, count(*)::int AS rows,
+              count(DISTINCT team_id)::int AS distinct_teams,
+              count(DISTINCT coalesce(match_group,''))::int AS groups,
+              count(*) FILTER (WHERE source_updated_at >= '2026-12-12T08:14:51Z'::timestamptz)::int AS rows_updated_after_writer_repair,
               min(source_updated_at) AS oldest_update,
               max(source_updated_at) AS latest_update,
               count(*) FILTER (WHERE source_updated_at >= now() - interval '90 minutes')::int AS fresh_rows
@@ -73,10 +76,14 @@ export default {
           )
           SELECT e.code AS competition, e.expected_rows,
             s.season, coalesce(s.rows,0)::int AS rows,
+            coalesce(s.distinct_teams,0)::int AS distinct_teams,
+            coalesce(s.groups,0)::int AS groups,
+            coalesce(s.rows_updated_after_writer_repair,0)::int AS rows_updated_after_writer_repair,
             s.oldest_update, s.latest_update,
             coalesce(s.fresh_rows,0)::int AS fresh_rows,
             CASE WHEN s.rows IS NULL THEN 'missing'
-              WHEN s.rows < e.expected_rows THEN 'incomplete'
+              WHEN s.rows < e.expected_rows OR s.distinct_teams < e.expected_rows THEN 'incomplete'
+              WHEN s.rows > e.expected_rows OR s.distinct_teams <> s.rows THEN 'unexpected_count'
               WHEN s.fresh_rows < s.rows THEN 'stale_or_mixed'
               ELSE 'fresh' END AS snapshot_health
           FROM expected e LEFT JOIN snapshots s ON s.league_code=e.code
