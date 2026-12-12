@@ -14,6 +14,13 @@ const res=await fetch(url,{redirect:'error',headers:{...stagingHeaders,Authoriza
 if(![200,503].includes(res.status))throw Error('Workspace receipt HTTP '+res.status);
 let data;
 try{data=await res.json();}catch{throw Error('Workspace receipt non-JSON response');}
+// Both unauthenticated requests and the CI staging credential alone must
+// remain unable to read private articles.
+const listUrl=origin+'/api/admin/news';
+const listAnonymous=await fetch(listUrl,{redirect:'error',signal:AbortSignal.timeout(15000)});
+if(![401,403,404].includes(listAnonymous.status))throw Error('Newsroom list anonymous deny failed');
+const listStagingOnly=await fetch(listUrl,{redirect:'error',headers:stagingHeaders,signal:AbortSignal.timeout(15000)});
+if(![401,403,404].includes(listStagingOnly.status))throw Error('Newsroom list session deny failed');
 const names=['newsroom','social','settings','ai_keys'];
 if(!Array.isArray(data.receipts)||data.receipts.length!==names.length)throw Error('Invalid workspace receipt');
 for(const name of names){

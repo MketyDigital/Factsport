@@ -29,12 +29,12 @@ test('Media Entra session routing does not open legacy or arbitrary admin APIs',
     ['/api/admin/media','GET'], ['/api/admin/media','POST'],
     ['/api/admin/media/id/usage','GET'], ['/api/admin/media/videos/id/preview','GET'],
     ['/api/admin/media/videos/id/refresh','POST'], ['/api/admin/media/videos/tus-upload','POST'],
-    ['/api/admin/news/id/revisions','GET'], ['/api/admin/social/media','GET'],
+    ['/api/admin/news','GET'], ['/api/admin/news/id/revisions','GET'], ['/api/admin/social/media','GET'],
     ['/api/admin/results-review/id','POST']]) {
     assert.equal(isMediaAdminApiPath(p,method),true,p);
   }
   for (const [p,method] of [
-    ['/api/admin/users','GET'], ['/api/admin/reset-monthly','POST'],
+    ['/api/admin/news','POST'], ['/api/admin/news/extra','GET'], ['/api/admin/users','GET'], ['/api/admin/reset-monthly','POST'],
     ['/api/admin/settings','POST'], ['/api/admin/tv/episodes','GET'],
     ['/api/admin/media/id/usage','POST'], ['/api/admin/media/id/extra','GET'],
     ['/api/admin/media','DELETE'], ['/api/matches','GET']]) {
@@ -49,7 +49,7 @@ test('ordinary browser Media reads work without exposing account, private diagno
     assert.equal(isPublicMediaReadPath(p,'GET'),true,p);
     assert.equal(isPublicMediaReadPath(p,'POST'),false,p);
   }
-  for (const p of ['/admin','/admin/settings/ai','/api/admin/users','/api/v2/health','/api/v2/staging/db-preflight','/api/internal/live-ingest','/api/cron/morning-post','/api/prediction/submit','/api/settle','/register','/login','/api/media/chat/unknown','/api/media/videos/private/preview']) assert.equal(isPublicMediaReadPath(p,'GET'),false,p);
+  for (const p of ['/admin','/admin/settings/ai','/api/admin/news','/api/admin/users','/api/v2/health','/api/v2/staging/db-preflight','/api/internal/live-ingest','/api/cron/morning-post','/api/prediction/submit','/api/settle','/register','/login','/api/media/chat/unknown','/api/media/videos/private/preview']) assert.equal(isPublicMediaReadPath(p,'GET'),false,p);
   for (const p of ['/register','/login','/forgot-password','/dashboard','/dashboard/settings','/vip/upgrade']) assert.equal(isPredictionAccountPath(p),true,p);
   assert.equal(isPredictionAccountPath('/media-login'),false);
 });
