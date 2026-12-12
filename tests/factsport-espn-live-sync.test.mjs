@@ -79,7 +79,8 @@ test('ESPN worker has no Cron and fails closed to dry-run until an explicit writ
   assert.match(worker, /body\.dryRun !== false/);
   assert.match(worker, /writesPerformed: dryRun \? 0/);
   assert.match(worker, /current_user AS role/);
-  assert.doesNotMatch(worker, /url\.searchParams\.set\('limit'/);
+  assert.match(worker, /url\.searchParams\.set\('limit', '1000'\)/);
+  assert.doesNotMatch(worker.slice(worker.indexOf('async function handleFootballDataResultSync')), /url\.searchParams\.set\('limit'/);
   assert.match(worker, /providerPayload\.matches\.length === FOOTBALL_DATA_RESULT_LIMIT/);
   assert.match(worker, /footballDataResultWindow\(now, body\.dryRun !== false\)/);
   assert.doesNotMatch(worker, /ANY\(\$\{sql\.array\(/);

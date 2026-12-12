@@ -48,26 +48,30 @@ async function fetchScoreboard(group) {
   const code = COMPETITIONS[group.league];
   const url = new URL(`https://site.api.espn.com/apis/site/v2/sports/soccer/${code}/scoreboard`);
   url.searchParams.set('dates', group.day);
+  // ESPN scoreboard limit is separate from the Football-Data result query.
+  url.searchParams.set('limit', '1000');
   const response = await fetch(url, {
     headers: { Accept: 'application/json', 'Cache-Control': 'no-cache' },
     signal: AbortSignal.timeout(15000),
   });
   if (!response.ok) throw new Error('espn_http_' + response.status);
   const body = await response.json();
-  if (!Array.isArray(body.events)) throw new Error('invalid_scoreboard_payload');
+  if (!Array.isArray(body.events) || body.events.length >= 1000) throw new Error('invalid_or_truncated_scoreboard_payload');
   return body.events;
 }
 
 async function fetchSummary(espnId) {
   const url = new URL('https://site.api.espn.com/apis/site/v2/sports/soccer/all/summary');
   url.searchParams.set('event', espnId);
-  const response = await fetch(url, {
-    headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(12000),
-  });
-  if (!response.ok) return null;
-  const text = await response.text();
-  if (text.length > 1_250_000) return null;
-  try { return normalizeLegacyEspnSummary(JSON.parse(text), espnId); } catch { return null; }
+  try {
+    const response = await fetch(url, {
+      headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(12000), redirect:'manual',
+    });
+    if (!response.ok || Number(response.headers.get('content-length') || 0) > 1_250_000) return null;
+    const text = await response.text();
+    if (text.length > 1_250_000) return null;
+    return normalizeLegacyEspnSummary(JSON.parse(text), espnId);
+  } catch { return null; }
 }
 
 async function handleFootballDataResultSync(request, env) {
@@ -95,7 +99,7 @@ async function handleFootballDataResultSync(request, env) {
   try {
     response = await fetch(url, {
       headers: { 'X-Auth-Token': apiKey, Accept: 'application/json', 'Cache-Control': 'no-cache' },
-      signal: AbortSignal.timeout(20000),
+      signal: AbortSignal.timeout(20000), redirect:'manual',
     });
   } catch {
     return Response.json({ ok: false, error: 'provider_request_failed' }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
@@ -384,7 +388,7 @@ async function handleRequest(request, env) {
           match_date, home_score, away_score, status, points_distributed,
           match_events, stats, final_result_provider
         FROM public.matches
-        WHERE league IN ('Premier League', 'La Liga', 'Bundesliga', 'Serie A', 'Ligue 1', 'Champions League', 'Europa League', 'Europa Conference League', 'FA Cup', 'Carabao Cup', 'Copa del Rey', 'Coppa Italia', 'Coupe de France', 'DFB-Pokal', 'Euros', 'World Cup', 'Copa America', 'AFCON', 'International Friendlies', 'UEFA Nations League', 'CONCACAF Nations League', 'World Cup Qualifiers (CONMEBOL)', 'World Cup Qualifiers (UEFA)', 'World Cup Qualifiers (AFC)', 'World Cup Qualifiers (CONCACAF)', 'AFCON Qualifiers')
+        WHERE league IN ${sql(Object.keys(COMPETITIONS))}
           AND match_date >= now() - interval '1 day'
           AND match_date < now() + interval '3 days'
           AND status IN ('SCHEDULED', 'TBD', 'PRE', 'PRE_MATCH', 'TIMED', 'LIVE', 'HT', '1H', '2H', 'ET', 'P', 'FT', 'FINISHED', 'AET', 'PEN')
@@ -460,20 +464,20 @@ async function handleRequest(request, env) {
           const decision = decideEspnLiveUpdate(match, event);
           if (decision.action === 'review') {
             reviewCount++;
-            // Preserve the ESPN final observation even when its score differs
-            // from a previously stored FT value. This metadata-only write lets
-            // the separate Football-data verifier compare two confirmed finals;
-            // it never copies ESPN scores over a stored FT result here.
+            // Verification must describe the actual stored score. A differing
+            // scoreboard may be corroborated by a summary matching that score,
+            // but never certify a different stored result.
             if (FINAL.has(String(event.status || '').toUpperCase())) {
               const summary = await fetchSummary(espnId);
               if (summary && FINAL.has(String(summary.status || '').toUpperCase()) &&
                   Number.isSafeInteger(summary.home_score) && Number.isSafeInteger(summary.away_score) &&
+                  summary.home_score === match.home_score && summary.away_score === match.away_score &&
                   match.final_result_provider !== 'football-data' && !dryRun) {
                 const verified = await sql`
                   UPDATE public.matches SET final_result_provider = 'espn', final_result_verified_at = now()
                   WHERE id = ${match.id} AND espn_id = ${espnId}
                     AND upper(status) IN ('FT','FINISHED','AET','PEN','AWARDED')
-                    AND home_score IS NOT NULL AND away_score IS NOT NULL
+                    AND home_score = ${summary.home_score} AND away_score = ${summary.away_score}
                     AND final_result_provider IS DISTINCT FROM 'football-data'
                   RETURNING id::text
                 `;
@@ -485,9 +489,12 @@ async function handleRequest(request, env) {
           const changes = decision.action === 'apply' ? { ...decision.changes } : {};
           if (decision.action === 'ignore' && decision.reason !== 'already-in-sync') ignoredCount++;
           let summary = null;
-          if (['LIVE', 'HT', 'FT'].includes(event.status)) summary = await fetchSummary(espnId);
+          if (['LIVE', 'HT', 'FT'].includes(event.status) || FINAL.has(event.status)) summary = await fetchSummary(espnId);
           if (summary && FINAL.has(String(summary.status || '').toUpperCase()) &&
+              FINAL.has(String(changes.status ?? match.status).toUpperCase()) &&
               Number.isSafeInteger(summary.home_score) && Number.isSafeInteger(summary.away_score) &&
+              summary.home_score === (changes.home_score ?? match.home_score) &&
+              summary.away_score === (changes.away_score ?? match.away_score) &&
               match.final_result_provider !== 'football-data') {
             changes.final_result_provider = 'espn';
             changes.final_result_verified_at = new Date().toISOString();
@@ -531,6 +538,9 @@ async function handleRequest(request, env) {
                 source_updated_at = now(), updated_at = now(), version = version + 1
               WHERE id = ${match.id} AND espn_id = ${espnId} AND points_distributed = false
                 AND final_result_provider IS NOT DISTINCT FROM ${match.final_result_provider ?? null}
+                AND status IS NOT DISTINCT FROM ${match.status}
+                AND home_score IS NOT DISTINCT FROM ${match.home_score ?? null}
+                AND away_score IS NOT DISTINCT FROM ${match.away_score ?? null}
               RETURNING id::text
             `;
             if (saved.length) {

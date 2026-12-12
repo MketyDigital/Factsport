@@ -55,7 +55,7 @@ test('Football-data history sync is bounded to supported competitions and reject
   assert.match(worker, /footballDataResultWindow\(now, body\.dryRun !== false\)/);
   assert.match(worker, /FOOTBALL_DATA_RESULT_LIMIT = 500/);
   assert.match(worker, /url\.searchParams\.set\('competitions', \[\.\.\.RESULT_COMPETITIONS\]\.join\(','\)\)/);
-  assert.doesNotMatch(worker, /url\.searchParams\.set\('limit'/);
+  assert.doesNotMatch(worker.slice(worker.indexOf('async function handleFootballDataResultSync')), /url\.searchParams\.set\('limit'/);
   assert.match(worker, /providerPayload\.matches\.length === FOOTBALL_DATA_RESULT_LIMIT/);
   assert.match(worker, /providerPayload\.resultSet\.count > providerPayload\.matches\.length/);
 });
@@ -92,6 +92,8 @@ test('ESPN final-score disagreements preserve verified ESPN final provenance wit
   assert.match(review, /UPDATE public\.matches SET final_result_provider = 'espn', final_result_verified_at = now\(\)/);
   assert.doesNotMatch(review, /SET[^;`]*home_score\s*=/);
   assert.match(review, /final_result_provider IS DISTINCT FROM 'football-data'/);
+  assert.match(review, /summary.home_score === match.home_score && summary.away_score === match.away_score/);
+  assert.match(review, /home_score = \$\{summary.home_score\} AND away_score = \$\{summary.away_score\}/);
 });
 
 test('the single sports Logic App calls the result writer every five minutes after ESPN with protected I/O', () => {

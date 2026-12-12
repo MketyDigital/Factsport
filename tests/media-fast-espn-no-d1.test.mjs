@@ -10,7 +10,7 @@ const read = pathname => fs.readFileSync(path.join(root, pathname), 'utf8');
 
 function sample(score = null) {
   return {
-    header: { competitions: [{
+    header: { id:'12345', competitions: [{ id:'12345',
       competitors: [
         { homeAway: 'home', score, team: { id: '1', displayName: 'Home FC' } },
         { homeAway: 'away', score: '2', team: { id: '2', displayName: 'Away FC' } },
@@ -120,4 +120,17 @@ test('frontend uses batch canonical snapshots for slow status checks and never R
   const route = read('app/api/media/live/matches/[id]/route.ts');
   assert.match(route, /lastStoredSnapshot\(match, servedAt\)/);
   assert.match(route, /stale: true/);
+});
+
+test('summary verifies identity and does not treat cancelled/postponed events as finals',()=>{
+ const data=sample('1');
+ assert.throws(()=>normalizeLegacyEspnSummary(data,'99999'),/identity mismatch/);
+ data.header.competitions[0].status={type:{state:'post',name:'STATUS_CANCELED',completed:true}};
+ assert.equal(normalizeLegacyEspnSummary(data,'12345').status,'UNKNOWN');
+ data.header.competitions[0].status={type:{state:'post',name:'STATUS_FULL_TIME',completed:true}};
+ assert.equal(normalizeLegacyEspnSummary(data,'12345').status,'FT');
+ data.header.competitions[0].status={type:{state:'post',name:'STATUS_FINAL_PEN',completed:true}};
+ assert.equal(normalizeLegacyEspnSummary(data,'12345').status,'PEN');
+ data.boxscore.teams.push({team:{id:'999'},statistics:[{name:'wonCorners',displayValue:'99'}]});
+ assert.equal(normalizeLegacyEspnSummary(data,'12345').stats.away.corners,'3');
 });
