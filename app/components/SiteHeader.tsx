@@ -19,10 +19,10 @@ export default function SiteHeader() {
   const pathname = usePathname() || '/';
 
   return (
-    <header className="sticky top-0 z-50 border-b border-white/10 bg-[#0a1428] text-white shadow-lg">
-      <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-3 md:px-6">
-        <Link href="/" aria-label="FactSport home" className="flex shrink-0 items-center rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-300">
-          <img src="/logo.png" alt="FactSport" className="h-9 w-auto object-contain md:h-11" />
+    <header className="sticky top-0 z-50 w-full min-w-0 max-w-full border-b border-white/10 bg-[#0a1428] text-white shadow-lg">
+      <div className="mx-auto flex w-full min-w-0 max-w-7xl items-center justify-between gap-4 px-4 py-3 md:px-6">
+        <Link href="/" aria-label="FactSport home" className="flex min-w-0 max-w-[55%] items-center rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-300">
+          <img src="/logo.png" alt="FactSport" className="h-9 w-auto max-w-full object-contain md:h-11" />
         </Link>
         <p className="hidden text-xs font-semibold tracking-wide text-slate-300 lg:block">Independent sports coverage</p>
         <Link
@@ -34,8 +34,8 @@ export default function SiteHeader() {
         </Link>
       </div>
 
-      <nav aria-label="Media navigation" className="border-t border-white/5">
-        <ul className="mx-auto flex max-w-7xl gap-1 overflow-x-auto px-3 py-2 [scrollbar-width:none] md:justify-center md:px-6 [&::-webkit-scrollbar]:hidden">
+      <nav aria-label="Media navigation" className="w-full min-w-0 max-w-full border-t border-white/5">
+        <ul className="mx-auto flex w-full min-w-0 max-w-7xl gap-1 overflow-x-auto px-3 py-2 [scrollbar-width:none] lg:justify-center md:px-6 [&::-webkit-scrollbar]:hidden">
           {mediaNavigation.map(({ href, label, icon: Icon }) => {
             const active = href === '/' ? pathname === '/' : pathname === href || pathname.startsWith(`${href}/`);
             return (
