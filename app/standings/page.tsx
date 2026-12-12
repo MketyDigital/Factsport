@@ -9,17 +9,9 @@ import { serializeJsonLd } from '@/lib/seo/json-ld';
 import LeagueLeaders from '@/app/components/LeagueLeaders'; 
 import { notFound } from 'next/navigation';
 
-const LEAGUE_MAP: Record<string, string> = {
-    'Premier League': 'PL',
-    'Primeira Liga': 'PPL',
-    'Eredivisie': 'DED',
-    'Championship': 'ELC',
-    'La Liga': 'PD',
-    'Bundesliga': 'BL1',
-    'Serie A': 'SA',
-    'Ligue 1': 'FL1',
-    'Campeonato Brasileiro Série A': 'BSA'
-};
+import { PUBLIC_MEDIA_COMPETITIONS } from '@/lib/media/competition-catalog';
+
+const LEAGUE_MAP: Record<string, string> = Object.fromEntries(PUBLIC_MEDIA_COMPETITIONS.flatMap(c=>c.standingsCode?[[c.name,c.standingsCode]]:[]));
 
 export async function generateMetadata({ searchParams }: { searchParams: Promise<any> }): Promise<Metadata> {
     const resolvedParams = await searchParams;
@@ -72,6 +64,8 @@ async function getStandings(leagueName: string) {
             const form = String(entry.form || '').split(',').filter((result: string) =>
                 ['W', 'D', 'L'].includes(result));
             return {
+                season: String(entry.season),
+                source_updated_at: String(entry.source_updated_at),
                 position: entry.position,
                 match_group: entry.match_group,
                 team: {
@@ -167,8 +161,10 @@ export default async function StandingsPage({ searchParams }: { searchParams: Pr
                     <div className="w-full lg:w-2/3 fs-visual-panel overflow-hidden">
                         <div className="bg-slate-50 p-2.5 md:p-4 border-b border-slate-200 flex justify-between items-center">
                              <h2 className="font-black text-slate-700 uppercase tracking-widest text-[10px] md:text-sm">{validLeague} Table</h2>
+                             {standings.length>0&&<span className="text-xs font-semibold text-slate-700">Season {standings[0].season}</span>}
                         </div>
                         
+                        {validLeague==='Champions League'&&standings.length===36&&standings.every((r:any)=>r.season==='2026')&&<p className="p-3 text-xs text-slate-700 bg-blue-50 border-b border-blue-100">2026/27 league phase: positions 1–8 progress directly to the round of 16; 9–24 enter the knockout play-offs; 25–36 are eliminated at the end of the phase. Current positions do not confirm qualification. <a className="underline text-blue-800" href="https://documents.uefa.com/r/Regulations-of-the-UEFA-Champions-League-2026/27/Article-17-Match-system-league-phase-Online">Competition rules</a></p>}
                         {/* 🟢 DYNAMICALLY RENDERS GROUPS OR LEAGUE */}
                         {groupKeys.map((groupKey, idx) => {
                             const tableGroup = groupedStandings[groupKey];
@@ -261,7 +257,7 @@ export default async function StandingsPage({ searchParams }: { searchParams: Pr
                 </div>
 
                 <div className="w-full lg:w-1/3 flex flex-col gap-4">
-                    {standings.length > 0 && (
+                    {standings.length > 0 && ['PL','PD','BL1','SA','FL1'].includes(LEAGUE_MAP[validLeague]) && (
                         <LeagueLeaders leagueName={validLeague} />
                     )}
                 </div>

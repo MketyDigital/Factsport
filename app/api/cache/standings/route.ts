@@ -3,9 +3,10 @@ export const revalidate = 60;
 
 import { NextResponse } from 'next/server';
 import { env } from 'cloudflare:workers';
+import { PUBLIC_MEDIA_STANDINGS_CODES } from '@/lib/media/competition-catalog';
 import { listCurrentCompetitionStandings } from '@/lib/adapters/postgres-homepage';
 
-const ALLOWED_LEAGUES = new Set(['PL', 'PPL', 'DED', 'ELC', 'PD', 'BL1', 'SA', 'FL1', 'BSA']);
+const ALLOWED_LEAGUES = PUBLIC_MEDIA_STANDINGS_CODES;
 
 export async function GET(request: Request) {
   const leagueCode = new URL(request.url).searchParams.get('league') || '';

@@ -79,13 +79,10 @@ export default async function TournamentDetailsPage({ params }: { params: Promis
     const hasUpcoming = matches.some(m => isScheduledMatchStatus(m.status) &&
         Number.isFinite(Date.parse(m.match_date)) && Date.parse(m.match_date) >= Date.now());
     const tournamentStatus = matchesDataUnavailable ? 'Data unavailable' : hasLive ? 'Live now' : hasUpcoming ? 'Upcoming' :
-        matches.length > 0 && matches.every(m => isFinishedMatchStatus(m.status)) ? 'Completed' :
+        matches.length > 0 && matches.every(m => isFinishedMatchStatus(m.status)) ? 'Recorded matches finished' :
         matches.length > 0 ? 'Status unconfirmed' : 'No fixtures yet';
-    const fixtureYears = Array.from(new Set(matches.map(m => new Date(m.match_date).getUTCFullYear())
-        .filter(year => Number.isFinite(year) && year > 1900))).sort((a, b) => a - b);
-    const seasonLabel = fixtureYears.length === 1 ? `Fixture season ${fixtureYears[0]}` :
-        fixtureYears.length > 1 ? `Fixtures ${fixtureYears[0]}–${fixtureYears[fixtureYears.length - 1]}` :
-        'Competition fixtures';
+    const editions=Array.from(new Set(matches.map(m=>m.season).filter((s):s is string=>typeof s==='string'&&/^\d{4}$/.test(s)))).sort();
+    const seasonLabel=editions.length===1?`Fixture season ${editions[0]}`:editions.length>1?'Multiple recorded editions':'Edition not yet verified';
 
     return (
         <div className="min-h-screen bg-[#070d19] text-white pb-24 font-sans selection:bg-blue-600/30 select-none">
@@ -131,7 +128,7 @@ export default async function TournamentDetailsPage({ params }: { params: Promis
                             <div>
                                 <span className="text-[8px] text-slate-400 font-black tracking-widest uppercase block">Tournament Status</span>
                                 {hasLive ? (
-                                    <span className="text-xs font-black text-red-500 uppercase tracking-wider flex items-center gap-1 mt-1 motion-safe:animate-pulse">
+                                    <span className="text-xs font-black text-red-300 uppercase tracking-wider flex items-center gap-1 mt-1 motion-safe:animate-pulse">
                                         <span className="w-1.5 h-1.5 bg-red-500 rounded-full"></span> {tournamentStatus}
                                     </span>
                                 ) : (
@@ -185,7 +182,7 @@ export default async function TournamentDetailsPage({ params }: { params: Promis
                                      </Link>
                                  </div>
                                  <div className="p-3">
-                                     <LiveStandings leagueName={leagueName} />
+                                     <LiveStandings leagueName={leagueName} preferTable />
                                  </div>
                             </div>
                         ) : (

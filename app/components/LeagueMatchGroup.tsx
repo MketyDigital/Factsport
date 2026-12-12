@@ -5,6 +5,7 @@ import { Trophy, Calendar, MapPin, Play, Tv, ChevronRight, Activity, Award, Star
 import Link from 'next/link';
 import ViewerDateTime from '@/app/components/ViewerDateTime';
 import { isFinishedMatchStatus, isHalfTimeMatchStatus, isLiveMatchStatus, isPausedMatchStatus, isScheduledMatchStatus } from '@/lib/media/match-phase';
+import { KNOCKOUT_STAGE_ORDER, STAGE_LABELS, normalizeCompetitionStage, recordedEdition, recordedMatchWinner } from '@/lib/media/tournament-explorer.mjs';
 import { hasPublicMediaKnockoutBracket } from '@/lib/media/competition-catalog';
 
 interface Match {
@@ -21,6 +22,10 @@ interface Match {
     stage?: string | null;
     match_group?: string | null;
     venue?: string | null;
+    season?: string | null;
+    league?: string;
+    final_result_provider?: string | null;
+    final_result_verified_at?: string | null;
 }
 
 interface LeagueMatchGroupProps {
@@ -38,63 +43,27 @@ const STAGE_DISPLAY_MAP: Record<string, string> = {
     'GROUP_STAGE': 'Group Stage',
 };
 
-export default function LeagueMatchGroup({ leagueName, matches }: LeagueMatchGroupProps) {
+export default function LeagueMatchGroup({ leagueName, matches: allMatches }: LeagueMatchGroupProps) {
+    const editions=Array.from(new Set(allMatches.map(m=>recordedEdition(m.season)))).sort((a,b)=>b.localeCompare(a));
+    const latest=editions.find(e=>e!=='unknown')||'unknown';
+    const [edition,setEdition]=useState(latest);
+    const [filter,setFilter]=useState('all');
+    const [search,setSearch]=useState('');
+    const matches=allMatches.filter(m=>recordedEdition(m.season)===edition);
+    const visibleMatches=matches.filter(m=>(filter==='all'||(filter==='live'&&isLiveMatchStatus(m.status))||(filter==='results'&&isFinishedMatchStatus(m.status))||(filter==='upcoming'&&isScheduledMatchStatus(m.status)&&Date.parse(m.match_date)>=Date.now()))&&(!search.trim()||`${m.home_team} ${m.away_team}`.toLowerCase().includes(search.trim().toLowerCase())));
     const [viewerReady,setViewerReady] = useState(false);
     useEffect(()=>{setViewerReady(true)},[]);
     const cleanLeagueName = leagueName.replace(' Matches', '');
     const isCup = hasPublicMediaKnockoutBracket(cleanLeagueName);
     
-    const normalizeStage = (stage: string) => {
-        if (!stage) return '';
-        let norm = String(stage).toUpperCase().replace(/-/g, '_').replace(/ /g, '_');
-        
-        // Map API variations to our standard keys
-        if (norm.includes('16TH') || norm.includes('1/16') || norm.includes('LAST_32') || norm.includes('ROUND_OF_32')) {
-            return 'ROUND_OF_32';
-        }
-        if (norm.includes('8TH') || norm.includes('1/8') || norm.includes('LAST_16') || norm.includes('ROUND_OF_16')) {
-            return 'ROUND_OF_16';
-        }
-        if (norm.includes('QUARTER') || norm.includes('1/4') || norm.includes('LAST_8') || norm === 'QF') {
-            return 'QUARTER_FINALS';
-        }
-        if (norm.includes('SEMI') || norm.includes('1/2') || norm.includes('LAST_4') || norm === 'SF') {
-            return 'SEMI_FINALS';
-        }
-        if (norm === 'FINAL' || norm === 'FINALS' || norm === 'F' || norm === 'CHAMPIONSHIP' || norm === 'FINAL_STAGE') {
-            return 'FINAL';
-        }
-        
-        return norm;
-    };
-
-    const hasRoundOf32 = cleanLeagueName === 'World Cup' || matches.some(m => normalizeStage(m.stage || '') === 'ROUND_OF_32');
-
-    // Filter matches
-    const knockoutStages = ['ROUND_OF_32', 'ROUND_OF_16', 'QUARTER_FINALS', 'SEMI_FINALS', 'FINAL'];
-    
-    const knockoutMatches = matches.filter(m => {
-        const stageUpper = normalizeStage(m.stage || '');
-        return knockoutStages.includes(stageUpper);
-    });
-
-    const [activeTab, setActiveTab] = useState<'fixtures' | 'bracket'>(
-        isCup && knockoutMatches.length > 0 ? 'bracket' : 'fixtures'
-    );
-
-    const groupStageMatches = matches.filter(m => {
-        const stageUpper = normalizeStage(m.stage || '');
-        return !knockoutStages.includes(stageUpper);
-    });
+    const normalizeStage=normalizeCompetitionStage;
+    const knockoutStages=KNOCKOUT_STAGE_ORDER;
+    const knockoutMatches=matches.filter(m=>knockoutStages.includes(normalizeStage(m.stage||'')));
+    const [activeTab,setActiveTab]=useState<'fixtures'|'bracket'>('fixtures');
+    const groupStageMatches=visibleMatches;
 
     // Group knockout matches by stage
-    const groupedKnockout: Record<string, Match[]> = {
-        'ROUND_OF_32': [],
-        'ROUND_OF_16': [],
-        'QUARTER_FINALS': [],
-        'SEMI_FINALS': [],
-        'FINAL': []
-    };
+    const groupedKnockout: Record<string, Match[]> = Object.fromEntries(knockoutStages.map(stage=>[stage,[]]));
 
     knockoutMatches.forEach(m => {
         const stageUpper = normalizeStage(m.stage || '');
@@ -117,20 +86,23 @@ export default function LeagueMatchGroup({ leagueName, matches }: LeagueMatchGro
         groupedFixtures[key].push(m);
     });
 
-    const getWinnerBadge = (m: Match) => {
-        if (!isFinishedMatchStatus(m.status)) return null;
-        if (m.home_score > m.away_score) return 'home';
-        if (m.away_score > m.home_score) return 'away';
-        return null;
-    };
+    const getWinnerBadge=recordedMatchWinner;
 
     return (
         <div className="space-y-6">
+            <div className="rounded-xl border border-slate-700 bg-slate-900 p-3 space-y-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <label className="text-xs text-slate-200">Recorded edition<select value={edition} onChange={e=>{setEdition(e.target.value);setActiveTab('fixtures');}} className="mt-1 block w-full rounded-lg bg-slate-800 p-2 text-white">{editions.map(e=><option key={e} value={e}>{e==='unknown'?'Edition unverified':e}</option>)}</select></label>
+                    <label className="text-xs text-slate-200">Find a team<input value={search} onChange={e=>{setSearch(e.target.value);setActiveTab('fixtures');}} maxLength={100} placeholder="Team name" className="mt-1 block w-full rounded-lg bg-slate-800 p-2 text-white"/></label>
+                </div>
+                <div role="group" aria-label="Filter matches" className="flex flex-wrap gap-2">{[['all','All matches'],['upcoming','Upcoming'],['live','Live'],['results','Results']].map(([key,label])=><button key={key} type="button" aria-pressed={filter===key} onClick={()=>{setFilter(key);setActiveTab('fixtures');}} className={`rounded-lg px-3 py-2 text-xs font-bold focus-visible:ring-2 focus-visible:ring-blue-400 ${filter===key?'bg-blue-700 text-white':'bg-slate-800 text-slate-200'}`}>{label}</button>)}</div>
+                <p className="text-xs text-slate-300">{visibleMatches.length} of {matches.length} recorded fixtures in this edition. Unverified editions are kept separate from dated seasons.</p>
+            </div>
             {/* COMPOSITE SELECTOR TABS FOR CUPS */}
             {isCup && knockoutMatches.length > 0 && (
                 <div className="flex bg-[#0a1428] p-1 rounded-2xl border border-slate-800 shadow-lg max-w-md mx-auto">
                     <button
-                        onClick={() => setActiveTab('bracket')}
+                        type="button" aria-pressed={activeTab==='bracket'} onClick={() => setActiveTab('bracket')}
                         className={`flex-1 py-2.5 px-4 rounded-xl text-xs font-black uppercase tracking-wider transition duration-200 flex items-center justify-center gap-2 cursor-pointer ${
                             activeTab === 'bracket' ? 'bg-blue-600 text-white shadow-md' : 'text-slate-400 hover:text-white'
                         }`}
@@ -138,12 +110,12 @@ export default function LeagueMatchGroup({ leagueName, matches }: LeagueMatchGro
                         <Trophy size={14} className={activeTab === 'bracket' ? 'text-yellow-400' : ''} /> Knockout Bracket
                     </button>
                     <button
-                        onClick={() => setActiveTab('fixtures')}
+                        type="button" aria-pressed={activeTab==='fixtures'} onClick={() => setActiveTab('fixtures')}
                         className={`flex-1 py-2.5 px-4 rounded-xl text-xs font-black uppercase tracking-wider transition duration-200 flex items-center justify-center gap-2 cursor-pointer ${
                             activeTab === 'fixtures' ? 'bg-blue-600 text-white shadow-md' : 'text-slate-400 hover:text-white'
                         }`}
                     >
-                        <Calendar size={14} /> Group Stage & Matches
+                        <Calendar size={14} /> All Fixtures
                     </button>
                 </div>
             )}
@@ -158,91 +130,15 @@ export default function LeagueMatchGroup({ leagueName, matches }: LeagueMatchGro
                         </span>
                     </div>
 
-                    <div 
-                        className="grid gap-4 md:gap-6 px-1 relative"
-                        style={{
-                            gridTemplateColumns: `repeat(${hasRoundOf32 ? 5 : 4}, minmax(220px, 1fr))`,
-                            minWidth: hasRoundOf32 ? '1250px' : '1000px'
-                        }}
-                    >
-                        {/* Column 1: Round of 32 (Optional) */}
-                        {hasRoundOf32 && (
-                            <div className="space-y-6 flex flex-col justify-around bg-[#0a1428]/45 p-3 rounded-2xl border border-slate-800/60">
-                                <div className="text-center bg-slate-900/80 border border-slate-800 rounded-xl py-2 px-3 mb-2 shadow-sm">
-                                    <span className="text-[10px] font-black uppercase tracking-[0.2em] text-blue-400 block">Round of 32</span>
-                                    <span className="text-[8px] font-bold text-slate-500 uppercase tracking-widest block mt-0.5">16 Matchups</span>
-                                </div>
-                                {groupedKnockout['ROUND_OF_32'].length > 0 ? (
-                                    groupedKnockout['ROUND_OF_32'].map((m) => (
-                                        <BracketMatchCard key={m.id || m.api_id} match={m} getWinnerBadge={getWinnerBadge} />
-                                    ))
-                                ) : (
-                                    <BracketPlaceholder count={8} text="Matches to be determined" />
-                                )}
-                            </div>
-                        )}
-
-                        {/* Column 2: Round of 16 */}
-                        <div className="space-y-6 flex flex-col justify-around bg-[#0a1428]/45 p-3 rounded-2xl border border-slate-800/60">
-                            <div className="text-center bg-slate-900/80 border border-slate-800 rounded-xl py-2 px-3 mb-2 shadow-sm">
-                                <span className="text-[10px] font-black uppercase tracking-[0.2em] text-blue-400 block">Round of 16</span>
-                                <span className="text-[8px] font-bold text-slate-500 uppercase tracking-widest block mt-0.5">8 Matchups</span>
-                            </div>
-                            {groupedKnockout['ROUND_OF_16'].length > 0 ? (
-                                groupedKnockout['ROUND_OF_16'].map((m) => (
-                                    <BracketMatchCard key={m.id || m.api_id} match={m} getWinnerBadge={getWinnerBadge} />
-                                ))
-                            ) : (
-                                <BracketPlaceholder count={hasRoundOf32 ? 4 : 8} text="Matches to be announced" />
-                            )}
-                        </div>
-
-                        {/* Column 3: Quarter-Finals */}
-                        <div className="space-y-6 flex flex-col justify-around bg-[#0a1428]/45 p-3 rounded-2xl border border-slate-800/60">
-                            <div className="text-center bg-slate-900/80 border border-slate-800 rounded-xl py-2 px-3 mb-2 shadow-sm">
-                                <span className="text-[10px] font-black uppercase tracking-[0.2em] text-blue-400 block">Quarter-Finals</span>
-                                <span className="text-[8px] font-bold text-slate-500 uppercase tracking-widest block mt-0.5">4 Matchups</span>
-                            </div>
-                            {groupedKnockout['QUARTER_FINALS'].length > 0 ? (
-                                groupedKnockout['QUARTER_FINALS'].map((m) => (
-                                    <BracketMatchCard key={m.id || m.api_id} match={m} getWinnerBadge={getWinnerBadge} />
-                                ))
-                            ) : (
-                                <BracketPlaceholder count={4} text="TBD" />
-                            )}
-                        </div>
-
-                        {/* Column 4: Semi-Finals */}
-                        <div className="space-y-6 flex flex-col justify-around bg-[#0a1428]/45 p-3 rounded-2xl border border-slate-800/60">
-                            <div className="text-center bg-slate-900/80 border border-slate-800 rounded-xl py-2 px-3 mb-2 shadow-sm">
-                                <span className="text-[10px] font-black uppercase tracking-[0.2em] text-blue-400 block">Semi-Finals</span>
-                                <span className="text-[8px] font-bold text-slate-500 uppercase tracking-widest block mt-0.5">2 Matchups</span>
-                            </div>
-                            {groupedKnockout['SEMI_FINALS'].length > 0 ? (
-                                groupedKnockout['SEMI_FINALS'].map((m) => (
-                                    <BracketMatchCard key={m.id || m.api_id} match={m} getWinnerBadge={getWinnerBadge} />
-                                ))
-                            ) : (
-                                <BracketPlaceholder count={2} text="TBD" />
-                            )}
-                        </div>
-
-                        {/* Column 5: Final */}
-                        <div className="space-y-6 flex flex-col justify-center bg-[#0d1630]/65 p-4 rounded-2xl border border-yellow-500/15">
-                            <div className="text-center bg-yellow-500/10 border border-yellow-500/30 rounded-xl py-2.5 px-3 mb-4 shadow-[0_0_20px_rgba(234,179,8,0.05)]">
-                                <span className="text-[10px] font-black uppercase tracking-[0.2em] text-yellow-500 flex items-center justify-center gap-1">
-                                    <Trophy size={12} className="text-yellow-400" /> Grand Final
-                                </span>
-                                <span className="text-[8px] font-bold text-slate-400 uppercase tracking-widest block mt-0.5">1 Matchup</span>
-                            </div>
-                            {groupedKnockout['FINAL'].length > 0 ? (
-                                groupedKnockout['FINAL'].map((m) => (
-                                    <BracketMatchCard key={m.id || m.api_id} match={m} getWinnerBadge={getWinnerBadge} isFinal={true} />
-                                ))
-                            ) : (
-                                <BracketPlaceholder count={1} text="TBD" isFinal={true} />
-                            )}
-                        </div>
+                    <p className="mb-4 text-xs text-slate-300">Recorded rounds only. Individual match scores do not establish aggregate winners, qualification or a future bracket pairing.</p>
+                    <div className="flex gap-4" style={{width:'max-content'}}>
+                        {knockoutStages.filter(stage=>groupedKnockout[stage].length>0).map(stage=>(
+                            <section key={stage} className="w-[240px] shrink-0 rounded-xl border border-slate-700 bg-slate-900 p-3 space-y-3">
+                                <h4 className="text-sm font-bold text-blue-300">{STAGE_LABELS[stage as keyof typeof STAGE_LABELS]||stage.replaceAll('_',' ')}</h4>
+                                <p className="text-xs text-slate-300">{groupedKnockout[stage].length} recorded matches</p>
+                                {groupedKnockout[stage].map(m=><BracketMatchCard key={m.id||m.api_id} match={m} getWinnerBadge={getWinnerBadge} isFinal={stage==='FINAL'}/>)}
+                            </section>
+                        ))}
                     </div>
                 </div>
             )}
@@ -261,7 +157,7 @@ export default function LeagueMatchGroup({ leagueName, matches }: LeagueMatchGro
                             <div key={groupKey} className="space-y-3.5">
                                 <div className="flex items-center gap-2 border-b border-slate-200/80 pb-2">
                                     <div className="w-1.5 h-4 bg-blue-600 rounded-full"></div>
-                                    <h3 className="font-black text-slate-700 uppercase tracking-widest text-[10px] md:text-xs">
+                                    <h3 className="font-black text-slate-200 uppercase tracking-widest text-[10px] md:text-xs">
                                         {groupKey}
                                     </h3>
                                 </div>
@@ -281,10 +177,10 @@ export default function LeagueMatchGroup({ leagueName, matches }: LeagueMatchGro
                                                 key={m.id || m.api_id} 
                                                 className="bg-white hover:bg-slate-50/50 border border-slate-200/80 rounded-2xl p-4 shadow-sm hover:shadow-md transition-all flex flex-col justify-between group cursor-pointer"
                                             >
-                                                <div className="flex justify-between items-center text-[9px] font-bold text-slate-400 uppercase tracking-wider">
+                                                <div className="flex justify-between items-center text-[9px] font-bold text-slate-600 uppercase tracking-wider">
                                                     <span>{m.stage ? STAGE_DISPLAY_MAP[m.stage] || m.stage.replace(/_/g, ' ') : 'Match'}</span>
                                                     {isLive ? (
-                                                        <span className={`${isCalmLiveStatus ? 'bg-amber-700' : 'bg-red-500'} text-white text-[8px] font-black tracking-widest px-2 py-0.5 rounded-md flex items-center gap-1 ${isCalmLiveStatus ? '' : 'motion-safe:animate-pulse'}`}>
+                                                        <span className={`${isCalmLiveStatus ? 'bg-amber-700' : 'bg-red-700'} text-white text-[8px] font-black tracking-widest px-2 py-0.5 rounded-md flex items-center gap-1 ${isCalmLiveStatus ? '' : 'motion-safe:animate-pulse'}`}>
                                                             <Activity size={10} /> {isPaused ? String(m.status).trim().toUpperCase() : isHalfTime ? 'HT' : 'LIVE'}
                                                         </span>
                                                     ) : isFinished ? (
@@ -328,11 +224,11 @@ export default function LeagueMatchGroup({ leagueName, matches }: LeagueMatchGro
 
                                                 <div className="border-t border-slate-100 pt-2.5 flex justify-between items-center">
                                                     <span className="text-[8px] text-slate-400 font-bold uppercase tracking-widest flex items-center gap-1">
-                                                        <MapPin size={10} /> {m.venue || 'Stadium Arena'}
+                                                        <MapPin size={10} /> {m.venue || 'Venue unavailable'}
                                                     </span>
                                                     <div className="flex gap-1.5">
                                                         <Link 
-                                                            href={`/matches?id=${m.api_id || m.id}`}
+                                                            href={`/match/${m.id}`}
                                                             className="text-[9px] font-black uppercase text-blue-600 hover:text-blue-700 flex items-center gap-0.5 group-hover:translate-x-1 transition-transform"
                                                         >
                                                             Details <ChevronRight size={10} />
@@ -444,10 +340,10 @@ function BracketMatchCard({ match, getWinnerBadge, isFinal }: { match: Match; ge
             {/* Bottom Details Action */}
             <div className="border-t border-slate-800/80 mt-2.5 pt-2 flex items-center justify-between">
                 <span className="text-[7px] text-slate-500 font-bold uppercase truncate max-w-[65%]">
-                    {match.venue || 'Stadium Arena'}
+                    {match.venue || 'Venue unavailable'}
                 </span>
                 <Link 
-                    href={`/matches?id=${match.api_id || match.id}`}
+                    href={`/match/${match.id}`}
                     className="text-[7px] font-black uppercase text-blue-400 hover:text-blue-300 flex items-center gap-0.5"
                 >
                     Match <ChevronRight size={8} />

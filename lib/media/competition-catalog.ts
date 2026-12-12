@@ -22,7 +22,7 @@ export const PUBLIC_MEDIA_COMPETITIONS: PublicMediaCompetition[] = [
   { name: 'Serie A', region: 'Italy', description: 'Italian top-flight football', icon: '🇮🇹', knockoutBracket: false, standingsCode: 'SA' },
   { name: 'Ligue 1', region: 'France', description: 'French top-flight football', icon: '🇫🇷', knockoutBracket: false, standingsCode: 'FL1' },
   { name: 'Campeonato Brasileiro Série A', region: 'Brazil', description: 'Brazilian top-flight football', icon: '🇧🇷', knockoutBracket: false, standingsCode: 'BSA' },
-  { name: 'Champions League', region: 'Europe', description: 'European club competition with league and knockout phases', icon: '⭐', knockoutBracket: true },
+  { name: 'Champions League', region: 'Europe', description: 'European club competition with league and knockout phases', icon: '⭐', knockoutBracket: true, standingsCode: 'CL' },
   { name: 'World Cup', region: 'International', description: 'International football’s global tournament', icon: '🌍', knockoutBracket: true },
   { name: 'Euros', region: 'Europe', description: 'European national-team championship', icon: '🇪🇺', knockoutBracket: true },
   { name: 'Copa America', region: 'South America', description: 'South American national-team championship', icon: '🌎', knockoutBracket: true },

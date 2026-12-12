@@ -14,7 +14,8 @@ test('standings page reads current PostgreSQL rows and provider-sourced form whe
   assert.ok(page.includes("FACTSPORT_COMPETITIONS_BACKEND !== 'postgres'"));
   assert.ok(!page.toLowerCase().includes('supabase'));
   const leagueMap = page.slice(page.indexOf('const LEAGUE_MAP'), page.indexOf('};', page.indexOf('const LEAGUE_MAP')));
-  assert.doesNotMatch(leagueMap, /Champions League|World Cup|Euros|Copa America|AFCON/);
+  assert.match(leagueMap,/PUBLIC_MEDIA_COMPETITIONS/);
+  assert.doesNotMatch(leagueMap, /World Cup|Euros|Copa America|AFCON/);
   assert.ok(page.includes('listCurrentCompetitionStandings'));
   assert.ok(page.includes('entry.form'));
   assert.ok(page.includes("['W', 'D', 'L']"));

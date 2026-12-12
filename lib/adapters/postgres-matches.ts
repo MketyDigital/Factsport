@@ -172,7 +172,8 @@ export async function listPostgresLeagueMatches(league: string, limit = 500) {
   if (!Number.isInteger(limit) || limit < 1 || limit > 1000) throw new Error('Invalid league match limit');
   return withFactsportPostgres(sql => sql`
     SELECT id, api_id, espn_id, home_team, away_team, home_score, away_score,
-           match_date, status, home_logo, away_logo, stage, match_group, venue
+           match_date, status, home_logo, away_logo, stage, match_group, venue,
+           league, season, final_result_provider, final_result_verified_at
     FROM public.matches
     WHERE league = ${league}
     ORDER BY match_date ASC, id ASC

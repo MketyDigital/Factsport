@@ -131,3 +131,12 @@ test('roundup accepts up to twelve distinct verified references but other tasks 
  assert.doesNotThrow(()=>validateAiEditorialBody(output,[fixture],'results-roundup',true));
  assert.throws(()=>validateAiEditorialBody(output,[fixture],'match-analysis',true),/claim_evidence_invalid/);
 });
+
+test('large evidence catalogs keep required result facts for every highlight within deterministic byte budget',()=>{
+ const facts=Array.from({length:4},(_,i)=>({id:'fixture-'+i,league:'League',home_team:'Home '+i,away_team:'Away '+i,home_score:2,away_score:1,match_events:Array.from({length:200},(_,j)=>({time:j,type:'event',text:'x'.repeat(500),player:'p'.repeat(150),team:'home'}))}));
+ const catalog=buildAiEvidenceCatalog(facts);
+ assert.ok(new TextEncoder().encode(JSON.stringify(catalog)).length<=120000);
+ for(const f of facts)for(const path of ['home_team','away_team','home_score','away_score'])assert.ok(catalog.some(c=>c.sourceId===f.id&&c.path===path));
+ assert.deepEqual(catalog,buildAiEvidenceCatalog(facts));
+ assert.ok(catalog.every((c,i)=>c.ref===i+1));
+});

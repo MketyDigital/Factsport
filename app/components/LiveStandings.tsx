@@ -4,6 +4,7 @@ import { Trophy, ChevronUp, ChevronDown, Minus, Calendar, MapPin, Activity } fro
 import Link from 'next/link';
 import { subscribeLiveMatch } from '@/app/utils/liveFetcher';
 import { isFinishedMatchStatus, isLiveMatchStatus, isScheduledMatchStatus } from '@/lib/media/match-phase';
+import { sameTeamIdentity } from '@/lib/ingestion/factsport-team-identity.mjs';
 import { getPublicMediaCompetition, hasPublicMediaKnockoutBracket } from '@/lib/media/competition-catalog';
 
 const STAGE_DISPLAY: Record<string, string> = {
@@ -60,27 +61,9 @@ const normalizeStage = (stage: string) => {
     return norm;
 };
 
-const normalizeName = (name: unknown) => {
-    if (typeof name !== 'string' || !name.trim()) return "";
-    return name.toLowerCase()
-        .normalize("NFD").replace(/[\u0300-\u036f]/g, "") 
-        .replace(/[^a-z0-9 ]/g, '') 
-        .replace(/\b(fc|cf|afc|sc|sv|rc|fk|vfl|fsv|tsg|ssc|bayer|rcd|ud|as|us|osc|cfa|aja|ca|bc|ac|sk|de)\b/g, '') 
-        .replace(/\s+/g, ' ') 
-        .trim();
-};
+const teamsMatch = (candidate:unknown,target:unknown)=>sameTeamIdentity(candidate,target);
 
-const teamsMatch = (candidate: unknown, target: unknown) => {
-    const normalizedCandidate = normalizeName(candidate);
-    const normalizedTarget = normalizeName(target);
-    return Boolean(normalizedCandidate && normalizedTarget) && (
-        normalizedCandidate === normalizedTarget ||
-        normalizedCandidate.includes(normalizedTarget) ||
-        normalizedTarget.includes(normalizedCandidate)
-    );
-};
-
-export default function LiveStandings({ leagueName, homeTeam, awayTeam, homeScore, awayScore, status, matchGroup, stage }: any) {
+export default function LiveStandings({ leagueName, homeTeam, awayTeam, homeScore, awayScore, status, matchGroup, stage, preferTable=false }: any) {
     const [standings, setStandings] = useState<any[]>([]);
     const [matches, setMatches] = useState<any[]>([]);
     const [isLoading, setIsLoading] = useState(true);
@@ -198,7 +181,7 @@ export default function LiveStandings({ leagueName, homeTeam, awayTeam, homeScor
     const hasActiveGroupMatches = matches.some(m => !stageOrder.includes(normalizeStage(m.stage)) &&
         (isLiveMatchStatus(m.status) || isScheduledMatchStatus(m.status)));
     
-    const isKnockoutActive = stage ? stageOrder.includes(normalizeStage(stage)) : 
+    const isKnockoutActive = preferTable && standings.length>0 ? false : stage ? stageOrder.includes(normalizeStage(stage)) : 
         (isCup && knockoutMatches.length > 0 && (hasStartedKnockout || !hasActiveGroupMatches));
 
     // 🏆 KNOCKOUT STAGE RENDERING
@@ -309,7 +292,7 @@ export default function LiveStandings({ leagueName, homeTeam, awayTeam, homeScor
                                     <div className="flex justify-between items-center mt-2 pt-1.5 border-t border-slate-100/50 text-[8px] text-slate-400 font-semibold">
                                         <span className="truncate max-w-[120px]">{typeof m.venue === 'string' && m.venue.trim() ? m.venue.trim() : 'Venue unavailable'}</span>
                                         <Link 
-                                            href={`/matches?id=${m.api_id || m.id}`}
+                                            href={`/match/${m.id}`}
                                             className="rounded text-blue-600 hover:text-blue-700 font-black uppercase tracking-wider focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 focus-visible:ring-offset-2"
                                         >
                                             Details &rarr;
@@ -333,45 +316,10 @@ export default function LiveStandings({ leagueName, homeTeam, awayTeam, homeScor
         );
     }
 
-    const isLive = isLiveMatchStatus(status);
-    const liveHomeScore = parseSafeScore(homeScore);
-    const liveAwayScore = parseSafeScore(awayScore);
-    const hasLiveScores = liveHomeScore !== null && liveAwayScore !== null;
-    let liveTable = [...standings].map(team => ({ ...team, original_position: team.position }));
-
-    if (isLive && hasLiveScores) {
-        const hScore = liveHomeScore!;
-        const aScore = liveAwayScore!;
-
-        const homeRef = liveTable.find(t => teamsMatch(t.team_short_name || t.team_name, homeTeam));
-        const awayRef = liveTable.find(t => teamsMatch(t.team_short_name || t.team_name, awayTeam));
-
-        if (homeRef && awayRef) {
-            homeRef.played_games += 1;
-            awayRef.played_games += 1;
-            homeRef.goal_difference += (hScore - aScore);
-            awayRef.goal_difference += (aScore - hScore);
-
-            if (hScore > aScore) {
-                homeRef.points += 3; homeRef.won += 1; awayRef.lost += 1;
-            } else if (aScore > hScore) {
-                awayRef.points += 3; awayRef.won += 1; homeRef.lost += 1;
-            } else {
-                homeRef.points += 1; awayRef.points += 1;
-                homeRef.draw += 1; awayRef.draw += 1;
-            }
-        }
-    }
-
-    // Sort live table globally
-    liveTable.sort((a, b) => {
-        if (b.points !== a.points) return b.points - a.points;
-        return b.goal_difference - a.goal_difference;
-    });
-
-    liveTable.forEach((team, index) => {
-        team.live_position = index + 1;
-    });
+    // Provider positions are authoritative. Do not add current scores to a
+    // snapshot: the upstream may already include them, and tie-breakers vary.
+    const isLive = false;
+    const liveTable = [...standings].map(team=>({...team,original_position:team.position,live_position:team.position})).sort((a,b)=>Number(a.position)-Number(b.position));
 
     // Grouping Standings
     const groupedStandings = liveTable.reduce((acc, team) => {
@@ -410,7 +358,7 @@ export default function LiveStandings({ leagueName, homeTeam, awayTeam, homeScor
         <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden w-full flex flex-col motion-safe:animate-in motion-safe:fade-in motion-safe:duration-500">
             <div className="bg-[#0a1428] px-4 py-3 flex items-center justify-between">
                 <h3 className="text-white text-[10px] md:text-xs font-black uppercase tracking-widest flex items-center gap-2">
-                    <Trophy size={14} className="text-yellow-500" /> As It Stands
+                    <Trophy size={14} className="text-yellow-500" /> Provider Standings
                 </h3>
                 {isLive && (
                     <span className="bg-red-500/20 border border-red-500/30 text-red-400 text-[8px] font-black px-2 py-0.5 rounded shadow-sm uppercase tracking-widest motion-safe:animate-pulse flex items-center gap-1">
@@ -423,7 +371,7 @@ export default function LiveStandings({ leagueName, homeTeam, awayTeam, homeScor
                 let displayTable = groupedStandings[groupKey];
                 
                 // Only run snippet logic for giant 20-team domestic leagues
-                if (groupKey === 'League' && displayTable.length > 8) {
+                if (!preferTable && groupKey === 'League' && displayTable.length > 8) {
                     const homeIndex = displayTable.findIndex((t: any) => teamsMatch(t.team_short_name || t.team_name, homeTeam));
                     const awayIndex = displayTable.findIndex((t: any) => teamsMatch(t.team_short_name || t.team_name, awayTeam));
 
@@ -479,7 +427,7 @@ export default function LiveStandings({ leagueName, homeTeam, awayTeam, homeScor
                                         const showGap = index > 0 && (team.live_position - displayTable[index - 1].live_position > 1);
 
                                         return (
-                                            <Fragment key={team.id}>
+                                            <Fragment key={team.team_id||team.id}>
                                                 {showGap && (
                                                     <tr className="bg-slate-50/50 border-b border-slate-100">
                                                         <td colSpan={5} className="py-2 text-center">

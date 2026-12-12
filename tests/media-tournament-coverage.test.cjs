@@ -31,13 +31,13 @@ test('tournament hub, detail route, matches API and live directory share the cat
   assert.match(matchGroup, /hasPublicMediaKnockoutBracket\(cleanLeagueName\)/);
 });
 
-test('standings links and requests cover all nine supported league tables', () => {
+test('standings links and requests cover all ten supported competition tables', () => {
   const standings = [...catalog.matchAll(/standingsCode: '([^']+)'/g)].map(match => match[1]);
   const detail = read('app/tournaments/[league]/page.tsx');
   const liveStandings = read('app/components/LiveStandings.tsx');
   const miniStandings = read('app/components/MiniStandings.tsx');
   const standingsPage = read('app/standings/page.tsx');
-  assert.deepEqual(standings, ['PL', 'PPL', 'DED', 'ELC', 'PD', 'BL1', 'SA', 'FL1', 'BSA']);
+  assert.deepEqual(standings, ['PL', 'PPL', 'DED', 'ELC', 'PD', 'BL1', 'SA', 'FL1', 'BSA', 'CL']);
   assert.match(detail, /PUBLIC_MEDIA_STANDINGS_NAMES\.has\(leagueName\)/);
   assert.match(liveStandings, /getPublicMediaCompetition\(cleanLeague\)\?\.standingsCode/);
   assert.match(liveStandings, /hasPublicMediaKnockoutBracket\(cleanLeagueName\)/);
