@@ -12,7 +12,7 @@ export async function getEspnEditorialSupplement(fixture:Fixture) {
   const cache=(globalThis as typeof globalThis & {caches?:EdgeCache}).caches?.default;
   const identity=JSON.stringify([fixture.id,fixture.espn_id,fixture.home_team,fixture.away_team,fixture.match_date]);
   const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(identity));
-  const key=new Request('https://factsport.com/__internal-cache/editorial-espn-v1/'+Array.from(new Uint8Array(hash),v=>v.toString(16).padStart(2,'0')).join(''));
+  const key=new Request('https://factsport.com/__internal-cache/editorial-espn-v2/'+Array.from(new Uint8Array(hash),v=>v.toString(16).padStart(2,'0')).join(''));
   try {
     const hit=await cache?.match(key);
     if(hit)return await hit.json() as ReturnType<typeof normalizeEspnEditorialSupplement>;

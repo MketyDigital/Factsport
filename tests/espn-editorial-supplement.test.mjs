@@ -23,4 +23,5 @@ test('canonical rows take precedence and historical reversed venues count correc
  const result=buildVerifiedHeadToHead(mergeVerifiedMeetingRows([],[row]),fixture);
  assert.equal(result.aggregates.homeTeam.wins,1);
  assert.equal(result.source,'factsport-and-espn-verified-results');
+ assert.equal(buildVerifiedHeadToHead([{...row,provider_evidence:undefined}],fixture),null);
 });
