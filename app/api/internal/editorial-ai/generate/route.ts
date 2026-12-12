@@ -373,7 +373,7 @@ async function recoverGeneratedCover(task: Task, dryRun: boolean) {
   // The store checks the current revision and hero again under a transaction.
   const cover = await createPrivateGeneratedCover({
     articleId:String(row.article_id), revisionId:String(row.revision_id),
-    data:{...snapshot,task,facts},
+    data:{...snapshot,task,facts},automatedRecovery:true,
   });
   return { ok:cover.status!=='unavailable', task, dryRun, coverStatus:cover.status };
 }
