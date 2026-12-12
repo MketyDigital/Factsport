@@ -25,7 +25,8 @@ test('generated cover stays private and human rights review is preserved',()=>{
  const store=fs.readFileSync('lib/media/store-generated-cover.ts','utf8');
  assert.match(store,/'pending',\$\{ARTWORK_VERSION\},false/);
  assert.match(store,/if\(existing.length\)return null/);
- assert.match(store,/workflow_status='draft'/);
+ assert.match(store,/ORDER BY revision_number DESC LIMIT 1 FOR UPDATE/);
+ assert.match(store,/revision\[0\]\?\.workflow_status!=='draft'/);
  const generate=fs.readFileSync('app/api/internal/editorial-ai/generate/route.ts','utf8');
  assert.match(generate,/const cover=await createPrivateGeneratedCover/);
  assert.match(generate,/coverStatus:cover.status/);
