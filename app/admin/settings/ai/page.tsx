@@ -9,7 +9,7 @@ export default async function AiProviderSettingsPage() {
   const authorization = await authorizeMediaEditorialAction('ai_admin');
   if (!authorization.ok) return <main className="rounded-2xl border border-amber-200 bg-amber-50 p-6"><h1 className="text-xl font-black text-amber-950">AI provider settings unavailable</h1><p className="mt-2 text-sm text-amber-900">{authorization.error}</p></main>;
   try {
-    const rows = loadAdminAiSettings();
+    const rows = await loadAdminAiSettings();
     return <AiProviderSettingsClient initial={rows as unknown as Array<{
       provider_id: 'mkety-enterprise' | 'mkety-assist'; api_base_url: string;
       model_alias: string; project_id: string | null; key_last4: string;

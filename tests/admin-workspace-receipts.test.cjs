@@ -13,6 +13,5 @@ test('admin workspace diagnostic uses the same loaders but never discloses priva
   assert.ok(page.includes('await '+loader+'()'));
   assert.ok(route.includes(loader));
  }
- assert.match(read('app/components/SiteHeader.tsx'),/pathname.startsWith\('\/admin\/'\)\) return null/);
  assert.match(read('.github/workflows/v2-app-staging.yml'),/node scripts\/verify-staging-admin-workspaces.mjs/);
 });

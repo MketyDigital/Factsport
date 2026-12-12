@@ -1,0 +1,3 @@
+# M211 — Preserve original admin navigation
+
+Owner clarified that the screenshot showed normal scrolling, not overlapping tabs. Restore SiteHeader and admin layout byte-for-byte from M209. Retain M210 read diagnostics. M210 failed isolated/native/staging verification; four extracted loaders were called without await and two existing source-location assertions referred to the old page locations. Await the actual loaders and update source-location checks while retaining permission and read-path assertions. The actual newsroom failure is not established until deployed diagnostics pass. No production, database or credential changes.

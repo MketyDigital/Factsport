@@ -208,7 +208,8 @@ test('atomic external video authoring locks draft, rejects stale bodies and comm
   assert.match(newsroom, /!currentRevisionSnapshotEtag/);
   assert.match(newsroom, /hasUnsavedEditorialChanges/);
   assert.match(newsroom, /Save your article changes before attaching an external video/);
-  const page = read('app/admin/news/page.tsx');
+  const page = read('lib/adapters/postgres-admin-workspace.ts');
+  assert.match(read('app/admin/news/page.tsx'), /await loadAdminNewsroom\(\)/);
   assert.match(page, /current_revision_id/);
   assert.match(page, /md5\(r\.snapshot::text\)/);
   assert.match(page, /current_revision_snapshot_etag/);

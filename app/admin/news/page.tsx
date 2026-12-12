@@ -18,7 +18,7 @@ export default async function AdminNewsPage() {
   }
 
   try {
-    const articles = loadAdminNewsroom();
+    const articles = await loadAdminNewsroom();
     return <NewsroomClient initialArticles={articles as any[]} canRelease={authorization.user.roles.some(role => ['editor','publisher','media_admin'].includes(role))} />;
   } catch (error) {
     const code = adminReadErrorCode(error);

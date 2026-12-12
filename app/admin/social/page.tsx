@@ -12,7 +12,7 @@ export default async function AdminSocialPage() {
     return <main className="rounded-2xl border border-amber-200 bg-amber-50 p-6"><h1 className="text-xl font-black">Social publishing access unavailable</h1><p className="mt-2 text-sm">{authorization.error}</p></main>;
   }
   try {
-    const data = loadAdminSocial();
+    const data = await loadAdminSocial();
     return <div className="mx-auto max-w-7xl space-y-6 pb-24">
       <header className="border-b border-slate-200 pb-5">
         <p className="text-xs font-bold uppercase tracking-[.2em] text-blue-600">Media system / Distribution</p>

@@ -219,7 +219,8 @@ test('public Media homepage announcements have a separate screened editor and re
   assert.match(action, /authorizeMediaEditorialAction\('publish'\)/);
   assert.match(action, /inspectPublicMediaArticle/);
   assert.match(action, /ON CONFLICT \(singleton\) DO UPDATE/);
-  assert.match(page, /withFactsportEditorialPostgres/);
+  assert.match(page, /await loadAdminSettings\(\)/);
+  assert.match(read('lib/adapters/postgres-admin-workspace.ts'), /withFactsportEditorialPostgres/);
   assert.match(client, /Prediction affiliate links, promo codes/);
   assert.match(migration, /factsport_v2_editorial_writer/);
   assert.match(publicBar, /announcement_enabled/);
