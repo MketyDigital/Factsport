@@ -5,6 +5,7 @@ on:
     paths:
       - '.github/workflows/v2-sports-freshness.yml'
       - 'workers/factsport-sports-freshness-preview.mjs'
+      - 'lib/ingestion/factsport-team-identity.mjs'
   workflow_dispatch:
 permissions:
   contents: read

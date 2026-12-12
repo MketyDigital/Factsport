@@ -85,8 +85,8 @@ export default {
           espn_id, source, status, points_distributed
         FROM public.matches
         WHERE league IN ${sql.unsafe(COMPETITION_FILTER)}
-          AND match_date >= now() - interval '1 day'
-          AND match_date < now() + interval '3 days'
+          AND match_date >= now() - interval '2 days'
+          AND match_date < now() + interval '5 days'
           AND espn_id IS NULL
           AND source = 'football-data'
           AND points_distributed = false
@@ -98,8 +98,8 @@ export default {
         SELECT league, home_team, away_team, match_date, espn_id, source, status, points_distributed
         FROM public.matches
         WHERE league IN ${sql.unsafe(COMPETITION_FILTER)}
-          AND match_date >= now() - interval '1 day'
-          AND match_date < now() + interval '3 days'
+          AND match_date >= now() - interval '2 days'
+          AND match_date < now() + interval '5 days'
         ORDER BY match_date ASC
         LIMIT 1000
       `;
@@ -128,6 +128,7 @@ export default {
       stage = 'candidate_matching';
       const proposals = [];
       const noMatchDiagnostics = [];
+      const reviewCandidates = [];
       let normalizedEvents = 0, noMatch = 0, ambiguous = 0;
       const providerErrors = [];
       for (const result of providerResults) {
@@ -139,7 +140,8 @@ export default {
           const event = normalizeEspnScoreboardEvent(raw, result.group.league);
           if (!event) continue;
           normalizedEvents++;
-          const candidate = findUniqueEspnFixtureCandidate(event, result.group.fixtures);
+          const candidate = findUniqueEspnFixtureCandidate(event, fixtures.filter(f=>f.league===event.league));
+          for(const item of candidate.reviewCandidates||[]) if(reviewCandidates.length<40)reviewCandidates.push({league:event.league,home:event.home_team,away:event.away_team,fixtureHome:item.fixture.home_team,fixtureAway:item.fixture.away_team,reason:item.reason,kickoffDeltaMinutes:item.kickoffDeltaMinutes,homeScore:item.homeScore,awayScore:item.awayScore});
           if (candidate.outcome === 'no_match') {
             noMatch++;
             if (noMatchDiagnostics.length < 12) {
@@ -205,6 +207,7 @@ export default {
         ambiguousCount: ambiguous,
         noMatchCount: noMatch,
         providerErrors,
+        reviewCandidates,
         candidates: unique.slice(0, 100),
         candidatesTruncated: unique.length > 100,
       }, { status: providerErrors.length ? 503 : 200, headers: { 'Cache-Control': 'no-store' } });
