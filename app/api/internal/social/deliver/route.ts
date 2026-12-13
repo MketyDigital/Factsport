@@ -44,7 +44,7 @@ export async function POST(request: Request) {
                NOT (p.article_id IS NOT NULL AND NOT EXISTS (
               SELECT 1 FROM public.public_social_article_release release
               WHERE release.article_id=p.article_id AND (p.article_revision_id IS NULL OR release.revision_id=p.article_revision_id)
-            )) AS article_release_eligible,
+            )) AND NOT (p.auto_article_kind IS NOT NULL AND NOT EXISTS (SELECT 1 FROM public.public_social_article_route_enabled route WHERE route.kind=p.auto_article_kind AND route.channel_id=p.channel_id)) AS article_release_eligible,
                cardinality(p.media_asset_ids)::int AS expected_assets, media.items::text AS media_assets
         FROM public.media_social_outbox o
         JOIN public.media_social_publications p ON p.id=o.publication_id
