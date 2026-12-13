@@ -23,6 +23,16 @@ on:
         type: string
         required: false
         default: ''
+      social_canary_publication_id:
+        description: "Exact manually scheduled staging publication UUID; leave blank for no send"
+        type: string
+        required: false
+        default: ''
+      social_canary_confirmation:
+        description: "Type SEND-ONE-STAGING-POST only to send the selected public post"
+        type: string
+        required: false
+        default: ''
 permissions:
   contents: read
 concurrency:
@@ -109,7 +119,7 @@ jobs:
 
   one-draft:
     needs: smoke
-    if: github.repository == 'MketyDigital/Factsport' && github.ref == 'refs/heads/refactor/factsport-v2' && github.event_name == 'workflow_dispatch' && inputs.generate_one_draft == true && inputs.acknowledge_roundup_at == ''
+    if: github.repository == 'MketyDigital/Factsport' && github.ref == 'refs/heads/refactor/factsport-v2' && github.event_name == 'workflow_dispatch' && inputs.generate_one_draft == true && inputs.acknowledge_roundup_at == '' && inputs.social_canary_publication_id == '' && inputs.social_canary_confirmation == ''
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
@@ -185,7 +195,7 @@ jobs:
 
   acknowledge-roundup:
     needs: smoke
-    if: github.repository == 'MketyDigital/Factsport' && github.ref == 'refs/heads/refactor/factsport-v2' && github.event_name == 'workflow_dispatch' && inputs.generate_one_draft == false && inputs.acknowledge_roundup_at != ''
+    if: github.repository == 'MketyDigital/Factsport' && github.ref == 'refs/heads/refactor/factsport-v2' && github.event_name == 'workflow_dispatch' && inputs.generate_one_draft == false && inputs.acknowledge_roundup_at != '' && inputs.social_canary_publication_id == '' && inputs.social_canary_confirmation == ''
     runs-on: ubuntu-latest
     timeout-minutes: 3
     env:
@@ -220,3 +230,22 @@ jobs:
           if(after.receiptOnly!==true||!after.receipts?.some(r=>r.createdAt===at&&r.status==='skipped'&&r.errorCode===code&&r.hasArticle===false))throw Error('Final rejected-output receipt not confirmed');
           console.log('REJECTED ROUNDUP ACKNOWLEDGED; original ledger and charge preserved; no generation requested.');
           NODE
+
+  social-canary:
+    needs: smoke
+    if: github.repository == 'MketyDigital/Factsport' && github.ref == 'refs/heads/refactor/factsport-v2' && github.event_name == 'workflow_dispatch' && inputs.generate_one_draft == false && inputs.acknowledge_roundup_at == '' && inputs.social_canary_publication_id != '' && inputs.social_canary_confirmation == 'SEND-ONE-STAGING-POST'
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    env:
+      CANARY_PUBLICATION_ID: ${{ inputs.social_canary_publication_id }}
+      CANARY_CONFIRMATION: ${{ inputs.social_canary_confirmation }}
+      FACTSPORT_SOCIAL_DISPATCH_TOKEN: ${{ secrets.FACTSPORT_SOCIAL_DISPATCH_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Deliver only the explicitly confirmed staging publication
+        run: node scripts/run-staging-social-canary.cjs

@@ -33,6 +33,11 @@ on:
         type: boolean
         default: false
 
+      social_canary_mode:
+        description: "Prepare explicit Facebook/Telegram staging canary; no automatic send"
+        required: false
+        type: boolean
+        default: false
       media_owner_bootstrap:
         description: Approve the first verified Media administrator using the private owner enrollment proof secret.
         required: false
@@ -391,6 +396,7 @@ jobs:
           FACTSPORT_STAGING_BUFFER_ORGANIZATION_ID: ${{ secrets.FACTSPORT_STAGING_BUFFER_ORGANIZATION_ID }}
           FACTSPORT_STAGING_SOCIAL_ADAPTER_URL: ${{ secrets.FACTSPORT_STAGING_SOCIAL_ADAPTER_URL }}
           FACTSPORT_STAGING_SOCIAL_ADAPTER_TOKEN: ${{ secrets.FACTSPORT_STAGING_SOCIAL_ADAPTER_TOKEN }}
+          FACTSPORT_STAGING_SOCIAL_CANARY_MODE: ${{ inputs.social_canary_mode == true && 'facebook-telegram' || 'off' }}
           FACTSPORT_LEGACY_SOCIAL_IMPORT: ${{ vars.FACTSPORT_STAGING_LEGACY_SOCIAL_IMPORT }}
           NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
@@ -535,6 +541,8 @@ jobs:
             ''|false) ;;
             *) echo "::error::Invalid legacy staging import opt-in."; exit 1 ;;
           esac
+          node scripts/prepare-staging-social-canary.cjs /tmp/factsport-staging-secrets.json /tmp/factsport-staging-secrets.next.json
+          mv /tmp/factsport-staging-secrets.next.json /tmp/factsport-staging-secrets.json
           unset SUPABASE_SERVICE_ROLE_KEY NEXT_PUBLIC_SUPABASE_URL
           chmod 600 /tmp/factsport-staging-secrets.json
           npx --no-install cf deploy --mode production --secrets-file /tmp/factsport-staging-secrets.json
@@ -542,6 +550,7 @@ jobs:
       - name: Resolve Factsport staging Worker subdomain and verify public/private boundary
         shell: bash
         env:
+          FACTSPORT_STAGING_SOCIAL_CANARY_MODE: ${{ inputs.social_canary_mode == true && 'facebook-telegram' || 'off' }}
           ENTRA_EXTERNAL_CLIENT_ID: ${{ secrets.ENTRA_EXTERNAL_CLIENT_ID }}
           ENTRA_EXTERNAL_REDIRECT_URI: ${{ secrets.ENTRA_EXTERNAL_REDIRECT_URI }}
           FACTSPORT_MEDIA_AUTOMATION_TOKEN: ${{ secrets.FACTSPORT_MEDIA_AUTOMATION_TOKEN }}
@@ -728,6 +737,8 @@ jobs:
           done
 
 
+
+          BASE="$BASE" EXPECTED_DISPATCHER="$EXPECTED_DISPATCHER" bash scripts/verify-staging-social-canary.sh
 
           ENTRA_STATUS="$(curl --silent --show-error --max-time 30 \
             -D /tmp/factsport-entra-start.headers \

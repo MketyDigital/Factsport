@@ -34,12 +34,17 @@ export async function POST(request: Request) {
         AND has_column_privilege(current_user,'public.media_social_delivery_attempts','provider_started_at','UPDATE')
         AND has_table_privilege(current_user,'public.public_social_media_assets','SELECT') AS grants_ok`);
       if(r?.identity_ok!==true||r.grants_ok!==true)throw Error('article_dispatch_identity_or_grants');
-      return reply({status:'probe',identityOk:true,runtimeEnabled:(env as unknown as Record<string,unknown>).FACTSPORT_SOCIAL_DISPATCH_READY==='true'});
+      return reply({status:'probe',identityOk:true,runtimeEnabled:(env as unknown as Record<string,unknown>).FACTSPORT_SOCIAL_DISPATCH_READY==='true',canaryOnly:(env as unknown as Record<string,unknown>).FACTSPORT_SOCIAL_CANARY_ONLY==='true'});
     }catch{return reply({error:'Article dispatch probe not confirmed'},503);}
   }
   if(!executeAuthorized)return reply({error:'Not found'},404);
-  if(!keys||keys.length>1||(keys.length===1&&(keys[0]!=='limit'||(command as {limit?:unknown}).limit!==1)))return reply({error:'Invalid claim command'},400);
-  // Standard claims a single job so another job cannot consume its lease.
+  const canaryOnly=(env as unknown as Record<string,unknown>).FACTSPORT_SOCIAL_CANARY_ONLY==='true';
+  if(canaryOnly&&env.FACTSPORT_ENVIRONMENT!=='staging')return reply({error:'Not found'},404);
+  const selected=(command as {publicationId?:unknown})?.publicationId;
+  const target=canaryOnly&&keys?.length===1&&keys[0]==='publicationId'&&typeof selected==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(selected)?selected:null;
+  if(canaryOnly&&!target)return reply({error:'Explicit staging canary publication required'},400);
+  if(!keys||(!canaryOnly&&(keys.length>1||(keys.length===1&&(keys[0]!=='limit'||(command as {limit?:unknown}).limit!==1)))))return reply({error:'Invalid claim command'},400);
+  // Standard claims a single job; a canary never drains the ordinary queue.
   const batchLimit=keys.length===1?1:BATCH_LIMIT;
   const workerId = crypto.randomUUID();
   const providerIds: FactsportSocialProvider[] = ['meta', 'telegram', 'buffer', 'make'];
@@ -53,6 +58,7 @@ export async function POST(request: Request) {
         SET status='dead_letter', lease_owner=NULL, lease_expires_at=NULL,
             last_error_code='unknown_result', updated_at=now()
         WHERE status='processing' AND lease_expires_at < now()
+          AND (${target}::uuid IS NULL OR publication_id=${target}::uuid)
         RETURNING publication_id, attempts
       `;
       for (const row of expired) {
@@ -91,6 +97,7 @@ export async function POST(request: Request) {
         JOIN public.media_social_publications p ON p.id=o.publication_id
         JOIN public.media_social_channels c ON c.id=p.channel_id
         WHERE o.status IN ('pending','retry')
+          AND (${target}::uuid IS NULL OR (p.id=${target}::uuid AND p.auto_article_kind IS NULL AND ((c.provider='meta' AND c.channel_key='fb1') OR (c.provider='telegram' AND c.channel_key IN ('tg_public_1','tg_public_2')))))
           AND o.available_at <= now()
           AND p.status IN ('scheduled','queued')
           AND p.scheduled_at <= now()
@@ -134,6 +141,7 @@ export async function POST(request: Request) {
           JOIN public.media_social_publications p ON p.id=o.publication_id
           JOIN public.media_social_channels c ON c.id=p.channel_id
           WHERE o.status IN ('pending','retry')
+            AND (${target}::uuid IS NULL OR (p.id=${target}::uuid AND p.auto_article_kind IS NULL AND ((c.provider='meta' AND c.channel_key='fb1') OR (c.provider='telegram' AND c.channel_key IN ('tg_public_1','tg_public_2'))) AND o.attempts=0))
             AND o.available_at <= now()
             AND p.status IN ('scheduled','queued')
             AND p.scheduled_at <= now()
