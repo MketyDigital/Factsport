@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { env } from 'cloudflare:workers';
 import { withFactsportSocialDispatcherPostgres } from '@/lib/adapters/postgres-client';
 import { isSocialDispatcherRequestAuthorized } from '../_auth';
 
@@ -137,7 +138,8 @@ export async function POST(request: Request) {
         return { duplicate: false, status: 'completed' };
       }
 
-      const terminal = input.outcome === 'permanent_failure' || input.outcome === 'unknown_result' ||
+      // A selected canary is a single attempt, even when a provider reports a retryable failure.
+      const terminal = (env as unknown as Record<string,unknown>).FACTSPORT_SOCIAL_CANARY_ONLY==='true' || input.outcome === 'permanent_failure' || input.outcome === 'unknown_result' ||
         input.attemptNumber >= MAX_ATTEMPTS;
       if (terminal) {
         const finalCode = input.outcome === 'unknown_result' ? 'unknown_result' : errorCode || input.outcome;
