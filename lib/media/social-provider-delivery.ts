@@ -111,7 +111,7 @@ async function dispatchTelegram(job: any, token: string) {
     const method = job.upload ? (job.upload.type==='image/gif'?'sendAnimation':'sendPhoto') : job.media.length === 0 ? 'sendMessage' : job.media.length === 1 ? 'sendPhoto' : 'sendMediaGroup';
     const payload: Record<string, unknown> = { chat_id: chatId };
     if (method === 'sendMessage') payload.text = caption;
-    if (method === 'sendPhoto') {
+    if (method === 'sendPhoto' && !job.upload) {
       payload.photo = job.media[0].url;
       payload.caption = caption;
     }
