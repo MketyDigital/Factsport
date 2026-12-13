@@ -3,6 +3,7 @@
 No Azure calls, secret reads, resource changes or deployment.
 """
 import argparse
+from copy import copy
 import hashlib
 import json
 from pathlib import Path, PurePosixPath
@@ -52,6 +53,8 @@ def build(base,inventory,output,settings,source):
         entries=safe_entries(z)
         if "host.json" not in entries or "connections.json" not in entries or "parameters.json" not in entries or workflow_names(entries)!=deployed:
             raise ValueError("base package does not exactly match deployed workflow inventory")
+        if z.testzip() is not None:
+            raise ValueError('base ZIP failed integrity check')
         additions={}
         for name in CANDIDATES:
             data=(source/name/"workflow.json").read_bytes()
@@ -60,7 +63,9 @@ def build(base,inventory,output,settings,source):
                 raise ValueError("candidate missing independent enable gate")
             additions[name+"/workflow.json"]=data
         with zipfile.ZipFile(output,"x",compression=zipfile.ZIP_DEFLATED) as out:
-            for name,info in entries.items():out.writestr(info,z.read(info))
+            for name,info in entries.items():
+                # writestr mutates ZipInfo offsets and flags; never reuse input metadata.
+                out.writestr(copy(info),z.read(info))
             for name,data in additions.items():out.writestr(name,data)
         with zipfile.ZipFile(output) as check:
             if workflow_names(safe_entries(check))!=deployed|set(CANDIDATES) or any(z.read(info)!=check.read(name) for name,info in entries.items()):
