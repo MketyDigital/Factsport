@@ -327,6 +327,33 @@ jobs:
             echo "::error::Duplicate social dispatcher Hyperdrive names were found."
             exit 1
           fi
+      - name: Resolve and verify optional Media automation Hyperdrive
+        shell: bash
+        run: |
+          set -euo pipefail
+          STATUS="$(curl -sS -o /tmp/factsport-media-automation-hd-list.json -w '%{http_code}' \
+            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/hyperdrive/configs")"
+          [ "$STATUS" = "200" ] || { echo "::error::Unable to list Hyperdrive configs."; exit 1; }
+          COUNT="$(jq '[.result[]? | select(.name == "factsport-v2-media-automation-postgres")] | length' /tmp/factsport-media-automation-hd-list.json)"
+          if [ "$COUNT" = "0" ]; then
+            echo "Media automation Hyperdrive not provisioned; capture processing unavailable."
+          elif [ "$COUNT" = "1" ]; then
+            CONFIG="$(jq -c '.result[]? | select(.name == "factsport-v2-media-automation-postgres")' /tmp/factsport-media-automation-hd-list.json)"
+            jq -e '.origin.database == "factsport_v2" and
+              .origin.host == "mketypostgres.postgres.database.azure.com" and
+              .origin.user == "factsport_v2_media_automation_writer_app" and
+              .mtls.sslmode == "require" and .caching.disabled == true and
+              .origin_connection_limit == 5' <<<"$CONFIG" >/dev/null || {
+              echo "::error::Media automation Hyperdrive failed identity/TLS/capacity checks."; exit 1;
+            }
+            ID="$(jq -r '.id // empty' <<<"$CONFIG")"
+            [[ "$ID" =~ ^[a-f0-9]{32}$ ]] || exit 1
+            printf 'FACTSPORT_MEDIA_AUTOMATION_HYPERDRIVE_ID=%s\n' "$ID" >> "$GITHUB_ENV"
+            echo "Verified dedicated automation Hyperdrive; no execution readiness enabled."
+          else
+            echo "::error::Duplicate Media automation Hyperdrive names."; exit 1
+          fi
       - name: Build native Factsport Cloudflare Worker
         run: npm run build:vinext
       # cf --prebuilt currently assumes v0 output while the vinext Vite build emits v1.
