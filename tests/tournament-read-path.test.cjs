@@ -26,7 +26,12 @@ test('tournament detail uses the base PostgreSQL match reader when enabled', () 
   assert.ok(detail.includes("FACTSPORT_MATCHES_BACKEND !== 'postgres'"));
   assert.ok(!detail.toLowerCase().includes('supabase'));
   assert.ok(detail.includes('notFound()'));
-  assert.ok(detail.includes('listPostgresLeagueMatches(leagueName, 1000)'));
+  assert.ok(detail.includes('listPostgresLeagueMatches(leagueName, 1000, selectedEdition)'));
+  assert.ok(detail.includes('listPostgresLeagueEditions(leagueName)'));
+  assert.ok(detail.includes('editionManagedByPage'));
+  assert.ok(detail.includes('editionCount > matches.length'));
+  assert.ok(matchesAdapter.includes('max(season) FROM public.matches'));
+  assert.match(matchesAdapter,/GROUP BY 1/);
   assert.ok(detail.includes('Fixture season'));
   assert.ok(detail.includes("'Status unconfirmed'"));
   assert.ok(!detail.includes('Official Tie-Breakers'));
