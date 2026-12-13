@@ -135,11 +135,12 @@ try{
   await sql`SET ROLE factsport_v2_social_dispatcher`;
   assert.deepEqual(await eligible(),[{revision_id:revision}]);
   await sql`RESET ROLE`;
-  await sql`UPDATE public.editorial_article_revisions SET workflow_status='published',submitted_by=${actor}::uuid,submitted_at=now(),reviewed_by=${actor}::uuid,reviewed_at=now(),published_at=now() WHERE id=${nextRevision}::uuid`;
+  // Existing database constraint independently refuses unattested publication.
+  await assert.rejects(()=>sql`UPDATE public.editorial_article_revisions SET workflow_status='published',submitted_by=${actor}::uuid,submitted_at=now(),reviewed_by=${actor}::uuid,reviewed_at=now(),published_at=now() WHERE id=${nextRevision}::uuid`,/editorial_revision_published_requires_public_media_attestation/);
   await sql`SET ROLE factsport_v2_social_dispatcher`;
-  assert.deepEqual(await eligible(),[]);
+  assert.deepEqual(await eligible(),[{revision_id:revision}]);
   await sql`RESET ROLE`;
-  await sql`UPDATE public.editorial_article_revisions SET public_media_policy_confirmed_by=${actor}::uuid,public_media_policy_confirmed_at=now(),public_media_policy_version='disposable-test' WHERE id=${nextRevision}::uuid`;
+  await sql`UPDATE public.editorial_article_revisions SET workflow_status='published',submitted_by=${actor}::uuid,submitted_at=now(),reviewed_by=${actor}::uuid,reviewed_at=now(),published_at=now(),public_media_policy_confirmed_by=${actor}::uuid,public_media_policy_confirmed_at=now(),public_media_policy_version='disposable-test' WHERE id=${nextRevision}::uuid`;
   await sql`SET ROLE factsport_v2_social_dispatcher`;
   assert.deepEqual(await eligible(),[{revision_id:nextRevision}]);
   await sql`RESET ROLE`;
