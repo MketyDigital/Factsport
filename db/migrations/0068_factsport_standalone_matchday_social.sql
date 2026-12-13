@@ -28,4 +28,5 @@ INSERT INTO public.media_social_event_routes(event_key,channel_id,is_enabled)
  FROM (VALUES ('daily_fixtures'),('daily_results')) e(event_key)
  CROSS JOIN public.media_social_channels c WHERE c.surface_scope='public_media'
  ON CONFLICT(event_key,channel_id) DO NOTHING;
+GRANT SELECT (daily_fixtures_enabled,daily_results_enabled) ON public.media_social_automation_settings TO factsport_v2_social_dispatcher;
 COMMIT;
