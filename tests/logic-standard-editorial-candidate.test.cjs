@@ -11,6 +11,7 @@ test('candidate editorial workflow is not bundled into active Standard sports pa
  const actions=Object.values(wf.definition.actions).filter(x=>x.type==='If');
  assert.equal(actions.length,4);
  for(const action of actions){
+  assert.ok(action.expression.startsWith("@and(equals(appsetting('FACTSPORT_STANDARD_EDITORIAL_AI_ENABLED'),'true'),"));
   const http=action.actions.Generate_draft;
   assert.equal(http.inputs.retryPolicy.type,'none');
   assert.deepEqual(http.runtimeConfiguration.secureData.properties,['inputs','outputs']);
@@ -25,4 +26,33 @@ test('candidate editorial workflow is not bundled into active Standard sports pa
 test('morning editorial slot begins at 05 UTC / 06 WAT',()=>{
  const wf=JSON.parse(fs.readFileSync('infra/azure/logic-standard-editorial-candidate/editorial-ai/workflow.json','utf8'));
  assert.match(wf.definition.actions.Morning_preview.expression, /'HH'\),'05'/);
+});
+
+test('editorial additive package preserves all four deployed workflow files and defaults off',()=>{
+ const {spawnSync}=require('node:child_process');
+ const r=spawnSync('python3',['-c',String.raw`
+import importlib.util,tempfile,pathlib,zipfile,json
+p=pathlib.Path('infra/azure/prepare-standard-match-social-package.py')
+s=importlib.util.spec_from_file_location('pkg',p);m=importlib.util.module_from_spec(s);s.loader.exec_module(m)
+with tempfile.TemporaryDirectory() as d:
+ d=pathlib.Path(d); base=d/'base.zip';inv=d/'inventory.json';out=d/'out.zip';settings=d/'settings.json'
+ names=['factsport-v2-staging','sports-sync','match-social-process','match-social-dispatch']
+ files={n+'/workflow.json':b'{"kind":"Stateful"}' for n in names}
+ files.update({'host.json':b'{}','connections.json':b'{}','parameters.json':b'{}'})
+ with zipfile.ZipFile(base,'w',compression=zipfile.ZIP_DEFLATED) as z:
+  for k,v in files.items():z.writestr(k,v)
+ def inventory(names):
+  inv.write_text(json.dumps({'hasNextPage':False,'workflows':[{'name':n,'kind':'Stateful','state':'Enabled' if n=='sports-sync' else 'Disabled'} for n in names]}))
+ inventory(names[:2])
+ try:m.build(base,inv,out,settings,p.parent/'logic-standard-editorial-candidate',editorial=True)
+ except ValueError:pass
+ else:raise AssertionError('missing social workflows accepted')
+ inventory(names)
+ m.build(base,inv,out,settings,p.parent/'logic-standard-editorial-candidate',editorial=True)
+ with zipfile.ZipFile(out) as z:
+  assert set(z.namelist())==set(files)|{'editorial-ai/workflow.json'}
+  assert all(z.read(k)==v for k,v in files.items())
+ assert json.loads(settings.read_text())=={'Workflows.editorial-ai.FlowState':'Disabled','FACTSPORT_STANDARD_EDITORIAL_AI_ENABLED':'false'}
+`],{encoding:'utf8'});
+ assert.equal(r.status,0,r.stderr);
 });
