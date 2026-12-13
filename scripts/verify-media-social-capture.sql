@@ -21,6 +21,10 @@ BEGIN
   END IF;
 END $check$;
 UPDATE public.media_social_capture_control SET capture_enabled=true WHERE singleton_id=1;
+-- Reproduce the existing staging bootstrap grants in this disposable transaction.
+GRANT USAGE ON SCHEMA public TO factsport_v2_espn_writer;
+GRANT SELECT ON public.matches TO factsport_v2_espn_writer;
+GRANT UPDATE (home_score, version) ON public.matches TO factsport_v2_espn_writer;
 SET ROLE factsport_v2_espn_writer;
 UPDATE public.matches SET home_score=2,version=version+1 WHERE id='23100000-0000-4000-8000-000000000001';
 UPDATE public.matches SET home_score=2 WHERE id='23100000-0000-4000-8000-000000000001';
