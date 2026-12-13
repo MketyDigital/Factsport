@@ -248,7 +248,7 @@ export function isFactsportSocialMediaProviderReady(provider: FactsportSocialPro
     buffer: 'FACTSPORT_SOCIAL_MEDIA_BUFFER_READY',
     make: 'FACTSPORT_SOCIAL_MEDIA_MAKE_READY',
   };
-  if(provider==='buffer'&&bindings.FACTSPORT_BUFFER_TRANSPORT==='direct')return false;
+  if(provider==='buffer'&&bindings.FACTSPORT_BUFFER_TRANSPORT==='direct')return isFactsportSocialProviderReady(provider)&&bindings.FACTSPORT_SOCIAL_MEDIA_BUFFER_READY==='true'&&typeof bindings.FACTSPORT_BUFFER_ORGANIZATION_ID==='string'&&/^[A-Za-z0-9_-]{1,200}$/.test(bindings.FACTSPORT_BUFFER_ORGANIZATION_ID);
   return isFactsportSocialProviderReady(provider) && bindings[readiness[provider]] === 'true';
 }
 
