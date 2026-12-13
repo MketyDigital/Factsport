@@ -55,7 +55,11 @@ export async function GET(request:Request){
       if(!r||r.identity_ok!==true||r.can_claim_deliveries!==true||r.can_record_attempts!==true||r.can_start_provider!==true||r.isolation_ok!==true)throw Error('dispatcher_identity_or_grants');
       return r;
     });
+    // Presence only: never expose token values, lengths or hashes.
+    const configured=(key:string)=>b[key]!==undefined&&b[key]!==null&&b[key]!=='';
     return response({ok:true,automationBound,dispatcherBound,automation,dispatcher,
+      processCredentialConfigured:configured('FACTSPORT_MEDIA_AUTOMATION_TOKEN'),
+      dispatchCredentialConfigured:configured('FACTSPORT_SOCIAL_DISPATCH_TOKEN'),
       processRuntimeEnabled:b.FACTSPORT_MEDIA_AUTOMATION_READY==='true',
       dispatchRuntimeEnabled:b.FACTSPORT_MATCH_SOCIAL_DISPATCH_READY==='true',
       motionRuntimeEnabled:b.FACTSPORT_MATCH_SOCIAL_TELEGRAM_MOTION_READY==='true'});
