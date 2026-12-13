@@ -18,6 +18,11 @@ on:
           - match-analysis
           - results-roundup
         default: editorial-preview
+      acknowledge_roundup_at:
+        description: "Acknowledge exactly one rejected roundup timestamp (UTC ISO); no AI generation; uncheck generate_one_draft"
+        type: string
+        required: false
+        default: ''
 permissions:
   contents: read
 concurrency:
@@ -104,7 +109,7 @@ jobs:
 
   one-draft:
     needs: smoke
-    if: github.repository == 'MketyDigital/Factsport' && github.ref == 'refs/heads/refactor/factsport-v2' && github.event_name == 'workflow_dispatch' && inputs.generate_one_draft == true
+    if: github.repository == 'MketyDigital/Factsport' && github.ref == 'refs/heads/refactor/factsport-v2' && github.event_name == 'workflow_dispatch' && inputs.generate_one_draft == true && inputs.acknowledge_roundup_at == ''
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
@@ -177,3 +182,41 @@ jobs:
           console.log('ONE STAGING DRAFT CREATED: article/revision IDs withheld. Review in protected Newsroom; do not enable scheduled generation yet.');
           NODE
 
+
+  acknowledge-roundup:
+    needs: smoke
+    if: github.repository == 'MketyDigital/Factsport' && github.ref == 'refs/heads/refactor/factsport-v2' && github.event_name == 'workflow_dispatch' && inputs.generate_one_draft == false && inputs.acknowledge_roundup_at != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    env:
+      AI_TOKEN: ${{ secrets.FACTSPORT_MEDIA_AI_AUTOMATION_TOKEN }}
+      ACK_AT: ${{ inputs.acknowledge_roundup_at }}
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Acknowledge one verified rejected output without generating
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'NODE'
+          const at=process.env.ACK_AT||'', token=process.env.AI_TOKEN||'';
+          if(!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(at)||!Number.isFinite(Date.parse(at))||token.length<32)throw Error('Invalid acknowledgement input or missing credential');
+          const url='https://factsport-v2-staging.dry-glitter-7e16.workers.dev/api/internal/editorial-ai/generate';
+          const task='results-roundup',code='ai_editorial_output_content_invalid';
+          async function request(body){
+            const response=await fetch(url,{method:'POST',redirect:'error',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({task,...body}),signal:AbortSignal.timeout(25000)});
+            if(!response.ok)throw Error('Receipt HTTP '+response.status);
+            const result=await response.json();if(result.ok!==true||result.task!==task)throw Error('Invalid receipt');
+            return result;
+          }
+          const before=await request({receiptOnly:true});
+          const rows=before.receipts?.filter(r=>r.createdAt===at)||[];
+          if(before.receiptOnly!==true||rows.length!==1||rows[0].errorCode!==code||rows[0].hasArticle!==false||!['needs_reconciliation','skipped'].includes(rows[0].status))throw Error('Exact rejected ledger row not confirmed');
+          if(rows[0].status==='needs_reconciliation'){
+            const ack=await request({dryRun:true,acknowledgeInvalidOutputAt:at});
+            if(ack.status!=='invalid_output_acknowledged')throw Error('Acknowledgement not confirmed');
+          }
+          const after=await request({receiptOnly:true});
+          if(after.receiptOnly!==true||!after.receipts?.some(r=>r.createdAt===at&&r.status==='skipped'&&r.errorCode===code&&r.hasArticle===false))throw Error('Final rejected-output receipt not confirmed');
+          console.log('REJECTED ROUNDUP ACKNOWLEDGED; original ledger and charge preserved; no generation requested.');
+          NODE

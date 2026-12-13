@@ -40,5 +40,6 @@ test('read-only identity receipt verifies six mappings without exposing source i
 test('duplicate Facebook identity is flagged and disconnected channels or missing Telegram permissions fail',async()=>{
  const duplicate=await inspect(rows,mock({overlap:true}).fetcher);assert.equal(duplicate.crossProviderFacebookOverlap,true);
  const blocked=await inspect(rows,mock({disconnected:true,canPost:false}).fetcher);assert.equal(blocked.buffer.verified,false);assert.equal(blocked.telegram.verified,false);
+ assert.deepEqual(blocked.buffer.slots,[{slot:'buf_x1',identityConfirmed:true,disconnected:true,locked:false,queuePaused:false},{slot:'buf_x2',identityConfirmed:true,disconnected:false,locked:false,queuePaused:false},{slot:'buf_fb1',identityConfirmed:true,disconnected:false,locked:false,queuePaused:false}]);
  const failed=await inspect(rows,mock({failBuffer:true}).fetcher);assert.equal(failed.buffer.verified,false);assert.equal(failed.crossProviderFacebookOverlap,null);assert.equal(failed.meta.verified,true);
 });

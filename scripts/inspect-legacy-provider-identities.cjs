@@ -40,7 +40,12 @@ async function inspect(rows,fetcher=fetch){
   const connected=confirmed&&selected.every(ch=>ch.isDisconnected===false&&ch.isLocked===false);
   const queueUnpaused=confirmed&&selected.every(ch=>ch.isQueuePaused===false);
   const singleOrganization=confirmed&&new Set(selected.map(ch=>ch.organizationId)).size===1;
-  result.buffer={verified:confirmed&&serviceMatches&&distinctAccounts&&connected&&queueUnpaused&&singleOrganization,matchedChannels:matches.filter(x=>x.length===1).length,serviceMatches,distinctAccounts,connected,queueUnpaused,singleOrganization};
+  const flag=v=>typeof v==='boolean'?v:null;
+  const slots=matches.map((rows,i)=>{
+   const ch=rows.length===1?rows[0]:null;
+   return {slot:['buf_x1','buf_x2','buf_fb1'][i],identityConfirmed:!!ch,disconnected:flag(ch?.isDisconnected),locked:flag(ch?.isLocked),queuePaused:flag(ch?.isQueuePaused)};
+  });
+  result.buffer={verified:confirmed&&serviceMatches&&distinctAccounts&&connected&&queueUnpaused&&singleOrganization,matchedChannels:matches.filter(x=>x.length===1).length,serviceMatches,distinctAccounts,connected,queueUnpaused,singleOrganization,slots};
   if(serviceMatches)bufferFacebookId=selected[2].serviceId;
  }catch{result.buffer={verified:false,errorCode:'buffer_identity_unconfirmed'};}
  try{

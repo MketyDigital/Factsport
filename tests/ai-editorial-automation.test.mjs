@@ -45,3 +45,17 @@ test('Cloud Shell deployment helper prompts privately and always deploys the Log
   assert.match(cloudShell, /--parameters "@\$PARAMETERS_FILE"/);
   assert.doesNotMatch(cloudShell, /--parameters .*automationToken=\$AUTOMATION_TOKEN/);
 });
+
+test('rejected roundup acknowledgement is explicit, timestamp-bound and mutually exclusive with generation',()=>{
+ const smoke=fs.readFileSync(path.join(root,'.github/workflows/v2-media-operational-smoke.yml'),'utf8');
+ assert.match(smoke,/inputs\.generate_one_draft == true && inputs\.acknowledge_roundup_at == ''/);
+ const acknowledgement=smoke.split('  acknowledge-roundup:')[1];
+ assert.ok(acknowledgement);
+ assert.match(acknowledgement,/inputs\.generate_one_draft == false && inputs\.acknowledge_roundup_at != ''/);
+ assert.match(acknowledgement,/ai_editorial_output_content_invalid/);
+ assert.match(acknowledgement,/rows\[0\]\.hasArticle!==false/);
+ assert.match(acknowledgement,/acknowledgeInvalidOutputAt:at/);
+ assert.doesNotMatch(acknowledgement,/dryRun:\s*false/);
+ assert.match(route,/error_code IN \([^\n]+ai_editorial_output_content_invalid[^\n]+\) AND article_id IS NULL AND revision_id IS NULL/);
+ assert.match(route,/env\.FACTSPORT_ENVIRONMENT !== 'staging' \|\| input\.dryRun !== true/);
+});
