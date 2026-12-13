@@ -56,7 +56,7 @@ export async function GET(request:Request){
       return r;
     });
     // Presence only: never expose token values, lengths or hashes.
-    const configured=(key:string)=>typeof b[key]==='string'&&String(b[key]).length>=32&&String(b[key]).length<=4096;
+    const configured=(key:string)=>b[key]!==undefined&&b[key]!==null&&b[key]!=='';
     return response({ok:true,automationBound,dispatcherBound,automation,dispatcher,
       processCredentialConfigured:configured('FACTSPORT_MEDIA_AUTOMATION_TOKEN'),
       dispatchCredentialConfigured:configured('FACTSPORT_SOCIAL_DISPATCH_TOKEN'),
