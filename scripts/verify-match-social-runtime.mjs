@@ -118,7 +118,40 @@ try{
   assert.equal(await startMatchDelivery(sql,dailyClaim.job),true);
   assert.deepEqual(await recordMatchDeliveryResult(sql,dailyClaim.job,{outcome:'succeeded',providerPostId:'disposable-daily-receipt'}),{status:'completed',outcome:'succeeded'});
   await sql`RESET ROLE`;
-  console.log('Disposable live and standalone daily capture, routing, claim, handoff, synthetic receipts and isolation verified under actual SQL roles.');
+  // The article dispatcher sees only the latest publicly attested release.
+  const actor='25900000-0000-4000-8000-000000000001';
+  const article='25900000-0000-4000-8000-000000000002';
+  const revision='25900000-0000-4000-8000-000000000003';
+  const nextRevision='25900000-0000-4000-8000-000000000004';
+  await sql`INSERT INTO public.app_users(id) VALUES(${actor}::uuid)`;
+  await sql`INSERT INTO public.editorial_articles(id,slug,title,origin,status,review_status,reviewed_by,reviewed_at,published_at) VALUES(${article}::uuid,'disposable-social-release','Disposable article release','automated','published','approved',${actor}::uuid,now(),now())`;
+  await sql`INSERT INTO public.editorial_article_revisions(id,article_id,revision_number,snapshot,workflow_status,submitted_by,submitted_at,reviewed_by,reviewed_at,published_at,public_media_policy_confirmed_by,public_media_policy_confirmed_at,public_media_policy_version) VALUES(${revision}::uuid,${article}::uuid,1,'{}'::jsonb,'published',${actor}::uuid,now(),${actor}::uuid,now(),now(),${actor}::uuid,now(),'disposable-test')`;
+  await sql`SET ROLE factsport_v2_social_dispatcher`;
+  const eligible=async()=>Array.from(await sql`SELECT revision_id::text FROM public.public_social_article_release WHERE article_id=${article}::uuid`,row=>({...row}));
+  assert.deepEqual(await eligible(),[{revision_id:revision}]);
+  await assert.rejects(()=>sql`SELECT * FROM public.editorial_article_revisions LIMIT 1`,/permission denied/);
+  await sql`RESET ROLE`;
+  await sql`INSERT INTO public.editorial_article_revisions(id,article_id,revision_number,snapshot,workflow_status) VALUES(${nextRevision}::uuid,${article}::uuid,2,'{}'::jsonb,'draft')`;
+  await sql`SET ROLE factsport_v2_social_dispatcher`;
+  assert.deepEqual(await eligible(),[{revision_id:revision}]);
+  await sql`RESET ROLE`;
+  // Existing database constraint independently refuses unattested publication.
+  await assert.rejects(()=>sql`UPDATE public.editorial_article_revisions SET workflow_status='published',submitted_by=${actor}::uuid,submitted_at=now(),reviewed_by=${actor}::uuid,reviewed_at=now(),published_at=now() WHERE id=${nextRevision}::uuid`,/editorial_revision_published_requires_public_media_attestation/);
+  await sql`SET ROLE factsport_v2_social_dispatcher`;
+  assert.deepEqual(await eligible(),[{revision_id:revision}]);
+  await sql`RESET ROLE`;
+  await sql`UPDATE public.editorial_article_revisions SET workflow_status='published',submitted_by=${actor}::uuid,submitted_at=now(),reviewed_by=${actor}::uuid,reviewed_at=now(),published_at=now(),public_media_policy_confirmed_by=${actor}::uuid,public_media_policy_confirmed_at=now(),public_media_policy_version='disposable-test' WHERE id=${nextRevision}::uuid`;
+  await sql`SET ROLE factsport_v2_social_dispatcher`;
+  assert.deepEqual(await eligible(),[{revision_id:nextRevision}]);
+  await sql`RESET ROLE`;
+  await sql`UPDATE public.editorial_articles SET status='archived' WHERE id=${article}::uuid`;
+  await sql`SET ROLE factsport_v2_social_dispatcher`;
+  assert.deepEqual(await eligible(),[]);
+  await sql`RESET ROLE`;
+  await sql`SET ROLE factsport_v2_reader`;
+  await assert.rejects(()=>sql`SELECT * FROM public.public_social_article_release LIMIT 1`,/permission denied/);
+  await sql`RESET ROLE`;
+  console.log('Disposable live and daily delivery and exact article release boundary verified under actual SQL roles.');
 
 }finally{
   await sql.end();

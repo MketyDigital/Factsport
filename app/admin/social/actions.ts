@@ -45,13 +45,14 @@ export async function scheduleSocialPublication(input: {
       if (channels[0].provider === 'telegram' && telegramTextLength > (mediaAssetIds.length ? 1024 : 4096)) {
         throw new Error(mediaAssetIds.length ? 'Telegram image captions are limited to 1,024 characters.' : 'Telegram text messages are limited to 4,096 characters.');
       }
+      let articleRevisionId:string|null=null;
       if (input.articleId) {
         const articles = await tx`
-          SELECT id FROM public.editorial_articles
-          WHERE id=${input.articleId}::uuid AND status='published' AND review_status='approved'
-          LIMIT 1
+          SELECT revision_id::text FROM public.public_social_article_release
+          WHERE article_id=${input.articleId}::uuid LIMIT 1
         `;
-        if (!articles.length) throw new Error('Linked article must already be published and approved.');
+        if (!articles.length) throw new Error('Linked article must have a published, approved and attested revision.');
+        articleRevisionId=String(articles[0].revision_id);
       }
       if (mediaAssetIds.length) {
         const eligibleAssets = await tx`
@@ -87,12 +88,13 @@ export async function scheduleSocialPublication(input: {
         row.created_by === actorId &&
         row.channel_id === input.channelId &&
         (row.article_id || null) === (input.articleId || null) &&
+        (row.article_revision_id || null) === articleRevisionId &&
         JSON.stringify(row.media_asset_ids || []) === JSON.stringify(mediaAssetIds) &&
         row.content_text === content &&
         (row.link_url || null) === linkUrl &&
         new Date(row.scheduled_at).valueOf() === scheduledAt.valueOf();
       const existing = await tx`
-        SELECT id, article_id, channel_id, to_jsonb(media_asset_ids) AS media_asset_ids, content_text, link_url, scheduled_at, created_by
+        SELECT id, article_id, article_revision_id, channel_id, to_jsonb(media_asset_ids) AS media_asset_ids, content_text, link_url, scheduled_at, created_by
         FROM public.media_social_publications
         WHERE idempotency_key=${input.idempotencyKey} FOR UPDATE
       `;
@@ -102,18 +104,18 @@ export async function scheduleSocialPublication(input: {
       }
       const publication = await tx`
         INSERT INTO public.media_social_publications (
-          article_id, channel_id, content_text, media_asset_ids, link_url, status, scheduled_at,
+          article_id, article_revision_id, channel_id, content_text, media_asset_ids, link_url, status, scheduled_at,
           idempotency_key, created_by, updated_by, distribution_scope,
           public_content_confirmed_by, public_content_confirmed_at
         ) VALUES (
-          ${input.articleId || null}::uuid, ${input.channelId}::uuid, ${content}, ARRAY(SELECT value::uuid FROM jsonb_array_elements_text(${JSON.stringify(mediaAssetIds)}::text::jsonb) AS entries(value)), ${linkUrl},
+          ${input.articleId || null}::uuid, ${articleRevisionId}::uuid, ${input.channelId}::uuid, ${content}, ARRAY(SELECT value::uuid FROM jsonb_array_elements_text(${JSON.stringify(mediaAssetIds)}::text::jsonb) AS entries(value)), ${linkUrl},
           'scheduled', ${scheduledAt.toISOString()}::timestamptz, ${input.idempotencyKey},
           ${actorId}::uuid, ${actorId}::uuid, 'public_media', ${actorId}::uuid, now()
         ) ON CONFLICT (idempotency_key) DO NOTHING RETURNING id
       `;
       if (!publication.length) {
         const raced = await tx`
-          SELECT id, article_id, channel_id, to_jsonb(media_asset_ids) AS media_asset_ids, content_text, link_url, scheduled_at, created_by
+          SELECT id, article_id, article_revision_id, channel_id, to_jsonb(media_asset_ids) AS media_asset_ids, content_text, link_url, scheduled_at, created_by
           FROM public.media_social_publications
           WHERE idempotency_key=${input.idempotencyKey} FOR UPDATE
         `;

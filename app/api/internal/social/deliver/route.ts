@@ -41,6 +41,10 @@ export async function POST(request: Request) {
                c.provider, c.channel_key, c.settings, c.supports_media, c.is_enabled,
                c.surface_scope,p.distribution_scope,p.public_content_confirmed_by,p.public_content_confirmed_at,p.status AS publication_status,
                attempt.id AS attempt_id, attempt.outcome, attempt.provider_started_at,
+               NOT (p.article_id IS NOT NULL AND NOT EXISTS (
+              SELECT 1 FROM public.public_social_article_release release
+              WHERE release.article_id=p.article_id AND (p.article_revision_id IS NULL OR release.revision_id=p.article_revision_id)
+            )) AS article_release_eligible,
                cardinality(p.media_asset_ids)::int AS expected_assets, media.items::text AS media_assets
         FROM public.media_social_outbox o
         JOIN public.media_social_publications p ON p.id=o.publication_id
@@ -70,7 +74,7 @@ export async function POST(request: Request) {
       const decodedMedia=decodeDispatchMedia(row.expected_assets,row.media_assets);
       const media = decodedMedia||[];
       const mediaInvalid = !decodedMedia || (media.length>0 && !row.supports_media);
-      const channelInvalid = row.is_enabled!==true || row.surface_scope!=='public_media' || row.distribution_scope!=='public_media' || row.publication_status!=='publishing' || !row.public_content_confirmed_by || !row.public_content_confirmed_at;
+      const channelInvalid = row.article_release_eligible!==true || row.is_enabled!==true || row.surface_scope!=='public_media' || row.distribution_scope!=='public_media' || row.publication_status!=='publishing' || !row.public_content_confirmed_by || !row.public_content_confirmed_at;
       const supportedProvider = ['meta', 'telegram', 'buffer', 'make'].includes(String(row.provider));
       await tx`
         UPDATE public.media_social_delivery_attempts

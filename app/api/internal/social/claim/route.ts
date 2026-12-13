@@ -80,6 +80,10 @@ export async function POST(request: Request) {
             WHEN c.is_enabled=false THEN 'channel_disabled'
             WHEN c.surface_scope <> 'public_media' OR p.distribution_scope <> 'public_media' THEN 'invalid_distribution_scope'
             WHEN p.public_content_confirmed_by IS NULL OR p.public_content_confirmed_at IS NULL THEN 'missing_public_content_attestation'
+            WHEN (p.article_id IS NOT NULL AND NOT EXISTS (
+              SELECT 1 FROM public.public_social_article_release release
+              WHERE release.article_id=p.article_id AND (p.article_revision_id IS NULL OR release.revision_id=p.article_revision_id)
+            )) THEN 'article_release_no_longer_eligible'
             ELSE 'dispatch_not_eligible'
           END AS reason
         FROM public.media_social_outbox o
@@ -96,6 +100,10 @@ export async function POST(request: Request) {
             OR p.distribution_scope <> 'public_media'
             OR p.public_content_confirmed_by IS NULL
             OR p.public_content_confirmed_at IS NULL
+            OR (p.article_id IS NOT NULL AND NOT EXISTS (
+              SELECT 1 FROM public.public_social_article_release release
+              WHERE release.article_id=p.article_id AND (p.article_revision_id IS NULL OR release.revision_id=p.article_revision_id)
+            ))
           )
         ORDER BY o.available_at, o.created_at
         FOR UPDATE OF o, p SKIP LOCKED
@@ -134,6 +142,10 @@ export async function POST(request: Request) {
             AND p.distribution_scope='public_media'
             AND p.public_content_confirmed_by IS NOT NULL
             AND p.public_content_confirmed_at IS NOT NULL
+            AND NOT (p.article_id IS NOT NULL AND NOT EXISTS (
+              SELECT 1 FROM public.public_social_article_release release
+              WHERE release.article_id=p.article_id AND (p.article_revision_id IS NULL OR release.revision_id=p.article_revision_id)
+            ))
             AND o.attempts < ${MAX_ATTEMPTS}
           ORDER BY o.available_at ASC, o.created_at ASC
           FOR UPDATE OF o, p SKIP LOCKED
