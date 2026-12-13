@@ -127,7 +127,7 @@ try{
   await sql`INSERT INTO public.editorial_articles(id,slug,title,origin,status,review_status,reviewed_by,reviewed_at,published_at) VALUES(${article}::uuid,'disposable-social-release','Disposable article release','automated','published','approved',${actor}::uuid,now(),now())`;
   await sql`INSERT INTO public.editorial_article_revisions(id,article_id,revision_number,snapshot,workflow_status,submitted_by,submitted_at,reviewed_by,reviewed_at,published_at,public_media_policy_confirmed_by,public_media_policy_confirmed_at,public_media_policy_version) VALUES(${revision}::uuid,${article}::uuid,1,'{}'::jsonb,'published',${actor}::uuid,now(),${actor}::uuid,now(),now(),${actor}::uuid,now(),'disposable-test')`;
   await sql`SET ROLE factsport_v2_social_dispatcher`;
-  const eligible=async()=>await sql`SELECT revision_id::text FROM public.public_social_article_release WHERE article_id=${article}::uuid`;
+  const eligible=async()=>Array.from(await sql`SELECT revision_id::text FROM public.public_social_article_release WHERE article_id=${article}::uuid`,row=>({...row}));
   assert.deepEqual(await eligible(),[{revision_id:revision}]);
   await assert.rejects(()=>sql`SELECT * FROM public.editorial_article_revisions LIMIT 1`,/permission denied/);
   await sql`RESET ROLE`;
