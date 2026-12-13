@@ -24,7 +24,7 @@ def probe(token):
         body,_,status=r.stdout.rpartition("\n")
         if r.returncode or status!="200":return {"passed":False,"reason":"transport_or_http_failure","httpStatus":int(status) if re.fullmatch(r"[0-9]{3}",status) else None}
         data=json.loads(body)
-        passed=data=={"status":"probe","identityOk":True,"runtimeEnabled":False}
+        passed=data.get("status")=="probe" and data.get("identityOk") is True and data.get("runtimeEnabled") is False and data.get("canaryOnly",False) is False and data.get("releasePrepared",False) is False
         return {"passed":passed,"httpStatus":200,"reason":"verified_disabled" if passed else "identity_or_gate_unconfirmed"}
     except (OSError,ValueError,subprocess.TimeoutExpired):
         return {"passed":False,"reason":"transport_or_parse_failure"}
