@@ -31,8 +31,8 @@ test('independent scheduler verification is read-only and refuses unresolved rec
 });
 test('Azure activation changes only editorial settings after exact deployment and read-only checks',()=>{
  const helper=fs.readFileSync('infra/azure/activate-standard-editorial-ai.py','utf8');
- assert.ok(helper.includes('h.successful_preflight(run_id,release_prepared=release_prepared)'));
- assert.ok(helper.indexOf('h.successful_preflight(run_id,release_prepared=release_prepared)')<helper.indexOf('h.set_azure(ENABLED)'));
+ assert.ok(helper.includes('h.successful_preflight(run_id,release_prepared=release_prepared,motion_prepared=motion_prepared)'));
+ assert.ok(helper.indexOf('h.successful_preflight(run_id,release_prepared=release_prepared,motion_prepared=motion_prepared)')<helper.indexOf('h.set_azure(ENABLED)'));
  assert.ok(helper.indexOf('checks=[receipt(')<helper.indexOf('h.set_azure(ENABLED)'));
  assert.match(helper,/ENABLED=\{FLOW:"Enabled",GATE:"true"\}/);
  assert.match(helper,/DISABLED=\{FLOW:"Disabled",GATE:"false"\}/);
