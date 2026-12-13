@@ -50,13 +50,13 @@ jobs:
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           FOOTBALL_DATA_API_KEY: ${{ secrets.FOOTBALL_DATA_API_KEY }}
+          FACTSPORT_LEGACY_PUBLIC_MEDIA_PAUSED: ${{ vars.FACTSPORT_LEGACY_PUBLIC_MEDIA_PAUSED }}
         run: node scripts/generate-pro-slips.js
 
       # ☀️ TASK 2: Daily Morning Preview
       - name: Run Daily Morning Preview
         if: >
-          github.event.schedule == '0 8 * * *' || 
-          (github.event_name == 'workflow_dispatch' && (inputs.script_to_run == 'morning-preview' || inputs.script_to_run == 'run-all-safely'))
+          vars.FACTSPORT_LEGACY_PUBLIC_MEDIA_PAUSED != 'true' && (github.event.schedule == '0 8 * * *' || (github.event_name == 'workflow_dispatch' && (inputs.script_to_run == 'morning-preview' || inputs.script_to_run == 'run-all-safely')))
         env:
           NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
@@ -69,8 +69,7 @@ jobs:
       # 🌙 TASK 3: Daily Matchday Round-Up
       - name: Run Daily Matchday Round-Up
         if: >
-          github.event.schedule == '40 22 * * *' || 
-          (github.event_name == 'workflow_dispatch' && (inputs.script_to_run == 'evening-summary' || inputs.script_to_run == 'run-all-safely'))
+          vars.FACTSPORT_LEGACY_PUBLIC_MEDIA_PAUSED != 'true' && (github.event.schedule == '40 22 * * *' || (github.event_name == 'workflow_dispatch' && (inputs.script_to_run == 'evening-summary' || inputs.script_to_run == 'run-all-safely')))
         env:
           NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
