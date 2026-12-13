@@ -18,7 +18,19 @@ ROOT="https://management.azure.com$APP_ID"
 STD="$ROOT/hostruntime/runtime/webhooks/workflow/api/management/workflows/sports-sync"
 get "$ROOT/workflows?api-version=2025-03-01" "$TMP/inventory.json"
 jq -e -f "$HERE/standard-workflow-inventory.jq" "$TMP/inventory.json" > "$TMP/inventory-safe.json"
-jq -e '.hasNextPage==false and ([.workflows[]|.name|split("/")[-1]]|sort)==["factsport-v2-staging","sports-sync"] and all(.workflows[];(.kind|ascii_downcase)=="stateful") and any(.workflows[];(.name|split("/")[-1])=="sports-sync" and .state=="Enabled") and any(.workflows[];(.name|split("/")[-1])=="factsport-v2-staging" and .state=="Disabled")' "$TMP/inventory-safe.json" >/dev/null || fail "Unexpected Standard workflow inventory"
+# Accept only reviewed additive staging inventories, with sports as the sole
+# enabled workflow. Refuse unknown, missing, partially installed or enabled
+# Media workflows; do not relax the Consumption state checks below.
+jq -e '
+  .hasNextPage==false and
+  (([.workflows[].name | split("/")[-1]] | sort) as $names |
+    $names==["factsport-v2-staging","sports-sync"] or
+    $names==["factsport-v2-staging","match-social-dispatch","match-social-process","sports-sync"] or
+    $names==["editorial-ai","factsport-v2-staging","match-social-dispatch","match-social-process","sports-sync"] or
+    $names==["article-social-dispatch","editorial-ai","factsport-v2-staging","match-social-dispatch","match-social-process","sports-sync"]) and
+  all(.workflows[]; (.kind|ascii_downcase)=="stateful" and
+    (if (.name|split("/")[-1])=="sports-sync" then .state=="Enabled" else .state=="Disabled" end))
+' "$TMP/inventory-safe.json" >/dev/null || fail "Unexpected Standard workflow inventory or activation state"
 for name in la-factsport-media-sports-sync-staging la-factsport-v2-staging; do
   [[ "$(az resource show -g "$RG" -n "$name" --resource-type Microsoft.Logic/workflows --query properties.state -o tsv)" == Disabled ]] || fail "Unexpected Consumption state"
 done

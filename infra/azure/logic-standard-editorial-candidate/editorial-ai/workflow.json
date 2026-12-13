@@ -34,7 +34,7 @@
         "type": "If",
         "expression": "@and(equals(appsetting('FACTSPORT_STANDARD_EDITORIAL_AI_ENABLED'),'true'),and(equals(formatDateTime(outputs('Capture_slot'),'HH'),'05'),less(int(formatDateTime(outputs('Capture_slot'),'mm')),20)))",
         "actions": {
-          "Generate_draft": {
+          "Generate_morning_preview_draft": {
             "type": "Http",
             "inputs": {
               "method": "POST",
@@ -75,7 +75,7 @@
         "type": "If",
         "expression": "@and(equals(appsetting('FACTSPORT_STANDARD_EDITORIAL_AI_ENABLED'),'true'),and(contains(createArray('10','14'),formatDateTime(outputs('Capture_slot'),'HH')),less(int(formatDateTime(outputs('Capture_slot'),'mm')),20)))",
         "actions": {
-          "Generate_draft": {
+          "Generate_individual_preview_draft": {
             "type": "Http",
             "inputs": {
               "method": "POST",
@@ -116,7 +116,7 @@
         "type": "If",
         "expression": "@and(equals(appsetting('FACTSPORT_STANDARD_EDITORIAL_AI_ENABLED'),'true'),and(contains(createArray('06','12','18','21'),formatDateTime(outputs('Capture_slot'),'HH')),less(int(formatDateTime(outputs('Capture_slot'),'mm')),20)))",
         "actions": {
-          "Generate_draft": {
+          "Generate_match_analysis_draft": {
             "type": "Http",
             "inputs": {
               "method": "POST",
@@ -157,7 +157,7 @@
         "type": "If",
         "expression": "@and(equals(appsetting('FACTSPORT_STANDARD_EDITORIAL_AI_ENABLED'),'true'),and(equals(formatDateTime(outputs('Capture_slot'),'HH'),'22'),greaterOrEquals(int(formatDateTime(outputs('Capture_slot'),'mm')),40)))",
         "actions": {
-          "Generate_draft": {
+          "Generate_evening_roundup_draft": {
             "type": "Http",
             "inputs": {
               "method": "POST",
