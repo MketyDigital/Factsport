@@ -1,0 +1,116 @@
+{
+  "kind": "Stateful",
+  "definition": {
+    "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+    "contentVersion": "1.0.0.0",
+    "triggers": {
+      "Every_minute": {
+        "type": "Recurrence",
+        "recurrence": {
+          "frequency": "Minute",
+          "interval": 1,
+          "timeZone": "UTC"
+        },
+        "runtimeConfiguration": {
+          "concurrency": {
+            "runs": 1,
+            "maximumWaitingRuns": 1
+          }
+        }
+      }
+    },
+    "actions": {
+      "Initialize_stop": {
+        "type": "InitializeVariable",
+        "inputs": {
+          "variables": [
+            {
+              "name": "stop",
+              "type": "boolean",
+              "value": false
+            }
+          ]
+        },
+        "runAfter": {}
+      },
+      "Explicit_staging_gate": {
+        "type": "If",
+        "expression": "@equals(appsetting('FACTSPORT_STANDARD_MATCH_SOCIAL_DISPATCH_ENABLED'),'true')",
+        "runAfter": {
+          "Initialize_stop": [
+            "Succeeded"
+          ]
+        },
+        "actions": {
+          "Drain_bounded": {
+            "type": "Until",
+            "expression": "@equals(variables('stop'),true)",
+            "limit": {
+              "count": 10,
+              "timeout": "PT2M"
+            },
+            "actions": {
+              "Process_one": {
+                "type": "Http",
+                "inputs": {
+                  "method": "POST",
+                  "uri": "https://factsport-v2-staging.dry-glitter-7e16.workers.dev/api/internal/social/events/dispatch",
+                  "headers": {
+                    "Authorization": "@concat('Bearer ', appsetting('FACTSPORT_STANDARD_SOCIAL_DISPATCH_TOKEN'))",
+                    "Content-Type": "application/json"
+                  },
+                  "body": {
+                    "execute": true
+                  },
+                  "retryPolicy": {
+                    "type": "none"
+                  }
+                },
+                "runtimeConfiguration": {
+                  "secureData": {
+                    "properties": [
+                      "inputs",
+                      "outputs"
+                    ]
+                  }
+                },
+                "runAfter": {}
+              },
+              "Stop_on_empty_or_disabled": {
+                "type": "SetVariable",
+                "inputs": {
+                  "name": "stop",
+                  "value": "@contains(createArray('empty','disabled'),coalesce(body('Process_one')?['status'],'invalid'))"
+                },
+                "runAfter": {
+                  "Process_one": [
+                    "Succeeded"
+                  ]
+                }
+              },
+              "Stop_on_failure": {
+                "type": "SetVariable",
+                "inputs": {
+                  "name": "stop",
+                  "value": true
+                },
+                "runAfter": {
+                  "Process_one": [
+                    "Failed",
+                    "TimedOut",
+                    "Skipped"
+                  ]
+                }
+              }
+            },
+            "runAfter": {}
+          }
+        },
+        "else": {
+          "actions": {}
+        }
+      }
+    },
+    "outputs": {}
+  }
+}
