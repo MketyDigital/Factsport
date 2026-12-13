@@ -136,3 +136,27 @@ test('capture processor uses one transaction, refuses wrong identity, and never 
  assert.equal(failed.committed,false);
  assert.ok(!failed.statements.some(x=>x.s.includes('UPDATE public.media_social_match_transitions')));
 });
+
+test('partial lineups cannot trigger and completed lineups can coexist with kickoff',()=>{
+ const xi=side=>Array.from({length:11},(_,i)=>({name:side+' starter '+i,is_starter:true}));
+ const home=xi('Home'),away=xi('Away'),bench={name:'Bench player',is_starter:false};
+ const partial={home:[...home.slice(0,10),bench],away};
+ const complete={home:[bench,...home],away:[bench,...away]};
+ const pre={...oldMatch,status:'SCHEDULED',lineups:partial};
+ const ready={...oldMatch,status:'LIVE',lineups:complete};
+ const allRoutes=channels.flatMap(c=>['kickoff','lineups'].map(event_key=>({channel_id:c.id,event_key,is_enabled:true})));
+ const a={...input,oldMatch:pre,newMatch:ready,routes:allRoutes};
+ assert.equal(planMatchSocialDeliveries({...a,newMatch:{...ready,lineups:partial},onlyLineups:true}).reason,'no_event');
+ const normal=planMatchSocialDeliveries(a);
+ assert.equal(normal.event.eventType,'kickoff');
+ const lineups=planMatchSocialDeliveries({...a,onlyLineups:true});
+ assert.equal(lineups.event.eventType,'lineups');
+ assert.match(lineups.deliveries[0].contentSnapshot.contentText,/Home starter 10/);
+ assert.doesNotMatch(lineups.deliveries[0].contentSnapshot.contentText,/Bench player/);
+ assert.equal(planMatchSocialDeliveries({...a,oldMatch:ready,onlyLineups:true}).reason,'no_event');
+});
+test('second-half restart has independent dedupe identity and label',()=>{
+ const p=planMatchSocialDeliveries({...input,oldMatch:{...oldMatch,status:'HT'},newMatch:oldMatch,routes:channels.map(c=>({channel_id:c.id,event_key:'kickoff',is_enabled:true}))});
+ assert.equal(p.event.eventKey,'kickoff_second_half');
+ assert.match(p.deliveries[0].contentSnapshot.contentText,/Second-half kickoff/);
+});
