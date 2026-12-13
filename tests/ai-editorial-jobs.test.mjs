@@ -140,3 +140,22 @@ test('large evidence catalogs keep required result facts for every highlight wit
  assert.deepEqual(catalog,buildAiEvidenceCatalog(facts));
  assert.ok(catalog.every((c,i)=>c.ref===i+1));
 });
+
+test('one highlighted roundup result permits one concise paragraph but still requires every core result reference',()=>{
+ const fact={...sources[0],status:'FT',home_score:2,away_score:1};
+ const catalog=buildAiEvidenceCatalog([fact]);
+ const refs=['home_team','away_team','home_score','away_score'].map(path=>catalog.find(r=>r.path===path).ref);
+ const text='North FC defeated South FC 2–1.';
+ const output=JSON.stringify({paragraphs:[{text,refs}]});
+ const result=validateAiEditorialBody(output,[fact],'results-roundup',true);
+ assert.equal(result.bodyMarkdown,text);
+ assert.equal(result.claimSourceRefs.length,1);
+ assert.throws(()=>validateAiEditorialBody(output,[fact],'match-analysis',true),/output_content_invalid/);
+ assert.throws(()=>validateAiEditorialBody(output,[fact],'editorial-preview',true),/output_content_invalid/);
+ assert.throws(()=>validateAiEditorialBody(output,[fact,{...sources[1],status:'FT',home_score:0,away_score:0}],'results-roundup',true),/output_content_invalid/);
+ const missing=JSON.stringify({paragraphs:[{text,refs:refs.slice(0,3)}]});
+ assert.throws(()=>validateAiEditorialBody(missing,[fact],'results-roundup',true),/result_coverage_invalid/);
+ const repeated=JSON.stringify({paragraphs:[{text,refs:[...refs,refs[0]]}]});
+ assert.throws(()=>validateAiEditorialBody(repeated,[fact],'results-roundup',true),/claim_duplicate/);
+ assert.throws(()=>validateAiEditorialBody(JSON.stringify({paragraphs:[{text:'Too short',refs}]}),[fact],'results-roundup',true),/output_content_invalid/);
+});
