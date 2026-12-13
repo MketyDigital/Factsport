@@ -58,7 +58,7 @@ export default function NewsArtwork({
       <div aria-hidden="true" className="absolute inset-0 opacity-[.14] [background-image:linear-gradient(rgba(255,255,255,.12)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,.12)_1px,transparent_1px)] [background-size:34px_34px] [mask-image:linear-gradient(115deg,black,transparent_72%)]" />
 
       <div aria-hidden="true" className="absolute inset-y-0 right-0 w-[64%] overflow-hidden">
-        <FootballArtworkScene accent={design.accent} ink={design.ink} scene={design.scene} idPrefix={sceneId} style={{width:'100%',height:'100%'}}/>
+        <FootballArtworkScene accent={design.accent} ink={design.ink} scene={design.scene} variant={design.type} idPrefix={sceneId} style={{width:'100%',height:'100%'}}/>
       </div>
       {fetchPriority==='high'&&<div aria-hidden="true" className="absolute right-0 top-0 h-1/2 w-1/2 bg-gradient-to-bl from-cyan-300/20 to-transparent motion-safe:animate-pulse motion-reduce:animate-none"/>}
       <div aria-hidden="true" className="absolute inset-0 bg-gradient-to-r from-[#071329]/95 via-[#071329]/65 to-transparent" />
