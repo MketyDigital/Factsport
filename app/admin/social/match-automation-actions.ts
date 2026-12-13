@@ -5,7 +5,9 @@ import { revalidatePath } from 'next/cache';
 import { authorizeMediaEditorialAction } from '@/app/lib/admin/v2-editorial-authorization';
 import { withFactsportEditorialPostgres } from '@/lib/adapters/postgres-client';
 
-const events=new Set(['goals','lineups','kickoff','fulltime','halftime','var_overturn','penalty_awarded']);
+const dailyEvents=new Set(['daily_fixtures','daily_results']);
+const events=new Set(['goals','lineups','kickoff','fulltime','halftime','var_overturn','penalty_awarded',...Array.from(dailyEvents)]);
+const dailyPlaceholders=new Set(['AI_TEXT','MATCH_LIST','LINK','DATE','COUNT']);
 const placeholders=new Set(['HOME','AWAY','H_SCORE','A_SCORE','LINK','TIME','SCORER','STATUS','HASHTAGS','STAKES','ROUND','GROUP','CTA','PRE_CTA']);
 const lineupChannels=new Set(['buf_x1','fb1','make1']);
 type RouteInput={channelId:string;eventKey:string;enabled:boolean;template:string};
@@ -14,12 +16,16 @@ export async function saveMatchEventRoute(input:RouteInput):Promise<{success:boo
  if(!auth.ok)return {success:false,error:auth.error};
  if(!input||!events.has(input.eventKey)||!/^\w{8}-\w{4}-\w{4}-\w{4}-\w{12}$/.test(input.channelId)||typeof input.enabled!=='boolean'||typeof input.template!=='string'||input.template.length>10000)return {success:false,error:'Invalid event routing configuration.'};
  const template=input.template.trim();
- if(/<\/?[a-z][^>]*>|https?:\/\/|\b(?:bet now|place (?:a |your )?bet|bonus code|free bet|bookmaker|wager|pro slip)\b/i.test(template)||Array.from(template.matchAll(/\[([A-Z_]+)\]/g)).some(m=>!placeholders.has(m[1])))return {success:false,error:'Use plain public Media copy and supported placeholders. Use [LINK] for the canonical match URL.'};
+ const daily=dailyEvents.has(input.eventKey);
+ const allowed=daily?dailyPlaceholders:placeholders;
+ if(daily&&template&&!/\[(AI_TEXT|MATCH_LIST)\]/.test(template))return {success:false,error:'Daily templates must include [MATCH_LIST] or [AI_TEXT] for the factual match list.'};
+ if(/<\/?[a-z][^>]*>|https?:\/\/|\b(?:bet now|place (?:a |your )?bet|bonus code|free bet|bookmaker|wager|pro slip)\b/i.test(template)||Array.from(template.matchAll(/\[([A-Z_]+)\]/g)).some(m=>!allowed.has(m[1])))return {success:false,error:'Use plain public Media copy and supported placeholders. Use [LINK] for the canonical match URL.'};
  try{
   await withFactsportEditorialPostgres(sql=>sql.begin(async tx=>{
    const [channel]=await tx`SELECT channel_key,surface_scope FROM public.media_social_channels WHERE id=${input.channelId}::uuid FOR SHARE`;
    if(!channel||channel.surface_scope!=='public_media')throw Error('invalid_channel');
    if(input.eventKey==='lineups'&&input.enabled&&!lineupChannels.has(String(channel.channel_key)))throw Error('lineup_route_restricted');
+   if(daily&&input.enabled&&channel.channel_key==='tg_general')throw Error('daily_telegram_requires_independent_slot');
    await tx`INSERT INTO public.media_social_event_routes(event_key,channel_id,is_enabled) VALUES(${input.eventKey},${input.channelId}::uuid,${input.enabled})
      ON CONFLICT(event_key,channel_id) DO UPDATE SET is_enabled=excluded.is_enabled,updated_at=now()`;
    await tx`INSERT INTO public.media_social_event_templates(event_key,channel_id,template_text,updated_by) VALUES(${input.eventKey},${input.channelId}::uuid,${template},${auth.user.domainUserId}::uuid)
@@ -88,4 +94,18 @@ export async function restoreVerifiedLegacyMatchRoutes(expected:unknown):Promise
   revalidatePath('/admin/social');
   return {success:true,changed};
  }catch{return {success:false,error:'Restore not applied. All public channels and match automation must be disabled; refresh and review the current route changes.'};}
+}
+
+export async function saveDailySocialPolicy(input:{fixturesEnabled:boolean;resultsEnabled:boolean;fixturesMinute:number;resultsMinute:number}):Promise<{success:boolean;error?:string}>{
+ const auth=await authorizeMediaEditorialAction('social_admin');
+ if(!auth.ok)return {success:false,error:auth.error};
+ if(!input||typeof input.fixturesEnabled!=='boolean'||typeof input.resultsEnabled!=='boolean'||[input.fixturesMinute,input.resultsMinute].some(n=>!Number.isInteger(n)||n<0||n>1439))return {success:false,error:'Enter valid UTC schedule times.'};
+ try{
+  await withFactsportEditorialPostgres(sql=>sql.begin(async tx=>{
+   const rows=await tx`UPDATE public.media_social_automation_settings SET daily_fixtures_enabled=${input.fixturesEnabled},daily_results_enabled=${input.resultsEnabled},daily_fixtures_minute_utc=${input.fixturesMinute},daily_results_minute_utc=${input.resultsMinute},updated_at=now() WHERE singleton_id=1 RETURNING singleton_id`;
+   if(rows.length!==1)throw Error('daily_policy_missing');
+   await tx`INSERT INTO public.media_editorial_audit_events(actor_user_id,action,details) VALUES(${auth.user.domainUserId}::uuid,'social_channel_configured',${JSON.stringify({operation:'daily_social_policy_configured',...input})}::text::jsonb)`;
+  }));
+  revalidatePath('/admin/social');return {success:true};
+ }catch{return {success:false,error:'Daily social policy could not be saved. Verify migration and permissions.'};}
 }
