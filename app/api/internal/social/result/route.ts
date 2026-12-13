@@ -103,7 +103,7 @@ export async function POST(request: Request) {
       }
 
       const attempt = await tx`
-        SELECT id, outcome, provider_started_at FROM public.media_social_delivery_attempts
+        SELECT id, outcome, provider_started_at, provider_response->>'stagingCanary'='true' AS staging_canary FROM public.media_social_delivery_attempts
         WHERE publication_id=${input.publicationId}::uuid AND attempt_number=${input.attemptNumber}
         FOR UPDATE
       `;
@@ -114,7 +114,7 @@ export async function POST(request: Request) {
           outcome=${input.outcome},
           provider_request_id=${providerRequestId},
           provider_post_id=${providerPostId},
-          provider_response=${JSON.stringify(responseSummary)}::text::jsonb,
+          provider_response=${JSON.stringify({...responseSummary,...(attempt[0].staging_canary===true?{stagingCanary:true}:{})})}::text::jsonb,
           error_code=${errorCode},
           error_message=${errorMessage},
           finished_at=now()
@@ -139,7 +139,7 @@ export async function POST(request: Request) {
       }
 
       // A selected canary is a single attempt, even when a provider reports a retryable failure.
-      const terminal = (env as unknown as Record<string,unknown>).FACTSPORT_SOCIAL_CANARY_ONLY==='true' || input.outcome === 'permanent_failure' || input.outcome === 'unknown_result' ||
+      const terminal = attempt[0].staging_canary===true || (env as unknown as Record<string,unknown>).FACTSPORT_SOCIAL_CANARY_ONLY==='true' || input.outcome === 'permanent_failure' || input.outcome === 'unknown_result' ||
         input.attemptNumber >= MAX_ATTEMPTS;
       if (terminal) {
         const finalCode = input.outcome === 'unknown_result' ? 'unknown_result' : errorCode || input.outcome;
