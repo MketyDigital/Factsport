@@ -68,9 +68,9 @@ def probe_receipt(route,token):
             "curl","-q","-sS","--max-time","30","--proto","=https",
             "--max-redirs","0","--max-filesize","4096","-H","@-",
             "-H","Content-Type: application/json","--data",'{"probe":true}',
-            "-w","\\n%{http_code}",BASE+"/api/internal/social/events/"+route
-        ],input="Authorization: Bearer "+token+"\\n",capture_output=True,text=True,timeout=35)
-        body,_,status=result.stdout.rpartition("\\n")
+            "-w","\n%{http_code}",BASE+"/api/internal/social/events/"+route
+        ],input="Authorization: Bearer "+token+"\n",capture_output=True,text=True,timeout=35)
+        body,_,status=result.stdout.rpartition("\n")
         receipt={"passed":False,"curlExitCode":result.returncode,"httpStatus":int(status) if re.fullmatch(r"[0-9]{3}",status) else None}
         if result.returncode!=0 or status!="200":
             return {**receipt,"reason":"transport_or_http_failure"}
