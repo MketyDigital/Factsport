@@ -31,6 +31,7 @@ interface Match {
 interface LeagueMatchGroupProps {
     leagueName: string;
     matches: Match[];
+    editionManagedByPage?: boolean;
 }
 
 // Map stage names to beautiful display titles
@@ -43,7 +44,7 @@ const STAGE_DISPLAY_MAP: Record<string, string> = {
     'GROUP_STAGE': 'Group Stage',
 };
 
-export default function LeagueMatchGroup({ leagueName, matches: allMatches }: LeagueMatchGroupProps) {
+export default function LeagueMatchGroup({ leagueName, matches: allMatches, editionManagedByPage = false }: LeagueMatchGroupProps) {
     const editions=Array.from(new Set(allMatches.map(m=>recordedEdition(m.season)))).sort((a,b)=>b.localeCompare(a));
     const latest=editions.find(e=>e!=='unknown')||'unknown';
     const [edition,setEdition]=useState(latest);
@@ -92,11 +93,11 @@ export default function LeagueMatchGroup({ leagueName, matches: allMatches }: Le
         <div className="space-y-6">
             <div className="rounded-xl border border-slate-700 bg-slate-900 p-3 space-y-3">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <label className="text-xs text-slate-200">Recorded edition<select value={edition} onChange={e=>{setEdition(e.target.value);setActiveTab('fixtures');}} className="mt-1 block w-full rounded-lg bg-slate-800 p-2 text-white">{editions.map(e=><option key={e} value={e}>{e==='unknown'?'Edition unverified':e}</option>)}</select></label>
+                    {!editionManagedByPage&&<label className="text-xs text-slate-200">Recorded edition<select value={edition} onChange={e=>{setEdition(e.target.value);setActiveTab('fixtures');}} className="mt-1 block w-full rounded-lg bg-slate-800 p-2 text-white">{editions.map(e=><option key={e} value={e}>{e==='unknown'?'Edition unverified':e}</option>)}</select></label>}
                     <label className="text-xs text-slate-200">Find a team<input value={search} onChange={e=>{setSearch(e.target.value);setActiveTab('fixtures');}} maxLength={100} placeholder="Team name" className="mt-1 block w-full rounded-lg bg-slate-800 p-2 text-white"/></label>
                 </div>
                 <div role="group" aria-label="Filter matches" className="flex flex-wrap gap-2">{[['all','All matches'],['upcoming','Upcoming'],['live','Live'],['results','Results']].map(([key,label])=><button key={key} type="button" aria-pressed={filter===key} onClick={()=>{setFilter(key);setActiveTab('fixtures');}} className={`rounded-lg px-3 py-2 text-xs font-bold focus-visible:ring-2 focus-visible:ring-blue-400 ${filter===key?'bg-blue-700 text-white':'bg-slate-800 text-slate-200'}`}>{label}</button>)}</div>
-                <p className="text-xs text-slate-300">{visibleMatches.length} of {matches.length} recorded fixtures in this edition. Unverified editions are kept separate from dated seasons.</p>
+                <p className="text-xs text-slate-300">{visibleMatches.length} of {matches.length} loaded fixtures in this edition. Unverified editions are kept separate from dated seasons.</p>
             </div>
             {/* COMPOSITE SELECTOR TABS FOR CUPS */}
             {isCup && knockoutMatches.length > 0 && (

@@ -1,7 +1,7 @@
 export const runtime = 'edge';
 export const revalidate = 60;
 
-import { listPostgresLeagueMatches } from '@/lib/adapters/postgres-matches';
+import { listPostgresLeagueMatches, listPostgresLeagueEditions } from '@/lib/adapters/postgres-matches';
 import Link from 'next/link';
 import { Metadata, ResolvingMetadata } from 'next';
 import { notFound } from 'next/navigation';
@@ -54,7 +54,7 @@ const LEAGUE_STYLES: Record<string, { themeClass: string; gradient: string; acce
 
 // Remove generateMockMatchesFor completely
 
-export default async function TournamentDetailsPage({ params }: { params: Promise<{ league: string }> }) {
+export default async function TournamentDetailsPage({ params, searchParams }: { params: Promise<{ league: string }>; searchParams?: Promise<{ edition?: string | string[] }> }) {
     const resolvedParams = await params;
     const leagueName = decodeURIComponent(resolvedParams.league);
 
@@ -63,11 +63,19 @@ export default async function TournamentDetailsPage({ params }: { params: Promis
     // The adapter selects this exact public match projection; bind the inferred driver rows to the client component contract.
     let matches: Parameters<typeof LeagueMatchGroup>[0]['matches'] = [];
     let matchesDataUnavailable = false;
+    let editions: { edition: string; match_count: number }[] = [];
+    let selectedEdition = 'unknown';
     try {
-        matches = await listPostgresLeagueMatches(leagueName, 1000) as unknown as Parameters<typeof LeagueMatchGroup>[0]['matches'];
+        editions = (await listPostgresLeagueEditions(leagueName)).map(row=>({edition:String(row.edition),match_count:Number(row.match_count)}));
+        const requested = (await searchParams)?.edition;
+        selectedEdition = typeof requested === 'string' && editions.some(row=>row.edition===requested)
+            ? requested : editions[0]?.edition || 'unknown';
+        matches = await listPostgresLeagueMatches(leagueName, 1000, selectedEdition) as unknown as Parameters<typeof LeagueMatchGroup>[0]['matches'];
     } catch {
         matchesDataUnavailable = true;
     }
+    const editionCount = editions.find(row=>row.edition===selectedEdition)?.match_count ?? matches.length;
+    const partialEdition = editionCount > matches.length;
 
     const style = LEAGUE_STYLES[leagueName] || {
         themeClass: 'from-[#1e293b] to-[#0f172a]',
@@ -79,10 +87,9 @@ export default async function TournamentDetailsPage({ params }: { params: Promis
     const hasUpcoming = matches.some(m => isScheduledMatchStatus(m.status) &&
         Number.isFinite(Date.parse(m.match_date)) && Date.parse(m.match_date) >= Date.now());
     const tournamentStatus = matchesDataUnavailable ? 'Data unavailable' : hasLive ? 'Live now' : hasUpcoming ? 'Upcoming' :
-        matches.length > 0 && matches.every(m => isFinishedMatchStatus(m.status)) ? 'Recorded matches finished' :
+        matches.length > 0 && !partialEdition && matches.every(m => isFinishedMatchStatus(m.status)) ? 'Recorded matches finished' :
         matches.length > 0 ? 'Status unconfirmed' : 'No fixtures yet';
-    const editions=Array.from(new Set(matches.map(m=>m.season).filter((s):s is string=>typeof s==='string'&&/^\d{4}$/.test(s)))).sort();
-    const seasonLabel=editions.length===1?`Fixture season ${editions[0]}`:editions.length>1?'Multiple recorded editions':'Edition not yet verified';
+    const seasonLabel=selectedEdition!=='unknown'?`Fixture season ${selectedEdition}`:'Edition not yet verified';
 
     return (
         <div className="min-h-screen bg-[#070d19] text-white pb-24 font-sans selection:bg-blue-600/30 select-none">
@@ -122,11 +129,11 @@ export default async function TournamentDetailsPage({ params }: { params: Promis
                         <div className="bg-[#0f1c3a]/80 backdrop-blur-md border border-white/5 rounded-2xl p-4 flex items-center gap-6 shadow-xl shrink-0">
                             <div>
                                 <span className="text-[8px] text-slate-400 font-black tracking-widest uppercase block">Match Count</span>
-                                <span className="text-lg font-black text-white">{matchesDataUnavailable ? 'Unavailable' : `${matches.length === 1000 ? '1,000+' : matches.length} Records`}</span>
+                                <span className="text-lg font-black text-white">{matchesDataUnavailable ? 'Unavailable' : `${editionCount.toLocaleString('en-GB')} Records`}</span>
                             </div>
                             <div className="w-px h-8 bg-white/10"></div>
                             <div>
-                                <span className="text-[8px] text-slate-400 font-black tracking-widest uppercase block">Tournament Status</span>
+                                <span className="text-[8px] text-slate-400 font-black tracking-widest uppercase block">Edition Status</span>
                                 {hasLive ? (
                                     <span className="text-xs font-black text-red-300 uppercase tracking-wider flex items-center gap-1 mt-1 motion-safe:animate-pulse">
                                         <span className="w-1.5 h-1.5 bg-red-500 rounded-full"></span> {tournamentStatus}
@@ -155,7 +162,16 @@ export default async function TournamentDetailsPage({ params }: { params: Promis
                             </h3>
                         </div>
                         
-                        {matches.length > 0 ? <LeagueMatchGroup leagueName={`${leagueName} Matches`} matches={matches} /> :
+                        {editions.length>0&&<form method="get" className="flex flex-wrap items-end gap-3 rounded-xl border border-slate-700 bg-slate-900 p-4">
+                            <label className="flex-1 text-xs text-slate-200">Recorded edition
+                                <select name="edition" defaultValue={selectedEdition} className="mt-1 block w-full rounded-lg bg-slate-800 p-2 text-white">
+                                    {editions.map(row=><option key={row.edition} value={row.edition}>{row.edition==='unknown'?'Edition unverified':row.edition} · {row.match_count} matches</option>)}
+                                </select>
+                            </label>
+                            <button type="submit" className="rounded-lg bg-blue-700 px-4 py-2 text-xs font-bold text-white focus-visible:ring-2 focus-visible:ring-blue-400">View edition</button>
+                        </form>}
+                        {partialEdition&&!matchesDataUnavailable&&<p role="status" className="rounded-xl border border-amber-500/40 bg-amber-950 p-3 text-xs text-amber-100">Showing {matches.length} of {editionCount} recorded fixtures in this edition. Bracket and status reflect only the loaded records.</p>}
+                        {matches.length > 0 ? <LeagueMatchGroup key={selectedEdition} leagueName={`${leagueName} Matches`} matches={matches} editionManagedByPage /> :
                             <p role="status" className="rounded-2xl border border-white/10 bg-white/5 p-6 text-sm text-slate-300">{matchesDataUnavailable ? 'Fixture data could not be loaded right now. Refresh the page to try again.' : 'No fixtures are available for this competition yet.'}</p>}
                     </div>
 

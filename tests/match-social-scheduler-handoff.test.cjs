@@ -23,7 +23,9 @@ test('credential probes are read only, staging-only, and cannot authorize execut
  }
  const ci=read('.github/workflows/v2-app-staging.yml');
  assert.match(ci,/--data '\{"probe":true\}'/);
- assert.match(ci,/\.runtimeEnabled==false/);
+ assert.match(ci,/\.runtimeEnabled==\$release and \.\[\$gate\]==false/);
+ assert.match(ci,/if \[ "\$EXPECTED_RELEASE" = false \]; then/);
+ assert.match(ci,/EXPECTED_RELEASE=false/);
 });
 test('Standard package builder preserves existing workflows and rejects incomplete inventories',()=>{
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'factsport-social-package-'));

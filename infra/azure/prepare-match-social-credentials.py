@@ -40,7 +40,7 @@ def inventory():
     names={x["name"] for x in gh}
     return settings,names
 
-def successful_preflight(run_id):
+def successful_preflight(run_id, *, release_prepared=False, motion_prepared=False):
     # Explicit receipt must be the latest staging deploy for the current V2 head.
     if not re.fullmatch(r"[0-9]+",run_id):raise RuntimeError("invalid workflow receipt")
     current=read_json("gh","api","repos/"+REPO+"/git/ref/heads/refactor/factsport-v2")["object"]["sha"]
@@ -54,7 +54,7 @@ def successful_preflight(run_id):
         found=re.findall(r'(?m)^.*?\s+"'+field+r'":\s*(true|false),?\s*$',logs)
         if len(found)!=1:raise RuntimeError("missing or ambiguous preflight receipt field: "+field)
         out[field]=found[0]=="true"
-    if not(out["automationBound"] and out["dispatcherBound"]) or any(out[k] for k in ("processRuntimeEnabled","dispatchRuntimeEnabled","motionRuntimeEnabled","capture_enabled","dispatch_enabled")):
+    if not(out["automationBound"] and out["dispatcherBound"]) or any(out[k] for k in ("capture_enabled","dispatch_enabled")) or any(out[k] != release_prepared for k in ("processRuntimeEnabled","dispatchRuntimeEnabled")) or out["motionRuntimeEnabled"] != motion_prepared or (motion_prepared and not release_prepared):
         raise RuntimeError("runtime bindings or disabled switches not verified")
     return out
 

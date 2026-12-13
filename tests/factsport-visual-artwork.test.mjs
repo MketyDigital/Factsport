@@ -35,3 +35,21 @@ test('generated cover stays private and human rights review is preserved',()=>{
  for(const code of [claim,deliver]){assert.match(code,/cardinality\(/);assert.match(code,/decodeDispatchMedia/);}
  assert.match(deliver,/channel_no_longer_eligible/);
 });
+
+test('shared renderer selects event-specific vector artwork without changing durable artwork specs',()=>{
+ const scene=fs.readFileSync('app/components/FootballArtworkScene.tsx','utf8');
+ const render=fs.readFileSync('lib/media/render-factsport-artwork.tsx','utf8');
+ const news=fs.readFileSync('app/components/NewsArtwork.tsx','utf8');
+ assert.match(scene,/variant==='goal'\|\|variant==='penalty'/);
+ assert.match(scene,/variant==='transfer'/);
+ assert.match(scene,/variant==='live'\|\|variant==='kickoff'/);
+ assert.match(scene,/Perspective stadium tiers and floodlights/);
+ assert.match(scene,/goalScene&&/);
+ assert.match(render,/scene=\{spec.scene\} variant=\{spec.type\}/);
+ assert.match(news,/scene=\{design.scene\} variant=\{design.type\}/);
+ const f={home_team:'North',away_team:'South',home_score:2,away_score:1,league:'Premier League'};
+ assert.equal(matchArtworkSpec('goals',f).scene,'stadium');
+ assert.equal(matchArtworkSpec('goals',f).type,'goal');
+ assert.equal(matchArtworkSpec('penalty_awarded',f).type,'penalty');
+ assert.equal(editorialArtworkSpec({category:'Transfers'}).type,'transfer');
+});

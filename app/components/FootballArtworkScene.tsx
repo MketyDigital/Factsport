@@ -2,8 +2,11 @@ import type { CSSProperties } from 'react';
 
 // Original 2.5D vector stadium / football / tactical scene. Every pixel is
 // rendered locally; no external image fetches, badges or real-player likenesses.
-export function FootballArtworkScene({accent,ink,scene,idPrefix='fsart',style}: {accent:string;ink:string;scene:string;idPrefix?:string;style?:CSSProperties}) {
+export function FootballArtworkScene({accent,ink,scene,variant,idPrefix='fsart',style}: {accent:string;ink:string;scene:string;variant?:string;idPrefix?:string;style?:CSSProperties}) {
  const p=idPrefix.replace(/[^a-zA-Z0-9_-]/g,'');
+ const goalScene=variant==='goal'||variant==='penalty';
+ const transferScene=variant==='transfer';
+ const liveScene=variant==='live'||variant==='kickoff';
  return <svg aria-hidden="true" width="620" height="630" viewBox="0 0 620 630" style={style}>
    <defs>
      <linearGradient id={p+'floor'} x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stopColor={ink}/><stop offset="100%" stopColor="#071324"/></linearGradient>
@@ -13,6 +16,13 @@ export function FootballArtworkScene({accent,ink,scene,idPrefix='fsart',style}: 
    <path d="M 30 0 L 620 0 L 620 630 L 140 630 Z" fill={ink} opacity=".28"/>
    <path d="M 140 0 L 510 630 L 600 630 L 245 0 Z" fill={'url(#'+p+'beam)'} opacity=".5"/>
    <path d="M 450 0 L 240 630 L 295 630 L 535 0 Z" fill={'url(#'+p+'beam)'} opacity=".35"/>
+   {/* Perspective stadium tiers and floodlights: original geometric illustration. */}
+   <g fill="none" stroke={accent}>
+     {[0,1,2,3].map(i=><path key={i} d={`M ${95+i*13} ${166+i*27} Q 355 ${18+i*39} 620 ${152+i*27}`} strokeOpacity={.13+i*.035} strokeWidth={10-i}/>)}
+     <path d="M 115 171 L 115 88 L 182 65 L 182 148 M 516 135 L 516 63 L 584 83 L 584 162" strokeOpacity=".4" strokeWidth="3"/>
+   </g>
+   <g fill="#e1f4ff" opacity=".82">{[0,1,2,3].map(i=><g key={i}><rect x={119+i*15} y={87-i*4} width="10" height="8" rx="2"/><rect x={521+i*15} y={66+i*4} width="10" height="8" rx="2"/></g>)}</g>
+   {liveScene&&<g fill="none" stroke={accent} strokeOpacity=".5" strokeWidth="2"><path d="M 440 98 L 464 112 L 440 126 M 468 98 L 492 112 L 468 126 M 496 98 L 520 112 L 496 126"/><circle cx="548" cy="112" r="7" fill={accent}/><circle cx="548" cy="112" r="15"/></g>}
    <ellipse cx="353" cy="340" rx="260" ry="186" fill="none" stroke={accent} strokeOpacity=".24" strokeWidth="3" transform="rotate(-14 353 340)"/>
    <ellipse cx="353" cy="340" rx="280" ry="206" fill="none" stroke="#c9e7ff" strokeOpacity=".12" strokeWidth="2" transform="rotate(-14 353 340)"/>
    <path d="M 100 475 L 420 373 L 609 482 L 286 608 Z" fill="#071223"/>
@@ -34,6 +44,16 @@ export function FootballArtworkScene({accent,ink,scene,idPrefix='fsart',style}: 
      <path d="M 217 429 L 542 349 L 580 437 L 254 516 Z" fill="#10233e" stroke={accent} strokeWidth="3"/>
      {[0,1,2].map(i=><g key={i} transform={'translate('+i*30+' '+i*105+')'}><path d="M 210 246 L 394 200" stroke={accent} strokeWidth="8" strokeLinecap="round"/><path d="M 229 265 L 353 233" stroke="#c5d7ee" strokeOpacity=".6" strokeWidth="5" strokeLinecap="round"/><circle cx="451" cy="199" r="15" fill={accent}/></g>)}
    </g>:<g>
+     {goalScene&&<g fill="none">
+       <path d="M 248 174 L 523 105 L 583 153 L 583 350 L 310 430 L 248 376 Z" fill="#0a2637" fillOpacity=".68" stroke={accent} strokeOpacity=".5" strokeWidth="2"/>
+       <path d="M 248 174 L 523 105 L 523 306 L 248 376 Z M 523 105 L 583 153 L 583 350 L 523 306" stroke="#e8f6ff" strokeWidth="5" strokeLinejoin="round"/>
+       {[1,2,3,4,5,6].map(i=><g key={i} stroke="#d5edff" strokeOpacity=".32" strokeWidth="1.5"><path d={`M ${248+i*39} ${174-i*9.8} L ${248+i*39} ${376-i*10}`}/><path d={`M 248 ${174+i*28} L 523 ${105+i*28} L 583 ${153+i*28}`}/></g>)}
+       {variant==='penalty'?<ellipse cx="355" cy="480" rx="37" ry="11" stroke={accent} strokeWidth="3" strokeDasharray="6 5"/>:<path d="M 176 390 Q 235 251 344 252 M 189 412 Q 250 285 344 272" stroke={accent} strokeOpacity=".8" strokeWidth="5" strokeLinecap="round"/>}
+     </g>}
+     {transferScene&&<g>
+       <path d="M 162 154 L 325 117 L 355 218 L 192 255 Z M 416 312 L 579 275 L 609 376 L 446 413 Z" fill="#112d46" stroke={accent} strokeWidth="2"/>
+       <path d="M 177 185 L 286 161 M 278 143 L 304 157 L 287 181 M 575 340 L 468 365 M 476 342 L 450 369 L 482 380" fill="none" stroke={accent} strokeWidth="8" strokeLinecap="round" strokeLinejoin="round"/>
+     </g>}
      <ellipse cx="358" cy="452" rx="113" ry="25" fill="#000b1a" opacity=".7"/>
      <circle cx="357" cy="277" r="126" fill={'url(#'+p+'orb)'} stroke="#ebf7ff" strokeWidth="2"/>
      <path d="M 357 228 L 405 263 L 387 319 L 327 319 L 309 263 Z" fill="#173552" stroke="#36536c" strokeWidth="2"/>

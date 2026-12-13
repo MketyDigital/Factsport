@@ -1,0 +1,47 @@
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const {prepare}=require('../scripts/prepare-staging-social-canary.cjs');
+const token='a'.repeat(64),base={FACTSPORT_SOCIAL_DISPATCH_TOKEN:token,FACTSPORT_META_PAGE_1_ACCESS_TOKEN:'b'.repeat(64),FACTSPORT_TELEGRAM_BOT_TOKEN:'123456789:abcdefghijklmnopqrstuvwx',FACTSPORT_MEDIA_AUTOMATION_TOKEN:'c'.repeat(64),FACTSPORT_EDITORIAL_SCHEDULER_TOKEN:'d'.repeat(64),FACTSPORT_MEDIA_AI_AUTOMATION_TOKEN:'e'.repeat(64),FACTSPORT_MEDIA_AI_AUTOMATION_READY:'true'};
+const id='f'.repeat(32);
+test('combined release prepares existing runtime, preserves separate editorial switch and never requires Buffer or Make',()=>{
+ const flags=prepare(base,'release-prepared',id,true,id);
+ for(const key of ['FACTSPORT_SOCIAL_RELEASE_PREPARED','FACTSPORT_SOCIAL_DISPATCH_READY','FACTSPORT_MEDIA_AUTOMATION_READY','FACTSPORT_MATCH_SOCIAL_DISPATCH_READY','FACTSPORT_EDITORIAL_SCHEDULER_READY','FACTSPORT_SOCIAL_PROVIDER_META_READY','FACTSPORT_SOCIAL_PROVIDER_TELEGRAM_READY'])assert.equal(flags[key],'true');
+ for(const key of ['FACTSPORT_SOCIAL_CANARY_ONLY','FACTSPORT_SOCIAL_PROVIDER_MAKE_READY','FACTSPORT_SOCIAL_PROVIDER_BUFFER_READY','FACTSPORT_MATCH_SOCIAL_TELEGRAM_MOTION_READY'])assert.equal(flags[key],'false');
+ const buffer=prepare({...base,FACTSPORT_BUFFER_TRANSPORT:'direct',FACTSPORT_BUFFER_API_KEY:token},'release-prepared',id,true,id);
+ assert.equal(buffer.FACTSPORT_SOCIAL_PROVIDER_BUFFER_READY,'true');
+ assert.equal(buffer.FACTSPORT_SOCIAL_MEDIA_BUFFER_READY,'false');
+ assert.equal(prepare({...base,FACTSPORT_BUFFER_TRANSPORT:'direct',FACTSPORT_BUFFER_API_KEY:token,FACTSPORT_BUFFER_ORGANIZATION_ID:'org-1'},'release-prepared',id,true,id).FACTSPORT_SOCIAL_MEDIA_BUFFER_READY,'true');
+ assert.throws(()=>prepare(base,'release-prepared',id,true,'bad'));
+ assert.throws(()=>prepare({...base,FACTSPORT_MEDIA_AUTOMATION_TOKEN:''},'release-prepared',id,true,id));
+ assert.equal(prepare(base,'off').FACTSPORT_SOCIAL_RELEASE_PREPARED,'false');
+ assert.equal(prepare(base,'release-prepared',id,true,id,true).FACTSPORT_MATCH_SOCIAL_TELEGRAM_MOTION_READY,'true');
+ assert.throws(()=>prepare(base,'off',id,false,id,true));
+});
+test('ordinary article claims and handoff are held by the owner database switch; canaries remain single attempts',()=>{
+ const claim=fs.readFileSync('app/api/internal/social/claim/route.ts','utf8');
+ const deliver=fs.readFileSync('app/api/internal/social/deliver/route.ts','utf8');
+ const result=fs.readFileSync('app/api/internal/social/result/route.ts','utf8');
+ assert.ok(claim.indexOf('if(!control||(!target&&control.dispatch_enabled!==true))')<claim.indexOf('const expired = await tx'));
+ assert.match(claim,/target\?\{stagingCanary:true\}/);
+ assert.match(claim,/auto_article_expired/);
+ assert.match(deliver,/!row.staging_canary&&control.dispatch_enabled!==true/);
+ assert.match(result,/const terminal = attempt\[0\].staging_canary===true/);
+ assert.match(result,/stagingCanary:true/);
+});
+test('owner activation uses fixed operations and real published canary receipts with no arbitrary SQL or provider calls',()=>{
+ const worker=fs.readFileSync('workers/factsport-media-release-control.ts','utf8');
+ assert.match(worker,/current_database\(\)='factsport_v2' AND current_user='mketydbadmin'/);
+ assert.match(worker,/a\.provider_response->>'stagingCanary'='true'/);
+ assert.match(worker,/a\.provider_post_id IS NOT NULL/);
+ assert.match(worker,/channels\.direct_without_canary!==0/);
+ assert.match(worker,/queue\.due_manual!==0/);
+ assert.match(worker,/capture_enabled=false,dispatch_enabled=false/);
+ assert.match(worker,/capture_enabled=true,dispatch_enabled=true/);
+ assert.doesNotMatch(worker,/\.unsafe\(|dispatchSocialProvider|sendPhoto|sendMessage/);
+ const workflow=fs.readFileSync('.github/workflows/v2-media-release-control.yml','utf8');
+ assert.match(workflow,/ACTIVATE-REVIEWED-MEDIA/);
+ assert.match(workflow,/\.headSha==\$sha/);
+ assert.match(workflow,/Remove temporary controller/);
+ assert.match(workflow,/\[\[ "\$STATUS" == 200 \]\]/);
+});
