@@ -1,4 +1,6 @@
 'use server';
+import { env } from 'cloudflare:workers';
+import { LEGACY_RECEIPT,planLegacyMatchRouteRestore,sameLegacyRoutePlan } from '@/lib/media/legacy-match-route-restore.mjs';
 import { revalidatePath } from 'next/cache';
 import { authorizeMediaEditorialAction } from '@/app/lib/admin/v2-editorial-authorization';
 import { withFactsportEditorialPostgres } from '@/lib/adapters/postgres-client';
@@ -59,4 +61,31 @@ export async function saveMatchVip(input:{kind:'team'|'league';name:string;enabl
   }));
   revalidatePath('/admin/social');return {success:true};
  }catch{return {success:false,error:'VIP rule not saved.'};}
+}
+
+/** Restore only explicitly saved match-event routing flags, never activate a channel. */
+export async function restoreVerifiedLegacyMatchRoutes(expected:unknown):Promise<{success:boolean;error?:string;changed?:number}>{
+ const auth=await authorizeMediaEditorialAction('social_admin');
+ if(!auth.ok)return {success:false,error:auth.error};
+ if(env.FACTSPORT_ENVIRONMENT!=='staging')return {success:false,error:'Legacy restore is restricted to staging.'};
+ if(!Array.isArray(expected)||expected.length>56)return {success:false,error:'Invalid reviewed route changes.'};
+ try{
+  const changed=await withFactsportEditorialPostgres(sql=>sql.begin(async tx=>{
+   const [policy]=await tx`SELECT is_enabled FROM public.media_social_automation_settings WHERE singleton_id=1 FOR UPDATE`;
+   if(!policy||policy.is_enabled!==false)throw Error('automation_enabled');
+   const channels=await tx`SELECT id::text,channel_key,is_enabled FROM public.media_social_channels WHERE surface_scope='public_media' ORDER BY channel_key FOR UPDATE`;
+   if(!channels.length||channels.some(c=>c.is_enabled!==false))throw Error('channels_enabled');
+   const routes=await tx`SELECT r.event_key,r.channel_id::text,r.is_enabled FROM public.media_social_event_routes r JOIN public.media_social_channels c ON c.id=r.channel_id WHERE c.surface_scope='public_media' ORDER BY r.event_key,r.channel_id FOR UPDATE OF r`;
+   const plan=planLegacyMatchRouteRestore(channels,routes);
+   if(!sameLegacyRoutePlan(expected,plan))throw Error('review_stale');
+   for(const change of plan){
+    const updated=await tx`UPDATE public.media_social_event_routes SET is_enabled=${change.after},updated_at=now() WHERE event_key=${change.eventKey} AND channel_id=${change.channelId}::uuid AND is_enabled=${change.before} RETURNING channel_id`;
+    if(updated.length!==1)throw Error('review_stale');
+   }
+   if(plan.length)await tx`INSERT INTO public.media_editorial_audit_events(actor_user_id,action,details) VALUES(${auth.user.domainUserId}::uuid,'social_channel_configured',${JSON.stringify({operation:'verified_legacy_match_route_restore',receipt:LEGACY_RECEIPT,changed:plan.length})}::text::jsonb)`;
+   return plan.length;
+  }));
+  revalidatePath('/admin/social');
+  return {success:true,changed};
+ }catch{return {success:false,error:'Restore not applied. All public channels and match automation must be disabled; refresh and review the current route changes.'};}
 }
