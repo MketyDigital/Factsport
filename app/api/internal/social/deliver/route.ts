@@ -42,7 +42,8 @@ export async function POST(request: Request) {
                c.provider, c.channel_key, c.settings, c.supports_media, c.is_enabled,
                c.surface_scope,p.distribution_scope,p.public_content_confirmed_by,p.public_content_confirmed_at,p.status AS publication_status,
                attempt.id AS attempt_id, attempt.outcome, attempt.provider_started_at,
-               NOT (p.article_id IS NOT NULL AND NOT EXISTS (
+               attempt.provider_response->>'stagingCanary'='true' AS staging_canary,
+               NOT (p.auto_article_kind IS NOT NULL AND p.scheduled_at < now()-interval '12 hours') AND NOT (p.article_id IS NOT NULL AND NOT EXISTS (
               SELECT 1 FROM public.public_social_article_release release
               WHERE release.article_id=p.article_id AND (p.article_revision_id IS NULL OR release.revision_id=p.article_revision_id)
             )) AND NOT (p.auto_article_kind IS NOT NULL AND NOT EXISTS (SELECT 1 FROM public.public_social_article_route_enabled route WHERE route.kind=p.auto_article_kind AND route.channel_id=p.channel_id)) AS article_release_eligible,
@@ -72,7 +73,12 @@ export async function POST(request: Request) {
         throw new Error('Dispatch claim is missing, expired or already consumed.');
       }
       if (row.provider_started_at) throw new Error('This delivery attempt has already started a provider request.');
-      if ((env as unknown as Record<string,unknown>).FACTSPORT_SOCIAL_CANARY_ONLY==='true' &&
+      const releasePrepared=(env as unknown as Record<string,unknown>).FACTSPORT_SOCIAL_RELEASE_PREPARED==='true';
+      if(releasePrepared){
+        const [control]=await tx`SELECT dispatch_enabled FROM public.media_social_capture_control WHERE singleton_id=1`;
+        if(env.FACTSPORT_ENVIRONMENT!=='staging'||!control||(!row.staging_canary&&control.dispatch_enabled!==true))throw Error('Release dispatch is paused.');
+      }
+      if (((env as unknown as Record<string,unknown>).FACTSPORT_SOCIAL_CANARY_ONLY==='true'||row.staging_canary===true) &&
           (env.FACTSPORT_ENVIRONMENT!=='staging'||row.auto_article_kind!==null||input.attemptNumber!==1||
            !((row.provider==='meta'&&row.channel_key==='fb1')||(row.provider==='telegram'&&['tg_public_1','tg_public_2'].includes(String(row.channel_key)))))) {
         throw new Error('Delivery is outside the staging canary scope.');
