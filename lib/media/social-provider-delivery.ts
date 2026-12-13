@@ -1,0 +1,232 @@
+import 'server-only';
+import { env } from 'cloudflare:workers';
+
+type MediaAsset = { id: string; url: string; content_type: string; byte_size: number; width: number | null; height: number | null; alt_text: string | null; attribution_text: string | null };
+
+function textValue(value: unknown, max = 300): string | null {
+  if (typeof value !== 'string') return null;
+  const valueText = value.trim();
+  return valueText ? valueText.slice(0, max) : null;
+}
+
+function redact(value: string): string {
+  return value.replace(/(access[_ -]?token|refresh[_ -]?token|api[_ -]?key|secret|password)[=: ]+[^\s&]+/gi, '$1=[redacted]').slice(0, 1000);
+}
+
+export function providerError(outcome: 'retryable_failure' | 'permanent_failure' | 'unknown_result', errorCode: string, errorMessage: string, requestId?: string) {
+  return {
+    success: true, outcome, errorCode, errorMessage: redact(errorMessage),
+    providerRequestId: textValue(requestId, 200) || undefined,
+  };
+}
+
+async function readJson(response: Response): Promise<any> {
+  const body = await response.text();
+  if (body.length > 32_768) return null;
+  try { return JSON.parse(body); } catch { return null; }
+}
+
+async function dispatchMeta(job: any, token: string, version: string) {
+  const pageId = textValue(job.settings?.page_id, 40);
+  if (!pageId || !/^\d{5,30}$/.test(pageId)) {
+    return providerError('permanent_failure', 'meta_page_id_missing', 'The Meta Page ID is not configured.');
+  }
+  if (job.media.length > 1) {
+    return providerError('permanent_failure', 'meta_multiple_images_not_supported', 'This Meta adapter currently accepts one image per post.');
+  }
+  const base = `https://graph.facebook.com/${version}/${encodeURIComponent(pageId)}`;
+  const content = job.linkUrl ? `${job.contentText}\n${job.linkUrl}` : job.contentText;
+  const body = new URLSearchParams();
+  let endpoint = `${base}/feed`;
+  if (job.media.length === 1) {
+    endpoint = `${base}/photos`;
+    body.set('url', job.media[0].url);
+    body.set('caption', content);
+    body.set('published', 'true');
+  } else {
+    body.set('message', job.contentText);
+    if (job.linkUrl) body.set('link', job.linkUrl);
+  }
+  let response: Response;
+  try {
+    response = await fetch(endpoint, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/x-www-form-urlencoded' },
+      body,
+      cache: 'no-store', redirect:'manual',
+      signal: AbortSignal.timeout(15_000),
+    });
+  } catch {
+    return providerError('unknown_result', 'meta_network_result_unknown', 'Meta did not return a confirmed result; reconcile before retrying.');
+  }
+  if(response.status>=300&&response.status<400)return providerError('unknown_result','meta_redirect_result_unknown','Meta redirected the request; reconcile before retrying.');
+  const data = await readJson(response);
+  if (!response.ok || data?.error) {
+    const code = String(data?.error?.code || response.status);
+    if (response.status === 429 || ['4', '17', '32', '613'].includes(code)) {
+      return providerError('retryable_failure', 'meta_rate_limited', 'Meta rate-limited this post; it will be retried with backoff.', data?.fbtrace_id);
+    }
+    if (response.status >= 500) {
+      return providerError('unknown_result', 'meta_server_result_unknown', 'Meta returned a server error; reconcile before retrying.', data?.fbtrace_id);
+    }
+    return providerError('permanent_failure', 'meta_rejected_post', 'Meta rejected the post. Check the Page permissions, token and content policy.', data?.fbtrace_id);
+  }
+  const postId = textValue(data?.post_id || data?.id, 300);
+  if (!postId) return providerError('unknown_result', 'meta_post_id_missing', 'Meta accepted the request but did not return a post ID; reconcile before retrying.', data?.fbtrace_id);
+  return {
+    success: true, outcome: 'succeeded' as const,
+    providerPostId: postId,
+    providerPostUrl: /^\d+_\d+$/.test(postId) ? `https://www.facebook.com/${postId}` : undefined,
+    providerRequestId: textValue(data?.fbtrace_id, 200) || undefined,
+    responseSummary: { provider: 'meta', postId },
+  };
+}
+
+async function dispatchTelegram(job: any, token: string) {
+  const chatIds = Array.isArray(job.settings?.chat_ids)
+    ? job.settings.chat_ids.filter((value: unknown): value is string => typeof value === 'string').slice(0, 5)
+    : [];
+  if (!chatIds.length) return providerError('permanent_failure', 'telegram_chat_id_missing', 'No Telegram chat IDs are configured.');
+  if (job.media.some((asset: MediaAsset) => asset.byte_size > 5 * 1024 * 1024)) {
+    return providerError('permanent_failure', 'telegram_image_too_large_for_url', 'Telegram URL-based photo delivery is limited to 5 MB per image.');
+  }
+  const caption = job.linkUrl ? `${job.contentText}\n${job.linkUrl}` : job.contentText;
+  if (job.media.length && caption.length > 1024) {
+    return providerError('permanent_failure', 'telegram_caption_too_long', 'Telegram image captions are limited to 1,024 characters; shorten the post or remove its images.');
+  }
+  if (!job.media.length && caption.length > 4096) {
+    return providerError('permanent_failure', 'telegram_message_too_long', 'Telegram text messages are limited to 4,096 characters.');
+  }
+
+  const sent: Array<{ chatId: string; messageIds: number[] }> = [];
+  for (const chatId of chatIds) {
+    const method = job.media.length === 0 ? 'sendMessage' : job.media.length === 1 ? 'sendPhoto' : 'sendMediaGroup';
+    const payload: Record<string, unknown> = { chat_id: chatId };
+    if (method === 'sendMessage') payload.text = caption;
+    if (method === 'sendPhoto') {
+      payload.photo = job.media[0].url;
+      payload.caption = caption;
+    }
+    if (method === 'sendMediaGroup') {
+      payload.media = job.media.map((asset: MediaAsset, index: number) => ({
+        type: 'photo', media: asset.url, ...(index === 0 ? { caption } : {}),
+      }));
+    }
+    let response: Response;
+    try {
+      response = await fetch(`https://api.telegram.org/bot${token}/${method}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+        cache: 'no-store', redirect:'manual',
+        signal: AbortSignal.timeout(15_000),
+      });
+    } catch {
+      return providerError('unknown_result', 'telegram_network_result_unknown', sent.length
+        ? 'Telegram accepted some destinations but a later result is unknown; reconcile before retrying.'
+        : 'Telegram did not return a confirmed result; reconcile before retrying.');
+    }
+    if(response.status>=300&&response.status<400)return providerError('unknown_result','telegram_redirect_result_unknown','Telegram redirected the request; reconcile before retrying.');
+    const data = await readJson(response);
+    if (response.ok && !data) return providerError('unknown_result', 'telegram_response_unparseable', 'Telegram returned an unreadable result; reconcile before retrying.');
+    if (!response.ok || data?.ok !== true) {
+      if (sent.length) return providerError('unknown_result', 'telegram_partial_delivery', 'Telegram accepted some destinations before a later destination failed; reconcile before retrying.');
+      if (response.status === 429 || Number(data?.error_code) === 429) {
+        return providerError('retryable_failure', 'telegram_rate_limited', 'Telegram rate-limited this post; it will be retried with backoff.');
+      }
+      if (response.status >= 500) return providerError('unknown_result', 'telegram_server_result_unknown', 'Telegram returned a server error; reconcile before retrying.');
+      return providerError('permanent_failure', 'telegram_rejected_post', 'Telegram rejected the post. Check chat permissions, bot access and content limits.');
+    }
+    const messages = Array.isArray(data.result) ? data.result : [data.result];
+    const messageIds = messages.map((message: any) => Number(message?.message_id)).filter((id: number) => Number.isInteger(id));
+    if (!messageIds.length) {
+      return providerError('unknown_result', 'telegram_message_id_missing', 'Telegram accepted the request but did not return a message ID; reconcile before retrying.');
+    }
+    sent.push({ chatId, messageIds });
+  }
+  const providerPostId = JSON.stringify(sent);
+  return {
+    success: true, outcome: 'succeeded' as const,
+    providerPostId,
+    providerRequestId: undefined,
+    responseSummary: { provider: 'telegram', destinationCount: sent.length },
+  };
+}
+
+async function dispatchLogicApps(job: any, adapterUrl: string, adapterToken: string) {
+  if (job.provider === 'buffer' && !textValue(job.settings?.profile_id, 200)) {
+    return providerError('permanent_failure', 'buffer_profile_id_missing', 'The Buffer profile/channel ID is not configured.');
+  }
+  if (job.provider === 'make' && !textValue(job.settings?.route_key, 80)) {
+    return providerError('permanent_failure', 'make_route_key_missing', 'The Make route key is not configured.');
+  }
+  const url = new URL(adapterUrl);
+  if (url.protocol !== 'https:' || url.search || url.hash) return providerError('permanent_failure', 'logic_apps_adapter_url_invalid', 'The Logic Apps adapter must use HTTPS without query-string credentials.');
+  let response: Response;
+  try {
+    response = await fetch(url.toString(), {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${adapterToken}`,
+        'Content-Type': 'application/json',
+        'Idempotency-Key': job.idempotencyKey,
+      },
+      body: JSON.stringify({
+        provider: job.provider,
+        channelKey: job.channelKey,
+        providerConfig: job.provider === 'buffer'
+          ? { profileId: job.settings?.profile_id }
+          : { routeKey: job.settings?.route_key },
+        publicationId: job.publicationId,
+        idempotencyKey: job.idempotencyKey,
+        contentText: job.contentText,
+        linkUrl: job.linkUrl,
+        media: job.media,
+      }),
+      cache: 'no-store', redirect:'manual',
+      signal: AbortSignal.timeout(20_000),
+    });
+  } catch {
+    return providerError('unknown_result', 'logic_apps_adapter_result_unknown', 'The Logic Apps provider adapter did not return a confirmed result; reconcile before retrying.');
+  }
+  if(response.status>=300&&response.status<400)return providerError('unknown_result','adapter_redirect_result_unknown','Provider adapter redirected the request; reconcile before retrying.');
+  const data = await readJson(response);
+  if (!response.ok) {
+    if (response.status === 429) return providerError('retryable_failure', 'logic_apps_adapter_rate_limited', 'The Logic Apps adapter is rate-limited; the post will be retried.');
+    if (response.status >= 500) return providerError('unknown_result', 'logic_apps_adapter_result_unknown', 'The Logic Apps adapter returned a server error; reconcile before retrying.');
+    return providerError('permanent_failure', 'logic_apps_adapter_rejected', 'The Logic Apps adapter rejected this post configuration.');
+  }
+  const providerPostId = textValue(data?.providerPostId || data?.postId, 300);
+  const providerPostUrl = textValue(data?.providerPostUrl, 2000) || undefined;
+  if (!providerPostId) return providerError('unknown_result', 'logic_apps_provider_post_id_missing', 'The provider adapter returned no post ID; reconcile before retrying.');
+  if (providerPostUrl && !providerPostUrl.startsWith('https://')) return providerError('permanent_failure', 'logic_apps_provider_post_url_invalid', 'The provider adapter returned a non-HTTPS post URL.');
+  return {
+    success: true, outcome: 'succeeded' as const,
+    providerPostId,
+    providerPostUrl,
+    providerRequestId: textValue(data?.requestId, 200) || undefined,
+    responseSummary: { provider: job.provider, postId: providerPostId },
+  };
+}
+
+// Shared provider transport; authorization and delivery leases belong to each caller.
+export async function dispatchSocialProvider(job: any) {
+  const bindings = env as unknown as Record<string, unknown>;
+    let result: any;
+    if (job.provider === 'meta') {
+      const token = String(bindings.FACTSPORT_META_PAGE_ACCESS_TOKEN || '');
+      const versionRaw = typeof bindings.FACTSPORT_META_GRAPH_API_VERSION === 'string'
+        ? String(bindings.FACTSPORT_META_GRAPH_API_VERSION) : 'v26.0';
+      const version = /^v\d{1,2}\.0$/.test(versionRaw) ? versionRaw : 'v26.0';
+      result = await dispatchMeta(job, token, version);
+    } else if (job.provider === 'telegram') {
+      result = await dispatchTelegram(job, String(bindings.FACTSPORT_TELEGRAM_BOT_TOKEN || ''));
+    } else {
+      result = await dispatchLogicApps(
+        job,
+        String(bindings.FACTSPORT_LOGIC_APPS_SOCIAL_ADAPTER_URL || ''),
+        String(bindings.FACTSPORT_LOGIC_APPS_SOCIAL_ADAPTER_TOKEN || ''),
+      );
+    }
+  return result;
+}
