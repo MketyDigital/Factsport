@@ -17,6 +17,9 @@ function once(source,anchor,replacement){
 }
 function prepare(workflow,script){
  if(blob(workflow)!==EXPECTED[WORKFLOW]||blob(script)!==EXPECTED[SCRIPT])throw Error('Legacy source changed; review both files before preparing a new candidate');
+ return transform(workflow,script);
+}
+function transform(workflow,script){
  let next=once(workflow,'        run: node scripts/generate-pro-slips.js','          FACTSPORT_LEGACY_PUBLIC_MEDIA_PAUSED: ${{ vars.FACTSPORT_LEGACY_PUBLIC_MEDIA_PAUSED }}\n        run: node scripts/generate-pro-slips.js');
  for(const name of ['Run Daily Morning Preview','Run Daily Matchday Round-Up']){
   const marker='      - name: '+name+'\n        if: >\n';
@@ -56,4 +59,4 @@ if(require.main===module){
   console.log('Legacy candidate prepared only; no branch, variable, workflow or production change.');
  }catch(e){console.error('STOP: '+e.message);process.exitCode=1;}
 }
-module.exports={prepare,blob};
+module.exports={prepare,transform,blob};
