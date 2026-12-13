@@ -40,3 +40,23 @@ export async function saveMatchAutomationPolicy(input:{enabled:boolean;images:bo
   revalidatePath('/admin/social');return {success:true};
  }catch{return {success:false,error:'Automation policy could not be saved.'};}
 }
+
+export async function saveMatchVip(input:{kind:'team'|'league';name:string;enabled:boolean}):Promise<{success:boolean;error?:string}>{
+ const auth=await authorizeMediaEditorialAction('social_admin');
+ if(!auth.ok)return {success:false,error:auth.error};
+ if(!input||!['team','league'].includes(input.kind)||typeof input.name!=='string'||typeof input.enabled!=='boolean')return {success:false,error:'Invalid VIP rule.'};
+ const name=input.name.trim().replace(/\s+/g,' ');
+ if(!name||name.length>120||/[<>\x00-\x1f]/.test(name))return {success:false,error:'Enter a valid team or league name.'};
+ const normalized=name.toLowerCase();
+ const source=input.enabled?'admin_added':'admin_disabled';
+ try{
+  await withFactsportEditorialPostgres(sql=>sql.begin(async tx=>{
+   if(input.kind==='team')await tx`INSERT INTO public.media_social_vip_teams(normalized_name,display_name,source,is_enabled) VALUES(${normalized},${name},${source},${input.enabled})
+     ON CONFLICT(normalized_name) DO UPDATE SET is_enabled=excluded.is_enabled,source=excluded.source,updated_at=now()`;
+   else await tx`INSERT INTO public.media_social_vip_leagues(normalized_name,display_name,source,is_enabled) VALUES(${normalized},${name},${source},${input.enabled})
+     ON CONFLICT(normalized_name) DO UPDATE SET is_enabled=excluded.is_enabled,source=excluded.source,updated_at=now()`;
+   await tx`INSERT INTO public.media_editorial_audit_events(actor_user_id,action,details) VALUES(${auth.user.domainUserId}::uuid,'social_match_vip_configured',${JSON.stringify({kind:input.kind,name,enabled:input.enabled})}::text::jsonb)`;
+  }));
+  revalidatePath('/admin/social');return {success:true};
+ }catch{return {success:false,error:'VIP rule not saved.'};}
+}
