@@ -151,6 +151,32 @@ try{
   await sql`SET ROLE factsport_v2_reader`;
   await assert.rejects(()=>sql`SELECT * FROM public.public_social_article_release LIMIT 1`,/permission denied/);
   await sql`RESET ROLE`;
+  // Daily article routes are independent, default-off and visible to the
+  // dispatcher only through the enabled-route projection.
+  const [articleRouteDefaults]=await sql`SELECT count(*)::int AS count,count(*) FILTER(WHERE is_enabled)::int AS enabled_count,count(*) FILTER(WHERE include_cover)::int AS cover_count FROM public.media_social_article_routes`;
+  assert.equal(articleRouteDefaults.count,22);
+  assert.equal(articleRouteDefaults.enabled_count,0);
+  assert.equal(articleRouteDefaults.cover_count,22);
+  await sql`SET ROLE factsport_v2_social_dispatcher`;
+  assert.equal((await sql`SELECT * FROM public.public_social_article_route_enabled`).length,0);
+  await assert.rejects(()=>sql`SELECT * FROM public.media_social_article_routes`,/permission denied/);
+  await sql`RESET ROLE`;
+  await sql`SET ROLE factsport_v2_editorial_writer`;
+  const [configuredRoute]=await sql`UPDATE public.media_social_article_routes SET is_enabled=true WHERE kind='morning_preview' AND channel_id=(SELECT id FROM public.media_social_channels WHERE channel_key='fb1') RETURNING channel_id::text`;
+  assert.ok(configuredRoute?.channel_id);
+  await sql`RESET ROLE`;
+  await sql`SET ROLE factsport_v2_social_dispatcher`;
+  assert.deepEqual(Array.from(await sql`SELECT kind,channel_id::text FROM public.public_social_article_route_enabled`,row=>({...row})),[{kind:'morning_preview',channel_id:configuredRoute.channel_id}]);
+  await sql`RESET ROLE`;
+  await sql`SET ROLE factsport_v2_editorial_writer`;
+  await sql`UPDATE public.media_social_article_routes SET is_enabled=false WHERE kind='morning_preview' AND channel_id=${configuredRoute.channel_id}::uuid`;
+  await sql`RESET ROLE`;
+  await sql`SET ROLE factsport_v2_social_dispatcher`;
+  assert.equal((await sql`SELECT * FROM public.public_social_article_route_enabled`).length,0);
+  await sql`RESET ROLE`;
+  await sql`SET ROLE factsport_v2_reader`;
+  await assert.rejects(()=>sql`SELECT * FROM public.public_social_article_route_enabled`,/permission denied/);
+  await sql`RESET ROLE`;
   console.log('Disposable live and daily delivery and exact article release boundary verified under actual SQL roles.');
 
 }finally{
