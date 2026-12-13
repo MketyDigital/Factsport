@@ -30,7 +30,7 @@ test('Standard package builder preserves existing workflows and rejects incomple
  try{
   const base=path.join(dir,'base.zip'),inventory=path.join(dir,'inventory.json'),out=path.join(dir,'out.zip'),settings=path.join(dir,'settings.json');
   const names=['factsport-v2-staging','sports-sync','editorial-ai'];
-  const fixture=spawnSync('python3',['-c','import zipfile,sys; z=zipfile.ZipFile(sys.argv[1],"w",compression=zipfile.ZIP_DEFLATED); [z.writestr(n,b"{}") for n in ["host.json","connections.json","parameters.json"]]; [z.writestr(n+"/workflow.json",n.encode()*1000) for n in sys.argv[2:]]; z.writestr("extra.bin",b"X"*4000,compress_type=zipfile.ZIP_STORED); z.close()',base,...names]);
+  const fixture=spawnSync('python3',['-c','import zipfile,sys; z=zipfile.ZipFile(sys.argv[1],"w",compression=zipfile.ZIP_DEFLATED,compresslevel=1); [z.writestr(n,b"{}") for n in ["host.json","connections.json","parameters.json"]]; [z.writestr(n+"/workflow.json",n.encode()*1000) for n in sys.argv[2:]]; z.writestr("extra.bin",b"X"*4000,compress_type=zipfile.ZIP_STORED); z.close()',base,...names]);
   assert.equal(fixture.status,0,String(fixture.stderr));
   const writeInventory=ns=>fs.writeFileSync(inventory,JSON.stringify({hasNextPage:false,workflows:ns.map(name=>({name,kind:'Stateful',state:'Enabled'}))}));
   const invoke=()=>spawnSync('python3',[path.join(root,'infra/azure/prepare-standard-match-social-package.py'),'--base',base,'--inventory',inventory,'--output',out,'--settings',settings],{encoding:'utf8'});
