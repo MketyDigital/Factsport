@@ -7,6 +7,8 @@ import { loadAdminSocial, adminReadErrorCode } from '@/lib/adapters/postgres-adm
 import SocialClient from './SocialClient';
 import MatchDeliveryMonitor from './MatchDeliveryMonitor';
 import MatchAutomationControls from './MatchAutomationControls';
+import LegacyDestinationRestore from './LegacyDestinationRestore';
+import {env} from 'cloudflare:workers';
 
 export default async function AdminSocialPage() {
   const authorization = await authorizeMediaEditorialAction('social');
@@ -31,6 +33,7 @@ export default async function AdminSocialPage() {
         <p className="mt-1 text-sm text-slate-500">Prepare and schedule channel-specific social posts independently from match-event automation.</p>
       </header>
       {controls?.policy?<MatchAutomationControls channels={data.channels as any[]} policy={controls.policy as any} routes={controls.routes as any[]} templates={controls.templates as any[]} vipTeams={controls.vipTeams as any[]} vipLeagues={controls.vipLeagues as any[]} daily={controls.daily as any}/>:<p className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm">Match routing settings unavailable; existing publishing remains available.</p>}
+      {env.FACTSPORT_ENVIRONMENT==='staging'&&typeof (env as unknown as Record<string,unknown>).FACTSPORT_LEGACY_SOCIAL_DESTINATION_PLAN==='string'&&<LegacyDestinationRestore/>}
       <MatchDeliveryMonitor />
       <SocialClient channels={data.channels as any[]} publications={data.publications as any[]} reconciliations={data.reconciliations as any[]} reconciliationReady={isFactsportSocialReconciliationReady()} />
     </div>;
