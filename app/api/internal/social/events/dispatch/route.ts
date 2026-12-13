@@ -1,0 +1,73 @@
+import { env } from 'cloudflare:workers';
+import { NextResponse } from 'next/server';
+import {
+  isFactsportSocialMediaProviderReady,isFactsportSocialProviderReady,
+  withFactsportSocialDispatcherPostgres,type FactsportSocialProvider,
+} from '@/lib/adapters/postgres-client';
+import { claimNextMatchDelivery,startMatchDelivery,recordMatchDeliveryResult } from '@/lib/media/match-social-dispatch.mjs';
+import { dispatchSocialProvider,providerError } from '@/lib/media/social-provider-delivery';
+import { matchArtworkSpec } from '@/lib/media/visual-artwork.mjs';
+import { renderFactsportArtwork } from '@/lib/media/render-factsport-artwork';
+import { renderArtworkMotion } from '@/lib/media/render-artwork-motion';
+import { imageDimensions,validImageSignature } from '@/lib/media/image-inspection';
+import { isSocialDispatcherRequestAuthorized } from '../../_auth';
+
+export const runtime='edge';
+export const dynamic='force-dynamic';
+const respond=(body:unknown,status=200)=>NextResponse.json(body,{status,headers:{'Cache-Control':'no-store'}});
+const providers:FactsportSocialProvider[]=['meta','telegram','buffer','make'];
+
+export async function POST(request:Request){
+  const bindings=env as unknown as Record<string,unknown>;
+  if(bindings.FACTSPORT_MATCH_SOCIAL_DISPATCH_READY!=='true'||!(await isSocialDispatcherRequestAuthorized(request)))return respond({error:'Not found'},404);
+  // Require explicit invocation; never publish from a browser page or GET.
+  try {
+    const raw=await request.text();
+    if(raw.length>1024||JSON.parse(raw)?.execute!==true)return respond({error:'Explicit execution required'},400);
+  }catch{return respond({error:'Invalid request'},400);}
+  const readyProviders=providers.filter(isFactsportSocialProviderReady);
+  const imageProviders=readyProviders.filter(p=>(p==='meta'||p==='telegram')&&isFactsportSocialMediaProviderReady(p));
+  try{
+    return await withFactsportSocialDispatcherPostgres(async sql=>{
+      const claimed=await claimNextMatchDelivery(sql,{workerId:crypto.randomUUID(),readyProviders,imageProviders});
+      if(claimed.status!=='claimed'||!claimed.job)return respond({status:claimed.status});
+      const job=claimed.job;
+      let upload:Blob|undefined;
+      if(job.artworkSpec){
+        try{
+          // Reconstruct from the committed canonical public event, never from a request image URL.
+          const spec=matchArtworkSpec(job.eventType,job.eventPayload?.match);
+          if(!spec||JSON.stringify(spec)!==JSON.stringify(job.artworkSpec)){
+            // PostgreSQL JSONB can reorder object keys; compare the known fields.
+            if(!spec||!['type','label','accent','ink','scene','title','category','altText'].every(key=>(spec as Record<string,unknown>)[key]===job.artworkSpec[key])||JSON.stringify(spec.lines)!==JSON.stringify(job.artworkSpec.lines))throw Error('artwork_snapshot_mismatch');
+          }
+          const png=new Uint8Array(await renderFactsportArtwork(spec!).arrayBuffer());
+          const dimensions=imageDimensions('image/png',png);
+          if(!validImageSignature('image/png',png)||png.byteLength>2_500_000||dimensions?.width!==1200||dimensions.height!==630)throw Error('invalid_original_artwork');
+          const motion=job.provider==='telegram'&&bindings.FACTSPORT_MATCH_SOCIAL_TELEGRAM_MOTION_READY==='true';
+          const bytes=motion?renderArtworkMotion(png):png;
+          upload=new Blob([new Uint8Array(bytes)],{type:motion?'image/gif':'image/png'});
+        }catch{
+          return respond(await recordMatchDeliveryResult(sql,job,providerError('retryable_failure','artwork_render_failed','Original artwork could not be prepared.'),{beforeHandoff:true}));
+        }
+      }
+      if(!isFactsportSocialProviderReady(job.provider as FactsportSocialProvider)||(upload&&!isFactsportSocialMediaProviderReady(job.provider as FactsportSocialProvider))){
+        return respond(await recordMatchDeliveryResult(sql,job,providerError('retryable_failure','provider_not_ready','Provider readiness changed.'),{beforeHandoff:true}));
+      }
+      if(!(await startMatchDelivery(sql,job))){
+        return respond(await recordMatchDeliveryResult(sql,job,providerError('permanent_failure','channel_no_longer_eligible','Dispatch policy or destination changed.'),{beforeHandoff:true}));
+      }
+      let receipt;
+      try{
+        // Only the committed handoff marker permits a network request.
+        receipt=await dispatchSocialProvider({...job,publicationId:job.eventId,media:[],upload});
+      }catch{
+        receipt=providerError('unknown_result','provider_result_unknown','Provider outcome requires reconciliation.');
+      }
+      return respond(await recordMatchDeliveryResult(sql,job,receipt));
+    });
+  }catch{
+    // Do not leak provider tokens, destination IDs, match payloads or credentials.
+    return respond({error:'Match dispatch not confirmed'},503);
+  }
+}

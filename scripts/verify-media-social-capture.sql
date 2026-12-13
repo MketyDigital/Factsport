@@ -46,3 +46,27 @@ UPDATE public.media_social_match_transitions SET status='skipped',decision='ci_o
 WHERE match_id='23100000-0000-4000-8000-000000000001';
 RESET ROLE;
 ROLLBACK;
+
+-- M232: verify the independent dispatch gate and role boundaries without sending.
+BEGIN;
+DO $check$
+BEGIN
+  IF (SELECT dispatch_enabled FROM public.media_social_capture_control WHERE singleton_id=1)
+    OR has_column_privilege('factsport_v2_media_automation_writer','public.media_social_capture_control','dispatch_enabled','UPDATE')
+    OR has_column_privilege('factsport_v2_social_dispatcher','public.media_social_capture_control','dispatch_enabled','UPDATE')
+    OR NOT has_column_privilege('factsport_v2_social_dispatcher','public.media_social_capture_control','dispatch_enabled','SELECT')
+    OR NOT has_column_privilege('factsport_v2_social_dispatcher','public.media_social_match_delivery_attempts','provider_started_at','UPDATE')
+    OR has_column_privilege('factsport_v2_espn_writer','public.media_social_match_delivery_attempts','provider_started_at','UPDATE')
+    OR has_column_privilege('factsport_v2_media_automation_writer','public.media_social_match_delivery_attempts','provider_started_at','UPDATE')
+    THEN RAISE EXCEPTION 'Match social dispatch gate or role boundary failed';
+  END IF;
+END $check$;
+SET ROLE factsport_v2_social_dispatcher;
+SELECT c.capture_enabled,c.dispatch_enabled,s.is_enabled,s.images_enabled
+FROM public.media_social_capture_control c
+JOIN public.media_social_automation_settings s USING(singleton_id)
+WHERE c.singleton_id=1;
+SELECT event_key,channel_id,is_enabled FROM public.media_social_event_routes LIMIT 0;
+SELECT provider_started_at FROM public.media_social_match_delivery_attempts LIMIT 0;
+RESET ROLE;
+ROLLBACK;
