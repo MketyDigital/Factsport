@@ -1,0 +1,31 @@
+name: Factsport v2 legacy social inventory (read-only)
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: Confirm read-only legacy configuration inventory
+        required: true
+        type: choice
+        options:
+          - inspect-legacy-social
+permissions:
+  contents: read
+jobs:
+  inventory:
+    if: github.ref == 'refs/heads/refactor/factsport-v2' && inputs.confirm == 'inspect-legacy-social'
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify sanitized inventory contract
+        run: node --test tests/legacy-social-inventory.test.cjs
+      - name: Read legacy configuration without exposing credentials
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: node scripts/inspect-legacy-social-inventory.cjs
