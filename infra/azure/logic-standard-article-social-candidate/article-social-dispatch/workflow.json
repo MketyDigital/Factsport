@@ -1,0 +1,195 @@
+{
+  "kind": "Stateful",
+  "definition": {
+    "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+    "contentVersion": "1.0.0.0",
+    "triggers": {
+      "Every_minute": {
+        "type": "Recurrence",
+        "recurrence": {
+          "frequency": "Minute",
+          "interval": 1,
+          "timeZone": "UTC"
+        },
+        "runtimeConfiguration": {
+          "concurrency": {
+            "runs": 1,
+            "maximumWaitingRuns": 1
+          }
+        }
+      }
+    },
+    "actions": {
+      "Explicit_staging_gate": {
+        "type": "If",
+        "expression": "@equals(appsetting('FACTSPORT_STANDARD_ARTICLE_SOCIAL_DISPATCH_ENABLED'),'true')",
+        "runAfter": {},
+        "actions": {
+          "Claim": {
+            "type": "Http",
+            "inputs": {
+              "method": "POST",
+              "uri": "https://factsport-v2-staging.dry-glitter-7e16.workers.dev/api/internal/social/claim",
+              "headers": {
+                "Authorization": "@concat('Bearer ', appsetting('FACTSPORT_STANDARD_SOCIAL_DISPATCH_TOKEN'))",
+                "Content-Type": "application/json"
+              },
+              "body": {
+                "limit": 1
+              },
+              "retryPolicy": {
+                "type": "none"
+              }
+            },
+            "runtimeConfiguration": {
+              "secureData": {
+                "properties": [
+                  "inputs",
+                  "outputs"
+                ]
+              }
+            },
+            "operationOptions": "DisableAsyncPattern",
+            "runAfter": {}
+          },
+          "Check_claim": {
+            "type": "If",
+            "expression": "@and(equals(body('Claim')?['claimed'],1),equals(length(body('Claim')?['jobs']),1))",
+            "runAfter": {
+              "Claim": [
+                "Succeeded"
+              ]
+            },
+            "actions": {
+              "Deliver": {
+                "type": "Http",
+                "inputs": {
+                  "method": "POST",
+                  "uri": "https://factsport-v2-staging.dry-glitter-7e16.workers.dev/api/internal/social/deliver",
+                  "headers": {
+                    "Authorization": "@concat('Bearer ', appsetting('FACTSPORT_STANDARD_SOCIAL_DISPATCH_TOKEN'))",
+                    "Content-Type": "application/json"
+                  },
+                  "body": {
+                    "outboxId": "@first(body('Claim')?['jobs'])?['outboxId']",
+                    "publicationId": "@first(body('Claim')?['jobs'])?['publicationId']",
+                    "workerId": "@first(body('Claim')?['jobs'])?['workerId']",
+                    "attemptNumber": "@first(body('Claim')?['jobs'])?['attemptNumber']"
+                  },
+                  "retryPolicy": {
+                    "type": "none"
+                  }
+                },
+                "runtimeConfiguration": {
+                  "secureData": {
+                    "properties": [
+                      "inputs",
+                      "outputs"
+                    ]
+                  }
+                },
+                "operationOptions": "DisableAsyncPattern",
+                "runAfter": {}
+              },
+              "Record_result": {
+                "type": "Http",
+                "inputs": {
+                  "method": "POST",
+                  "uri": "https://factsport-v2-staging.dry-glitter-7e16.workers.dev/api/internal/social/result",
+                  "headers": {
+                    "Authorization": "@concat('Bearer ', appsetting('FACTSPORT_STANDARD_SOCIAL_DISPATCH_TOKEN'))",
+                    "Content-Type": "application/json"
+                  },
+                  "body": {
+                    "outboxId": "@first(body('Claim')?['jobs'])?['outboxId']",
+                    "publicationId": "@first(body('Claim')?['jobs'])?['publicationId']",
+                    "workerId": "@first(body('Claim')?['jobs'])?['workerId']",
+                    "attemptNumber": "@first(body('Claim')?['jobs'])?['attemptNumber']",
+                    "outcome": "@body('Deliver')?['outcome']",
+                    "providerRequestId": "@body('Deliver')?['providerRequestId']",
+                    "providerPostId": "@body('Deliver')?['providerPostId']",
+                    "providerPostUrl": "@body('Deliver')?['providerPostUrl']",
+                    "errorCode": "@body('Deliver')?['errorCode']",
+                    "errorMessage": "@body('Deliver')?['errorMessage']",
+                    "responseSummary": "@body('Deliver')?['responseSummary']"
+                  },
+                  "retryPolicy": {
+                    "type": "none"
+                  }
+                },
+                "runtimeConfiguration": {
+                  "secureData": {
+                    "properties": [
+                      "inputs",
+                      "outputs"
+                    ]
+                  }
+                },
+                "operationOptions": "DisableAsyncPattern",
+                "runAfter": {
+                  "Deliver": [
+                    "Succeeded"
+                  ]
+                }
+              },
+              "Check_receipt": {
+                "type": "If",
+                "expression": "@and(equals(body('Record_result')?['success'],true),or(equals(body('Record_result')?['status'],'completed'),equals(body('Record_result')?['status'],'retry'),equals(body('Record_result')?['duplicate'],true)))",
+                "runAfter": {
+                  "Record_result": [
+                    "Succeeded"
+                  ]
+                },
+                "actions": {},
+                "else": {
+                  "actions": {
+                    "Terminate_failed": {
+                      "type": "Terminate",
+                      "inputs": {
+                        "runStatus": "Failed",
+                        "runError": {
+                          "code": "ArticleSocialReceiptNotConfirmed",
+                          "message": "Inspect the protected social publication monitor. No automatic replay of an ambiguous delivery."
+                        }
+                      },
+                      "runAfter": {}
+                    }
+                  }
+                }
+              }
+            },
+            "else": {
+              "actions": {
+                "Check_empty": {
+                  "type": "If",
+                  "expression": "@and(equals(body('Claim')?['claimed'],0),equals(length(body('Claim')?['jobs']),0))",
+                  "actions": {},
+                  "else": {
+                    "actions": {
+                      "Terminate_invalid_claim": {
+                        "type": "Terminate",
+                        "inputs": {
+                          "runStatus": "Failed",
+                          "runError": {
+                            "code": "ArticleSocialClaimInvalid",
+                            "message": "Unexpected claim count. No provider request was made."
+                          }
+                        },
+                        "runAfter": {}
+                      }
+                    }
+                  },
+                  "runAfter": {}
+                }
+              }
+            }
+          }
+        },
+        "else": {
+          "actions": {}
+        }
+      }
+    },
+    "outputs": {}
+  }
+}
