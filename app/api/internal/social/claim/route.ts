@@ -12,6 +12,8 @@ const LEASE_MINUTES = 5;
 const MAX_ATTEMPTS = 6;
 
 export async function POST(request: Request) {
+  const releasePrepared=(env as unknown as Record<string,unknown>).FACTSPORT_SOCIAL_RELEASE_PREPARED==='true';
+  if(releasePrepared&&env.FACTSPORT_ENVIRONMENT!=='staging')return NextResponse.json({error:'Not found'},{status:404});
   const executeAuthorized=await isSocialDispatcherRequestAuthorized(request);
   const probeAuthorized=await isSocialDispatcherProbeAuthorized(request);
   const reply=(body:unknown,status=200)=>NextResponse.json(body,{status,headers:{'Cache-Control':'private, no-store'}});
@@ -32,13 +34,15 @@ export async function POST(request: Request) {
         AND has_table_privilege(current_user,'public.media_social_publications','SELECT')
         AND has_table_privilege(current_user,'public.media_social_delivery_attempts','INSERT')
         AND has_column_privilege(current_user,'public.media_social_delivery_attempts','provider_started_at','UPDATE')
-        AND has_table_privilege(current_user,'public.public_social_media_assets','SELECT') AS grants_ok`);
+        AND has_table_privilege(current_user,'public.public_social_media_assets','SELECT') AS grants_ok,
+        (SELECT dispatch_enabled FROM public.media_social_capture_control WHERE singleton_id=1) AS dispatch_enabled`);
       if(r?.identity_ok!==true||r.grants_ok!==true)throw Error('article_dispatch_identity_or_grants');
-      return reply({status:'probe',identityOk:true,runtimeEnabled:(env as unknown as Record<string,unknown>).FACTSPORT_SOCIAL_DISPATCH_READY==='true',canaryOnly:(env as unknown as Record<string,unknown>).FACTSPORT_SOCIAL_CANARY_ONLY==='true'});
+      return reply({status:'probe',identityOk:true,runtimeEnabled:(env as unknown as Record<string,unknown>).FACTSPORT_SOCIAL_DISPATCH_READY==='true',canaryOnly:(env as unknown as Record<string,unknown>).FACTSPORT_SOCIAL_CANARY_ONLY==='true'||(releasePrepared&&r.dispatch_enabled!==true),releasePrepared});
     }catch{return reply({error:'Article dispatch probe not confirmed'},503);}
   }
   if(!executeAuthorized)return reply({error:'Not found'},404);
-  const canaryOnly=(env as unknown as Record<string,unknown>).FACTSPORT_SOCIAL_CANARY_ONLY==='true';
+  const fixedCanary=(env as unknown as Record<string,unknown>).FACTSPORT_SOCIAL_CANARY_ONLY==='true';
+  const canaryOnly=fixedCanary||releasePrepared&&keys?.[0]==='publicationId';
   if(canaryOnly&&env.FACTSPORT_ENVIRONMENT!=='staging')return reply({error:'Not found'},404);
   const selected=(command as {publicationId?:unknown})?.publicationId;
   const target=canaryOnly&&keys?.length===1&&keys[0]==='publicationId'&&typeof selected==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(selected)?selected:null;
@@ -53,6 +57,10 @@ export async function POST(request: Request) {
   const publicOrigin = new URL(request.url).origin;
   try {
     const result = await withFactsportSocialDispatcherPostgres(async sql => sql.begin(async tx => {
+      if(releasePrepared){
+        const [control]=await tx`SELECT dispatch_enabled FROM public.media_social_capture_control WHERE singleton_id=1`;
+        if(!control||(!target&&control.dispatch_enabled!==true))return {workerId,claimed:0,jobs:[],releasePaused:true};
+      }
       const expired = await tx`
         UPDATE public.media_social_outbox
         SET status='dead_letter', lease_owner=NULL, lease_expires_at=NULL,
@@ -108,6 +116,7 @@ export async function POST(request: Request) {
             OR p.distribution_scope <> 'public_media'
             OR p.public_content_confirmed_by IS NULL
             OR p.public_content_confirmed_at IS NULL
+            OR (p.auto_article_kind IS NOT NULL AND p.scheduled_at < now()-interval '12 hours')
             OR (p.auto_article_kind IS NOT NULL AND NOT EXISTS (SELECT 1 FROM public.public_social_article_route_enabled route WHERE route.kind=p.auto_article_kind AND route.channel_id=p.channel_id))
             OR (p.article_id IS NOT NULL AND NOT EXISTS (
               SELECT 1 FROM public.public_social_article_release release
@@ -152,6 +161,7 @@ export async function POST(request: Request) {
             AND p.distribution_scope='public_media'
             AND p.public_content_confirmed_by IS NOT NULL
             AND p.public_content_confirmed_at IS NOT NULL
+            AND NOT (p.auto_article_kind IS NOT NULL AND p.scheduled_at < now()-interval '12 hours')
             AND NOT (p.auto_article_kind IS NOT NULL AND NOT EXISTS (SELECT 1 FROM public.public_social_article_route_enabled route WHERE route.kind=p.auto_article_kind AND route.channel_id=p.channel_id))
             AND NOT (p.article_id IS NOT NULL AND NOT EXISTS (
               SELECT 1 FROM public.public_social_article_release release
@@ -242,8 +252,8 @@ export async function POST(request: Request) {
         }
         await tx`
           INSERT INTO public.media_social_delivery_attempts
-            (publication_id, attempt_number, outcome)
-          VALUES (${job.id}::uuid, ${job.attempts}, 'started')
+            (publication_id, attempt_number, outcome, provider_response)
+          VALUES (${job.id}::uuid, ${job.attempts}, 'started', ${JSON.stringify(target?{stagingCanary:true}:{})}::text::jsonb)
           ON CONFLICT (publication_id, attempt_number) DO NOTHING
         `;
         ready.push({
