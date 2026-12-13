@@ -12,7 +12,7 @@ export async function saveMatchEventRoute(input:RouteInput):Promise<{success:boo
  if(!auth.ok)return {success:false,error:auth.error};
  if(!input||!events.has(input.eventKey)||!/^\w{8}-\w{4}-\w{4}-\w{4}-\w{12}$/.test(input.channelId)||typeof input.enabled!=='boolean'||typeof input.template!=='string'||input.template.length>10000)return {success:false,error:'Invalid event routing configuration.'};
  const template=input.template.trim();
- if(/<\/?[a-z][^>]*>|https?:\/\/|\b(?:bet now|place (?:a |your )?bet|bonus code|free bet|bookmaker|wager|pro slip)\b/i.test(template)||[...template.matchAll(/\[([A-Z_]+)\]/g)].some(m=>!placeholders.has(m[1])))return {success:false,error:'Use plain public Media copy and supported placeholders. Use [LINK] for the canonical match URL.'};
+ if(/<\/?[a-z][^>]*>|https?:\/\/|\b(?:bet now|place (?:a |your )?bet|bonus code|free bet|bookmaker|wager|pro slip)\b/i.test(template)||Array.from(template.matchAll(/\[([A-Z_]+)\]/g)).some(m=>!placeholders.has(m[1])))return {success:false,error:'Use plain public Media copy and supported placeholders. Use [LINK] for the canonical match URL.'};
  try{
   await withFactsportEditorialPostgres(sql=>sql.begin(async tx=>{
    const [channel]=await tx`SELECT channel_key,surface_scope FROM public.media_social_channels WHERE id=${input.channelId}::uuid FOR SHARE`;
