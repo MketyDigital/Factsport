@@ -12,8 +12,10 @@ function prepare(base,mode,dispatcherId,schedulerEnabled=false,automationId,tele
  if(typeof schedulerEnabled!=='boolean')throw Error('Invalid scheduler activation switch');
  if(schedulerEnabled&&(!/^[a-f0-9]{64}$/.test(base.FACTSPORT_EDITORIAL_SCHEDULER_TOKEN||'')||!token(base.FACTSPORT_MEDIA_AI_AUTOMATION_TOKEN)||base.FACTSPORT_EDITORIAL_SCHEDULER_TOKEN===base.FACTSPORT_MEDIA_AI_AUTOMATION_TOKEN||base.FACTSPORT_MEDIA_AI_AUTOMATION_READY!=='true'))throw Error('Independent editorial scheduler credential or operator readiness missing');
  if(armed&&(!id(dispatcherId)||!token(base.FACTSPORT_SOCIAL_DISPATCH_TOKEN)||!token(base.FACTSPORT_META_PAGE_1_ACCESS_TOKEN)||base.FACTSPORT_META_PAGE_1_ACCESS_TOKEN.length<40||!bot(base.FACTSPORT_TELEGRAM_BOT_TOKEN)))throw Error('Staging canary credentials or dispatcher binding not ready');
- // Ordinary deploys disarm the canary. No automatic match, article,
- // motion gate is opened by this mode. Editorial scheduling is a separate explicit opt-in.
+ // A prepared release opens runtime readiness only. Database and Azure
+ // switches are independently controlled. Ordinary deploys disarm everything.
+ const buffer=release&&base.FACTSPORT_BUFFER_TRANSPORT==='direct'&&token(base.FACTSPORT_BUFFER_API_KEY);
+ const bufferMedia=buffer&&/^[A-Za-z0-9_-]{1,200}$/.test(base.FACTSPORT_BUFFER_ORGANIZATION_ID||'');
  const flags={
   FACTSPORT_SOCIAL_CANARY_ONLY:armed&&!release,
   FACTSPORT_SOCIAL_RELEASE_PREPARED:release,
@@ -22,8 +24,8 @@ function prepare(base,mode,dispatcherId,schedulerEnabled=false,automationId,tele
   FACTSPORT_SOCIAL_PROVIDER_TELEGRAM_READY:armed,
   FACTSPORT_SOCIAL_MEDIA_META_READY:armed,
   FACTSPORT_SOCIAL_MEDIA_TELEGRAM_READY:armed,
-  FACTSPORT_SOCIAL_PROVIDER_BUFFER_READY:false,
-  FACTSPORT_SOCIAL_MEDIA_BUFFER_READY:false,
+  FACTSPORT_SOCIAL_PROVIDER_BUFFER_READY:buffer,
+  FACTSPORT_SOCIAL_MEDIA_BUFFER_READY:bufferMedia,
   FACTSPORT_SOCIAL_PROVIDER_MAKE_READY:false,
   FACTSPORT_SOCIAL_MEDIA_MAKE_READY:false,
   FACTSPORT_MEDIA_AUTOMATION_READY:release,
