@@ -35,8 +35,8 @@ def probe(path,token):
     if data.get("status")!="probe" or data.get("identityOk") is not True or data.get("runtimeEnabled") is not True:raise RuntimeError("prepared runtime not confirmed")
     return data
 
-def prepare(run_id):
-    h.successful_preflight(run_id,release_prepared=True)
+def prepare(run_id,motion_prepared=False):
+    h.successful_preflight(run_id,release_prepared=True,motion_prepared=motion_prepared)
     before,names=h.inventory()
     if any(before.get(k)!=v for k,v in settings(False).items()):raise RuntimeError("expected all three social schedulers disabled")
     for route,gh,az,_ in h.PAIRS:
@@ -58,11 +58,12 @@ def main():
     p.add_argument("--prepare",action="store_true")
     p.add_argument("--disable",action="store_true")
     p.add_argument("--staging-run")
+    p.add_argument("--motion-prepared",action="store_true")
     a=p.parse_args()
     if a.prepare==a.disable:raise RuntimeError("choose exactly one action")
     if a.prepare:
         if not a.staging_run:raise RuntimeError("exact staging run required")
-        prepare(a.staging_run)
+        prepare(a.staging_run,a.motion_prepared)
     else:
         h.inventory()
         h.set_azure(settings(False))
