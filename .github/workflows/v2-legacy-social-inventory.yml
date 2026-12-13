@@ -8,11 +8,12 @@ on:
         type: choice
         options:
           - inspect-legacy-social
+          - diagnose-legacy-handoff
 permissions:
   contents: read
 jobs:
   inventory:
-    if: github.ref == 'refs/heads/refactor/factsport-v2' && inputs.confirm == 'inspect-legacy-social'
+    if: github.ref == 'refs/heads/refactor/factsport-v2' && (inputs.confirm == 'inspect-legacy-social' || inputs.confirm == 'diagnose-legacy-handoff')
     runs-on: ubuntu-latest
     timeout-minutes: 3
     steps:
@@ -25,7 +26,15 @@ jobs:
       - name: Verify sanitized inventory contract
         run: node --test tests/legacy-social-inventory.test.cjs
       - name: Read legacy configuration without exposing credentials
+        if: inputs.confirm == 'inspect-legacy-social'
         env:
           NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
         run: node scripts/inspect-legacy-social-inventory.cjs
+      - name: Diagnose legacy handoff validation without deployment
+        if: inputs.confirm == 'diagnose-legacy-handoff'
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          FACTSPORT_LEGACY_SOCIAL_DIAGNOSTIC: 'true'
+        run: node scripts/prepare-legacy-social-handoff.cjs --diagnose

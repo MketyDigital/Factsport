@@ -8,6 +8,27 @@ const page=v=>/^\d{5,30}$/.test(str(v));
 const chat=v=>/^-[1-9]\d{1,19}$/.test(str(v));
 const token=v=>/^[A-Za-z0-9._~-]{32,4096}$/.test(str(v));
 const bot=v=>/^\d{5,15}:[A-Za-z0-9_-]{20,200}$/.test(str(v));
+// Report only fixed booleans. Never print source values, token lengths, hashes,
+// account identifiers, provider URLs or caught exception messages.
+function diagnoseLegacy(rows){
+ const c=rows?.length===1?rows[0]?.social_config?.credentials:null;
+ if(!c||typeof c!=='object'||Array.isArray(c))return {sourceValid:false};
+ const ids=[c.buffer_x1_id||c.buffer_x_id,c.buffer_x2_id,c.buffer_fb1_id];
+ const chats=Array.isArray(c.tg_general_channels)?c.tg_general_channels:[];
+ const numeric=chats.length===2&&chats.every(x=>chat(x?.chatId));
+ const alias=chats.some(x=>/^@[A-Za-z0-9_]{5,32}$/.test(str(x?.chatId)));
+ return {sourceValid:true,
+  buffer:{credentialFormatAccepted:token(c.buffer_token),x1IdentifierAccepted:id(ids[0]),x2IdentifierAccepted:id(ids[1]),facebook1IdentifierAccepted:id(ids[2]),distinctIdentifiers:new Set(ids.map(str)).size===3},
+  facebook:{credentialFormatAccepted:token(c.fb1_token)&&str(c.fb1_token).length>=40,pageIdentifierAccepted:page(c.fb1_id)},
+  telegram:{credentialFormatAccepted:bot(c.telegram_bot_token),twoPublicChannels:chats.length===2,numericIdentifiersAccepted:numeric,usernameAliasPresent:alias,distinctNumericIdentifiers:numeric&&new Set(chats.map(x=>str(x.chatId))).size===2,previewPreferenceMatches:chats.filter(x=>x?.wants_preview!==false).length===1,summaryPreferenceMatches:chats.filter(x=>x?.wants_summary!==false).length===1}
+ };
+}
+const safeReasons=new Set(['legacy_source_invalid','reviewed_buffer_configuration_invalid','duplicate_buffer_destination','reviewed_facebook_configuration_invalid','reviewed_telegram_configuration_invalid','numeric_public_telegram_ids_required','legacy_public_preferences_changed','conflicting_destination_plan','handoff_not_authorized']);
+function safeFailure(error){
+ if(safeReasons.has(error?.message))return error.message;
+ if(/^Conflicting staging binding: FACTSPORT_(?:BUFFER_API_KEY|BUFFER_TRANSPORT|META_PAGE_1_ACCESS_TOKEN|TELEGRAM_BOT_TOKEN)$/.test(error?.message||''))return 'conflicting_explicit_staging_credential';
+ return 'unclassified_handoff_failure';
+}
 function prepareLegacy(base,rows){
  if(!Array.isArray(rows)||rows.length!==1||!rows[0]?.social_config?.credentials)throw Error('legacy_source_invalid');
  const cfg=rows[0].social_config,c=cfg.credentials;
@@ -38,11 +59,22 @@ async function main(){
  const [,,input,output]=process.argv;
  if(process.env.GITHUB_REPOSITORY!=='MketyDigital/Factsport'||process.env.GITHUB_REF!=='refs/heads/refactor/factsport-v2'||process.env.FACTSPORT_LEGACY_SOCIAL_IMPORT!=='true'||!input||!output||input===output)throw Error('handoff_not_authorized');
  const base=JSON.parse(fs.readFileSync(input,'utf8'));
- const next=prepareLegacy(base,await readLegacyRows(process.env));
+ const rows=await readLegacyRows(process.env);
+ let next;
+ try{next=prepareLegacy(base,rows);}
+ catch(error){console.log(JSON.stringify({legacyHandoffDiagnostic:diagnoseLegacy(rows)},null,2));throw error;}
  // Mask the three dynamically sourced provider tokens before the deployment.
  for(const key of ['FACTSPORT_BUFFER_API_KEY','FACTSPORT_META_PAGE_1_ACCESS_TOKEN','FACTSPORT_TELEGRAM_BOT_TOKEN'])console.log('::add-mask::'+next[key]);
  fs.writeFileSync(output,JSON.stringify(next),{mode:0o600,flag:'wx'});
  console.log('Reviewed legacy direct-provider credentials and six destination mappings prepared; no publishing gates enabled.');
 }
-if(require.main===module)main().catch(()=>{console.error('STOP: Legacy provider handoff not prepared; source values and error details withheld.');process.exitCode=1;});
-module.exports={prepareLegacy};
+async function diagnose(){
+ if(process.env.GITHUB_REPOSITORY!=='MketyDigital/Factsport'||process.env.GITHUB_REF!=='refs/heads/refactor/factsport-v2'||process.env.FACTSPORT_LEGACY_SOCIAL_DIAGNOSTIC!=='true')throw Error('handoff_not_authorized');
+ const rows=await readLegacyRows(process.env);
+ const report=diagnoseLegacy(rows);
+ let validation='accepted';
+ try{prepareLegacy({},rows);}catch(error){validation=safeFailure(error);}
+ console.log(JSON.stringify({legacyHandoffDiagnostic:report,validation,deployPerformed:false,credentialsTransferred:false},null,2));
+}
+if(require.main===module)(process.argv[2]==='--diagnose'?diagnose():main()).catch(error=>{console.error('STOP: Legacy provider handoff not prepared; reason='+safeFailure(error)+'; source values withheld.');process.exitCode=1;});
+module.exports={prepareLegacy,diagnoseLegacy,safeFailure};
