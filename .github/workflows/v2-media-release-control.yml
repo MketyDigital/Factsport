@@ -95,7 +95,8 @@ jobs:
           [[ "$(curl -sS -o /dev/null -w '%{http_code}' -X POST "$URL")" == 404 ]]
           STATUS="$(curl -sS --max-time 60 -o /tmp/media-release-result.json -w '%{http_code}' -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' --data "$(jq -cn --arg action "$MODE" '{action:$action}')" "$URL")"
           jq . /tmp/media-release-result.json | tee -a "$GITHUB_STEP_SUMMARY"
-          [[ "$STATUS" == 200 ]] && jq -e --arg action "$MODE" '.ok==true and .action==$action' /tmp/media-release-result.json >/dev/null
+          [[ "$STATUS" == 200 ]]
+          jq -e --arg action "$MODE" '.ok==true and .action==$action' /tmp/media-release-result.json >/dev/null
           if [ "$MODE" = activate ]; then jq -e '.captureEnabled and .dispatchEnabled' /tmp/media-release-result.json >/dev/null; fi
           if [ "$MODE" = pause ]; then jq -e '(.captureEnabled|not) and (.dispatchEnabled|not)' /tmp/media-release-result.json >/dev/null; fi
       - name: Remove temporary controller
