@@ -184,3 +184,28 @@ test('lineup artwork snapshots complete public starting players and reconstructs
  assert.equal(lineupArtworkSnapshot({...roster,home:xi('Home').slice(0,10)}),null);
  assert.equal(lineupArtworkSnapshot({...roster,formations:{home:'4-4-4'}}).home.formation,null);
 });
+
+test('long lineup default copy is compact on X but retains the match link and formation artwork',()=>{
+ const xi=side=>Array.from({length:11},(_,i)=>({name:side+' Long Football Player '+i,is_starter:true}));
+ const x={id:meta,channel_key:'buf_x1',provider:'buffer',is_enabled:true,supports_media:true,surface_scope:'public_media'};
+ const plan=planMatchSocialDeliveries({...input,oldMatch:{...oldMatch,lineups:{}},newMatch:{...oldMatch,lineups:{home:xi('Home'),away:xi('Away'),formations:{home:'4-3-3',away:'4-4-2'}}},channels:[x],routes:[{channel_id:meta,event_key:'lineups',is_enabled:true}]});
+ assert.equal(plan.reason,'planned');
+ const post=plan.deliveries[0].contentSnapshot;
+ assert.ok(post.contentText.length<=250);
+ assert.match(post.contentText,/Starting lineups/);
+ assert.ok(post.contentText.includes(post.linkUrl));
+ assert.equal(post.artworkSpec.lineup.home.players.length,11);
+ assert.equal(post.artworkSpec.lineup.away.players.length,11);
+});
+
+test('provider limits reject oversized custom templates without rewriting them',()=>{
+ const x={...channels[0],channel_key:'buf_x1',provider:'buffer'};
+ const tg={...channels[1],channel_key:'tg_public_1',provider:'telegram',supports_media:true,settings:{chat_ids:['-10012345']}};
+ const selected=[x,tg];
+ const configured=selected.map(c=>({channel_id:c.id,event_key:'goals',is_enabled:true}));
+ const templates=[{channel_id:x.id,event_key:'goals',template_text:'a'.repeat(251)+' [LINK]'},{channel_id:tg.id,event_key:'goals',template_text:'b'.repeat(1025)+' [LINK]'}];
+ assert.equal(planMatchSocialDeliveries({...input,channels:selected,routes:configured,templates}).reason,'no_eligible_route');
+ const text=planMatchSocialDeliveries({...input,channels:selected,routes:configured,templates,settings:{...settings,images_enabled:false}});
+ assert.deepEqual(text.deliveries.map(d=>d.channelId),[tg.id]);
+ assert.equal(text.deliveries[0].contentSnapshot.artworkSpec,null);
+});
