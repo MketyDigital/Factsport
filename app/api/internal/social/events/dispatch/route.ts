@@ -45,7 +45,7 @@ export async function POST(request:Request){
   if(!executeAuthorized)return respond({error:'Not found'},404);
   if(keys.length!==1||keys[0]!=='execute'||(command as {execute?:unknown}).execute!==true)return respond({error:'Explicit execution required'},400);
   const readyProviders=providers.filter(isFactsportSocialProviderReady);
-  const imageProviders=readyProviders.filter(p=>(p==='meta'||p==='telegram')&&isFactsportSocialMediaProviderReady(p));
+  const imageProviders=readyProviders.filter(p=>(p==='meta'||p==='telegram'||(p==='buffer'&&bindings.FACTSPORT_BUFFER_TRANSPORT==='direct'))&&isFactsportSocialMediaProviderReady(p));
   try{
     return await withFactsportSocialDispatcherPostgres(async sql=>{
       const claimed=await claimNextMatchDelivery(sql,{workerId:crypto.randomUUID(),readyProviders,imageProviders});
