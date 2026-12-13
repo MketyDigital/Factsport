@@ -324,8 +324,10 @@ test('match timeline adds motion-safe 2.5D event cards without changing event da
   assert.match(timeline, /role="list" aria-labelledby="match-timeline-heading"/);
   assert.match(timeline, /Number\.isSafeInteger\(value\).*value >= 0/);
   assert.match(timeline, /Minute unavailable/);
-  assert.match(espn, /const timeDisplay = c\.time\?\.displayValue[\s\S]*?Number\.isSafeInteger\(timeDisplay\)[\s\S]*?: null/);
-  assert.doesNotMatch(espn, /const time = c\.time\?\.displayValue \|\| "0'/);
+  const canonical=read('lib/live/legacy-espn-summary.mjs');
+  assert.match(espn,/normalizeLegacyEspnSummary\(data,gameId\)/);
+  assert.match(canonical,/const time = [^\n]*Number\.isSafeInteger\(c\.time\?\.displayValue\)[^\n]*:null/);
+  assert.doesNotMatch(canonical, /const time = c\.time\?\.displayValue \|\| "0'/);
   assert.match(css, /\.fs-match-timeline-entry:hover \.fs-match-timeline-card/);
   assert.match(css, /prefers-reduced-motion: reduce[\s\S]*?\.fs-match-timeline-entry \{ animation: none/);
 });

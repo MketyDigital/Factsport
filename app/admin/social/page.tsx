@@ -2,10 +2,11 @@ export const runtime = 'edge';
 export const dynamic = 'force-dynamic';
 
 import { authorizeMediaEditorialAction } from '@/app/lib/admin/v2-editorial-authorization';
-import { isFactsportSocialReconciliationReady } from '@/lib/adapters/postgres-client';
+import { withFactsportEditorialPostgres,isFactsportSocialReconciliationReady } from '@/lib/adapters/postgres-client';
 import { loadAdminSocial, adminReadErrorCode } from '@/lib/adapters/postgres-admin-workspace';
 import SocialClient from './SocialClient';
 import MatchDeliveryMonitor from './MatchDeliveryMonitor';
+import MatchAutomationControls from './MatchAutomationControls';
 
 export default async function AdminSocialPage() {
   const authorization = await authorizeMediaEditorialAction('social');
@@ -14,12 +15,21 @@ export default async function AdminSocialPage() {
   }
   try {
     const data = await loadAdminSocial();
+    const controls=await withFactsportEditorialPostgres(async sql=>{
+      const [policy]=await sql`SELECT is_enabled,images_enabled,fallback_first_match_when_no_vip_today,timezone FROM public.media_social_automation_settings WHERE singleton_id=1`;
+      const routes=await sql`SELECT event_key,channel_id::text,is_enabled FROM public.media_social_event_routes`;
+      const templates=await sql`SELECT event_key,channel_id::text,template_text FROM public.media_social_event_templates`;
+      const vipTeams=await sql`SELECT display_name,is_enabled FROM public.media_social_vip_teams ORDER BY display_name`;
+      const vipLeagues=await sql`SELECT display_name,is_enabled FROM public.media_social_vip_leagues ORDER BY display_name`;
+      return {policy,routes,templates,vipTeams,vipLeagues};
+    }).catch(()=>null);
     return <div className="mx-auto max-w-7xl space-y-6 pb-24">
       <header className="border-b border-slate-200 pb-5">
         <p className="text-xs font-bold uppercase tracking-[.2em] text-blue-600">Media system / Distribution</p>
         <h1 className="mt-1 text-3xl font-black tracking-tight">Social Publishing</h1>
         <p className="mt-1 text-sm text-slate-500">Prepare and schedule channel-specific social posts independently from match-event automation.</p>
       </header>
+      {controls?.policy?<MatchAutomationControls channels={data.channels as any[]} policy={controls.policy as any} routes={controls.routes as any[]} templates={controls.templates as any[]} vipTeams={controls.vipTeams as any[]} vipLeagues={controls.vipLeagues as any[]}/>:<p className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm">Match routing settings unavailable; existing publishing remains available.</p>}
       <MatchDeliveryMonitor />
       <SocialClient channels={data.channels as any[]} publications={data.publications as any[]} reconciliations={data.reconciliations as any[]} reconciliationReady={isFactsportSocialReconciliationReady()} />
     </div>;
