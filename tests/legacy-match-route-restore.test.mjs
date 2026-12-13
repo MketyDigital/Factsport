@@ -1,0 +1,32 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {LEGACY_CHANNEL_KEYS,LEGACY_DAILY_PREFERENCES,planLegacyMatchRouteRestore,sameLegacyRoutePlan} from '../lib/media/legacy-match-route-restore.mjs';
+const events=['goals','lineups','kickoff','fulltime','halftime','var_overturn','penalty_awarded'];
+const channels=[...LEGACY_CHANNEL_KEYS,'tg_general','tg_public_1'].map((channel_key,i)=>({channel_key,id:'id-'+i,is_enabled:false}));
+const routes=events.flatMap(event_key=>channels.map(c=>({event_key,channel_id:c.id,is_enabled:c.channel_key==='tg_general'||(event_key==='lineups'?['buf_x1','fb1','make1'].includes(c.channel_key):['goals','kickoff','fulltime'].includes(event_key)?['fb1','make1'].includes(c.channel_key):c.channel_key==='fb1')})));
+test('actual legacy receipt restores eleven changed match flags without touching Telegram or destination activation',()=>{
+ const plan=planLegacyMatchRouteRestore(channels,routes);
+ assert.equal(plan.length,11);
+ assert.ok(plan.every(x=>x.before===false&&x.after===true));
+ assert.equal(plan.filter(x=>x.channelKey==='buf_x1').length,5);
+ assert.equal(plan.filter(x=>x.channelKey==='buf_x2').length,3);
+ assert.equal(plan.filter(x=>x.channelKey==='make1').length,3);
+ assert.ok(!plan.some(x=>x.eventKey==='lineups'||x.channelKey.startsWith('tg_')));
+ const after=routes.map(r=>{const c=plan.find(p=>p.eventKey===r.event_key&&p.channelId===r.channel_id);return c?{...r,is_enabled:c.after}:r});
+ assert.deepEqual(planLegacyMatchRouteRestore(channels,after),[]);
+ assert.ok(channels.every(c=>!c.is_enabled));
+ assert.deepEqual(LEGACY_DAILY_PREFERENCES.daily_preview,['buf_fb1','fb2','make1','tg_general']);
+});
+test('restore fails closed on missing, duplicated or changed reviewed rows',()=>{
+ const plan=planLegacyMatchRouteRestore(channels,routes);
+ assert.ok(sameLegacyRoutePlan(JSON.parse(JSON.stringify(plan)),plan));
+ assert.equal(sameLegacyRoutePlan(plan.slice(1),plan),false);
+ assert.equal(sameLegacyRoutePlan([{...plan[0],after:false},...plan.slice(1)],plan),false);
+ assert.throws(()=>planLegacyMatchRouteRestore(channels.slice(1),routes),/channel_missing/);
+ assert.throws(()=>planLegacyMatchRouteRestore([...channels,channels[0]],routes),/channel_missing/);
+ assert.throws(()=>planLegacyMatchRouteRestore(channels,routes.slice(1)),/route_missing/);
+ const enabled=routes.map(r=>r.channel_id===channels[3].id&&r.event_key==='lineups'?{...r,is_enabled:true}:r);
+ const changed=planLegacyMatchRouteRestore(channels,enabled);
+ assert.ok(changed.some(x=>x.eventKey==='lineups'&&x.channelKey==='buf_fb2'&&x.after===false));
+ assert.equal(sameLegacyRoutePlan(plan,changed),false);
+});
