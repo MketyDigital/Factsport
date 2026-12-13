@@ -8,6 +8,14 @@ on:
       - refactor/factsport-v2
     paths:
       - 'db/migrations/**'
+      - 'scripts/verify-media-social-capture.sql'
+      - '.github/workflows/v2-db-migration-verify.yml'
+
+  pull_request:
+    branches: [refactor/factsport-v2]
+    paths:
+      - 'db/migrations/**'
+      - 'scripts/verify-media-social-capture.sql'
       - '.github/workflows/v2-db-migration-verify.yml'
 
 permissions:
@@ -111,6 +119,9 @@ jobs:
             exit 1
           }
           echo "Applied and checksummed $count ordered migrations in PostgreSQL 18 disposable CI."
+
+      - name: Verify committed Media social transition capture (disposable only)
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f scripts/verify-media-social-capture.sql
 
       - name: Exercise Media staff grants, identity separation and revocation on disposable PostgreSQL
         run: |

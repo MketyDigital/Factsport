@@ -13,12 +13,12 @@ export const metadata: Metadata = {
   robots: { index: false, follow: true, googleBot: { index: false, follow: true } },
 };
 
-type SearchParams = Promise<{ q?: string; page?: string }>;
+type SearchParams = Promise<{ q?: string | string[]; page?: string | string[] } | undefined>;
 
-export default async function MediaSearchPage({ searchParams }: { searchParams: SearchParams }) {
-  const params = await searchParams;
+export default async function MediaSearchPage({ searchParams }: { searchParams?: SearchParams }) {
+  const params = (await searchParams) ?? {};
   const query = typeof params.q === 'string' ? params.q.trim().slice(0, 100) : '';
-  const requestedPage = Number.parseInt(params.page || '1', 10);
+  const requestedPage = typeof params.page === 'string' && /^\d+$/.test(params.page) ? Number(params.page) : 1;
   const page = Number.isSafeInteger(requestedPage) ? Math.min(100, Math.max(1, requestedPage)) : 1;
   const pageSize = 20;
   const backendReady = process.env.FACTSPORT_EDITORIAL_BACKEND === 'postgres';
@@ -41,7 +41,7 @@ export default async function MediaSearchPage({ searchParams }: { searchParams: 
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
 
   return (
-    <main className="min-h-screen bg-[#F0F2F5] px-4 py-8 text-slate-900 sm:px-6 md:py-12">
+    <div className="min-h-screen bg-[#F0F2F5] px-4 py-8 text-slate-900 sm:px-6 md:py-12">
       <div className="mx-auto max-w-5xl">
         <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#0a1428] via-[#102854] to-[#0c4774] p-6 text-white shadow-xl md:p-9">
           <div aria-hidden="true" className="pointer-events-none absolute -right-12 -top-16 h-48 w-48 rounded-full bg-cyan-300/10 blur-3xl" />
@@ -117,6 +117,6 @@ export default async function MediaSearchPage({ searchParams }: { searchParams: 
           </div>
         )}
       </div>
-    </main>
+    </div>
   );
 }
