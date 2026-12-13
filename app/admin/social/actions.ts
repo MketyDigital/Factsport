@@ -432,3 +432,27 @@ export async function reconcileSocialDelivery(input: {
     return { success: false, error: error instanceof Error ? error.message : 'Unable to reconcile social delivery.' };
   }
 }
+
+
+// Route preferences are independent of match events and never enable a provider.
+export async function saveDailyArticleRoute(input: {channelId:string;kind:'morning_preview'|'evening_roundup';enabled:boolean;includeCover:boolean}): Promise<Result> {
+  const auth=await authorizeMediaEditorialAction('social_admin');
+  if(!auth.ok)return {success:false,error:auth.error};
+  if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(input?.channelId||'')||
+     !['morning_preview','evening_roundup'].includes(input?.kind)||typeof input.enabled!=='boolean'||typeof input.includeCover!=='boolean')
+    return {success:false,error:'Invalid article routing preference.'};
+  try {
+    await withFactsportEditorialPostgres(sql=>sql.begin(async tx=>{
+      const [row]=await tx`UPDATE public.media_social_article_routes SET is_enabled=${input.enabled},include_cover=${input.includeCover},updated_at=now()
+        WHERE kind=${input.kind} AND channel_id=${input.channelId}::uuid RETURNING channel_id`;
+      if(!row)throw Error('Unknown article route.');
+      await tx`INSERT INTO public.media_editorial_audit_events(actor_user_id,action,details)
+        VALUES (${auth.user.domainUserId}::uuid,'social_channel_configured',
+          ${JSON.stringify({articleRoute:input.kind,channelId:input.channelId,enabled:input.enabled,includeCover:input.includeCover})}::text::jsonb)`;
+    }));
+    revalidatePath('/admin/social');
+    return {success:true};
+  } catch {
+    return {success:false,error:'Article routing preference could not be saved.'};
+  }
+}
