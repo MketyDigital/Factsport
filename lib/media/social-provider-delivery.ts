@@ -26,6 +26,11 @@ async function readJson(response: Response): Promise<any> {
   try { return JSON.parse(body); } catch { return null; }
 }
 
+// The canonical match planner already embeds the match link in its copy.
+function contentWithLink(job:any):string {
+  return job.linkUrl&&!String(job.contentText).includes(job.linkUrl)?`${job.contentText}\n${job.linkUrl}`:job.contentText;
+}
+
 async function dispatchMeta(job: any, token: string, version: string) {
   const pageId = textValue(job.settings?.page_id, 40);
   if (!pageId || !/^\d{5,30}$/.test(pageId)) {
@@ -35,7 +40,7 @@ async function dispatchMeta(job: any, token: string, version: string) {
     return providerError('permanent_failure', 'meta_multiple_images_not_supported', 'This Meta adapter currently accepts one image per post.');
   }
   const base = `https://graph.facebook.com/${version}/${encodeURIComponent(pageId)}`;
-  const content = job.linkUrl ? `${job.contentText}\n${job.linkUrl}` : job.contentText;
+  const content = contentWithLink(job);
   let body: URLSearchParams | FormData = new URLSearchParams();
   let endpoint = `${base}/feed`;
   if (job.upload) {
@@ -97,7 +102,7 @@ async function dispatchTelegram(job: any, token: string) {
   if (job.media.some((asset: MediaAsset) => asset.byte_size > 5 * 1024 * 1024)) {
     return providerError('permanent_failure', 'telegram_image_too_large_for_url', 'Telegram URL-based photo delivery is limited to 5 MB per image.');
   }
-  const caption = job.linkUrl ? `${job.contentText}\n${job.linkUrl}` : job.contentText;
+  const caption = contentWithLink(job);
   if(job.upload&&(!(job.upload instanceof Blob)||!['image/png','image/gif'].includes(job.upload.type)||job.upload.size>2_500_000||job.media.length))return providerError('permanent_failure','telegram_invalid_original_artwork','Invalid original artwork upload.');
   if ((job.media.length || job.upload) && caption.length > 1024) {
     return providerError('permanent_failure', 'telegram_caption_too_long', 'Telegram image captions are limited to 1,024 characters; shorten the post or remove its images.');
@@ -107,6 +112,13 @@ async function dispatchTelegram(job: any, token: string) {
   }
 
   const sent: Array<{ chatId: string; messageIds: number[] }> = [];
+  // Preserve confirmed earlier destinations when a later one is ambiguous.
+  // A partial result is never retryable, even if the later response is 429.
+  const unknown=(errorCode:string,message:string)=>({
+    ...providerError('unknown_result',errorCode,message),
+    ...(sent.length?{providerPostId:JSON.stringify(sent)}:{}),
+    responseSummary:{provider:'telegram',destinationCount:sent.length,expectedDestinationCount:chatIds.length},
+  });
   for (const chatId of chatIds) {
     const method = job.upload ? (job.upload.type==='image/gif'?'sendAnimation':'sendPhoto') : job.media.length === 0 ? 'sendMessage' : job.media.length === 1 ? 'sendPhoto' : 'sendMediaGroup';
     const payload: Record<string, unknown> = { chat_id: chatId };
@@ -135,25 +147,25 @@ async function dispatchTelegram(job: any, token: string) {
         signal: AbortSignal.timeout(15_000),
       });
     } catch {
-      return providerError('unknown_result', 'telegram_network_result_unknown', sent.length
+      return unknown('telegram_network_result_unknown', sent.length
         ? 'Telegram accepted some destinations but a later result is unknown; reconcile before retrying.'
         : 'Telegram did not return a confirmed result; reconcile before retrying.');
     }
-    if(response.status>=300&&response.status<400)return providerError('unknown_result','telegram_redirect_result_unknown','Telegram redirected the request; reconcile before retrying.');
+    if(response.status>=300&&response.status<400)return unknown('telegram_redirect_result_unknown','Telegram redirected the request; reconcile before retrying.');
     const data = await readJson(response);
-    if (response.ok && !data) return providerError('unknown_result', 'telegram_response_unparseable', 'Telegram returned an unreadable result; reconcile before retrying.');
+    if (response.ok && !data) return unknown('telegram_response_unparseable', 'Telegram returned an unreadable result; reconcile before retrying.');
     if (!response.ok || data?.ok !== true) {
-      if (sent.length) return providerError('unknown_result', 'telegram_partial_delivery', 'Telegram accepted some destinations before a later destination failed; reconcile before retrying.');
+      if (sent.length) return unknown('telegram_partial_delivery', 'Telegram accepted some destinations before a later destination failed; reconcile before retrying.');
       if (response.status === 429 || Number(data?.error_code) === 429) {
         return providerError('retryable_failure', 'telegram_rate_limited', 'Telegram rate-limited this post; it will be retried with backoff.');
       }
-      if (response.status >= 500) return providerError('unknown_result', 'telegram_server_result_unknown', 'Telegram returned a server error; reconcile before retrying.');
+      if (response.status >= 500) return unknown('telegram_server_result_unknown', 'Telegram returned a server error; reconcile before retrying.');
       return providerError('permanent_failure', 'telegram_rejected_post', 'Telegram rejected the post. Check chat permissions, bot access and content limits.');
     }
     const messages = Array.isArray(data.result) ? data.result : [data.result];
-    const messageIds = messages.map((message: any) => Number(message?.message_id)).filter((id: number) => Number.isInteger(id));
+    const messageIds = messages.map((message: any) => Number(message?.message_id)).filter((id: number) => Number.isSafeInteger(id)&&id>0);
     if (!messageIds.length) {
-      return providerError('unknown_result', 'telegram_message_id_missing', 'Telegram accepted the request but did not return a message ID; reconcile before retrying.');
+      return unknown('telegram_message_id_missing', 'Telegram accepted the request but did not return a message ID; reconcile before retrying.');
     }
     sent.push({ chatId, messageIds });
   }
@@ -162,7 +174,7 @@ async function dispatchTelegram(job: any, token: string) {
     success: true, outcome: 'succeeded' as const,
     providerPostId,
     providerRequestId: undefined,
-    responseSummary: { provider: 'telegram', destinationCount: sent.length },
+    responseSummary: { provider: 'telegram', destinationCount: sent.length, expectedDestinationCount:chatIds.length },
   };
 }
 
