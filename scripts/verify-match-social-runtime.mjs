@@ -20,7 +20,7 @@ try{
   await sql`UPDATE public.media_social_automation_settings SET is_enabled=true,images_enabled=false WHERE singleton_id=1`;
   await sql`UPDATE public.media_social_channels SET is_enabled=true WHERE channel_key='fb1'`;
   await sql`UPDATE public.media_social_event_routes SET is_enabled=true WHERE event_key='goals' AND channel_id=(SELECT id FROM public.media_social_channels WHERE channel_key='fb1')`;
-  await sql`UPDATE public.matches SET home_score=1,version=version+1,match_events='[{"id":"ci-goal","type":"goal","player":"CI Player","time":"12"}]'::jsonb WHERE id=${id}::uuid`;
+  await sql`UPDATE public.matches SET home_score=1,version=version+1,match_events='[{"id":"ci-goal","type":"goal","player":"CI Player","time":"12","team":"home"}]'::jsonb WHERE id=${id}::uuid`;
   await sql`CREATE ROLE factsport_v2_media_automation_writer_app NOLOGIN INHERIT`;
   await sql`GRANT factsport_v2_media_automation_writer TO factsport_v2_media_automation_writer_app`;
   await sql`SET ROLE factsport_v2_media_automation_writer_app`;
@@ -56,7 +56,25 @@ try{
   await sql`SET ROLE factsport_v2_reader`;
   await assert.rejects(()=>sql`SELECT * FROM public.media_social_match_delivery_operator LIMIT 1`,/permission denied/);
   await sql`RESET ROLE`;
-  console.log('Disposable match capture, routing, claim, one-time handoff, synthetic receipt and isolated operator view verified under actual SQL roles.');
+  // A score arrives first. Delayed committed commentary enriches the
+  // original transition, never a new goal announcement or provider send.
+  await sql`UPDATE public.matches SET home_score=2,version=version+1 WHERE id=${id}::uuid`;
+  await sql`SET ROLE factsport_v2_media_automation_writer_app`;
+  assert.deepEqual(await processNextMatchSocialTransition(sql),{status:'empty',decision:'awaiting_goal_commentary',deliveries:0});
+  await sql`RESET ROLE`;
+  await sql`UPDATE public.matches SET version=version+1,match_events=match_events||'[{"id":"ci-goal-2","type":"goal","player":"Late CI Player","time":"13","team":"home"}]'::jsonb WHERE id=${id}::uuid`;
+  await sql`SET ROLE factsport_v2_media_automation_writer_app`;
+  const clock=Date.now()+76_000;
+  const late=await processNextMatchSocialTransition(sql,{nowMs:clock});
+  assert.equal(late.status,'queued');
+  assert.equal(late.deliveries,1);
+  assert.equal((await processNextMatchSocialTransition(sql,{nowMs:clock})).status,'skipped');
+  assert.equal((await processNextMatchSocialTransition(sql,{nowMs:clock})).status,'empty');
+  await sql`RESET ROLE`;
+  const goals=await sql`SELECT event_payload->'details'->>'scorer' AS scorer FROM public.media_social_match_events WHERE match_id=${id}::uuid AND event_type='goals'`;
+  assert.equal(goals.length,2);
+  assert.ok(goals.some(g=>g.scorer.includes('Late CI Player')));
+  console.log('Disposable match capture, routing, claim, one-time handoff, synthetic receipt, delayed scorer and isolated operator view verified under actual SQL roles.');
 }finally{
   await sql.end();
 }
