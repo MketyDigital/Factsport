@@ -34,7 +34,10 @@ def safe_entries(z):
 def workflow_names(entries):
     return {p.parts[0] for name in entries if len((p:=PurePosixPath(name)).parts)==2 and p.name=="workflow.json"}
 
-def build(base,inventory,output,settings,source):
+def build(base,inventory,output,settings,source,editorial=False):
+    candidates=('editorial-ai',) if editorial else CANDIDATES
+    required=REQUIRED|set(CANDIDATES) if editorial else REQUIRED
+    disable_settings={'Workflows.editorial-ai.FlowState':'Disabled','FACTSPORT_STANDARD_EDITORIAL_AI_ENABLED':'false'} if editorial else {'Workflows.match-social-process.FlowState':'Disabled','Workflows.match-social-dispatch.FlowState':'Disabled','FACTSPORT_STANDARD_MATCH_SOCIAL_PROCESS_ENABLED':'false','FACTSPORT_STANDARD_MATCH_SOCIAL_DISPATCH_ENABLED':'false'}
     if output.exists() or settings.exists() or output.resolve()==settings.resolve():
         raise ValueError("output already exists; no overwrite")
     raw=json.loads(inventory.read_text())
@@ -47,7 +50,7 @@ def build(base,inventory,output,settings,source):
             raise ValueError("unrecognized existing workflow")
         names.append(name)
     deployed=set(names)
-    if len(names)!=len(deployed) or not REQUIRED<=deployed or deployed.intersection(CANDIDATES):
+    if len(names)!=len(deployed) or not required<=deployed or deployed.intersection(candidates):
         raise ValueError("unexpected existing workflow inventory; do not overwrite")
     with zipfile.ZipFile(base) as z:
         entries=safe_entries(z)
@@ -56,10 +59,12 @@ def build(base,inventory,output,settings,source):
         if z.testzip() is not None:
             raise ValueError('base ZIP failed integrity check')
         additions={}
-        for name in CANDIDATES:
+        for name in candidates:
             data=(source/name/"workflow.json").read_bytes()
             w=json.loads(data)
-            if w.get("kind")!="Stateful" or "Explicit_staging_gate" not in w["definition"]["actions"]:
+            actions=w["definition"]["actions"]
+            gate_ok=(all(a.get("expression","").startswith("@and(equals(appsetting('FACTSPORT_STANDARD_EDITORIAL_AI_ENABLED'),'true'),") for a in actions.values() if a.get("type")=="If") and sum(a.get("type")=="If" for a in actions.values())==4) if editorial else "Explicit_staging_gate" in actions
+            if w.get("kind")!="Stateful" or not gate_ok:
                 raise ValueError("candidate missing independent enable gate")
             additions[name+"/workflow.json"]=data
         with zipfile.ZipFile(output,"x",compression=zipfile.ZIP_DEFLATED) as out:
@@ -68,13 +73,12 @@ def build(base,inventory,output,settings,source):
                 out.writestr(copy(info),z.read(info))
             for name,data in additions.items():out.writestr(name,data)
         with zipfile.ZipFile(output) as check:
-            if workflow_names(safe_entries(check))!=deployed|set(CANDIDATES) or any(z.read(info)!=check.read(name) for name,info in entries.items()):
+            if workflow_names(safe_entries(check))!=deployed|set(candidates) or any(z.read(info)!=check.read(name) for name,info in entries.items()):
                 raise ValueError("existing package preservation failed")
     with settings.open("x") as f:
-        json.dump({"Workflows.match-social-process.FlowState":"Disabled","Workflows.match-social-dispatch.FlowState":"Disabled",
-          "FACTSPORT_STANDARD_MATCH_SOCIAL_PROCESS_ENABLED":"false","FACTSPORT_STANDARD_MATCH_SOCIAL_DISPATCH_ENABLED":"false"},f,indent=2)
+        json.dump(disable_settings,f,indent=2)
         f.write("\n")
-    print(json.dumps({"existingWorkflows":sorted(deployed),"addedWorkflows":list(CANDIDATES),
+    print(json.dumps({"existingWorkflows":sorted(deployed),"addedWorkflows":list(candidates),
       "sha256":hashlib.sha256(output.read_bytes()).hexdigest(),"deployPerformed":False,"settingsApplied":False},indent=2))
 
 def main():
@@ -83,8 +87,9 @@ def main():
     p.add_argument("--inventory",type=Path,required=True,help="fresh sanitized Standard workflow inventory")
     p.add_argument("--output",type=Path,required=True)
     p.add_argument("--settings",type=Path,required=True)
+    p.add_argument("--editorial",action="store_true",help="add disabled editorial-ai only to the already deployed four-workflow package")
     a=p.parse_args()
-    try:build(a.base,a.inventory,a.output,a.settings,Path(__file__).parent/"logic-standard-social-candidate")
+    try:build(a.base,a.inventory,a.output,a.settings,Path(__file__).parent/("logic-standard-editorial-candidate" if a.editorial else "logic-standard-social-candidate"),editorial=a.editorial)
     except (ValueError,KeyError,TypeError,OSError,zipfile.BadZipFile) as e:
         p.exit(1,"STOP: package validation failed; do not deploy. "+str(e)+"\n")
 if __name__=="__main__":main()
