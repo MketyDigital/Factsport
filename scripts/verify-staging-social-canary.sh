@@ -13,4 +13,3 @@ if [ -n "$FACTSPORT_SOCIAL_DISPATCH_TOKEN" ] && [ "$EXPECTED_DISPATCHER" = true 
   [ "$STATUS" = "$EXPECTED_CLAIM" ] || { echo "::error::Unscoped article claim not rejected."; exit 1; }
   echo "Article claim mode verified; ordinary queue drain denied. No provider request made."
 fi
-
