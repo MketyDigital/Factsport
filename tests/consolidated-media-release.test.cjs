@@ -15,6 +15,8 @@ test('combined release prepares existing runtime, preserves separate editorial s
  assert.throws(()=>prepare(base,'release-prepared',id,true,'bad'));
  assert.throws(()=>prepare({...base,FACTSPORT_MEDIA_AUTOMATION_TOKEN:''},'release-prepared',id,true,id));
  assert.equal(prepare(base,'off').FACTSPORT_SOCIAL_RELEASE_PREPARED,'false');
+ assert.equal(prepare(base,'release-prepared',id,true,id,true).FACTSPORT_MATCH_SOCIAL_TELEGRAM_MOTION_READY,'true');
+ assert.throws(()=>prepare(base,'off',id,false,id,true));
 });
 test('ordinary article claims and handoff are held by the owner database switch; canaries remain single attempts',()=>{
  const claim=fs.readFileSync('app/api/internal/social/claim/route.ts','utf8');
