@@ -32,7 +32,7 @@ export default async function MatchDeliveryMonitor(){
             <span className={r.needs_reconciliation?'rounded-lg bg-amber-100 px-2 py-1 text-xs font-semibold text-amber-900':'rounded-lg bg-slate-100 px-2 py-1 text-xs font-semibold text-slate-700'}>{String(r.status).replaceAll('_',' ')}</span>
           </div>
           <p className="break-words text-xs text-slate-600">{String(r.event_type).replaceAll('_',' ')} · {String(r.display_name)} · {String(r.provider)} · {Number(r.attempts)} attempt(s)</p>
-          <p className="text-xs text-slate-600">Detected: <ViewerDateTime value={String(r.detected_at)}/></p>
+          <p className="text-xs text-slate-600">Detected: <ViewerDateTime date={String(r.detected_at)}/></p>
           <p className="text-xs text-slate-600">Provider handoff: {r.provider_started_at?'recorded':'not recorded'} · Receipt: {r.has_provider_receipt?'present':'not recorded'}</p>
           {r.confirmed_destinations!=null&&r.expected_destinations!=null&&<p className="text-xs text-slate-700">Confirmed destinations: {Number(r.confirmed_destinations)} / {Number(r.expected_destinations)}</p>}
           {r.last_error_code&&<p className="break-all text-xs text-amber-800">Diagnostic: {String(r.last_error_code)}</p>}
