@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {claimNextMatchDelivery,startMatchDelivery,recordMatchDeliveryResult} from '../lib/media/match-social-dispatch.mjs';
+import {claimNextMatchDelivery,startMatchDelivery,recordMatchDeliveryResult,matchReceiptSummary} from '../lib/media/match-social-dispatch.mjs';
 const workerId='11111111-1111-4111-8111-111111111111';
 const id='22222222-2222-4222-8222-222222222222';
 const eventId='33333333-3333-4333-8333-333333333333';
@@ -68,4 +68,16 @@ test('only a confirmed provider receipt completes; ambiguous result never retrie
   }
   await assert.rejects(()=>recordMatchDeliveryResult(db().sql,job,{outcome:'succeeded',providerPostId:'post-1'}),/handoff_mismatch/);
   assert.equal((await recordMatchDeliveryResult(db().sql,job,{outcome:'retryable_failure'},{beforeHandoff:true})).status,'retry');
+});
+
+test('partial receipt is retained and sanitized without retry or raw payload',async()=>{
+ const input={outcome:'unknown_result',errorCode:'telegram_partial_delivery',providerPostId:'[{"chatId":"-1001234567890","messageIds":[42]}]',responseSummary:{provider:'telegram',destinationCount:1,expectedDestinationCount:2,token:'not-for-ledger',raw:{secret:'no'}}};
+ assert.deepEqual(matchReceiptSummary('telegram',input),{provider:'telegram',destinationCount:1,expectedDestinationCount:2,transportCode:'telegram_partial_delivery'});
+ const a=db({row:{...base,provider_started_at:new Date(now)}});
+ assert.deepEqual(await recordMatchDeliveryResult(a.sql,{...job,provider:'telegram'},input),{status:'dead_letter',outcome:'unknown_result'});
+ const statement=a.statements.find(x=>x.s.includes('provider_response='));
+ assert.ok(statement.values.includes(input.providerPostId));
+ assert.ok(statement.values.includes(JSON.stringify(matchReceiptSummary('telegram',input))));
+ assert.ok(!JSON.stringify(statement.values).includes('not-for-ledger'));
+ assert.deepEqual(matchReceiptSummary('telegram',{responseSummary:{destinationCount:6,expectedDestinationCount:'2'},errorCode:'bad code'}),{provider:'telegram'});
 });

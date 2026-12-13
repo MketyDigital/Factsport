@@ -44,7 +44,19 @@ try{
     JOIN public.media_social_match_delivery_attempts a ON a.delivery_id=d.id WHERE d.id=${claimed.job.deliveryId}::uuid`;
   assert.deepEqual({...receipt},{status:'completed',event_status:'completed',outcome:'succeeded',provider_post_id:'disposable-ci-receipt'});
   await sql`RESET ROLE`;
-  console.log('Disposable match capture, routing, claim, one-time handoff and synthetic receipt verified under actual SQL roles.');
+  // The editorial view exposes only bounded diagnostics, not raw receipts.
+  await sql`SET ROLE factsport_v2_editorial_writer`;
+  const [view]=await sql`SELECT * FROM public.media_social_match_delivery_operator WHERE delivery_id=${claimed.job.deliveryId}::uuid`;
+  assert.equal(view.status,'completed');
+  assert.equal(view.has_provider_receipt,true);
+  assert.equal(view.needs_reconciliation,false);
+  for(const field of ['settings','content_snapshot','event_payload','provider_post_id','provider_response'])assert.ok(!Object.hasOwn(view,field));
+  await assert.rejects(()=>sql`SELECT provider_response FROM public.media_social_match_delivery_attempts LIMIT 1`,/permission denied/);
+  await sql`RESET ROLE`;
+  await sql`SET ROLE factsport_v2_reader`;
+  await assert.rejects(()=>sql`SELECT * FROM public.media_social_match_delivery_operator LIMIT 1`,/permission denied/);
+  await sql`RESET ROLE`;
+  console.log('Disposable match capture, routing, claim, one-time handoff, synthetic receipt and isolated operator view verified under actual SQL roles.');
 }finally{
   await sql.end();
 }
