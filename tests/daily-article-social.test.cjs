@@ -54,3 +54,9 @@ test('migration defaults off and queue integration occurs after review, with rou
  for(const p of ['claim','deliver'])assert.match(fs.readFileSync('app/api/internal/social/'+p+'/route.ts','utf8'),/public.public_social_article_route_enabled/);
  assert.match(fs.readFileSync('app/admin/social/actions.ts','utf8'),/saveDailyArticleRoute[\s\S]*authorizeMediaEditorialAction\('social_admin'\)/);
 });
+
+test('cover-required Buffer route respects direct upload size ceiling',async()=>{
+ const {planDailyArticleShares:plan}=await import('../lib/media/daily-article-social.mjs');
+ assert.deepEqual(plan({...args,cover:{...cover,byteSize:2500001}}).map(j=>j.channelId),[id(3)]);
+ assert.deepEqual(plan({...args,cover:{...cover,byteSize:2500000}}).map(j=>j.channelId),[id(1),id(3)]);
+});
