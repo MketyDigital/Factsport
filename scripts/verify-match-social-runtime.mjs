@@ -12,7 +12,8 @@ const id='23300000-0000-4000-8000-000000000001';
 const workerId='23300000-0000-4000-8000-000000000002';
 try{
   const [identity]=await sql`SELECT current_database() AS database,current_user AS role`;
-  assert.deepEqual(identity,{database:'factsport_v2',role:'postgres'});
+  assert.equal(identity.database,'factsport_v2');
+  assert.equal(identity.role,'postgres');
   await sql`INSERT INTO public.matches(id,league,home_team,away_team,match_date,status,home_score,away_score)
     VALUES(${id}::uuid,'Premier League','Arsenal','Chelsea',now()-interval '12 minutes','LIVE',0,0)`;
   await sql`UPDATE public.media_social_capture_control SET capture_enabled=true,dispatch_enabled=true WHERE singleton_id=1`;
@@ -20,7 +21,9 @@ try{
   await sql`UPDATE public.media_social_channels SET is_enabled=true WHERE channel_key='fb1'`;
   await sql`UPDATE public.media_social_event_routes SET is_enabled=true WHERE event_key='goals' AND channel_id=(SELECT id FROM public.media_social_channels WHERE channel_key='fb1')`;
   await sql`UPDATE public.matches SET home_score=1,version=version+1,match_events='[{"id":"ci-goal","type":"goal","player":"CI Player","time":"12"}]'::jsonb WHERE id=${id}::uuid`;
-  await sql`SET ROLE factsport_v2_media_automation_writer`;
+  await sql`CREATE ROLE factsport_v2_media_automation_writer_app NOLOGIN INHERIT`;
+  await sql`GRANT factsport_v2_media_automation_writer TO factsport_v2_media_automation_writer_app`;
+  await sql`SET ROLE factsport_v2_media_automation_writer_app`;
   const planned=await processNextMatchSocialTransition(sql);
   assert.equal(planned.status,'queued');
   assert.equal(planned.deliveries,1);
@@ -39,7 +42,7 @@ try{
   const [receipt]=await sql`SELECT d.status,e.status AS event_status,a.outcome,a.provider_post_id
     FROM public.media_social_match_deliveries d JOIN public.media_social_match_events e ON e.id=d.event_id
     JOIN public.media_social_match_delivery_attempts a ON a.delivery_id=d.id WHERE d.id=${claimed.job.deliveryId}::uuid`;
-  assert.deepEqual(receipt,{status:'completed',event_status:'completed',outcome:'succeeded',provider_post_id:'disposable-ci-receipt'});
+  assert.deepEqual({...receipt},{status:'completed',event_status:'completed',outcome:'succeeded',provider_post_id:'disposable-ci-receipt'});
   await sql`RESET ROLE`;
   console.log('Disposable match capture, routing, claim, one-time handoff and synthetic receipt verified under actual SQL roles.');
 }finally{
