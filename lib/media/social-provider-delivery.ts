@@ -152,7 +152,8 @@ async function dispatchTelegram(job: any, token: string) {
         : 'Telegram did not return a confirmed result; reconcile before retrying.');
     }
     if(response.status>=300&&response.status<400)return unknown('telegram_redirect_result_unknown','Telegram redirected the request; reconcile before retrying.');
-    const data = await readJson(response);
+    let data:any;
+    try{data=await readJson(response);}catch{return unknown('telegram_response_read_failed','Telegram response could not be read; reconcile before retrying.');}
     if (response.ok && !data) return unknown('telegram_response_unparseable', 'Telegram returned an unreadable result; reconcile before retrying.');
     if (!response.ok || data?.ok !== true) {
       if (sent.length) return unknown('telegram_partial_delivery', 'Telegram accepted some destinations before a later destination failed; reconcile before retrying.');
