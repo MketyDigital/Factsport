@@ -2,9 +2,12 @@ import { ImageResponse } from 'next/og';
 import { FootballArtworkScene } from '@/app/components/FootballArtworkScene';
 import {formationRows} from './lineup-artwork.mjs';
 type LineupSide={team:string;formation:string|null;players:{name:string;number:string|null}[]};
-type ArtworkSpec={label:string;accent:string;ink:string;scene:string;title:string;lines:string[];category:string;altText:string;lineup?:{home:LineupSide;away:LineupSide}};
+type DailyRow={home:string;away:string;league:string;kickoff:string;score:string|null;detail:string};
+type DailyArtwork={day:string;total:number;rows:DailyRow[]};
+type ArtworkSpec={label:string;accent:string;ink:string;scene:string;title:string;lines:string[];category:string;altText:string;lineup?:{home:LineupSide;away:LineupSide};daily?:DailyArtwork};
 export function renderFactsportArtwork(spec:ArtworkSpec){
  if(spec.lineup)return renderLineupArtwork(spec,spec.lineup);
+ if(spec.daily)return renderDailyArtwork(spec,spec.daily);
  return new ImageResponse(
   <div style={{width:1200,height:630,display:'flex',position:'relative',overflow:'hidden',background:'linear-gradient(135deg,#050e20 0%,#10243e 65%,#091322 100%)',fontFamily:'Arial,sans-serif',color:'#fff'}}>
     <div style={{position:'absolute',right:0,top:0,display:'flex'}}><FootballArtworkScene accent={spec.accent} ink={spec.ink} scene={spec.scene}/></div>
@@ -63,6 +66,35 @@ function renderLineupArtwork(spec:ArtworkSpec,lineup:{home:LineupSide;away:Lineu
     })}
    </div>
    <div style={{display:'flex',justifyContent:'space-between',paddingTop:13,fontSize:14,color:'#b8d7d0',fontWeight:700}}><span>STARTING XI · SOURCE ORDER</span><span>factsport.com</span></div>
+  </div>,{width:1200,height:630}
+ );
+}
+
+function renderDailyArtwork(spec:ArtworkSpec,daily:DailyArtwork){
+ const results=spec.label==='DAILY RESULTS';
+ const columns=[daily.rows.slice(0,5),daily.rows.slice(5,10)].filter(rows=>rows.length);
+ return new ImageResponse(
+  <div style={{width:1200,height:630,display:'flex',position:'relative',flexDirection:'column',overflow:'hidden',background:'linear-gradient(135deg,#081325,#16344b 70%,#07121e)',fontFamily:'Arial,sans-serif',color:'#fff',padding:'27px 36px'}}>
+   <div style={{position:'absolute',right:-350,top:-130,display:'flex',opacity:.13}}><FootballArtworkScene accent={spec.accent} ink={spec.ink} scene="scoreboard"/></div>
+   <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',paddingBottom:16,borderBottom:'1px solid #557083'}}>
+    <span style={{fontSize:22,fontWeight:900,letterSpacing:3,color:spec.accent}}>FACTSPORT</span>
+    <span style={{fontSize:30,fontWeight:900}}>{spec.label}</span>
+    <span style={{fontSize:17,fontWeight:800,color:'#c4ddec'}}>{daily.day} · UTC</span>
+   </div>
+   <div style={{display:'flex',gap:20,flex:1,paddingTop:16,alignItems:'flex-start'}}>
+    {columns.map((rows,col)=><div key={col} style={{display:'flex',flexDirection:'column',flex:1,gap:9}}>
+     {rows.map((r,i)=><div key={i} style={{height:83,border:'1px solid #436579',borderRadius:10,display:'flex',flexDirection:'column',justifyContent:'center',background:'linear-gradient(120deg,#122b42,#0c2031)',padding:'9px 12px',gap:5}}>
+      <span style={{fontSize:13,color:'#b7d2e2',fontWeight:700,overflow:'hidden',whiteSpace:'nowrap',textOverflow:'ellipsis'}}>{r.league}</span>
+      <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',gap:8}}>
+       <span style={{fontSize:r.home.length>26?14:18,fontWeight:800,flex:1,overflow:'hidden',whiteSpace:'nowrap',textOverflow:'ellipsis'}}>{r.home}</span>
+       <span style={{display:'flex',justifyContent:'center',background:spec.ink,border:'1px solid '+spec.accent,borderRadius:6,padding:'5px 8px',fontSize:17,fontWeight:900,color:spec.accent,minWidth:70}}>{results?(r.score||'—'):r.kickoff}</span>
+       <span style={{fontSize:r.away.length>26?14:18,fontWeight:800,flex:1,textAlign:'right',overflow:'hidden',whiteSpace:'nowrap',textOverflow:'ellipsis'}}>{r.away}</span>
+      </div>
+      {results&&<span style={{alignSelf:'center',fontSize:11,color:r.score?'#c4e7d0':'#ffda88'}}>{r.detail}</span>}
+     </div>)}
+    </div>)}
+   </div>
+   <div style={{display:'flex',justifyContent:'space-between',borderTop:'1px solid #557083',paddingTop:10,fontSize:14,fontWeight:700,color:'#c4ddec'}}><span>{daily.rows.length} of {daily.total} fixtures · {results?'Verified results only; pending if unconfirmed':'Kickoff times in UTC'}</span><span>Full matchday · factsport.com/matches</span></div>
   </div>,{width:1200,height:630}
  );
 }

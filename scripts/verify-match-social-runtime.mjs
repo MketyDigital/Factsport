@@ -2,6 +2,7 @@
 // No Cloudflare binding, external provider calls, credentials or network posts.
 import assert from 'node:assert/strict';
 import postgres from 'postgres';
+import {processNextDailySocial} from '../lib/media/process-daily-social.mjs';
 import {processNextMatchSocialTransition} from '../lib/media/process-match-social-transition.mjs';
 import {claimNextMatchDelivery,startMatchDelivery,recordMatchDeliveryResult} from '../lib/media/match-social-dispatch.mjs';
 
@@ -17,7 +18,7 @@ try{
   const [slots]=await sql`SELECT count(*)::int AS count,bool_and(NOT is_enabled AND NOT supports_media AND surface_scope='public_media') AS disabled FROM public.media_social_channels WHERE channel_key IN ('tg_public_1','tg_public_2','tg_public_3','tg_public_4','tg_public_5')`;
   assert.deepEqual({...slots},{count:5,disabled:true});
   const [slotRoutes]=await sql`SELECT count(*)::int AS count,bool_and(NOT r.is_enabled) AS disabled FROM public.media_social_event_routes r JOIN public.media_social_channels c ON c.id=r.channel_id WHERE c.channel_key IN ('tg_public_1','tg_public_2','tg_public_3','tg_public_4','tg_public_5')`;
-  assert.deepEqual({...slotRoutes},{count:35,disabled:true});
+  assert.deepEqual({...slotRoutes},{count:45,disabled:true});
   const [auditConstraint]=await sql`SELECT pg_get_constraintdef(oid) AS definition FROM pg_constraint WHERE conrelid='public.media_editorial_audit_events'::regclass AND conname='media_editorial_audit_events_action_check'`;
   assert.match(auditConstraint.definition,/social_channel_configured/);
 
@@ -81,7 +82,44 @@ try{
   const goals=await sql`SELECT event_payload->'details'->>'scorer' AS scorer FROM public.media_social_match_events WHERE match_id=${id}::uuid AND event_type='goals'`;
   assert.equal(goals.length,2);
   assert.ok(goals.some(g=>g.scorer.includes('Late CI Player')));
-  console.log('Disposable match capture, routing, claim, one-time handoff, synthetic receipt, delayed scorer and isolated operator view verified under actual SQL roles.');
+
+  // Standalone factual posts share the durable ledger without inventing a
+  // match foreign key or invoking any AI provider.
+  const [dailyDefaults]=await sql`SELECT daily_fixtures_enabled,daily_results_enabled,daily_fixtures_minute_utc,daily_results_minute_utc FROM public.media_social_automation_settings WHERE singleton_id=1`;
+  assert.deepEqual({...dailyDefaults},{daily_fixtures_enabled:false,daily_results_enabled:false,daily_fixtures_minute_utc:420,daily_results_minute_utc:15});
+  const [dailyRoutes]=await sql`SELECT count(*)::int AS count FROM public.media_social_event_routes WHERE event_key IN ('daily_fixtures','daily_results')`;
+  assert.equal(dailyRoutes.count,28);
+  await sql`UPDATE public.media_social_match_deliveries SET status='cancelled' WHERE status IN ('pending','retry')`;
+  const dailyClock=Date.now();
+  const utc=new Date(dailyClock);
+  const day=utc.toISOString().slice(0,10);
+  const minute=utc.getUTCHours()*60+utc.getUTCMinutes();
+  const fixtureId='25400000-0000-4000-8000-000000000001';
+  await sql`INSERT INTO public.matches(id,league,home_team,away_team,match_date,status) VALUES(${fixtureId}::uuid,'Premier League','Daily Home','Daily Away',${day+'T12:00:00Z'}::timestamptz,'SCHEDULED')`;
+  await sql`UPDATE public.media_social_automation_settings SET daily_fixtures_enabled=true,daily_fixtures_minute_utc=${minute} WHERE singleton_id=1`;
+  await sql`UPDATE public.media_social_event_routes SET is_enabled=true WHERE event_key='daily_fixtures' AND channel_id=(SELECT id FROM public.media_social_channels WHERE channel_key='fb1')`;
+  await sql`SET ROLE factsport_v2_media_automation_writer_app`;
+  assert.deepEqual(await processNextDailySocial(sql,{nowMs:dailyClock}),{status:'queued',deliveries:1});
+  assert.equal((await processNextDailySocial(sql,{nowMs:dailyClock})).status,'empty');
+  await sql`RESET ROLE`;
+  const [dailyEvent]=await sql`SELECT match_id,event_key,event_type FROM public.media_social_match_events WHERE dedupe_key=${'daily_fixtures:'+day}`;
+  assert.deepEqual({...dailyEvent},{match_id:null,event_key:day,event_type:'daily_fixtures'});
+  await sql`SET ROLE factsport_v2_social_dispatcher`;
+  const dailyClaim=await claimNextMatchDelivery(sql,{workerId,readyProviders:['meta']});
+  assert.equal(dailyClaim.status,'claimed');assert.equal(dailyClaim.job.eventType,'daily_fixtures');
+  assert.match(dailyClaim.job.contentText,/Daily Home vs Daily Away/);
+  await sql`RESET ROLE`;
+  await sql`UPDATE public.media_social_automation_settings SET daily_fixtures_enabled=false WHERE singleton_id=1`;
+  await sql`SET ROLE factsport_v2_social_dispatcher`;
+  assert.equal(await startMatchDelivery(sql,dailyClaim.job),false);
+  await sql`RESET ROLE`;
+  await sql`UPDATE public.media_social_automation_settings SET daily_fixtures_enabled=true WHERE singleton_id=1`;
+  await sql`SET ROLE factsport_v2_social_dispatcher`;
+  assert.equal(await startMatchDelivery(sql,dailyClaim.job),true);
+  assert.deepEqual(await recordMatchDeliveryResult(sql,dailyClaim.job,{outcome:'succeeded',providerPostId:'disposable-daily-receipt'}),{status:'completed',outcome:'succeeded'});
+  await sql`RESET ROLE`;
+  console.log('Disposable live and standalone daily capture, routing, claim, handoff, synthetic receipts and isolation verified under actual SQL roles.');
+
 }finally{
   await sql.end();
 }

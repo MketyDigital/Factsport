@@ -1,6 +1,7 @@
 import { env } from 'cloudflare:workers';
 import { NextResponse } from 'next/server';
 import { withFactsportMediaAutomationPostgres } from '@/lib/adapters/postgres-client';
+import {processNextDailySocial} from '@/lib/media/process-daily-social.mjs';
 import { processNextMatchSocialTransition } from '@/lib/media/process-match-social-transition.mjs';
 
 export const runtime='edge';
@@ -49,7 +50,10 @@ export async function POST(request:Request){
   if(b.FACTSPORT_MEDIA_AUTOMATION_READY!=='true')return respond({error:'Not found'},404);
   if(keys.length!==1||keys[0]!=='execute'||(command as {execute?:unknown}).execute!==true)return respond({error:'Explicit execution required'},400);
   try{
-    const result=await withFactsportMediaAutomationPostgres(sql=>processNextMatchSocialTransition(sql));
+    const result=await withFactsportMediaAutomationPostgres(async sql=>{
+      const daily=await processNextDailySocial(sql);
+      return daily.status==='queued'?daily:processNextMatchSocialTransition(sql);
+    });
     return respond(result);
   }catch{return respond({error:'Match event processing not confirmed'},503);}
 }
