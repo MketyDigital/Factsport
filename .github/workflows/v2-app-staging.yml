@@ -33,6 +33,11 @@ on:
         type: boolean
         default: false
 
+      prepare_media_release:
+        description: Prepare live and daily social runtime; database and Azure execution switches remain off
+        required: false
+        type: boolean
+        default: false
       enable_editorial_scheduler:
         description: Permit the independent staging editorial scheduler to create review-only drafts
         required: false
@@ -402,7 +407,7 @@ jobs:
           FACTSPORT_STAGING_SOCIAL_ADAPTER_URL: ${{ secrets.FACTSPORT_STAGING_SOCIAL_ADAPTER_URL }}
           FACTSPORT_STAGING_SOCIAL_ADAPTER_TOKEN: ${{ secrets.FACTSPORT_STAGING_SOCIAL_ADAPTER_TOKEN }}
           FACTSPORT_STAGING_EDITORIAL_SCHEDULER: ${{ inputs.enable_editorial_scheduler == true && 'true' || 'false' }}
-          FACTSPORT_STAGING_SOCIAL_CANARY_MODE: ${{ inputs.social_canary_mode == true && 'facebook-telegram' || 'off' }}
+          FACTSPORT_STAGING_SOCIAL_CANARY_MODE: ${{ inputs.prepare_media_release == true && 'release-prepared' || inputs.social_canary_mode == true && 'facebook-telegram' || 'off' }}
           FACTSPORT_LEGACY_SOCIAL_IMPORT: ${{ vars.FACTSPORT_STAGING_LEGACY_SOCIAL_IMPORT }}
           NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
@@ -556,7 +561,7 @@ jobs:
       - name: Resolve Factsport staging Worker subdomain and verify public/private boundary
         shell: bash
         env:
-          FACTSPORT_STAGING_SOCIAL_CANARY_MODE: ${{ inputs.social_canary_mode == true && 'facebook-telegram' || 'off' }}
+          FACTSPORT_STAGING_SOCIAL_CANARY_MODE: ${{ inputs.prepare_media_release == true && 'release-prepared' || inputs.social_canary_mode == true && 'facebook-telegram' || 'off' }}
           ENTRA_EXTERNAL_CLIENT_ID: ${{ secrets.ENTRA_EXTERNAL_CLIENT_ID }}
           ENTRA_EXTERNAL_REDIRECT_URI: ${{ secrets.ENTRA_EXTERNAL_REDIRECT_URI }}
           FACTSPORT_MEDIA_AUTOMATION_TOKEN: ${{ secrets.FACTSPORT_MEDIA_AUTOMATION_TOKEN }}
@@ -698,13 +703,15 @@ jobs:
           done
           STATUS="$(curl -sS --max-time 30 -o /tmp/factsport-match-social-preflight.json -w '%{http_code}' \
             -H "x-factsport-staging-token: $FACTSPORT_STAGING_TOKEN" "$BASE$SOCIAL_PREFLIGHT")"
+          EXPECTED_RELEASE=false
+          if [ "$FACTSPORT_STAGING_SOCIAL_CANARY_MODE" = release-prepared ]; then EXPECTED_RELEASE=true; fi
           EXPECTED_AUTOMATION=false
           EXPECTED_DISPATCHER=false
           if [ -n "${FACTSPORT_MEDIA_AUTOMATION_HYPERDRIVE_ID:-}" ]; then EXPECTED_AUTOMATION=true; fi
           if [ -n "${FACTSPORT_SOCIAL_DISPATCHER_HYPERDRIVE_ID:-}" ]; then EXPECTED_DISPATCHER=true; fi
-          [ "$STATUS" = "200" ] && jq -e --argjson automation "$EXPECTED_AUTOMATION" --argjson dispatcher "$EXPECTED_DISPATCHER" \
+          [ "$STATUS" = "200" ] && jq -e --argjson automation "$EXPECTED_AUTOMATION" --argjson dispatcher "$EXPECTED_DISPATCHER" --argjson release "$EXPECTED_RELEASE" \
             '.ok == true and .automationBound == $automation and .dispatcherBound == $dispatcher and
-             (.processRuntimeEnabled | not) and (.dispatchRuntimeEnabled | not) and (.motionRuntimeEnabled | not) and
+             .processRuntimeEnabled == $release and .dispatchRuntimeEnabled == $release and (.motionRuntimeEnabled | not) and
              (if $automation then .automation.identity_ok and .automation.isolation_ok and (.automation.capture_enabled == false) else .automation == null end) and
              (if $dispatcher then .dispatcher.identity_ok and .dispatcher.isolation_ok and (.dispatcher.dispatch_enabled == false) else .dispatcher == null end)' \
              /tmp/factsport-match-social-preflight.json >/dev/null || {
@@ -732,14 +739,17 @@ jobs:
             STATUS="$(curl -sS --max-time 30 -o /tmp/factsport-match-social-probe.json -w '%{http_code}' \
               -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
               --data '{"probe":true}' "$BASE/api/internal/social/events/$route")"
-            [ "$STATUS" = "200" ] && jq -e --arg gate "$GATE" \
-              '.status=="probe" and .identityOk==true and .runtimeEnabled==false and .[$gate]==false' \
+            [ "$STATUS" = "200" ] && jq -e --arg gate "$GATE" --argjson release "$EXPECTED_RELEASE" \
+              '.status=="probe" and .identityOk==true and .runtimeEnabled==$release and .[$gate]==false' \
               /tmp/factsport-match-social-probe.json >/dev/null || { echo "::error::Match $route credential probe failed."; exit 1; }
-            STATUS="$(curl -sS --max-time 30 -o /dev/null -w '%{http_code}' \
-              -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
-              --data '{"execute":true}' "$BASE/api/internal/social/events/$route")"
-            [ "$STATUS" = "404" ] || { echo "::error::Match $route execution was not disabled."; exit 1; }
-            echo "Match $route credential accepted; execution and DB switch remain disabled." | tee -a "$GITHUB_STEP_SUMMARY"
+            # Release preparation never issues an execution request, even when the DB gate is off.
+            if [ "$EXPECTED_RELEASE" = false ]; then
+              STATUS="$(curl -sS --max-time 30 -o /dev/null -w '%{http_code}' \
+                -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+                --data '{"execute":true}' "$BASE/api/internal/social/events/$route")"
+              [ "$STATUS" = "404" ] || { echo "::error::Match $route execution was not disabled."; exit 1; }
+            fi
+            echo "Match $route credential accepted; database switch remains disabled." | tee -a "$GITHUB_STEP_SUMMARY"
           done
 
 
