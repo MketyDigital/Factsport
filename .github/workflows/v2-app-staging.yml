@@ -381,6 +381,8 @@ jobs:
           ENTRA_EXTERNAL_CLIENT_SECRET: ${{ secrets.ENTRA_EXTERNAL_CLIENT_SECRET }}
           FACTSPORT_AI_CREDENTIALS_MASTER_KEY: ${{ secrets.FACTSPORT_AI_CREDENTIALS_MASTER_KEY }}
           FACTSPORT_MEDIA_AI_AUTOMATION_TOKEN: ${{ secrets.FACTSPORT_MEDIA_AI_AUTOMATION_TOKEN }}
+          FACTSPORT_MEDIA_AUTOMATION_TOKEN: ${{ secrets.FACTSPORT_MEDIA_AUTOMATION_TOKEN }}
+          FACTSPORT_SOCIAL_DISPATCH_TOKEN: ${{ secrets.FACTSPORT_SOCIAL_DISPATCH_TOKEN }}
           FACTSPORT_LIVE_SYNC_TOKEN: ${{ secrets.FACTSPORT_LIVE_SYNC_TOKEN }}
         run: |
           set -euo pipefail
@@ -491,6 +493,18 @@ jobs:
           else
             echo "AI draft endpoint remains disabled; FACTSPORT_MEDIA_AI_AUTOMATION_TOKEN is not configured."
           fi
+          # Stable operator-approved secret values only. Do not generate or rotate
+          # a dispatch credential during an ordinary deployment.
+          for key in FACTSPORT_MEDIA_AUTOMATION_TOKEN FACTSPORT_SOCIAL_DISPATCH_TOKEN; do
+            value="${!key}"
+            if [ -n "$value" ]; then
+              [[ "$value" =~ ^[A-Za-z0-9._~-]{32,4096}$ ]] || { echo "::error::Invalid stable $key format."; exit 1; }
+              echo "::add-mask::$value"
+              jq --arg key "$key" --arg value "$value" '. + {($key):$value}' /tmp/factsport-staging-secrets.json > /tmp/factsport-staging-secrets.next.json
+              mv /tmp/factsport-staging-secrets.next.json /tmp/factsport-staging-secrets.json
+              echo "Included configured $key; execution gates unchanged."
+            fi
+          done
           chmod 600 /tmp/factsport-staging-secrets.json
           npx --no-install cf deploy --mode production --secrets-file /tmp/factsport-staging-secrets.json
           rm -f /tmp/factsport-staging-secrets.json
@@ -499,6 +513,8 @@ jobs:
         env:
           ENTRA_EXTERNAL_CLIENT_ID: ${{ secrets.ENTRA_EXTERNAL_CLIENT_ID }}
           ENTRA_EXTERNAL_REDIRECT_URI: ${{ secrets.ENTRA_EXTERNAL_REDIRECT_URI }}
+          FACTSPORT_MEDIA_AUTOMATION_TOKEN: ${{ secrets.FACTSPORT_MEDIA_AUTOMATION_TOKEN }}
+          FACTSPORT_SOCIAL_DISPATCH_TOKEN: ${{ secrets.FACTSPORT_SOCIAL_DISPATCH_TOKEN }}
         run: |
           set -euo pipefail
           SUBDOMAIN_STATUS="$(curl --silent --show-error --max-time 20 -o /tmp/factsport-worker-subdomain.json -w '%{http_code}' \
@@ -650,6 +666,36 @@ jobs:
              }
           echo "Match social runtime preflight (boolean identity/grants and switches only):"
           jq . /tmp/factsport-match-social-preflight.json | tee -a "$GITHUB_STEP_SUMMARY"
+
+          # With a stable configured token, prove the scheduler's exact credential
+          # works without a CI header, a claim, or a provider request.
+          for route in process dispatch; do
+            if [ "$route" = process ]; then
+              TOKEN="$FACTSPORT_MEDIA_AUTOMATION_TOKEN"
+              BOUND="$EXPECTED_AUTOMATION"
+              GATE=captureEnabled
+            else
+              TOKEN="$FACTSPORT_SOCIAL_DISPATCH_TOKEN"
+              BOUND="$EXPECTED_DISPATCHER"
+              GATE=dispatchEnabled
+            fi
+            if [ -z "$TOKEN" ] || [ "$BOUND" != true ]; then
+              echo "Match $route credential probe not configured; execution remains off."
+              continue
+            fi
+            STATUS="$(curl -sS --max-time 30 -o /tmp/factsport-match-social-probe.json -w '%{http_code}' \
+              -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+              --data '{"probe":true}' "$BASE/api/internal/social/events/$route")"
+            [ "$STATUS" = "200" ] && jq -e --arg gate "$GATE" \
+              '.status=="probe" and .identityOk==true and .runtimeEnabled==false and .[$gate]==false' \
+              /tmp/factsport-match-social-probe.json >/dev/null || { echo "::error::Match $route credential probe failed."; exit 1; }
+            STATUS="$(curl -sS --max-time 30 -o /dev/null -w '%{http_code}' \
+              -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+              --data '{"execute":true}' "$BASE/api/internal/social/events/$route")"
+            [ "$STATUS" = "404" ] || { echo "::error::Match $route execution was not disabled."; exit 1; }
+            echo "Match $route credential accepted; execution and DB switch remain disabled." | tee -a "$GITHUB_STEP_SUMMARY"
+          done
+
 
 
           ENTRA_STATUS="$(curl --silent --show-error --max-time 30 \
