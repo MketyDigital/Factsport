@@ -3,12 +3,14 @@ const fs=require('node:fs');
 const token=v=>typeof v==='string'&&/^[A-Za-z0-9._~-]{32,4096}$/.test(v);
 const bot=v=>typeof v==='string'&&/^\d{5,15}:[A-Za-z0-9_-]{20,200}$/.test(v);
 const id=v=>typeof v==='string'&&/^[a-f0-9]{32}$/.test(v);
-function prepare(base,mode,dispatcherId){
+function prepare(base,mode,dispatcherId,schedulerEnabled=false){
  if(!base||typeof base!=='object'||Array.isArray(base)||!['off','facebook-telegram'].includes(mode))throw Error('Invalid staging canary configuration');
  const armed=mode==='facebook-telegram';
+ if(typeof schedulerEnabled!=='boolean')throw Error('Invalid scheduler activation switch');
+ if(schedulerEnabled&&(!/^[a-f0-9]{64}$/.test(base.FACTSPORT_EDITORIAL_SCHEDULER_TOKEN||'')||!token(base.FACTSPORT_MEDIA_AI_AUTOMATION_TOKEN)||base.FACTSPORT_EDITORIAL_SCHEDULER_TOKEN===base.FACTSPORT_MEDIA_AI_AUTOMATION_TOKEN||base.FACTSPORT_MEDIA_AI_AUTOMATION_READY!=='true'))throw Error('Independent editorial scheduler credential or operator readiness missing');
  if(armed&&(!id(dispatcherId)||!token(base.FACTSPORT_SOCIAL_DISPATCH_TOKEN)||!token(base.FACTSPORT_META_PAGE_1_ACCESS_TOKEN)||base.FACTSPORT_META_PAGE_1_ACCESS_TOKEN.length<40||!bot(base.FACTSPORT_TELEGRAM_BOT_TOKEN)))throw Error('Staging canary credentials or dispatcher binding not ready');
  // Ordinary deploys disarm the canary. No automatic match, article,
- // editorial scheduler or motion gate is opened by this mode.
+ // motion gate is opened by this mode. Editorial scheduling is a separate explicit opt-in.
  const flags={
   FACTSPORT_SOCIAL_CANARY_ONLY:armed,
   FACTSPORT_SOCIAL_DISPATCH_READY:armed,
@@ -23,7 +25,7 @@ function prepare(base,mode,dispatcherId){
   FACTSPORT_MEDIA_AUTOMATION_READY:false,
   FACTSPORT_MATCH_SOCIAL_DISPATCH_READY:false,
   FACTSPORT_MATCH_SOCIAL_TELEGRAM_MOTION_READY:false,
-  FACTSPORT_EDITORIAL_SCHEDULER_READY:false
+  FACTSPORT_EDITORIAL_SCHEDULER_READY:schedulerEnabled
  };
  return {...base,...Object.fromEntries(Object.entries(flags).map(([key,value])=>[key,String(value)]))};
 }
@@ -31,7 +33,7 @@ if(require.main===module){
  try{
   const [, ,input,output]=process.argv;
   if(!input||!output||input===output)throw Error('Separate input and output required');
-  const next=prepare(JSON.parse(fs.readFileSync(input,'utf8')),process.env.FACTSPORT_STAGING_SOCIAL_CANARY_MODE||'off',process.env.FACTSPORT_SOCIAL_DISPATCHER_HYPERDRIVE_ID);
+  const next=prepare(JSON.parse(fs.readFileSync(input,'utf8')),process.env.FACTSPORT_STAGING_SOCIAL_CANARY_MODE||'off',process.env.FACTSPORT_SOCIAL_DISPATCHER_HYPERDRIVE_ID,process.env.FACTSPORT_STAGING_EDITORIAL_SCHEDULER==='true');
   fs.writeFileSync(output,JSON.stringify(next),{mode:0o600,flag:'wx'});
   console.log('Staging social mode prepared: '+(next.FACTSPORT_SOCIAL_CANARY_ONLY==='true'?'explicit single publication only':'off')+'. No provider request made.');
  }catch{console.error('STOP: Staging social mode could not be prepared; private details withheld.');process.exitCode=1;}
