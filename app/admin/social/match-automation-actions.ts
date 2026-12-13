@@ -22,7 +22,7 @@ export async function saveMatchEventRoute(input:RouteInput):Promise<{success:boo
      ON CONFLICT(event_key,channel_id) DO UPDATE SET is_enabled=excluded.is_enabled,updated_at=now()`;
    await tx`INSERT INTO public.media_social_event_templates(event_key,channel_id,template_text,updated_by) VALUES(${input.eventKey},${input.channelId}::uuid,${template},${auth.user.domainUserId}::uuid)
      ON CONFLICT(event_key,channel_id) DO UPDATE SET template_text=excluded.template_text,updated_by=excluded.updated_by,updated_at=now()`;
-   await tx`INSERT INTO public.media_editorial_audit_events(actor_user_id,action,details) VALUES(${auth.user.domainUserId}::uuid,'social_match_route_configured',${JSON.stringify({eventKey:input.eventKey,channelId:input.channelId,enabled:input.enabled,customTemplate:!!template})}::text::jsonb)`;
+   await tx`INSERT INTO public.media_editorial_audit_events(actor_user_id,action,details) VALUES(${auth.user.domainUserId}::uuid,'social_channel_configured',${JSON.stringify({operation:'match_route_configured',eventKey:input.eventKey,channelId:input.channelId,enabled:input.enabled,customTemplate:!!template})}::text::jsonb)`;
   }));
   revalidatePath('/admin/social');return {success:true};
  }catch{return {success:false,error:'Routing change not saved. Verify destination and permissions; starting XI routes retain the reviewed legacy allowlist.'};}
@@ -35,7 +35,7 @@ export async function saveMatchAutomationPolicy(input:{enabled:boolean;images:bo
  try{
   await withFactsportEditorialPostgres(sql=>sql.begin(async tx=>{
    await tx`UPDATE public.media_social_automation_settings SET is_enabled=${input.enabled},images_enabled=${input.images},fallback_first_match_when_no_vip_today=${input.fallback},timezone=${input.timezone},updated_at=now() WHERE singleton_id=1`;
-   await tx`INSERT INTO public.media_editorial_audit_events(actor_user_id,action,details) VALUES(${auth.user.domainUserId}::uuid,'social_match_policy_configured',${JSON.stringify(input)}::text::jsonb)`;
+   await tx`INSERT INTO public.media_editorial_audit_events(actor_user_id,action,details) VALUES(${auth.user.domainUserId}::uuid,'social_channel_configured',${JSON.stringify({operation:'match_policy_configured',...input})}::text::jsonb)`;
   }));
   revalidatePath('/admin/social');return {success:true};
  }catch{return {success:false,error:'Automation policy could not be saved.'};}
@@ -55,7 +55,7 @@ export async function saveMatchVip(input:{kind:'team'|'league';name:string;enabl
      ON CONFLICT(normalized_name) DO UPDATE SET is_enabled=excluded.is_enabled,source=excluded.source,updated_at=now()`;
    else await tx`INSERT INTO public.media_social_vip_leagues(normalized_name,display_name,source,is_enabled) VALUES(${normalized},${name},${source},${input.enabled})
      ON CONFLICT(normalized_name) DO UPDATE SET is_enabled=excluded.is_enabled,source=excluded.source,updated_at=now()`;
-   await tx`INSERT INTO public.media_editorial_audit_events(actor_user_id,action,details) VALUES(${auth.user.domainUserId}::uuid,'social_match_vip_configured',${JSON.stringify({kind:input.kind,name,enabled:input.enabled})}::text::jsonb)`;
+   await tx`INSERT INTO public.media_editorial_audit_events(actor_user_id,action,details) VALUES(${auth.user.domainUserId}::uuid,'social_channel_configured',${JSON.stringify({operation:'match_vip_configured',kind:input.kind,name,enabled:input.enabled})}::text::jsonb)`;
   }));
   revalidatePath('/admin/social');return {success:true};
  }catch{return {success:false,error:'VIP rule not saved.'};}

@@ -14,6 +14,13 @@ try{
   const [identity]=await sql`SELECT current_database() AS database,current_user AS role`;
   assert.equal(identity.database,'factsport_v2');
   assert.equal(identity.role,'postgres');
+  const [slots]=await sql`SELECT count(*)::int AS count,bool_and(NOT is_enabled AND NOT supports_media AND surface_scope='public_media') AS disabled FROM public.media_social_channels WHERE channel_key IN ('tg_public_1','tg_public_2','tg_public_3','tg_public_4','tg_public_5')`;
+  assert.deepEqual({...slots},{count:5,disabled:true});
+  const [slotRoutes]=await sql`SELECT count(*)::int AS count,bool_and(NOT r.is_enabled) AS disabled FROM public.media_social_event_routes r JOIN public.media_social_channels c ON c.id=r.channel_id WHERE c.channel_key IN ('tg_public_1','tg_public_2','tg_public_3','tg_public_4','tg_public_5')`;
+  assert.deepEqual({...slotRoutes},{count:35,disabled:true});
+  const [auditConstraint]=await sql`SELECT pg_get_constraintdef(oid) AS definition FROM pg_constraint WHERE conrelid='public.media_editorial_audit_events'::regclass AND conname='media_editorial_audit_events_action_check'`;
+  assert.match(auditConstraint.definition,/social_channel_configured/);
+
   await sql`INSERT INTO public.matches(id,league,home_team,away_team,match_date,status,home_score,away_score)
     VALUES(${id}::uuid,'Premier League','Arsenal','Chelsea',now()-interval '12 minutes','LIVE',0,0)`;
   await sql`UPDATE public.media_social_capture_control SET capture_enabled=true,dispatch_enabled=true WHERE singleton_id=1`;

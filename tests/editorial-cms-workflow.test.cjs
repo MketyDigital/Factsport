@@ -482,7 +482,8 @@ test('social channel administration is role-gated, secret-free and readiness-gat
   assert.match(socialAction, /isFactsportSocialMediaProviderReady/);
   assert.match(socialAction, /page_id/);
   assert.match(socialAction, /profile_id/);
-  assert.match(socialAction, /chat_ids/);
+  assert.match(socialAction, /telegramDestinationSettings/);
+  assert.match(read('lib/media/telegram-destination-policy.mjs'), /chat_ids/);
   assert.match(socialAction, /route_key/);
   assert.match(socialAction, /never enter a page access token here/);
   assert.match(socialPage, /settings FROM public\.media_social_channels/);
