@@ -185,6 +185,12 @@ export function withFactsportSocialDispatcherPostgres<T>(operation: (sql: Factsp
 }
 
 
+/** Isolated Media automation writer: consumes committed match transitions only. */
+export function withFactsportMediaAutomationPostgres<T>(operation: (sql: FactsportSql) => Promise<T> | T): Promise<T> {
+  const bindings = env as unknown as Record<string, HyperdriveBinding | undefined>;
+  return withConnection(bindings.FACTSPORT_MEDIA_AUTOMATION_HYPERDRIVE?.connectionString, operation, 'Factsport Media automation writer');
+}
+
 export type FactsportSocialProvider = 'meta' | 'telegram' | 'buffer' | 'make';
 
 export function isFactsportSocialReconciliationReady(): boolean {
