@@ -58,7 +58,8 @@ test('server scopes SQL and prevents broad claims or automatic news routing whil
  assert.match(fs.readFileSync('app/admin/news/actions.ts','utf8'),/FACTSPORT_SOCIAL_CANARY_ONLY!==?\s*'true'/);
  const stage=fs.readFileSync('.github/workflows/v2-app-staging.yml','utf8');
  assert.match(stage,/prepare-staging-social-canary.cjs/);
- assert.match(stage,/Unscoped article claim not rejected/);
+ assert.match(stage,/verify-staging-social-canary.sh/);
+ assert.match(fs.readFileSync('scripts/verify-staging-social-canary.sh','utf8'),/Unscoped article claim not rejected/);
  const smoke=fs.readFileSync('.github/workflows/v2-media-operational-smoke.yml','utf8');
  assert.match(smoke,/inputs.generate_one_draft == false && inputs.acknowledge_roundup_at == '' && inputs.social_canary_publication_id != ''/);
 });
