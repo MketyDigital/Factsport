@@ -34,7 +34,7 @@ function inventory(rows){
   summaryPreferenceCount:tg.filter(ch=>object(ch)&&ch.wants_summary!==false).length
  },savedPublicEventRoutes};
 }
-async function load(env,fetcher=fetch){
+async function readLegacyRows(env,fetcher=fetch){
  const u=new URL(env.NEXT_PUBLIC_SUPABASE_URL||'');
  if(u.protocol!=='https:'||!/^[a-z0-9-]+\.supabase\.co$/.test(u.hostname)||u.username||u.password||u.port||u.search||u.hash||u.pathname!=='/')throw Error('Unexpected legacy Supabase origin');
  const key=env.SUPABASE_SERVICE_ROLE_KEY;
@@ -49,7 +49,10 @@ async function load(env,fetcher=fetch){
  try{
   while(true){const {done,value}=await reader.read();if(done)break;length+=value.length;if(length>262144)throw Error('Legacy configuration exceeds inspection bound');chunks.push(Buffer.from(value));}
  }finally{await reader.cancel().catch(()=>{});}
- return inventory(JSON.parse(Buffer.concat(chunks).toString('utf8')));
+ const rows=JSON.parse(Buffer.concat(chunks).toString('utf8'));
+ inventory(rows); // Validate the exact expected source shape before use.
+ return rows;
 }
+async function load(env,fetcher=fetch){return inventory(await readLegacyRows(env,fetcher));}
 if(require.main===module)load(process.env).then(report=>console.log(JSON.stringify(report,null,2))).catch(()=>{console.error('STOP: Legacy inventory could not be verified; private response details withheld.');process.exitCode=1;});
-module.exports={inventory,load};
+module.exports={inventory,load,readLegacyRows};
