@@ -391,6 +391,9 @@ jobs:
           FACTSPORT_STAGING_BUFFER_ORGANIZATION_ID: ${{ secrets.FACTSPORT_STAGING_BUFFER_ORGANIZATION_ID }}
           FACTSPORT_STAGING_SOCIAL_ADAPTER_URL: ${{ secrets.FACTSPORT_STAGING_SOCIAL_ADAPTER_URL }}
           FACTSPORT_STAGING_SOCIAL_ADAPTER_TOKEN: ${{ secrets.FACTSPORT_STAGING_SOCIAL_ADAPTER_TOKEN }}
+          FACTSPORT_LEGACY_SOCIAL_IMPORT: ${{ vars.FACTSPORT_STAGING_LEGACY_SOCIAL_IMPORT }}
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           FACTSPORT_LIVE_SYNC_TOKEN: ${{ secrets.FACTSPORT_LIVE_SYNC_TOKEN }}
         run: |
           set -euo pipefail
@@ -523,6 +526,16 @@ jobs:
           done
           node scripts/prepare-staging-social-credentials.cjs /tmp/factsport-staging-secrets.json /tmp/factsport-staging-secrets.next.json
           mv /tmp/factsport-staging-secrets.next.json /tmp/factsport-staging-secrets.json
+          trap 'rm -f /tmp/factsport-staging-secrets.json /tmp/factsport-staging-secrets.next.json' EXIT
+          case "${FACTSPORT_LEGACY_SOCIAL_IMPORT:-}" in
+            true)
+              node scripts/prepare-legacy-social-handoff.cjs /tmp/factsport-staging-secrets.json /tmp/factsport-staging-secrets.next.json
+              mv /tmp/factsport-staging-secrets.next.json /tmp/factsport-staging-secrets.json
+              ;;
+            ''|false) ;;
+            *) echo "::error::Invalid legacy staging import opt-in."; exit 1 ;;
+          esac
+          unset SUPABASE_SERVICE_ROLE_KEY NEXT_PUBLIC_SUPABASE_URL
           chmod 600 /tmp/factsport-staging-secrets.json
           npx --no-install cf deploy --mode production --secrets-file /tmp/factsport-staging-secrets.json
           rm -f /tmp/factsport-staging-secrets.json
