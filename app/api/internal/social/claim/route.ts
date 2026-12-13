@@ -43,9 +43,9 @@ export async function POST(request: Request) {
   const selected=(command as {publicationId?:unknown})?.publicationId;
   const target=canaryOnly&&keys?.length===1&&keys[0]==='publicationId'&&typeof selected==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(selected)?selected:null;
   if(canaryOnly&&!target)return reply({error:'Explicit staging canary publication required'},400);
-  if(!canaryOnly&&(!keys||keys.length>1||(keys.length===1&&(keys[0]!=='limit'||(command as {limit?:unknown}).limit!==1))))return reply({error:'Invalid claim command'},400);
+  if(!keys||(!canaryOnly&&(keys.length>1||(keys.length===1&&(keys[0]!=='limit'||(command as {limit?:unknown}).limit!==1)))))return reply({error:'Invalid claim command'},400);
   // Standard claims a single job; a canary never drains the ordinary queue.
-  const batchLimit=keys?.length===1?1:BATCH_LIMIT;
+  const batchLimit=keys.length===1?1:BATCH_LIMIT;
   const workerId = crypto.randomUUID();
   const providerIds: FactsportSocialProvider[] = ['meta', 'telegram', 'buffer', 'make'];
   const readyProviders = providerIds.filter(isFactsportSocialProviderReady);
