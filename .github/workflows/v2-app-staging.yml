@@ -33,6 +33,11 @@ on:
         type: boolean
         default: false
 
+      enable_editorial_scheduler:
+        description: Permit the independent staging editorial scheduler to create review-only drafts
+        required: false
+        type: boolean
+        default: false
       social_canary_mode:
         description: "Prepare explicit Facebook/Telegram staging canary; no automatic send"
         required: false
@@ -396,6 +401,7 @@ jobs:
           FACTSPORT_STAGING_BUFFER_ORGANIZATION_ID: ${{ secrets.FACTSPORT_STAGING_BUFFER_ORGANIZATION_ID }}
           FACTSPORT_STAGING_SOCIAL_ADAPTER_URL: ${{ secrets.FACTSPORT_STAGING_SOCIAL_ADAPTER_URL }}
           FACTSPORT_STAGING_SOCIAL_ADAPTER_TOKEN: ${{ secrets.FACTSPORT_STAGING_SOCIAL_ADAPTER_TOKEN }}
+          FACTSPORT_STAGING_EDITORIAL_SCHEDULER: ${{ inputs.enable_editorial_scheduler == true && 'true' || 'false' }}
           FACTSPORT_STAGING_SOCIAL_CANARY_MODE: ${{ inputs.social_canary_mode == true && 'facebook-telegram' || 'off' }}
           FACTSPORT_LEGACY_SOCIAL_IMPORT: ${{ vars.FACTSPORT_STAGING_LEGACY_SOCIAL_IMPORT }}
           NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
@@ -1213,6 +1219,13 @@ jobs:
           fi
           node scripts/verify-staging-editorial-candidates.mjs
           node scripts/verify-staging-admin-workspaces.mjs
+
+      - name: Verify independent editorial scheduler readiness without generation
+        shell: bash
+        env:
+          FACTSPORT_EDITORIAL_SCHEDULER_TOKEN: ${{ secrets.FACTSPORT_EDITORIAL_SCHEDULER_TOKEN }}
+          FACTSPORT_STAGING_EDITORIAL_SCHEDULER: ${{ inputs.enable_editorial_scheduler == true && 'true' || 'false' }}
+        run: node scripts/verify-staging-editorial-scheduler.cjs
 
       - name: Install temporary Playwright browser audit tooling
         shell: bash
