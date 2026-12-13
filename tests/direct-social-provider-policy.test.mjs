@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {BUFFER_ENDPOINT,bufferTextRequest,bufferReceipt,metaTokenForChannel} from '../lib/media/direct-social-provider-policy.mjs';
+import {BUFFER_ENDPOINT,bufferTextRequest,bufferReceipt,metaTokenForChannel,bufferUploadMetadata,bufferUploadedImage,bufferPublicImageRequest} from '../lib/media/direct-social-provider-policy.mjs';
 test('direct Buffer sends a single channel text mutation and never silently discards media',()=>{
  const job={settings:{profile_id:'channel_1'},contentText:'Match update https://factsport.com/match/example',linkUrl:'https://factsport.com/match/example',media:[]};
  const request=bufferTextRequest(job);
  assert.equal(BUFFER_ENDPOINT,'https://api.buffer.com');
- assert.deepEqual(request.variables.input,{text:job.contentText,channelId:'channel_1',schedulingType:'automatic',mode:'shareNow',assets:[]});
+ assert.deepEqual(request.variables.input,{text:job.contentText,channelId:'channel_1',schedulingType:'automatic',mode:'shareNow',needsApproval:false,assets:[]});
  assert.match(request.query,/PostActionSuccess/);
  assert.match(request.query,/MutationError/);
  assert.equal(bufferTextRequest({...job,media:[{url:'https://factsport.com/image.png'}]}),null);
@@ -25,4 +25,19 @@ test('Facebook second page has no first page token fallback',()=>{
  assert.equal(metaTokenForChannel(b,'fb2'),'second');
  assert.equal(metaTokenForChannel({FACTSPORT_META_PAGE_ACCESS_TOKEN:'legacy-first'},'fb2'),'');
  assert.equal(metaTokenForChannel({FACTSPORT_META_PAGE_ACCESS_TOKEN:'legacy-first'},'fb1'),'legacy-first');
+});
+
+test('Buffer media is attached only using ready hosted asset IDs',()=>{
+ const job={settings:{profile_id:'channel_1'},contentText:'Match update',media:[],upload:new Blob(['png'],{type:'image/png'})};
+ assert.equal(bufferTextRequest(job),null);
+ assert.deepEqual(bufferTextRequest(job,['asset-1']).variables.input.assets,[{image:{id:'asset-1'}}]);
+ assert.equal(bufferTextRequest(job,['asset-1','asset-2']),null);
+ assert.equal(bufferUploadMetadata('org_1'),'filename ZmFjdHNwb3J0LnBuZw==,organizationId b3JnXzE=');
+ assert.equal(bufferUploadMetadata('bad value'),null);
+ assert.equal(bufferUploadedImage(201,{id:'asset-1',type:'image',status:'ready'}),'asset-1');
+ assert.equal(bufferUploadedImage(202,{id:'asset-1',type:'image',status:'processing'}),null);
+ assert.equal(bufferUploadedImage(201,{id:'asset-1',type:'video',status:'ready'}),null);
+ const asset={url:'https://factsport.com/api/media/example.png',byte_size:1024,content_type:'image/png'};
+ assert.deepEqual(bufferPublicImageRequest(asset,'org_1'),{url:asset.url,metadata:{name:'factsport.png',organizationId:'org_1'}});
+ for(const url of ['https://unknown.example/api/media/x','https://factsport.com/api/media/x?token=x','https://factsport.com/private/x','http://factsport.com/api/media/x'])assert.equal(bufferPublicImageRequest({...asset,url},'org_1'),null);
 });
