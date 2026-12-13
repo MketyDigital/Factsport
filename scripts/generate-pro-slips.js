@@ -315,6 +315,12 @@ async function runProSlipEngine() {
         }
     }
 
+    // Media cutover keeps the existing private generation/VIP path above.
+    if (process.env.FACTSPORT_LEGACY_PUBLIC_MEDIA_PAUSED === 'true') {
+        console.log('Legacy public free-tip delivery paused; private generation path retained.');
+        return;
+    }
+
     console.log(`\n🎁 Evaluating Free Bet of the Day...`);
 
     const startOfToday = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 0, 0, 0)).toISOString();
