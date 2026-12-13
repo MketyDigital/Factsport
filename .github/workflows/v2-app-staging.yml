@@ -34,12 +34,10 @@ on:
         default: false
 
       social_canary_mode:
-        description: "Prepare explicit Facebook/Telegram staging canary (no automatic send); off disarms"
-        type: choice
-        options:
-          - 'off'
-          - facebook-telegram
-        default: 'off'
+        description: "Prepare explicit Facebook/Telegram staging canary; no automatic send"
+        required: false
+        type: boolean
+        default: false
       media_owner_bootstrap:
         description: Approve the first verified Media administrator using the private owner enrollment proof secret.
         required: false
@@ -398,7 +396,7 @@ jobs:
           FACTSPORT_STAGING_BUFFER_ORGANIZATION_ID: ${{ secrets.FACTSPORT_STAGING_BUFFER_ORGANIZATION_ID }}
           FACTSPORT_STAGING_SOCIAL_ADAPTER_URL: ${{ secrets.FACTSPORT_STAGING_SOCIAL_ADAPTER_URL }}
           FACTSPORT_STAGING_SOCIAL_ADAPTER_TOKEN: ${{ secrets.FACTSPORT_STAGING_SOCIAL_ADAPTER_TOKEN }}
-          FACTSPORT_STAGING_SOCIAL_CANARY_MODE: ${{ inputs.social_canary_mode || 'off' }}
+          FACTSPORT_STAGING_SOCIAL_CANARY_MODE: ${{ inputs.social_canary_mode == true && 'facebook-telegram' || 'off' }}
           FACTSPORT_LEGACY_SOCIAL_IMPORT: ${{ vars.FACTSPORT_STAGING_LEGACY_SOCIAL_IMPORT }}
           NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
@@ -552,6 +550,7 @@ jobs:
       - name: Resolve Factsport staging Worker subdomain and verify public/private boundary
         shell: bash
         env:
+          FACTSPORT_STAGING_SOCIAL_CANARY_MODE: ${{ inputs.social_canary_mode == true && 'facebook-telegram' || 'off' }}
           ENTRA_EXTERNAL_CLIENT_ID: ${{ secrets.ENTRA_EXTERNAL_CLIENT_ID }}
           ENTRA_EXTERNAL_REDIRECT_URI: ${{ secrets.ENTRA_EXTERNAL_REDIRECT_URI }}
           FACTSPORT_MEDIA_AUTOMATION_TOKEN: ${{ secrets.FACTSPORT_MEDIA_AUTOMATION_TOKEN }}
@@ -739,19 +738,7 @@ jobs:
 
 
 
-          if [ -n "$FACTSPORT_SOCIAL_DISPATCH_TOKEN" ] && [ "$EXPECTED_DISPATCHER" = true ]; then
-            EXPECTED_CANARY=false
-            EXPECTED_CLAIM=404
-            if [ "${{ inputs.social_canary_mode }}" = facebook-telegram ]; then
-              EXPECTED_CANARY=true
-              EXPECTED_CLAIM=400
-            fi
-            STATUS="$(curl -sS --max-time 30 -o /tmp/factsport-article-canary-probe.json -w '%{http_code}' -X POST -H "Authorization: Bearer $FACTSPORT_SOCIAL_DISPATCH_TOKEN" -H 'Content-Type: application/json' --data '{"probe":true}' "$BASE/api/internal/social/claim")"
-            [ "$STATUS" = 200 ] && jq -e --argjson canary "$EXPECTED_CANARY" '.status=="probe" and .identityOk==true and .runtimeEnabled==$canary and .canaryOnly==$canary' /tmp/factsport-article-canary-probe.json >/dev/null || { echo "::error::Article canary mode not confirmed."; exit 1; }
-            STATUS="$(curl -sS --max-time 30 -o /dev/null -w '%{http_code}' -X POST -H "Authorization: Bearer $FACTSPORT_SOCIAL_DISPATCH_TOKEN" -H 'Content-Type: application/json' --data '{"limit":1}' "$BASE/api/internal/social/claim")"
-            [ "$STATUS" = "$EXPECTED_CLAIM" ] || { echo "::error::Unscoped article claim not rejected."; exit 1; }
-            echo "Article claim mode verified; ordinary queue drain denied. No provider request made."
-          fi
+          BASE="$BASE" EXPECTED_DISPATCHER="$EXPECTED_DISPATCHER" bash scripts/verify-staging-social-canary.sh
 
           ENTRA_STATUS="$(curl --silent --show-error --max-time 30 \
             -D /tmp/factsport-entra-start.headers \
