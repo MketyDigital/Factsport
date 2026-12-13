@@ -5,6 +5,7 @@
 import 'server-only';
 import postgres from 'postgres';
 import { env } from 'cloudflare:workers';
+import { metaTokenForChannel } from '@/lib/media/direct-social-provider-policy.mjs';
 
 type FactsportSql = ReturnType<typeof postgres>;
 type HyperdriveBinding = { connectionString: string };
@@ -217,13 +218,13 @@ export function isFactsportSocialProviderReady(provider: FactsportSocialProvider
   };
   if (bindings[readiness[provider]] !== 'true') return false;
   if (provider === 'meta') {
-    return typeof bindings.FACTSPORT_META_PAGE_ACCESS_TOKEN === 'string' &&
-      String(bindings.FACTSPORT_META_PAGE_ACCESS_TOKEN).length >= 40;
+    return ['fb1','fb2','default'].some(key=>metaTokenForChannel(bindings,key).length>=40);
   }
   if (provider === 'telegram') {
     return typeof bindings.FACTSPORT_TELEGRAM_BOT_TOKEN === 'string' &&
       /^\d{5,15}:[A-Za-z0-9_-]{20,}$/.test(String(bindings.FACTSPORT_TELEGRAM_BOT_TOKEN));
   }
+  if(provider==='buffer'&&bindings.FACTSPORT_BUFFER_TRANSPORT==='direct')return typeof bindings.FACTSPORT_BUFFER_API_KEY==='string'&&bindings.FACTSPORT_BUFFER_API_KEY.length>=32;
   const adapterUrl = typeof bindings.FACTSPORT_LOGIC_APPS_SOCIAL_ADAPTER_URL === 'string'
     ? String(bindings.FACTSPORT_LOGIC_APPS_SOCIAL_ADAPTER_URL) : '';
   const adapterToken = typeof bindings.FACTSPORT_LOGIC_APPS_SOCIAL_ADAPTER_TOKEN === 'string'
@@ -234,6 +235,11 @@ export function isFactsportSocialProviderReady(provider: FactsportSocialProvider
   } catch { return false; }
 }
 
+export function isFactsportSocialChannelReady(provider:FactsportSocialProvider,channelKey:string):boolean{
+  if(!isFactsportSocialProviderReady(provider))return false;
+  return provider!=='meta'||metaTokenForChannel(env as unknown as Record<string,unknown>,channelKey).length>=40;
+}
+
 export function isFactsportSocialMediaProviderReady(provider: FactsportSocialProvider): boolean {
   const bindings = env as unknown as Record<string, unknown>;
   const readiness: Record<FactsportSocialProvider, string> = {
@@ -242,6 +248,7 @@ export function isFactsportSocialMediaProviderReady(provider: FactsportSocialPro
     buffer: 'FACTSPORT_SOCIAL_MEDIA_BUFFER_READY',
     make: 'FACTSPORT_SOCIAL_MEDIA_MAKE_READY',
   };
+  if(provider==='buffer'&&bindings.FACTSPORT_BUFFER_TRANSPORT==='direct')return isFactsportSocialProviderReady(provider)&&bindings.FACTSPORT_SOCIAL_MEDIA_BUFFER_READY==='true'&&typeof bindings.FACTSPORT_BUFFER_ORGANIZATION_ID==='string'&&/^[A-Za-z0-9_-]{1,200}$/.test(bindings.FACTSPORT_BUFFER_ORGANIZATION_ID);
   return isFactsportSocialProviderReady(provider) && bindings[readiness[provider]] === 'true';
 }
 

@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import {
   isFactsportSocialMediaProviderReady,
-  isFactsportSocialProviderReady,
+  isFactsportSocialChannelReady,
   withFactsportSocialDispatcherPostgres,
   type FactsportSocialProvider,
 } from '@/lib/adapters/postgres-client';
@@ -94,7 +94,7 @@ export async function POST(request: Request) {
     if (job.mediaInvalid) {
       return NextResponse.json(providerError('permanent_failure', 'media_no_longer_public', 'One or more attached images are no longer eligible for public delivery.'), { headers: { 'Cache-Control': 'no-store' } });
     }
-    if (!isFactsportSocialProviderReady(job.provider)) {
+    if (!isFactsportSocialChannelReady(job.provider,job.channelKey)) {
       return NextResponse.json(providerError('retryable_failure', 'provider_not_ready', 'Provider credentials or adapter readiness are not available.'), { headers: { 'Cache-Control': 'no-store' } });
     }
     if (job.media.length && !isFactsportSocialMediaProviderReady(job.provider)) {

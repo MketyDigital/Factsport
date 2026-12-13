@@ -1,5 +1,6 @@
 import 'server-only';
 import { env } from 'cloudflare:workers';
+import { BUFFER_ENDPOINT,BUFFER_UPLOAD_ENDPOINT,bufferTextRequest,bufferReceipt,metaTokenForChannel,bufferUploadMetadata,bufferUploadedImage,bufferPublicImageRequest } from './direct-social-provider-policy.mjs';
 
 type MediaAsset = { id: string; url: string; content_type: string; byte_size: number; width: number | null; height: number | null; alt_text: string | null; attribution_text: string | null };
 
@@ -179,6 +180,50 @@ async function dispatchTelegram(job: any, token: string) {
   };
 }
 
+async function dispatchBufferDirect(job:any,token:string,organizationId:string){
+  if(token.length<32)return providerError('retryable_failure','buffer_credential_unavailable','Direct Buffer credential is not configured.');
+  const hasMedia=Boolean(job.upload)||Boolean(job.media?.length);
+  const assetIds:string[]=[];
+  if(hasMedia){
+    const metadata=bufferUploadMetadata(organizationId);
+    if(!metadata)return providerError('retryable_failure','buffer_organization_missing','Buffer media organization is not configured.');
+    if(job.upload&&(!(job.upload instanceof Blob)||job.upload.type!=='image/png'||job.upload.size<=0||job.upload.size>2_500_000||job.media.length))return providerError('permanent_failure','buffer_original_image_invalid','Only bounded original PNG artwork is supported.');
+    if(!Array.isArray(job.media)||job.media.length>4)return providerError('permanent_failure','buffer_image_count_invalid','Too many Buffer images.');
+    const requests=job.media.map((asset:MediaAsset)=>bufferPublicImageRequest(asset,organizationId));
+    if(requests.some((request:unknown)=>!request))return providerError('permanent_failure','buffer_public_image_invalid','Buffer requires an approved public image URL.');
+    // Validate the complete post before any upload. Placeholder IDs are used
+    // solely for shape validation and never sent to the provider.
+    if(!bufferTextRequest(job,Array.from({length:job.upload?1:job.media.length},()=>'validation')))return providerError('permanent_failure','buffer_post_invalid','Invalid Buffer post configuration.');
+    try{
+      const uploads=job.upload?[{url:BUFFER_UPLOAD_ENDPOINT,headers:{'Tus-Resumable':'1.0.0','Content-Type':'application/offset+octet-stream','Upload-Length':String(job.upload.size),'Upload-Metadata':metadata},body:job.upload}]:requests.map((request:unknown)=>({url:BUFFER_UPLOAD_ENDPOINT+'/url',headers:{'Content-Type':'application/json','Prefer':'wait=10'},body:JSON.stringify(request)}));
+      for(const upload of uploads){
+        const response=await fetch(upload.url,{method:'POST',headers:{Authorization:`Bearer ${token}`,...upload.headers},body:upload.body,redirect:'manual',cache:'no-store',signal:AbortSignal.timeout(15_000)});
+        const data=await readJson(response);
+        const id=bufferUploadedImage(response.status,data);
+        if(!id){
+          // No createPost request has been issued. An unattached asset is not a
+          // published post; it may expire on Buffer. Never fall back to text.
+          if([400,401,403,413,415,422].includes(response.status))return providerError('permanent_failure','buffer_image_rejected','Buffer rejected the image upload.');
+          return providerError('retryable_failure','buffer_image_not_ready','Buffer image was not confirmed ready; no post was created.');
+        }
+        assetIds.push(id);
+      }
+    }catch{return providerError('retryable_failure','buffer_image_upload_unconfirmed','Buffer image upload was not confirmed; no post was created.');}
+  }
+  const payload=bufferTextRequest(job,assetIds);
+  if(!payload)return providerError('permanent_failure','buffer_post_invalid','Invalid Buffer post configuration.');
+  try{
+    const response=await fetch(BUFFER_ENDPOINT,{
+      method:'POST',headers:{Authorization:`Bearer ${token}`,'Content-Type':'application/json'},
+      body:JSON.stringify(payload),redirect:'manual',cache:'no-store',signal:AbortSignal.timeout(15_000),
+    });
+    const data=await readJson(response);
+    const receipt=bufferReceipt(response.status,data);
+    if(receipt.outcome==='succeeded')return {success:true,outcome:'succeeded' as const,providerPostId:receipt.providerPostId,responseSummary:{provider:'buffer'}};
+    return providerError(receipt.outcome as 'retryable_failure'|'permanent_failure'|'unknown_result',receipt.errorCode||'buffer_unconfirmed_response','Buffer did not return a confirmed post receipt; inspect the provider result before replaying.');
+  }catch{return providerError('unknown_result','buffer_network_result_unknown','Buffer outcome requires reconciliation.');}
+}
+
 async function dispatchLogicApps(job: any, adapterUrl: string, adapterToken: string) {
   if(job.upload)return providerError('permanent_failure','adapter_original_upload_not_verified','Direct artwork upload is not verified for this adapter.');
   if (job.provider === 'buffer' && !textValue(job.settings?.profile_id, 200)) {
@@ -241,13 +286,16 @@ export async function dispatchSocialProvider(job: any) {
   const bindings = env as unknown as Record<string, unknown>;
     let result: any;
     if (job.provider === 'meta') {
-      const token = String(bindings.FACTSPORT_META_PAGE_ACCESS_TOKEN || '');
+      const token = metaTokenForChannel(bindings,job.channelKey);
+      if(token.length<40)return providerError('retryable_failure','meta_channel_credential_unavailable','The selected Facebook page credential is not configured.');
       const versionRaw = typeof bindings.FACTSPORT_META_GRAPH_API_VERSION === 'string'
         ? String(bindings.FACTSPORT_META_GRAPH_API_VERSION) : 'v26.0';
       const version = /^v\d{1,2}\.0$/.test(versionRaw) ? versionRaw : 'v26.0';
       result = await dispatchMeta(job, token, version);
     } else if (job.provider === 'telegram') {
       result = await dispatchTelegram(job, String(bindings.FACTSPORT_TELEGRAM_BOT_TOKEN || ''));
+    } else if(job.provider==='buffer'&&bindings.FACTSPORT_BUFFER_TRANSPORT==='direct'){
+      result=await dispatchBufferDirect(job,String(bindings.FACTSPORT_BUFFER_API_KEY||''),String(bindings.FACTSPORT_BUFFER_ORGANIZATION_ID||''));
     } else {
       result = await dispatchLogicApps(
         job,

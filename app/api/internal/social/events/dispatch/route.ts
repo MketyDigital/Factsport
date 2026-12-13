@@ -1,7 +1,7 @@
 import { env } from 'cloudflare:workers';
 import { NextResponse } from 'next/server';
 import {
-  isFactsportSocialMediaProviderReady,isFactsportSocialProviderReady,
+  isFactsportSocialMediaProviderReady,isFactsportSocialProviderReady,isFactsportSocialChannelReady,
   withFactsportSocialDispatcherPostgres,type FactsportSocialProvider,
 } from '@/lib/adapters/postgres-client';
 import { claimNextMatchDelivery,startMatchDelivery,recordMatchDeliveryResult } from '@/lib/media/match-social-dispatch.mjs';
@@ -45,7 +45,7 @@ export async function POST(request:Request){
   if(!executeAuthorized)return respond({error:'Not found'},404);
   if(keys.length!==1||keys[0]!=='execute'||(command as {execute?:unknown}).execute!==true)return respond({error:'Explicit execution required'},400);
   const readyProviders=providers.filter(isFactsportSocialProviderReady);
-  const imageProviders=readyProviders.filter(p=>(p==='meta'||p==='telegram')&&isFactsportSocialMediaProviderReady(p));
+  const imageProviders=readyProviders.filter(p=>(p==='meta'||p==='telegram'||(p==='buffer'&&bindings.FACTSPORT_BUFFER_TRANSPORT==='direct'))&&isFactsportSocialMediaProviderReady(p));
   try{
     return await withFactsportSocialDispatcherPostgres(async sql=>{
       const claimed=await claimNextMatchDelivery(sql,{workerId:crypto.randomUUID(),readyProviders,imageProviders});
@@ -70,7 +70,7 @@ export async function POST(request:Request){
           return respond(await recordMatchDeliveryResult(sql,job,providerError('retryable_failure','artwork_render_failed','Original artwork could not be prepared.'),{beforeHandoff:true}));
         }
       }
-      if(!isFactsportSocialProviderReady(job.provider as FactsportSocialProvider)||(upload&&!isFactsportSocialMediaProviderReady(job.provider as FactsportSocialProvider))){
+      if(!isFactsportSocialChannelReady(job.provider as FactsportSocialProvider,job.channelKey)||(upload&&!isFactsportSocialMediaProviderReady(job.provider as FactsportSocialProvider))){
         return respond(await recordMatchDeliveryResult(sql,job,providerError('retryable_failure','provider_not_ready','Provider readiness changed.'),{beforeHandoff:true}));
       }
       if(!(await startMatchDelivery(sql,job))){
