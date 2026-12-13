@@ -1,7 +1,8 @@
+import { env } from 'cloudflare:workers';
 import { NextResponse } from 'next/server';
 import { isFactsportSocialMediaProviderReady, isFactsportSocialProviderReady, withFactsportSocialDispatcherPostgres, type FactsportSocialProvider } from '@/lib/adapters/postgres-client';
 import { decodeDispatchMedia } from '@/lib/media/visual-artwork.mjs';
-import { isSocialDispatcherRequestAuthorized } from '../_auth';
+import { isSocialDispatcherRequestAuthorized,isSocialDispatcherProbeAuthorized } from '../_auth';
 
 export const runtime = 'edge';
 export const dynamic = 'force-dynamic';
@@ -11,9 +12,35 @@ const LEASE_MINUTES = 5;
 const MAX_ATTEMPTS = 6;
 
 export async function POST(request: Request) {
-  if (!(await isSocialDispatcherRequestAuthorized(request))) {
-    return NextResponse.json({ error: 'Not found' }, { status: 404, headers: { 'Cache-Control': 'no-store' } });
+  const executeAuthorized=await isSocialDispatcherRequestAuthorized(request);
+  const probeAuthorized=await isSocialDispatcherProbeAuthorized(request);
+  const reply=(body:unknown,status=200)=>NextResponse.json(body,{status,headers:{'Cache-Control':'private, no-store'}});
+  if(!executeAuthorized&&!probeAuthorized)return reply({error:'Not found'},404);
+  let command:unknown;
+  try{
+    const raw=await request.text();
+    if(raw.length>1024)return reply({error:'Invalid request'},400);
+    command=raw.trim()?JSON.parse(raw):{};
+  }catch{return reply({error:'Invalid request'},400);}
+  const keys=command&&typeof command==='object'&&!Array.isArray(command)?Object.keys(command):null;
+  if(keys?.length===1&&keys[0]==='probe'&&(command as {probe?:unknown}).probe===true&&probeAuthorized){
+    try{
+      const [r]=await withFactsportSocialDispatcherPostgres(sql=>sql`SELECT current_database()='factsport_v2'
+        AND current_user='factsport_v2_social_dispatcher_app'
+        AND pg_has_role(current_user,'factsport_v2_social_dispatcher','USAGE') AS identity_ok,
+        has_table_privilege(current_user,'public.media_social_outbox','SELECT') AND has_table_privilege(current_user,'public.media_social_outbox','UPDATE')
+        AND has_table_privilege(current_user,'public.media_social_publications','SELECT')
+        AND has_table_privilege(current_user,'public.media_social_delivery_attempts','INSERT')
+        AND has_column_privilege(current_user,'public.media_social_delivery_attempts','provider_started_at','UPDATE')
+        AND has_table_privilege(current_user,'public.public_social_media_assets','SELECT') AS grants_ok`);
+      if(r?.identity_ok!==true||r.grants_ok!==true)throw Error('article_dispatch_identity_or_grants');
+      return reply({status:'probe',identityOk:true,runtimeEnabled:(env as unknown as Record<string,unknown>).FACTSPORT_SOCIAL_DISPATCH_READY==='true'});
+    }catch{return reply({error:'Article dispatch probe not confirmed'},503);}
   }
+  if(!executeAuthorized)return reply({error:'Not found'},404);
+  if(!keys||keys.length>1||(keys.length===1&&(keys[0]!=='limit'||(command as {limit?:unknown}).limit!==1)))return reply({error:'Invalid claim command'},400);
+  // Standard claims a single job so another job cannot consume its lease.
+  const batchLimit=keys.length===1?1:BATCH_LIMIT;
   const workerId = crypto.randomUUID();
   const providerIds: FactsportSocialProvider[] = ['meta', 'telegram', 'buffer', 'make'];
   const readyProviders = providerIds.filter(isFactsportSocialProviderReady);
@@ -110,7 +137,7 @@ export async function POST(request: Request) {
             AND o.attempts < ${MAX_ATTEMPTS}
           ORDER BY o.available_at ASC, o.created_at ASC
           FOR UPDATE OF o, p SKIP LOCKED
-          LIMIT ${BATCH_LIMIT}
+          LIMIT ${batchLimit}
         ),
         claimed AS (
           UPDATE public.media_social_outbox o

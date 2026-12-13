@@ -34,10 +34,15 @@ def safe_entries(z):
 def workflow_names(entries):
     return {p.parts[0] for name in entries if len((p:=PurePosixPath(name)).parts)==2 and p.name=="workflow.json"}
 
-def build(base,inventory,output,settings,source,editorial=False):
+def build(base,inventory,output,settings,source,editorial=False,article_dispatch=False):
+    if editorial and article_dispatch:raise ValueError('choose one additive package mode')
     candidates=('editorial-ai',) if editorial else CANDIDATES
     required=REQUIRED|set(CANDIDATES) if editorial else REQUIRED
     disable_settings={'Workflows.editorial-ai.FlowState':'Disabled','FACTSPORT_STANDARD_EDITORIAL_AI_ENABLED':'false'} if editorial else {'Workflows.match-social-process.FlowState':'Disabled','Workflows.match-social-dispatch.FlowState':'Disabled','FACTSPORT_STANDARD_MATCH_SOCIAL_PROCESS_ENABLED':'false','FACTSPORT_STANDARD_MATCH_SOCIAL_DISPATCH_ENABLED':'false'}
+    if article_dispatch:
+        candidates=('article-social-dispatch',)
+        required=REQUIRED|set(CANDIDATES)|{'editorial-ai'}
+        disable_settings={'Workflows.article-social-dispatch.FlowState':'Disabled','FACTSPORT_STANDARD_ARTICLE_SOCIAL_DISPATCH_ENABLED':'false'}
     if output.exists() or settings.exists() or output.resolve()==settings.resolve():
         raise ValueError("output already exists; no overwrite")
     raw=json.loads(inventory.read_text())
@@ -64,6 +69,8 @@ def build(base,inventory,output,settings,source,editorial=False):
             w=json.loads(data)
             actions=w["definition"]["actions"]
             gate_ok=(all(a.get("expression","").startswith("@and(equals(appsetting('FACTSPORT_STANDARD_EDITORIAL_AI_ENABLED'),'true'),") for a in actions.values() if a.get("type")=="If") and sum(a.get("type")=="If" for a in actions.values())==4) if editorial else "Explicit_staging_gate" in actions
+            if article_dispatch:
+                gate_ok=actions.get('Explicit_staging_gate',{}).get('expression')=="@equals(appsetting('FACTSPORT_STANDARD_ARTICLE_SOCIAL_DISPATCH_ENABLED'),'true')"
             if w.get("kind")!="Stateful" or not gate_ok:
                 raise ValueError("candidate missing independent enable gate")
             additions[name+"/workflow.json"]=data
@@ -88,8 +95,10 @@ def main():
     p.add_argument("--output",type=Path,required=True)
     p.add_argument("--settings",type=Path,required=True)
     p.add_argument("--editorial",action="store_true",help="add disabled editorial-ai only to the already deployed four-workflow package")
+    p.add_argument("--article-dispatch",action="store_true",help="add disabled article-social-dispatch to the five-workflow Standard package")
     a=p.parse_args()
-    try:build(a.base,a.inventory,a.output,a.settings,Path(__file__).parent/("logic-standard-editorial-candidate" if a.editorial else "logic-standard-social-candidate"),editorial=a.editorial)
+    source="logic-standard-article-social-candidate" if a.article_dispatch else "logic-standard-editorial-candidate" if a.editorial else "logic-standard-social-candidate"
+    try:build(a.base,a.inventory,a.output,a.settings,Path(__file__).parent/source,editorial=a.editorial,article_dispatch=a.article_dispatch)
     except (ValueError,KeyError,TypeError,OSError,zipfile.BadZipFile) as e:
         p.exit(1,"STOP: package validation failed; do not deploy. "+str(e)+"\n")
 if __name__=="__main__":main()
