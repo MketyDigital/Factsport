@@ -10,7 +10,7 @@ import { matchArtworkSpec } from '@/lib/media/visual-artwork.mjs';
 import { renderFactsportArtwork } from '@/lib/media/render-factsport-artwork';
 import { renderArtworkMotion } from '@/lib/media/render-artwork-motion';
 import { imageDimensions,validImageSignature } from '@/lib/media/image-inspection';
-import { isSocialDispatcherRequestAuthorized } from '../../_auth';
+import { isSocialDispatcherRequestAuthorized,isSocialDispatcherProbeAuthorized } from '../../_auth';
 
 export const runtime='edge';
 export const dynamic='force-dynamic';
@@ -19,12 +19,31 @@ const providers:FactsportSocialProvider[]=['meta','telegram','buffer','make'];
 
 export async function POST(request:Request){
   const bindings=env as unknown as Record<string,unknown>;
-  if(bindings.FACTSPORT_MATCH_SOCIAL_DISPATCH_READY!=='true'||!(await isSocialDispatcherRequestAuthorized(request)))return respond({error:'Not found'},404);
-  // Require explicit invocation; never publish from a browser page or GET.
-  try {
+  // A staging probe can verify the credential and DB identity while all send gates are off.
+  const executeAuthorized=bindings.FACTSPORT_MATCH_SOCIAL_DISPATCH_READY==='true'&&await isSocialDispatcherRequestAuthorized(request);
+  const probeAuthorized=await isSocialDispatcherProbeAuthorized(request);
+  if(!executeAuthorized&&!probeAuthorized)return respond({error:'Not found'},404);
+  let command:unknown;
+  try{
     const raw=await request.text();
-    if(raw.length>1024||JSON.parse(raw)?.execute!==true)return respond({error:'Explicit execution required'},400);
+    if(raw.length>1024)return respond({error:'Invalid request'},400);
+    command=JSON.parse(raw);
   }catch{return respond({error:'Invalid request'},400);}
+  const keys=command&&typeof command==='object'&&!Array.isArray(command)?Object.keys(command):[];
+  if(keys.length===1&&keys[0]==='probe'&&(command as {probe?:unknown}).probe===true&&probeAuthorized){
+    try{
+      const result=await withFactsportSocialDispatcherPostgres(async sql=>{
+        const [r]=await sql`SELECT current_database()='factsport_v2' AND current_user='factsport_v2_social_dispatcher_app'
+          AND pg_has_role(current_user,'factsport_v2_social_dispatcher','USAGE') AS identity_ok,
+          (SELECT dispatch_enabled FROM public.media_social_capture_control WHERE singleton_id=1) AS dispatch_enabled`;
+        if(r?.identity_ok!==true||typeof r.dispatch_enabled!=='boolean')throw Error('identity_or_gate_missing');
+        return {status:'probe',identityOk:true,dispatchEnabled:r.dispatch_enabled,runtimeEnabled:bindings.FACTSPORT_MATCH_SOCIAL_DISPATCH_READY==='true'};
+      });
+      return respond(result);
+    }catch{return respond({error:'Match dispatch probe not confirmed'},503);}
+  }
+  if(!executeAuthorized)return respond({error:'Not found'},404);
+  if(keys.length!==1||keys[0]!=='execute'||(command as {execute?:unknown}).execute!==true)return respond({error:'Explicit execution required'},400);
   const readyProviders=providers.filter(isFactsportSocialProviderReady);
   const imageProviders=readyProviders.filter(p=>(p==='meta'||p==='telegram')&&isFactsportSocialMediaProviderReady(p));
   try{
