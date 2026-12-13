@@ -167,15 +167,32 @@ export async function listPostgresLeagueResults(league: string, season: string, 
   `);
 }
 
-export async function listPostgresLeagueMatches(league: string, limit = 500) {
+/** Recorded editions are queried independently of the bounded fixture list. */
+export async function listPostgresLeagueEditions(league: string) {
+  if (!league || league.length > 100) throw new Error('Invalid league');
+  return withFactsportPostgres(sql => sql`
+    SELECT CASE WHEN season ~ '^(19|20|21)[0-9]{2}$' THEN season ELSE 'unknown' END AS edition,
+           count(*)::int AS match_count
+    FROM public.matches WHERE league = ${league}
+    GROUP BY 1
+    ORDER BY (CASE WHEN season ~ '^(19|20|21)[0-9]{2}$' THEN season ELSE 'unknown' END = 'unknown'), 1 DESC
+  `);
+}
+
+export async function listPostgresLeagueMatches(league: string, limit = 500, edition?: string) {
   if (!league || league.length > 100) throw new Error('Invalid league');
   if (!Number.isInteger(limit) || limit < 1 || limit > 1000) throw new Error('Invalid league match limit');
+  if (edition !== undefined && edition !== 'unknown' && !/^(19|20|21)\\d{2}$/.test(edition)) throw new Error('Invalid edition');
   return withFactsportPostgres(sql => sql`
     SELECT id, api_id, espn_id, home_team, away_team, home_score, away_score,
            match_date, status, home_logo, away_logo, stage, match_group, venue,
            league, season, final_result_provider, final_result_verified_at
     FROM public.matches
     WHERE league = ${league}
+      AND CASE WHEN season ~ '^(19|20|21)[0-9]{2}$' THEN season ELSE 'unknown' END =
+        COALESCE(${edition ?? null}::text,
+          (SELECT max(season) FROM public.matches WHERE league = ${league} AND season ~ '^(19|20|21)[0-9]{2}$'),
+          'unknown')
     ORDER BY match_date ASC, id ASC
     LIMIT ${limit}
   `);
