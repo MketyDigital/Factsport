@@ -4,13 +4,13 @@ import {formationRows} from './lineup-artwork.mjs';
 type LineupSide={team:string;formation:string|null;players:{name:string;number:string|null}[]};
 type DailyRow={home:string;away:string;league:string;kickoff:string;score:string|null;detail:string};
 type DailyArtwork={day:string;total:number;rows:DailyRow[]};
-type ArtworkSpec={label:string;accent:string;ink:string;scene:string;title:string;lines:string[];category:string;altText:string;lineup?:{home:LineupSide;away:LineupSide};daily?:DailyArtwork};
+type ArtworkSpec={type?:string;label:string;accent:string;ink:string;scene:string;title:string;lines:string[];category:string;altText:string;lineup?:{home:LineupSide;away:LineupSide};daily?:DailyArtwork};
 export function renderFactsportArtwork(spec:ArtworkSpec){
  if(spec.lineup)return renderLineupArtwork(spec,spec.lineup);
  if(spec.daily)return renderDailyArtwork(spec,spec.daily);
  return new ImageResponse(
   <div style={{width:1200,height:630,display:'flex',position:'relative',overflow:'hidden',background:'linear-gradient(135deg,#050e20 0%,#10243e 65%,#091322 100%)',fontFamily:'Arial,sans-serif',color:'#fff'}}>
-    <div style={{position:'absolute',right:0,top:0,display:'flex'}}><FootballArtworkScene accent={spec.accent} ink={spec.ink} scene={spec.scene}/></div>
+    <div style={{position:'absolute',right:0,top:0,display:'flex'}}><FootballArtworkScene accent={spec.accent} ink={spec.ink} scene={spec.scene} variant={spec.type}/></div>
     <div style={{position:'absolute',left:0,top:0,width:760,height:630,display:'flex',background:'linear-gradient(90deg,#071225 0%,#071225 55%,rgba(7,18,37,0) 100%)'}}/>
     <div style={{display:'flex',flexDirection:'column',justifyContent:'space-between',width:700,padding:'52px 56px'}}>
       <div style={{display:'flex',alignItems:'center',gap:20}}>
