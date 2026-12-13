@@ -47,3 +47,18 @@ test('restore only empty disabled slots, preserve existing edits, and reject sta
  ])assert.throws(()=>planLegacyDestinationChanges(plan,bad,routes));
  assert.throws(()=>planLegacyDestinationChanges(plan,channels,routes.map(r=>r.channel_id==='id-4'&&r.event_key==='daily_fixtures'?{...r,is_enabled:true}:r)),/daily_route_changed/);
 });
+
+test('failure diagnostics expose fixed reason codes and booleans only',()=>{
+ const report=handoff.diagnoseLegacy(rows(c));
+ assert.equal(report.buffer.credentialFormatAccepted,true);
+ assert.equal(report.telegram.numericIdentifiersAccepted,true);
+ const bad=handoff.diagnoseLegacy(rows({...c,buffer_token:'short-private-token',tg_general_channels:[{chatId:'@privatechannel',wants_preview:true,wants_summary:false},c.tg_general_channels[1]]}));
+ assert.equal(bad.buffer.credentialFormatAccepted,false);
+ assert.equal(bad.telegram.numericIdentifiersAccepted,false);
+ assert.equal(bad.telegram.usernameAliasPresent,true);
+ for(const value of [c.buffer_token,c.fb1_token,c.telegram_bot_token,'short-private-token','@privatechannel',c.fb1_id])assert.ok(!JSON.stringify(bad).includes(value));
+ assert.equal(handoff.safeFailure(Error('numeric_public_telegram_ids_required')),'numeric_public_telegram_ids_required');
+ assert.equal(handoff.safeFailure(Error('Conflicting staging binding: FACTSPORT_BUFFER_API_KEY')),'conflicting_explicit_staging_credential');
+ assert.equal(handoff.safeFailure(Error('private secret '+c.buffer_token)),'unclassified_handoff_failure');
+ assert.deepEqual(handoff.diagnoseLegacy([]),{sourceValid:false});
+});
