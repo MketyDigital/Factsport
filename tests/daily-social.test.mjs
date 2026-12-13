@@ -7,7 +7,7 @@ const day='2026-12-13';
 const settings={daily_fixtures_enabled:true,daily_results_enabled:true,daily_fixtures_minute_utc:420,daily_results_minute_utc:15,images_enabled:true};
 const fixture=(i,changes={})=>({id:'11111111-1111-4111-8111-'+String(i).padStart(12,'0'),home_team:'Home '+i,away_team:'Away '+i,league:i%2?'Premier League':'La Liga',match_date:day+'T15:00:00Z',status:'SCHEDULED',home_score:null,away_score:null,...changes});
 const channel=(i,channel_key,provider,extra={})=>({id:'22222222-2222-4222-8222-'+String(i).padStart(12,'0'),channel_key,provider,is_enabled:true,supports_media:true,surface_scope:'public_media',settings:{},...extra});
-const channels=[channel(1,'fb1','meta'),channel(2,'buf_x1','buffer'),channel(3,'tg_public_1','telegram',{settings:{chat_ids:['-1001234567890']}}),channel(4,'tg_general','telegram',{is_enabled:false,settings:{chat_ids:['@legacychannel']}}),channel(5,'make1','make'),channel(6,'private','telegram',{surface_scope:'private_prediction'})];
+const channels=[channel(1,'fb1','meta'),channel(2,'buf_x1','buffer'),channel(3,'tg_public_1','telegram',{settings:{chat_ids:['-1001234567890']}}),channel(4,'tg_general','telegram',{is_enabled:false,settings:{chat_ids:['@legacychannel']}}),channel(5,'make1','make'),channel(6,'private','telegram',{surface_scope:'private_prediction',is_enabled:false})];
 const routes=channels.flatMap(c=>['daily_fixtures','daily_results'].map(event_key=>({event_key,channel_id:c.id,is_enabled:true})));
 const plan=(matches,overrides={})=>planDailySocial({due:dueDailySocial(settings,clock)[0],matches,settings,channels,routes,templates:[],nowMs:clock,...overrides});
 test('separate UTC posting windows, previous-day results and disabled defaults',()=>{
