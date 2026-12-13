@@ -9,6 +9,8 @@ on:
     paths:
       - 'db/migrations/**'
       - 'scripts/verify-media-social-capture.sql'
+      - 'scripts/verify-match-social-runtime.mjs'
+      - 'lib/media/*match-social*.mjs'
       - '.github/workflows/v2-db-migration-verify.yml'
 
   pull_request:
@@ -16,6 +18,8 @@ on:
     paths:
       - 'db/migrations/**'
       - 'scripts/verify-media-social-capture.sql'
+      - 'scripts/verify-match-social-runtime.mjs'
+      - 'lib/media/*match-social*.mjs'
       - '.github/workflows/v2-db-migration-verify.yml'
 
 permissions:
@@ -686,3 +690,13 @@ jobs:
           grep -q "CREATE TABLE IF NOT EXISTS public.match_result_verification_cases" db/migrations/0055_factsport_match_result_verification.sql
           grep -q "GRANT SELECT, INSERT, UPDATE ON public.match_result_verification_cases" db/migrations/0055_factsport_match_result_verification.sql
           echo "Disposable PostgreSQL migrations 0000–0055 and Media/competition/VOD/social/TV/match-review privilege assertions passed."
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install committed Node dependencies for actual SQL role exercise
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Verify match capture-to-receipt runtime on disposable PostgreSQL
+        env:
+          FACTSPORT_DISPOSABLE_SOCIAL_TEST: '1'
+        run: node scripts/verify-match-social-runtime.mjs
