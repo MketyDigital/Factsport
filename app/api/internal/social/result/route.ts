@@ -61,7 +61,7 @@ export async function POST(request: Request) {
   const errorCodeInput = boundedText(input.errorCode, 100);
   const errorCode = errorCodeInput && /^[a-zA-Z0-9_.-]+$/.test(errorCodeInput) ? errorCodeInput : null;
   const errorMessage = boundedText(input.errorMessage, 1000)?.replace(/(access[_ -]?token|refresh[_ -]?token|api[_ -]?key|secret|password)[=: ]+[^\s&]+/gi, '$1=[redacted]') || null;
-  const allowedSummaryKeys = new Set(['requestId', 'statusCode', 'provider', 'messageId', 'postId']);
+  const allowedSummaryKeys = new Set(['requestId', 'statusCode', 'provider', 'messageId', 'postId', 'destinationCount', 'expectedDestinationCount']);
   const responseSummary = input.responseSummary && typeof input.responseSummary === 'object' && !Array.isArray(input.responseSummary)
     ? Object.fromEntries(Object.entries(input.responseSummary)
         .filter(([key]) => allowedSummaryKeys.has(key))
@@ -113,7 +113,7 @@ export async function POST(request: Request) {
           outcome=${input.outcome},
           provider_request_id=${providerRequestId},
           provider_post_id=${providerPostId},
-          provider_response=${JSON.stringify(responseSummary)}::jsonb,
+          provider_response=${JSON.stringify(responseSummary)}::text::jsonb,
           error_code=${errorCode},
           error_message=${errorMessage},
           finished_at=now()
