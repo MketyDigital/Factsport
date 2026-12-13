@@ -381,6 +381,7 @@ jobs:
           ENTRA_EXTERNAL_CLIENT_SECRET: ${{ secrets.ENTRA_EXTERNAL_CLIENT_SECRET }}
           FACTSPORT_AI_CREDENTIALS_MASTER_KEY: ${{ secrets.FACTSPORT_AI_CREDENTIALS_MASTER_KEY }}
           FACTSPORT_MEDIA_AI_AUTOMATION_TOKEN: ${{ secrets.FACTSPORT_MEDIA_AI_AUTOMATION_TOKEN }}
+          FACTSPORT_EDITORIAL_SCHEDULER_TOKEN: ${{ secrets.FACTSPORT_EDITORIAL_SCHEDULER_TOKEN }}
           FACTSPORT_MEDIA_AUTOMATION_TOKEN: ${{ secrets.FACTSPORT_MEDIA_AUTOMATION_TOKEN }}
           FACTSPORT_SOCIAL_DISPATCH_TOKEN: ${{ secrets.FACTSPORT_SOCIAL_DISPATCH_TOKEN }}
           FACTSPORT_STAGING_META_PAGE_1_ACCESS_TOKEN: ${{ secrets.FACTSPORT_STAGING_META_PAGE_1_ACCESS_TOKEN }}
@@ -499,6 +500,14 @@ jobs:
             echo "Protected AI draft endpoint is enabled; the Azure workflow remains independently disabled by default."
           else
             echo "AI draft endpoint remains disabled; FACTSPORT_MEDIA_AI_AUTOMATION_TOKEN is not configured."
+          fi
+          if [ -n "$FACTSPORT_EDITORIAL_SCHEDULER_TOKEN" ]; then
+            [[ "$FACTSPORT_EDITORIAL_SCHEDULER_TOKEN" =~ ^[a-f0-9]{64}$ ]] || { echo "::error::Invalid editorial scheduler credential format."; exit 1; }
+            [ "$FACTSPORT_EDITORIAL_SCHEDULER_TOKEN" != "$FACTSPORT_MEDIA_AI_AUTOMATION_TOKEN" ] || { echo "::error::Editorial credentials must be independent."; exit 1; }
+            echo "::add-mask::$FACTSPORT_EDITORIAL_SCHEDULER_TOKEN"
+            jq '. + {FACTSPORT_EDITORIAL_SCHEDULER_TOKEN:env.FACTSPORT_EDITORIAL_SCHEDULER_TOKEN,FACTSPORT_EDITORIAL_SCHEDULER_READY:"false"}' /tmp/factsport-staging-secrets.json > /tmp/factsport-staging-secrets.next.json
+            mv /tmp/factsport-staging-secrets.next.json /tmp/factsport-staging-secrets.json
+            echo "Independent editorial scheduler credential included; execution disabled."
           fi
           # Stable operator-approved secret values only. Do not generate or rotate
           # a dispatch credential during an ordinary deployment.

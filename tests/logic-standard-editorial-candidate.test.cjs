@@ -91,3 +91,53 @@ assert not calls
 `],{encoding:'utf8'});
  assert.equal(r.status,0,r.stderr);
 });
+
+test('independent scheduler credential initializes missing settings only and preserves operator credential',()=>{
+ const {spawnSync}=require('node:child_process');
+ const r=spawnSync('python3',['-c',String.raw`
+import importlib.util,contextlib,io
+p='infra/azure/initialize-editorial-scheduler-credential.py'
+s=importlib.util.spec_from_file_location('init',p);m=importlib.util.module_from_spec(s);s.loader.exec_module(m)
+settings={};names={m.OLD};calls=[];token='a'*64
+m.h.inventory=lambda:(dict(settings),set(names))
+m.h.probe=lambda route,value:True
+m.secrets.token_hex=lambda size:token
+def azure(values):
+ calls.append('azure');settings.update(values)
+def github(key,value):
+ assert key==m.GH and value==token and m.OLD in names
+ calls.append('github');names.add(key)
+m.h.set_azure=azure;m.h.set_github=github
+def invoke():
+ with contextlib.redirect_stdout(io.StringIO()) as capture:m.initialize()
+ assert token not in capture.getvalue()
+invoke()
+assert calls==['azure','github']
+assert settings=={m.AZ:token,**m.DISABLED}
+invoke()
+assert calls==['azure','github']
+names.remove(m.GH)
+try:invoke()
+except RuntimeError:pass
+else:raise AssertionError('unknown existing Azure token accepted')
+assert calls==['azure','github']
+settings.clear();settings['FACTSPORT_STANDARD_EDITORIAL_AI_ENABLED']='true'
+try:invoke()
+except RuntimeError:pass
+else:raise AssertionError('enabled scheduler accepted')
+assert calls==['azure','github']
+`],{encoding:'utf8'});
+ assert.equal(r.status,0,r.stderr);
+});
+test('scheduler credential is independent, staging-only and cannot use operator recovery actions',()=>{
+ const auth=fs.readFileSync('app/api/internal/editorial-ai/_auth.ts','utf8');
+ const route=fs.readFileSync('app/api/internal/editorial-ai/generate/route.ts','utf8');
+ const deploy=fs.readFileSync('.github/workflows/v2-app-staging.yml','utf8');
+ assert.match(auth,/FACTSPORT_ENVIRONMENT!=='staging'/);
+ assert.match(auth,/FACTSPORT_EDITORIAL_SCHEDULER_TOKEN/);
+ assert.match(route,/new Set\(\['task','dryRun','receiptOnly','digest'\]\)/);
+ assert.match(route,/scheduler_execution_disabled/);
+ assert.ok(route.indexOf('scheduler_execution_disabled')<route.indexOf("diagnosticPhase = 'cover_recovery'"));
+ assert.match(deploy,/FACTSPORT_EDITORIAL_SCHEDULER_READY:"false"/);
+ assert.match(deploy,/Editorial credentials must be independent/);
+});

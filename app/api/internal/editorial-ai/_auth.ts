@@ -19,3 +19,19 @@ export async function isEditorialAiAutomationAuthorized(request: Request): Promi
   for (let index = 0; index < a.length; index += 1) difference |= a[index] ^ b[index];
   return difference === 0;
 }
+
+/** Staging scheduler credential, deliberately independent of operator automation. */
+export async function isEditorialSchedulerAuthorized(request:Request):Promise<boolean>{
+  const bindings=env as unknown as Record<string,unknown>;
+  if(bindings.FACTSPORT_ENVIRONMENT!=='staging')return false;
+  const expected=bindings.FACTSPORT_EDITORIAL_SCHEDULER_TOKEN;
+  const authorization=request.headers.get('authorization')||'';
+  const supplied=authorization.startsWith('Bearer ')?authorization.slice(7):'';
+  if(typeof expected!=='string'||!/^[a-f0-9]{64}$/.test(expected)||!/^[a-f0-9]{64}$/.test(supplied))return false;
+  const enc=new TextEncoder();
+  const [a,b]=await Promise.all([expected,supplied].map(v=>crypto.subtle.digest('SHA-256',enc.encode(v))));
+  const x=new Uint8Array(a),y=new Uint8Array(b);
+  let difference=0;
+  for(let i=0;i<x.length;i++)difference|=x[i]^y[i];
+  return difference===0;
+}
