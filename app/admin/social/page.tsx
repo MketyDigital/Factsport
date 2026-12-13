@@ -5,6 +5,7 @@ import { authorizeMediaEditorialAction } from '@/app/lib/admin/v2-editorial-auth
 import { withFactsportEditorialPostgres,isFactsportSocialReconciliationReady } from '@/lib/adapters/postgres-client';
 import { loadAdminSocial, adminReadErrorCode } from '@/lib/adapters/postgres-admin-workspace';
 import SocialClient from './SocialClient';
+import DailyArticleRouting from './DailyArticleRouting';
 import MatchDeliveryMonitor from './MatchDeliveryMonitor';
 import MatchAutomationControls from './MatchAutomationControls';
 import LegacyDestinationRestore from './LegacyDestinationRestore';
@@ -17,6 +18,8 @@ export default async function AdminSocialPage() {
   }
   try {
     const data = await loadAdminSocial();
+    const articleRouteAdmin=await authorizeMediaEditorialAction('social_admin');
+    const articleRoutes=await withFactsportEditorialPostgres(sql=>sql`SELECT kind,channel_id::text,is_enabled,include_cover FROM public.media_social_article_routes ORDER BY kind,channel_id`).catch(()=>null);
     const controls=await withFactsportEditorialPostgres(async sql=>{
       const [policy]=await sql`SELECT is_enabled,images_enabled,fallback_first_match_when_no_vip_today,timezone FROM public.media_social_automation_settings WHERE singleton_id=1`;
       const routes=await sql`SELECT event_key,channel_id::text,is_enabled FROM public.media_social_event_routes`;
@@ -34,6 +37,7 @@ export default async function AdminSocialPage() {
       </header>
       {controls?.policy?<MatchAutomationControls channels={data.channels as any[]} policy={controls.policy as any} routes={controls.routes as any[]} templates={controls.templates as any[]} vipTeams={controls.vipTeams as any[]} vipLeagues={controls.vipLeagues as any[]} daily={controls.daily as any}/>:<p className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm">Match routing settings unavailable; existing publishing remains available.</p>}
       {env.FACTSPORT_ENVIRONMENT==='staging'&&typeof (env as unknown as Record<string,unknown>).FACTSPORT_LEGACY_SOCIAL_DESTINATION_PLAN==='string'&&<LegacyDestinationRestore/>}
+      {articleRoutes ? <DailyArticleRouting routes={articleRoutes as any[]} channels={data.channels as any[]} canConfigure={articleRouteAdmin.ok}/> : <p className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm">Automatic article routing requires migration 0070; manual publishing is unaffected.</p>}
       <MatchDeliveryMonitor />
       <SocialClient channels={data.channels as any[]} publications={data.publications as any[]} reconciliations={data.reconciliations as any[]} reconciliationReady={isFactsportSocialReconciliationReady()} />
     </div>;
