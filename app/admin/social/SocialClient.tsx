@@ -174,11 +174,11 @@ export default function SocialClient({ channels, publications, reconciliations, 
     <div className="space-y-6">
       <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
         <h2 className="text-lg font-black">Social channel connections</h2>
-        <p className="mt-1 text-xs text-slate-500">Manage non-secret account routing only. Access tokens, bot tokens and webhook URLs belong in secure Cloudflare/Logic Apps secrets, never in this database or browser form. Channels stay disabled until the dispatcher and provider readiness checks pass.</p>
+        <p className="mt-1 text-xs text-slate-500">Manage non-secret account routing only. Access tokens, bot tokens and webhook URLs belong in secure Cloudflare/Logic Apps secrets, never in this database or browser form. Channels stay disabled until the dispatcher and provider readiness checks pass. Use the legacy Telegram group or individual public destinations, not both. Individual destinations have separate event routes, templates and artwork settings.</p>
         <div className="mt-4 grid gap-3 lg:grid-cols-2">
           {channels.map(channel => {
             const draft = channelDrafts[channel.id];
-            const settingLabel = channel.provider === 'meta' ? 'Meta Page ID' : channel.provider === 'buffer' ? 'Buffer profile/channel ID' : channel.provider === 'telegram' ? 'Telegram chat IDs (comma separated)' : 'Make route key';
+            const settingLabel = channel.provider === 'meta' ? 'Meta Page ID' : channel.provider === 'buffer' ? 'Buffer profile/channel ID' : channel.provider === 'telegram' ? (channel.channel_key.startsWith('tg_public_')?'One numeric Telegram group/channel ID':'Telegram chat IDs (comma separated)') : 'Make route key';
             return <div key={channel.id} className="rounded-xl border border-slate-200 p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div><p className="text-sm font-bold text-slate-900">{channel.display_name}</p><p className="text-[10px] uppercase tracking-wide text-slate-500">{channel.channel_key} · {channel.provider}</p></div>
