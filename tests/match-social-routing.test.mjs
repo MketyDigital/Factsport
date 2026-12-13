@@ -8,7 +8,7 @@ const make='33333333-3333-4333-8333-333333333333';
 const other='44444444-4444-4444-8444-444444444444';
 const nowMs=Date.parse('2026-12-12T18:12:00Z');
 const oldMatch={id,home_team:'Man City',away_team:'South FC',league:'Test League',status:'LIVE',home_score:0,away_score:0,match_date:'2026-12-12T18:00:00Z',match_events:[]};
-const newMatch={...oldMatch,home_score:1,version:2,match_events:[{id:'goal-1',type:'goal',player:'Player A',time:'12'}]};
+const newMatch={...oldMatch,home_score:1,version:2,match_events:[{id:'goal-1',type:'goal',player:'Player A',time:'12',team:'home'}]};
 const channels=[{id:meta,channel_key:'fb1',provider:'meta',is_enabled:true,supports_media:true,surface_scope:'public_media'},{id:make,channel_key:'make1',provider:'make',is_enabled:true,supports_media:false,surface_scope:'public_media'},{id:other,channel_key:'fb2',provider:'meta',is_enabled:false,supports_media:true,surface_scope:'public_media'}];
 const routes=channels.map(c=>({channel_id:c.id,event_key:'goals',is_enabled:true}));
 const settings={is_enabled:true,images_enabled:true,timezone:'UTC',frontend_base_url:'https://factsport.com',fallback_first_match_when_no_vip_today:true};
