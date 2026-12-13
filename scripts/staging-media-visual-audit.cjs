@@ -14,7 +14,7 @@ if (!baseUrl || (!token && !publicBrowser) || !matchId) {
 }
 
 const routes = [
-  '/', '/about', '/matches', '/matches?team=Arsenal', '/live', '/standings', '/tournaments', '/news', '/highlights', '/search', `/match/${matchId}`,
+  '/', '/about', '/matches', '/matches?team=Arsenal', '/live', '/standings', '/tournaments', '/news', '/highlights', '/search', '/search?q=Arsenal', `/match/${matchId}`,
 ];
 const viewports = [
   { width: 320, height: 800 },
@@ -88,10 +88,23 @@ async function main() {
           bodyWidth: document.body.scrollWidth,
           title: document.title,
           heading: document.querySelector('h1')?.textContent?.trim() || null,
+          documentLanguage: document.documentElement.lang,
+          frameworkError: Boolean(document.querySelector('#__next_error__')),
           imageCount: document.images.length,
           missingAltImages: [...document.images].filter((image) => !image.hasAttribute('alt')).length,
           reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches,
         }));
+        if (layout.frameworkError || !layout.documentLanguage || (route.startsWith('/search') && layout.heading !== 'Search the coverage.')) {
+          const diagnostic = {route,...viewport,status:response.status(),...layout,runtimeErrors:[...runtimeErrors]};
+          report.pages.push(diagnostic);
+          await page.screenshot({path:path.join(outputDir,`${safeName(route)}-${viewport.width}-document-error.png`),animations:'disabled'}).catch(()=>{});
+          await fs.writeFile(path.join(outputDir,'visual-audit.json'),JSON.stringify(report,null,2));
+          console.log('Invalid Media document: '+JSON.stringify(diagnostic));
+          throw new Error(`${route} returned an invalid Media document at ${viewport.width}px.`);
+        }
+        if (route.startsWith('/search') && !(await page.getByRole('searchbox',{name:'Search published FactSport coverage'}).count())) {
+          throw new Error(`${route} is missing its accessible search input.`);
+        }
         if ((route === '/' || route.startsWith('/match/')) && !layout.heading) {
           throw new Error(`${route} has no primary page heading at ${viewport.width}px.`);
         }
