@@ -1,5 +1,6 @@
 'use server';
 
+import {telegramDestinationSettings,telegramRoutingConflict} from '@/lib/media/telegram-destination-policy.mjs';
 import { revalidatePath } from 'next/cache';
 import { isFactsportSocialDispatchReady, isFactsportSocialChannelReady, isFactsportSocialMediaProviderReady, isFactsportSocialProviderReady, isFactsportSocialReconciliationReady, withFactsportEditorialPostgres, type FactsportSocialProvider } from '@/lib/adapters/postgres-client';
 import { authorizeMediaEditorialAction } from '@/app/lib/admin/v2-editorial-authorization';
@@ -192,6 +193,7 @@ export async function updateSocialChannel(input: {
   }
   try {
     await withFactsportEditorialPostgres(async sql => sql.begin(async tx => {
+      await tx`SELECT pg_advisory_xact_lock(245,1)`;
       const rows = await tx`
         SELECT id, provider, supports_media, channel_key FROM public.media_social_channels
         WHERE id=${input.channelId}::uuid
@@ -219,11 +221,11 @@ export async function updateSocialChannel(input: {
         if (raw && !/^[A-Za-z0-9_-]{1,200}$/.test(raw)) throw new Error('Enter the Buffer channel/profile ID, not an access token.');
         settings = raw ? { profile_id: raw } : {};
       } else if (provider === 'telegram') {
-        const chatIds = raw.split(',').map(value => value.trim()).filter(Boolean);
-        if (chatIds.length > 5 || chatIds.some(value => !/^(?:-?\d{1,20}|@[A-Za-z0-9_]{5,32})$/.test(value))) {
-          throw new Error('Enter up to 5 Telegram chat IDs or @channel usernames, separated by commas.');
-        }
-        settings = chatIds.length ? { chat_ids: chatIds } : {};
+        const telegram=telegramDestinationSettings(String(rows[0].channel_key),raw);
+        if(!telegram)throw new Error('Independent Telegram destinations require one numeric group or channel ID. The legacy group accepts up to five unique chat IDs.');
+        const others=await tx`SELECT channel_key,provider,is_enabled,settings FROM public.media_social_channels WHERE provider='telegram'`;
+        if(telegramRoutingConflict(String(rows[0].channel_key),telegram,input.isEnabled,others))throw new Error('Disable the legacy Telegram group before enabling independent destinations, and never enable duplicate chat IDs.');
+        settings=telegram;
       } else if (provider === 'make') {
         if (raw && !/^[A-Za-z0-9_-]{1,80}$/.test(raw)) throw new Error('Enter a non-secret Make route key, not a webhook URL.');
         settings = raw ? { route_key: raw } : {};
