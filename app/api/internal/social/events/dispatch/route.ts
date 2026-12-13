@@ -7,6 +7,7 @@ import {
 import { claimNextMatchDelivery,startMatchDelivery,recordMatchDeliveryResult } from '@/lib/media/match-social-dispatch.mjs';
 import { dispatchSocialProvider,providerError } from '@/lib/media/social-provider-delivery';
 import {sameArtworkSpec} from '@/lib/media/lineup-artwork.mjs';
+import {dailySocialArtworkSpec} from '@/lib/media/daily-social.mjs';
 import { matchArtworkSpec } from '@/lib/media/visual-artwork.mjs';
 import { renderFactsportArtwork } from '@/lib/media/render-factsport-artwork';
 import { renderArtworkMotion } from '@/lib/media/render-artwork-motion';
@@ -56,7 +57,9 @@ export async function POST(request:Request){
       if(job.artworkSpec){
         try{
           // Reconstruct from the committed canonical public event, never from a request image URL.
-          const spec=matchArtworkSpec(job.eventType,job.eventPayload?.match);
+          const spec=job.eventType==='daily_fixtures'||job.eventType==='daily_results'
+            ?dailySocialArtworkSpec(job.eventType,job.eventPayload?.daily)
+            :matchArtworkSpec(job.eventType,job.eventPayload?.match);
           if(!spec||!sameArtworkSpec(spec,job.artworkSpec))throw Error('artwork_snapshot_mismatch');
           const png=new Uint8Array(await renderFactsportArtwork(spec!).arrayBuffer());
           const dimensions=imageDimensions('image/png',png);
