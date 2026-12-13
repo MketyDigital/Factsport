@@ -9,6 +9,8 @@ on:
     paths:
       - '.github/workflows/v2-app-staging.yml'
       - 'app/**'
+      - 'cloudflare.config.ts'
+      - 'lib/media/staging-access.mjs'
       - 'db/migrations/**'
       - 'infra/azure/logic-app-media-sports-sync-staging.json'
       - 'lib/adapters/**'
@@ -618,6 +620,37 @@ jobs:
           fi
           echo "Factsport staging database preflight (sanitized):"
           jq . /tmp/factsport-staging-db-preflight.json | tee -a "$GITHUB_STEP_SUMMARY"
+
+          # Runtime identities only. Never enable capture or call a provider.
+          SOCIAL_PREFLIGHT="/api/v2/staging/match-social-preflight"
+          STATUS="$(curl -sS --max-time 25 -o /dev/null -w '%{http_code}' "$BASE$SOCIAL_PREFLIGHT")"
+          [ "$STATUS" = "404" ] || { echo "::error::Private social preflight was accessible."; exit 1; }
+          for route in process dispatch; do
+            STATUS="$(curl -sS --max-time 25 -o /dev/null -w '%{http_code}' -X POST \
+              -H 'Content-Type: application/json' --data '{"execute":true}' "$BASE/api/internal/social/events/$route")"
+            [ "$STATUS" = "404" ] || { echo "::error::Unauthenticated match automation was not rejected."; exit 1; }
+            STATUS="$(curl -sS --max-time 25 -o /dev/null -w '%{http_code}' -X POST \
+              -H 'Authorization: Bearer factsport-invalid-ci-diagnostic-token' \
+              -H 'Content-Type: application/json' --data '{"execute":true}' "$BASE/api/internal/social/events/$route")"
+            [ "$STATUS" = "404" ] || { echo "::error::Invalid automation credential was not rejected."; exit 1; }
+          done
+          STATUS="$(curl -sS --max-time 30 -o /tmp/factsport-match-social-preflight.json -w '%{http_code}' \
+            -H "x-factsport-staging-token: $FACTSPORT_STAGING_TOKEN" "$BASE$SOCIAL_PREFLIGHT")"
+          EXPECTED_AUTOMATION=false
+          EXPECTED_DISPATCHER=false
+          if [ -n "${FACTSPORT_MEDIA_AUTOMATION_HYPERDRIVE_ID:-}" ]; then EXPECTED_AUTOMATION=true; fi
+          if [ -n "${FACTSPORT_SOCIAL_DISPATCHER_HYPERDRIVE_ID:-}" ]; then EXPECTED_DISPATCHER=true; fi
+          [ "$STATUS" = "200" ] && jq -e --argjson automation "$EXPECTED_AUTOMATION" --argjson dispatcher "$EXPECTED_DISPATCHER" \
+            '.ok == true and .automationBound == $automation and .dispatcherBound == $dispatcher and
+             (.processRuntimeEnabled | not) and (.dispatchRuntimeEnabled | not) and (.motionRuntimeEnabled | not) and
+             (if $automation then .automation.identity_ok and .automation.isolation_ok and (.automation.capture_enabled == false) else .automation == null end) and
+             (if $dispatcher then .dispatcher.identity_ok and .dispatcher.isolation_ok and (.dispatcher.dispatch_enabled == false) else .dispatcher == null end)' \
+             /tmp/factsport-match-social-preflight.json >/dev/null || {
+               echo "::error::Match social runtime preflight or disabled-gate verification failed."; exit 1;
+             }
+          echo "Match social runtime preflight (boolean identity/grants and switches only):"
+          jq . /tmp/factsport-match-social-preflight.json | tee -a "$GITHUB_STEP_SUMMARY"
+
 
           ENTRA_STATUS="$(curl --silent --show-error --max-time 30 \
             -D /tmp/factsport-entra-start.headers \
