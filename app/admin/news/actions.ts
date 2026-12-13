@@ -1,6 +1,7 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
+import { env } from 'cloudflare:workers';
 import { withFactsportEditorialPostgres, isFactsportSocialDispatchReady, isFactsportSocialChannelReady, isFactsportSocialMediaProviderReady, type FactsportSocialProvider } from '@/lib/adapters/postgres-client';
 import { planDailyArticleShares } from '@/lib/media/daily-article-social.mjs';
 import { authorizeMediaEditorialAction } from '@/app/lib/admin/v2-editorial-authorization';
@@ -563,7 +564,7 @@ export async function publishApprovedEditorial(articleId: string, publicContentC
       `;
       // Automatic distribution is a separate, explicitly enabled route preference.
       // Never backfill old articles or trigger on subsequent editorial edits.
-      if (articles[0].origin === 'automated' && articles[0].status !== 'published' && !directHumanRelease && isFactsportSocialDispatchReady()) {
+      if (articles[0].origin === 'automated' && articles[0].status !== 'published' && !directHumanRelease && isFactsportSocialDispatchReady() && (env as unknown as Record<string,unknown>).FACTSPORT_SOCIAL_CANARY_ONLY!=='true') {
         // The application can stage before migration 0070 is applied. In that
         // case ordinary editorial publication is unaffected and no auto job is created.
         const [schema] = await tx`SELECT to_regclass('public.media_social_article_routes') IS NOT NULL AS ready`;
