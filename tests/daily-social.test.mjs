@@ -1,0 +1,66 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {dueDailySocial,dailySocialSnapshot,dailySocialArtworkSpec,planDailySocial} from '../lib/media/daily-social.mjs';
+import {sameArtworkSpec} from '../lib/media/lineup-artwork.mjs';
+const clock=Date.parse('2026-12-13T07:05:00Z');
+const day='2026-12-13';
+const settings={daily_fixtures_enabled:true,daily_results_enabled:true,daily_fixtures_minute_utc:420,daily_results_minute_utc:15,images_enabled:true};
+const fixture=(i,changes={})=>({id:'11111111-1111-4111-8111-'+String(i).padStart(12,'0'),home_team:'Home '+i,away_team:'Away '+i,league:i%2?'Premier League':'La Liga',match_date:day+'T15:00:00Z',status:'SCHEDULED',home_score:null,away_score:null,...changes});
+const channel=(i,channel_key,provider,extra={})=>({id:'22222222-2222-4222-8222-'+String(i).padStart(12,'0'),channel_key,provider,is_enabled:true,supports_media:true,surface_scope:'public_media',settings:{},...extra});
+const channels=[channel(1,'fb1','meta'),channel(2,'buf_x1','buffer'),channel(3,'tg_public_1','telegram',{settings:{chat_ids:['-1001234567890']}}),channel(4,'tg_general','telegram',{is_enabled:false,settings:{chat_ids:['@legacychannel']}}),channel(5,'make1','make'),channel(6,'private','telegram',{surface_scope:'private_prediction'})];
+const routes=channels.flatMap(c=>['daily_fixtures','daily_results'].map(event_key=>({event_key,channel_id:c.id,is_enabled:true})));
+const plan=(matches,overrides={})=>planDailySocial({due:dueDailySocial(settings,clock)[0],matches,settings,channels,routes,templates:[],nowMs:clock,...overrides});
+test('separate UTC posting windows, previous-day results and disabled defaults',()=>{
+ assert.deepEqual(dueDailySocial(settings,clock),[{type:'daily_fixtures',day,from:day+'T00:00:00.000Z',to:'2026-12-14T00:00:00.000Z',elapsedMinutes:5}]);
+ const r=dueDailySocial(settings,Date.parse(day+'T00:16:00Z'));
+ assert.equal(r[0].type,'daily_results');assert.equal(r[0].day,'2026-12-12');
+ assert.deepEqual(dueDailySocial({},clock),[]);
+ assert.deepEqual(dueDailySocial(settings,Date.parse(day+'T09:00:00Z')),[]);
+});
+test('fixtures use grouped canonical data, omit cancelled rows, and never invent scores',()=>{
+ const input=[fixture(1),fixture(2),fixture(3,{status:'CANCELLED'}),fixture(4,{status:'LIVE',home_score:2,away_score:0})];
+ const snapshot=dailySocialSnapshot('daily_fixtures',day,input);
+ assert.equal(snapshot.rows.length,3);
+ assert.equal(snapshot.rows[0].league,'La Liga');
+ assert.ok(snapshot.rows.every(r=>r.score===null));
+ assert.equal(dailySocialSnapshot('daily_fixtures',day,[input[0],input[0]]),null);
+ assert.equal(dailySocialSnapshot('daily_fixtures',day,[fixture(1,{match_date:'2026-12-14T00:00:00Z'})]),null);
+ assert.equal(dailySocialSnapshot('daily_fixtures',day,Array.from({length:301},(_,i)=>fixture(i))),null);
+});
+test('results wait for verification; unverified and provisional scores never appear',()=>{
+ const time=Date.parse('2026-12-14T00:20:00Z');
+ const due=dueDailySocial(settings,time)[0];
+ const matches=[fixture(1,{status:'FT',home_score:2,away_score:1,final_result_provider:'espn',final_result_verified_at:day+'T17:00:00Z'}),fixture(2,{status:'FT',home_score:7,away_score:3}),fixture(3,{status:'LIVE',home_score:1,away_score:0})];
+ assert.equal(plan(matches,{due,nowMs:time}).reason,'awaiting_verified_results');
+ const later=Date.parse('2026-12-14T01:46:00Z');
+ const p=plan(matches,{due:dueDailySocial(settings,later)[0],nowMs:later});
+ assert.equal(p.reason,'planned');
+ assert.equal(p.event.matchId,null);assert.equal(p.event.dedupeKey,'daily_results:'+day);
+ assert.equal(p.event.eventPayload.daily.rows.find(r=>r.home==='Home 2').score,null);
+ assert.match(p.deliveries[0].contentSnapshot.contentText,/2–1/);
+ assert.doesNotMatch(p.deliveries[0].contentSnapshot.contentText,/7–3/);
+ assert.match(p.deliveries[0].contentSnapshot.contentText,/Pending/);
+});
+test('bounded platform copy, original artwork, per-destination preferences and immutable reconstruction',()=>{
+ const p=plan(Array.from({length:35},(_,i)=>fixture(i+1)));
+ assert.equal(p.reason,'planned');assert.equal(p.deliveries.length,4);
+ assert.equal(p.event.dedupeKey,'daily_fixtures:'+day);
+ const get=key=>p.deliveries.find(d=>d.contentSnapshot.channelKey===key).contentSnapshot;
+ assert.ok(get('buf_x1').contentText.length<=250);
+ assert.ok(get('tg_public_1').contentText.length<=1024);
+ assert.match(get('buf_x1').contentText,/more on Factsport/);
+ assert.match(get('fb1').contentText,/https:\/\/factsport.com\/matches/);
+ assert.equal(get('make1').artworkSpec,null);
+ assert.equal(get('fb1').artworkSpec.daily.rows.length,10);
+ assert.equal(get('fb1').artworkSpec.daily.total,35);
+ assert.ok(sameArtworkSpec(get('fb1').artworkSpec,dailySocialArtworkSpec('daily_fixtures',JSON.parse(JSON.stringify(p.event.eventPayload.daily)))));
+ assert.ok(p.deliveries.every(d=>d.idempotencyKey===p.event.dedupeKey+':'+d.channelId));
+ const blocked=plan([fixture(1)],{channels:channels.map(c=>c.channel_key==='tg_general'?{...c,is_enabled:true}:c)});
+ assert.ok(!blocked.deliveries.some(d=>d.contentSnapshot.provider==='telegram'));
+});
+test('daily templates must retain factual list and public canonical link',()=>{
+ const one=[channels[0]],template=(template_text)=>[{event_key:'daily_fixtures',channel_id:one[0].id,template_text}];
+ const p=plan([fixture(1)],{channels:one,templates:template('Matchday [DATE]\n[AI_TEXT]\n[LINK]')});
+ assert.equal(p.reason,'planned');assert.match(p.deliveries[0].contentSnapshot.contentText,/Home 1 vs Away 1/);
+ for(const bad of ['Only [DATE]','[MATCH_LIST] [SCORER]','[MATCH_LIST] https://example.invalid','<b>[MATCH_LIST]</b>','Bet now [MATCH_LIST]'])assert.equal(plan([fixture(1)],{channels:one,templates:template(bad)}).reason,'no_eligible_route');
+});
