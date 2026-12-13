@@ -107,7 +107,7 @@ export default function LiveScoreLabel({
   const aggregateText = data.stats?.aggregate;
 
   if (variant === 'badge') {
-      if (isHT) return <span className="bg-amber-500 text-white text-[9px] font-black px-2 py-0.5 rounded shadow-sm tracking-widest border border-amber-600">HT</span>;
+      if (isHT) return <span className="bg-amber-500 text-slate-950 text-[9px] font-black px-2 py-0.5 rounded shadow-sm tracking-widest border border-amber-600">HT</span>;
       if (isPaused) return <span className="bg-amber-700 text-white text-[9px] font-black px-2 py-0.5 rounded shadow-sm tracking-widest border border-amber-600">{liveStatusLabel}</span>;
       if (isLiveNow) return <span className="bg-red-600 text-white text-[9px] font-black px-2 py-0.5 rounded motion-safe:animate-pulse shadow-sm tracking-widest border border-red-50">{liveStatusLabel}</span>;
       if (isFinished) return <span className="bg-slate-200 text-slate-600 text-[9px] font-black px-2 py-0.5 rounded tracking-widest shadow-inner border border-slate-300">FT</span>;
