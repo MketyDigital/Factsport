@@ -1,4 +1,5 @@
 import { env } from 'cloudflare:workers';
+import { metaTokenForChannel } from '@/lib/media/direct-social-provider-policy.mjs';
 import { NextResponse } from 'next/server';
 import { withFactsportMediaAutomationPostgres,withFactsportSocialDispatcherPostgres,isFactsportSocialChannelReady,isFactsportSocialMediaProviderReady,type FactsportSocialProvider } from '@/lib/adapters/postgres-client';
 
@@ -22,6 +23,18 @@ export async function GET(request:Request){
   const dispatcherBound=bound('FACTSPORT_SOCIAL_DISPATCHER_HYPERDRIVE');
   let automation:unknown=null,dispatcher:unknown=null;
   let destinationReadiness:unknown=null;
+  const adapterConfigured=(()=>{
+    try{
+      const u=new URL(String(b.FACTSPORT_LOGIC_APPS_SOCIAL_ADAPTER_URL||''));
+      return u.protocol==='https:'&&!u.username&&!u.password&&!u.search&&!u.hash&&typeof b.FACTSPORT_LOGIC_APPS_SOCIAL_ADAPTER_TOKEN==='string'&&b.FACTSPORT_LOGIC_APPS_SOCIAL_ADAPTER_TOKEN.length>=32;
+    }catch{return false;}
+  })();
+  const credentialConfigured=(provider:string,key:string)=>{
+    if(provider==='meta')return metaTokenForChannel(b,key).length>=40;
+    if(provider==='telegram')return typeof b.FACTSPORT_TELEGRAM_BOT_TOKEN==='string'&&/^\d{5,15}:[A-Za-z0-9_-]{20,}$/.test(b.FACTSPORT_TELEGRAM_BOT_TOKEN);
+    if(provider==='buffer'&&b.FACTSPORT_BUFFER_TRANSPORT==='direct')return typeof b.FACTSPORT_BUFFER_API_KEY==='string'&&b.FACTSPORT_BUFFER_API_KEY.length>=32;
+    return adapterConfigured;
+  };
   try{
     if(automationBound)automation=await withFactsportMediaAutomationPostgres(async sql=>{
       const [r]=await sql`SELECT current_database()='factsport_v2' AND current_user='factsport_v2_media_automation_writer_app'
@@ -72,6 +85,7 @@ export async function GET(request:Request){
       return rows.map(r=>({
         channelKey:r.channel_key,provider:r.provider,enabled:r.is_enabled===true,
         destinationConfigured:r.destination_configured===true,
+        credentialConfigured:credentialConfigured(String(r.provider),String(r.channel_key)),
         providerReady:isFactsportSocialChannelReady(r.provider as FactsportSocialProvider,String(r.channel_key)),
         artworkEnabled:r.supports_media===true,
         mediaReady:isFactsportSocialMediaProviderReady(r.provider as FactsportSocialProvider)
