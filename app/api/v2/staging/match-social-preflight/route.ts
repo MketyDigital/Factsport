@@ -1,6 +1,6 @@
 import { env } from 'cloudflare:workers';
 import { NextResponse } from 'next/server';
-import { withFactsportMediaAutomationPostgres,withFactsportSocialDispatcherPostgres } from '@/lib/adapters/postgres-client';
+import { withFactsportMediaAutomationPostgres,withFactsportSocialDispatcherPostgres,isFactsportSocialChannelReady,isFactsportSocialMediaProviderReady,type FactsportSocialProvider } from '@/lib/adapters/postgres-client';
 
 export const runtime='edge';
 export const dynamic='force-dynamic';
@@ -21,6 +21,7 @@ export async function GET(request:Request){
   const automationBound=bound('FACTSPORT_MEDIA_AUTOMATION_HYPERDRIVE');
   const dispatcherBound=bound('FACTSPORT_SOCIAL_DISPATCHER_HYPERDRIVE');
   let automation:unknown=null,dispatcher:unknown=null;
+  let destinationReadiness:unknown=null;
   try{
     if(automationBound)automation=await withFactsportMediaAutomationPostgres(async sql=>{
       const [r]=await sql`SELECT current_database()='factsport_v2' AND current_user='factsport_v2_media_automation_writer_app'
@@ -55,9 +56,30 @@ export async function GET(request:Request){
       if(!r||r.identity_ok!==true||r.can_claim_deliveries!==true||r.can_record_attempts!==true||r.can_start_provider!==true||r.isolation_ok!==true)throw Error('dispatcher_identity_or_grants');
       return r;
     });
+    if(dispatcherBound)destinationReadiness=await withFactsportSocialDispatcherPostgres(async sql=>{
+      const rows=await sql`SELECT channel_key,provider,is_enabled,supports_media,
+        CASE provider
+          WHEN 'meta' THEN COALESCE(length(settings->>'page_id')>0,false)
+          WHEN 'buffer' THEN COALESCE(length(settings->>'profile_id')>0,false)
+          WHEN 'make' THEN COALESCE(length(settings->>'route_key')>0,false)
+          WHEN 'telegram' THEN CASE WHEN jsonb_typeof(settings->'chat_ids')='array' THEN jsonb_array_length(settings->'chat_ids')>0 ELSE false END
+          ELSE false
+        END AS destination_configured
+        FROM public.media_social_channels
+        WHERE surface_scope='public_media' AND provider IN ('meta','buffer','make','telegram')
+          AND channel_key IN ('fb1','fb2','buf_x1','buf_x2','buf_fb1','buf_fb2','make1','make2','tg_general','tg_public_1','tg_public_2','tg_public_3','tg_public_4','tg_public_5')
+        ORDER BY channel_key`;
+      return rows.map(r=>({
+        channelKey:r.channel_key,provider:r.provider,enabled:r.is_enabled===true,
+        destinationConfigured:r.destination_configured===true,
+        providerReady:isFactsportSocialChannelReady(r.provider as FactsportSocialProvider,String(r.channel_key)),
+        artworkEnabled:r.supports_media===true,
+        mediaReady:isFactsportSocialMediaProviderReady(r.provider as FactsportSocialProvider)
+      }));
+    });
     // Presence only: never expose token values, lengths or hashes.
     const configured=(key:string)=>b[key]!==undefined&&b[key]!==null&&b[key]!=='';
-    return response({ok:true,automationBound,dispatcherBound,automation,dispatcher,
+    return response({ok:true,automationBound,dispatcherBound,automation,dispatcher,destinationReadiness,
       processCredentialConfigured:configured('FACTSPORT_MEDIA_AUTOMATION_TOKEN'),
       dispatchCredentialConfigured:configured('FACTSPORT_SOCIAL_DISPATCH_TOKEN'),
       processRuntimeEnabled:b.FACTSPORT_MEDIA_AUTOMATION_READY==='true',
