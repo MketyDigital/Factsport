@@ -81,3 +81,58 @@ test('event and per-channel plans persist atomically and duplicate events do not
  const invalid={...plan,deliveries:[plan.deliveries[0],plan.deliveries[0]]};
  await assert.rejects(()=>persistMatchSocialPlan(sql,invalid),/invalid_social_event_plan/);
 });
+
+test('first provider-verified final can follow provisional terminal state without duplicate correction',()=>{
+ const f={...newMatch,status:'FT',home_score:2,away_score:0};
+ const verified={...f,final_result_provider:'espn',final_result_verified_at:'2026-12-12T18:12:00Z'};
+ const finalRoutes=channels.map(c=>({channel_id:c.id,event_key:'fulltime',is_enabled:true}));
+ assert.equal(planMatchSocialDeliveries({...input,oldMatch:f,newMatch:verified,routes:finalRoutes}).event.eventType,'fulltime');
+ assert.equal(planMatchSocialDeliveries({...input,oldMatch:verified,newMatch:{...verified,home_score:3},routes:finalRoutes}).reason,'no_event');
+ assert.equal(planMatchSocialDeliveries({...input,newMatch:{...verified,home_score:null},routes:finalRoutes}).reason,'unverified_final');
+});
+
+test('capture processor uses one transaction, refuses wrong identity, and never replays stale transitions',async()=>{
+ const {processNextMatchSocialTransition}=await import('../lib/media/process-match-social-transition.mjs');
+ function mock({age=0,role='factsport_v2_media_automation_writer',capture=true,duplicate=false,failDelivery=false}={}){
+   const statements=[];
+   let committed=false;
+   const sql={begin:async work=>{
+     const result=await work(async(strings,...values)=>{
+       const s=strings.join('?');statements.push({s,values});
+       if(s.includes('current_database'))return [{database:'factsport_v2',role}];
+       if(s.includes('SELECT capture_enabled'))return [{capture_enabled:capture}];
+       if(s.includes('FROM public.media_social_automation_settings'))return [settings];
+       if(s.includes('SELECT t.id::text'))return [{id:'1',old_snapshot:JSON.stringify(oldMatch),new_snapshot:JSON.stringify(newMatch),captured_at:new Date(nowMs-age).toISOString()}];
+       if(s.includes('FROM public.media_social_channels'))return channels;
+       if(s.includes('FROM public.media_social_event_routes'))return routes;
+       if(s.includes('FROM public.media_social_event_templates'))return [];
+       if(s.includes('FROM public.media_social_vip_teams'))return input.vipTeams;
+       if(s.includes('FROM public.media_social_vip_leagues'))return [];
+       if(s.includes('FROM public.matches'))return [newMatch];
+       if(s.includes('INSERT INTO public.media_social_match_events'))return duplicate?[]:[{id:other}];
+       if(failDelivery&&s.includes('INSERT INTO public.media_social_match_deliveries'))throw Error('delivery_insert_failed');
+       return [];
+     });committed=true;return result;
+   }};
+   return {sql,statements,get committed(){return committed}};
+ }
+ const a=mock();
+ assert.deepEqual(await processNextMatchSocialTransition(a.sql,{nowMs}),{status:'queued',decision:'queued',deliveries:2});
+ assert.equal(a.committed,true);
+ assert.match(a.statements.find(x=>x.s.includes('SELECT t.id::text')).s,/FOR UPDATE OF t SKIP LOCKED/);
+ assert.match(a.statements.at(-1).s,/UPDATE public.media_social_match_transitions/);
+ const duplicate=mock({duplicate:true});
+ assert.equal((await processNextMatchSocialTransition(duplicate.sql,{nowMs})).status,'duplicate');
+ assert.ok(!duplicate.statements.some(x=>x.s.includes('INSERT INTO public.media_social_match_deliveries')));
+ const stale=mock({age:16*60000});
+ assert.equal((await processNextMatchSocialTransition(stale.sql,{nowMs})).decision,'stale_transition');
+ assert.ok(!stale.statements.some(x=>x.s.includes('INSERT INTO')));
+ const disabled=mock({capture:false});
+ assert.equal((await processNextMatchSocialTransition(disabled.sql,{nowMs})).status,'disabled');
+ const wrong=mock({role:'factsport_v2_espn_writer'});
+ await assert.rejects(()=>processNextMatchSocialTransition(wrong.sql,{nowMs}),/invalid_media_automation_identity/);
+ const failed=mock({failDelivery:true});
+ await assert.rejects(()=>processNextMatchSocialTransition(failed.sql,{nowMs}),/delivery_insert_failed/);
+ assert.equal(failed.committed,false);
+ assert.ok(!failed.statements.some(x=>x.s.includes('UPDATE public.media_social_match_transitions')));
+});
