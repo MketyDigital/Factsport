@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { normalizeLegacyEspnSummary } from '@/lib/live/legacy-espn-summary.mjs';
 import { createClient } from '@/app/lib/supabase/client';
 
 export const ESPN_LEAGUES: Record<string, string> = {
@@ -149,7 +150,7 @@ export async function fetchEspnDetails(gameId: string) {
                  name: p.athlete?.displayName || p.athlete?.fullName || 'Unknown Player',
                  number: p.jersey || '',
                  position: p.position?.abbreviation || 'P',
-                 is_starter: p.starter || false
+                 is_starter: typeof p.starter==='boolean'?p.starter:null
               }));
           }
        });
@@ -160,118 +161,16 @@ export async function fetchEspnDetails(gameId: string) {
                 lineups[side] = t.roster.map((p: any) => ({
                     name: p.athlete?.displayName || p.athlete?.fullName || 'Unknown Player',
                     number: p.jersey || '',
-                    is_starter: p.starter || false
+                    is_starter: typeof p.starter==='boolean'?p.starter:null
                 }));
             }
         });
     }
 
-    const rosterDict: { name: string, side: string, teamName: string }[] = [];
-    ['home', 'away'].forEach(side => {
-        const teamName = side === 'home' ? homeTeamName : awayTeamName;
-        if (Array.isArray(lineups[side])) {
-            lineups[side].forEach((p: any) => {
-                if (p.name) rosterDict.push({ name: p.name, side, teamName });
-            });
-        }
-    });
-    rosterDict.sort((a, b) => b.name.length - a.name.length);
-
-    let events: any[] = [];
-    if (data.commentary && Array.isArray(data.commentary) && data.commentary.length > 0) {
-        const rawEvents = data.commentary;
-        events = rawEvents
-            .filter((c: any) => {
-                const t = (c.text || '').toLowerCase();
-                const metaType = c.play?.type?.text?.toLowerCase() || '';
-                return t.includes('goal') || t.includes('penalty') || t.includes('card') || t.includes('substitution') || t.includes('var ') || t.includes('overturned') || t.includes('attempt') || metaType.includes('goal') || metaType.includes('card');
-            })
-            .map((c: any) => {
-                const text = c.text || '';
-                const lowerText = text.toLowerCase();
-                const timeDisplay = c.time?.displayValue;
-                const time = typeof timeDisplay === 'string' && timeDisplay.trim()
-                    ? timeDisplay.trim()
-                    : typeof timeDisplay === 'number' && Number.isSafeInteger(timeDisplay) && timeDisplay >= 0
-                        ? timeDisplay
-                        : null;
-                const metaType = c.play?.type?.text?.toLowerCase() || '';
-
-                let type = 'event'; let actionName = 'Event'; let player = ''; let matchedPlayerName = ''; let matchedTeamName = ''; let matchedSide = '';
-
-                if (lowerText.includes('var decision') || lowerText.includes('overturned') || lowerText.includes('disallowed') || lowerText.includes('no goal') || metaType.includes('var')) {
-                    type = 'var_overturn'; actionName = 'VAR Decision';
-                } 
-                else if (lowerText.includes('penalty conceded')) { type = 'penalty_awarded'; actionName = 'Penalty Conceded'; } 
-                else if (lowerText.includes('penalty awarded')) { type = 'penalty_awarded'; actionName = 'Penalty Awarded'; } 
-                else if (lowerText.includes('penalty') && (lowerText.includes('check') || lowerText.includes('var'))) { type = 'var_overturn'; actionName = 'VAR Penalty Check'; } 
-                else if ((lowerText.includes('penalty') && (lowerText.includes('saved') || lowerText.includes('missed'))) || metaType === 'penalty missed' || metaType === 'penalty saved') { type = 'penalty_missed'; actionName = 'Penalty Missed'; } 
-                else if (lowerText.includes('attempt') || lowerText.includes('saved') || lowerText.includes('missed') || lowerText.includes('blocked') || lowerText.includes('post') || lowerText.includes('crossbar') || metaType.includes('shot') || metaType.includes('miss')) { type = 'attempt'; actionName = lowerText.includes('saved') ? 'Shot Saved' : 'Shot Missed'; } 
-                else if (metaType === 'goal' || lowerText.includes('goal!') || lowerText.includes('own goal by') || (lowerText.includes('goal') && /\d+/.test(lowerText))) { type = 'goal'; actionName = lowerText.includes('own goal') ? 'Own Goal' : 'Goal'; } 
-                else if (lowerText.includes('penalty') && lowerText.includes('scored')) { type = 'goal'; actionName = 'Penalty Goal'; } 
-                else if (lowerText.includes('card') || metaType.includes('card')) { type = lowerText.includes('red') ? 'red-card' : 'card'; actionName = lowerText.includes('red') ? 'Red Card' : 'Yellow Card'; } 
-                else if (lowerText.includes('substitution') || metaType.includes('substitution')) { type = 'sub'; actionName = 'Substitution'; } 
-                else { type = 'attempt'; actionName = 'Match Update'; }
-
-                if (c.play?.participants?.length > 0) {
-                    matchedPlayerName = c.play.participants[0]?.athlete?.displayName || '';
-                    const teamMatch = rosterDict.find(r => r.name === matchedPlayerName);
-                    if (teamMatch) { matchedTeamName = teamMatch.teamName; matchedSide = teamMatch.side; }
-                    if (type === 'sub' && c.play.participants.length > 1) {
-                        const p1 = c.play.participants[0]?.athlete?.displayName;
-                        const p2 = c.play.participants[1]?.athlete?.displayName;
-                        if (p1 && p2) player = teamMatch ? `${p1} (In) / ${p2} (Out) (${teamMatch.teamName})` : `${p1} (In) / ${p2} (Out)`;
-                    }
-                }
-
-                if (!player) {
-                    if (type === 'sub') {
-                        const matched = rosterDict.filter(r => text.includes(r.name)).sort((a, b) => text.indexOf(a.name) - text.indexOf(b.name));
-                        if (matched.length >= 2) { player = `${matched[0].name} (In) / ${matched[1].name} (Out) (${matched[0].teamName})`; matchedSide = matched[0].side; } 
-                        else if (matched.length === 1) { player = `${matched[0].name} (${matched[0].teamName})`; matchedSide = matched[0].side; }
-                    } else {
-                        if (!matchedPlayerName) {
-                            const match = rosterDict.find(r => text.includes(r.name));
-                            if (match) { matchedPlayerName = match.name; matchedTeamName = match.teamName; matchedSide = match.side; }
-                        }
-                        if (matchedPlayerName) player = matchedTeamName ? `${matchedPlayerName} (${matchedTeamName})` : matchedPlayerName;
-                    }
-                }
-
-                if (type === 'goal' && lowerText.includes('assisted by')) {
-                    const assistIndex = lowerText.indexOf('assisted by');
-                    const assistText = text.substring(assistIndex);
-                    const assistMatch = rosterDict.find(r => assistText.includes(r.name) && r.name !== matchedPlayerName);
-                    if (assistMatch) { player = `${player || 'Goal'} (Assist: ${assistMatch.name})`; } 
-                    else {
-                        const regMatch = text.match(/Assisted by (.*?)(?: with|\.)/i);
-                        if (regMatch) player = `${player || 'Goal'} (Assist: ${regMatch[1].trim()})`;
-                    }
-                }
-
-                if (!player || player.trim() === '' || player.length > 85 || player.toLowerCase().includes('unknown')) {
-                    if (type === 'goal') player = 'Goal Confirmed';
-                    else if (type === 'var_overturn') player = 'Goal Disallowed';
-                    else if (type === 'penalty_awarded') player = 'Penalty Check';
-                    else if (type === 'penalty_missed') player = 'Penalty Missed';
-                    else if (type === 'attempt') player = 'Shot on Target';
-                    else if (type === 'card' || type === 'red-card') player = 'Booking';
-                    else if (type === 'sub') player = 'Tactical Change';
-                    else player = 'Match Update';
-                }
-
-                return {
-                    id: Math.random().toString(36).substr(2, 9),
-                    time: time,
-                    type: type,
-                    text: actionName,
-                    team: matchedSide, 
-                    player: player
-                };
-            });
-    }
-    
-    events.reverse();
+    // Same canonical commentary transformation as the committed ESPN writer.
+    // Preserve the detail response contract while eliminating divergent event IDs.
+    const canonical=normalizeLegacyEspnSummary(data,gameId);
+    const events=canonical.events;
 
     return { 
         events, 

@@ -97,3 +97,17 @@ test('stale goal commentary and records without a canonical match ID are ignored
   assert.equal(stale, null);
   assert.equal(detectMatchSocialEvent({ oldMatch: base, newMatch: { ...base, id: '' }, nowMs }), null);
 });
+
+test('score-only goal never attributes an already recorded scorer',()=>{
+ const prior={...base,home_score:1,match_events:[{id:'old',type:'goal',player:'Previous scorer',time:'10'}]};
+ const result=detectMatchSocialEvent({oldMatch:prior,newMatch:{...prior,home_score:2},nowMs});
+ assert.equal(result.baseEventKey,'goals');
+ assert.doesNotMatch(result.details.scorer,/Previous scorer/);
+});
+test('eleven distinct confirmed starters, not a full squad, determine lineup readiness',()=>{
+ const {startingXI}=require('../lib/live/starting-xi.cjs');
+ const roster=Array.from({length:11},(_,i)=>({name:'Player '+i,is_starter:true}));
+ assert.equal(startingXI([...roster,{name:'Bench',is_starter:false}]).length,11);
+ assert.equal(startingXI([...roster.slice(0,10),{name:'Bench',is_starter:false}]).length,0);
+ assert.equal(startingXI([...roster.slice(0,10),roster[0]]).length,0);
+});
