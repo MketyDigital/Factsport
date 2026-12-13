@@ -31,14 +31,21 @@ async function dispatchMeta(job: any, token: string, version: string) {
   if (!pageId || !/^\d{5,30}$/.test(pageId)) {
     return providerError('permanent_failure', 'meta_page_id_missing', 'The Meta Page ID is not configured.');
   }
-  if (job.media.length > 1) {
+  if (job.media.length > 1 || (job.upload && job.media.length)) {
     return providerError('permanent_failure', 'meta_multiple_images_not_supported', 'This Meta adapter currently accepts one image per post.');
   }
   const base = `https://graph.facebook.com/${version}/${encodeURIComponent(pageId)}`;
   const content = job.linkUrl ? `${job.contentText}\n${job.linkUrl}` : job.contentText;
-  const body = new URLSearchParams();
+  let body: URLSearchParams | FormData = new URLSearchParams();
   let endpoint = `${base}/feed`;
-  if (job.media.length === 1) {
+  if (job.upload) {
+    if (!(job.upload instanceof Blob) || job.upload.type !== 'image/png' || job.upload.size > 2_500_000) return providerError('permanent_failure','meta_invalid_original_artwork','Only bounded original PNG uploads are supported.');
+    endpoint = `${base}/photos`;
+    body = new FormData();
+    body.set('source',job.upload,'factsport.png');
+    body.set('caption',content);
+    body.set('published','true');
+  } else if (job.media.length === 1) {
     endpoint = `${base}/photos`;
     body.set('url', job.media[0].url);
     body.set('caption', content);
@@ -51,7 +58,7 @@ async function dispatchMeta(job: any, token: string, version: string) {
   try {
     response = await fetch(endpoint, {
       method: 'POST',
-      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/x-www-form-urlencoded' },
+      headers: { Authorization: `Bearer ${token}`, ...(body instanceof FormData?{}:{'Content-Type':'application/x-www-form-urlencoded'}) },
       body,
       cache: 'no-store', redirect:'manual',
       signal: AbortSignal.timeout(15_000),
@@ -91,16 +98,17 @@ async function dispatchTelegram(job: any, token: string) {
     return providerError('permanent_failure', 'telegram_image_too_large_for_url', 'Telegram URL-based photo delivery is limited to 5 MB per image.');
   }
   const caption = job.linkUrl ? `${job.contentText}\n${job.linkUrl}` : job.contentText;
-  if (job.media.length && caption.length > 1024) {
+  if(job.upload&&(!(job.upload instanceof Blob)||!['image/png','image/gif'].includes(job.upload.type)||job.upload.size>2_500_000||job.media.length))return providerError('permanent_failure','telegram_invalid_original_artwork','Invalid original artwork upload.');
+  if ((job.media.length || job.upload) && caption.length > 1024) {
     return providerError('permanent_failure', 'telegram_caption_too_long', 'Telegram image captions are limited to 1,024 characters; shorten the post or remove its images.');
   }
-  if (!job.media.length && caption.length > 4096) {
+  if (!job.media.length && !job.upload && caption.length > 4096) {
     return providerError('permanent_failure', 'telegram_message_too_long', 'Telegram text messages are limited to 4,096 characters.');
   }
 
   const sent: Array<{ chatId: string; messageIds: number[] }> = [];
   for (const chatId of chatIds) {
-    const method = job.media.length === 0 ? 'sendMessage' : job.media.length === 1 ? 'sendPhoto' : 'sendMediaGroup';
+    const method = job.upload ? (job.upload.type==='image/gif'?'sendAnimation':'sendPhoto') : job.media.length === 0 ? 'sendMessage' : job.media.length === 1 ? 'sendPhoto' : 'sendMediaGroup';
     const payload: Record<string, unknown> = { chat_id: chatId };
     if (method === 'sendMessage') payload.text = caption;
     if (method === 'sendPhoto') {
@@ -112,12 +120,17 @@ async function dispatchTelegram(job: any, token: string) {
         type: 'photo', media: asset.url, ...(index === 0 ? { caption } : {}),
       }));
     }
+    let uploadBody: FormData | null=null;
+    if(job.upload){
+      uploadBody=new FormData(); uploadBody.set('chat_id',chatId);uploadBody.set('caption',caption);
+      uploadBody.set(method==='sendAnimation'?'animation':'photo',job.upload,method==='sendAnimation'?'factsport.gif':'factsport.png');
+    }
     let response: Response;
     try {
       response = await fetch(`https://api.telegram.org/bot${token}/${method}`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
+        headers: uploadBody?{}:{ 'Content-Type': 'application/json' },
+        body: uploadBody||JSON.stringify(payload),
         cache: 'no-store', redirect:'manual',
         signal: AbortSignal.timeout(15_000),
       });
@@ -154,6 +167,7 @@ async function dispatchTelegram(job: any, token: string) {
 }
 
 async function dispatchLogicApps(job: any, adapterUrl: string, adapterToken: string) {
+  if(job.upload)return providerError('permanent_failure','adapter_original_upload_not_verified','Direct artwork upload is not verified for this adapter.');
   if (job.provider === 'buffer' && !textValue(job.settings?.profile_id, 200)) {
     return providerError('permanent_failure', 'buffer_profile_id_missing', 'The Buffer profile/channel ID is not configured.');
   }
@@ -199,7 +213,7 @@ async function dispatchLogicApps(job: any, adapterUrl: string, adapterToken: str
   const providerPostId = textValue(data?.providerPostId || data?.postId, 300);
   const providerPostUrl = textValue(data?.providerPostUrl, 2000) || undefined;
   if (!providerPostId) return providerError('unknown_result', 'logic_apps_provider_post_id_missing', 'The provider adapter returned no post ID; reconcile before retrying.');
-  if (providerPostUrl && !providerPostUrl.startsWith('https://')) return providerError('permanent_failure', 'logic_apps_provider_post_url_invalid', 'The provider adapter returned a non-HTTPS post URL.');
+  if (providerPostUrl && !providerPostUrl.startsWith('https://')) return providerError('unknown_result', 'logic_apps_provider_post_url_invalid', 'The provider adapter returned a non-HTTPS post URL.');
   return {
     success: true, outcome: 'succeeded' as const,
     providerPostId,
