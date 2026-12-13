@@ -18,7 +18,7 @@ try{
   const [slots]=await sql`SELECT count(*)::int AS count,bool_and(NOT is_enabled AND NOT supports_media AND surface_scope='public_media') AS disabled FROM public.media_social_channels WHERE channel_key IN ('tg_public_1','tg_public_2','tg_public_3','tg_public_4','tg_public_5')`;
   assert.deepEqual({...slots},{count:5,disabled:true});
   const [slotRoutes]=await sql`SELECT count(*)::int AS count,bool_and(NOT r.is_enabled) AS disabled FROM public.media_social_event_routes r JOIN public.media_social_channels c ON c.id=r.channel_id WHERE c.channel_key IN ('tg_public_1','tg_public_2','tg_public_3','tg_public_4','tg_public_5')`;
-  assert.deepEqual({...slotRoutes},{count:35,disabled:true});
+  assert.deepEqual({...slotRoutes},{count:45,disabled:true});
   const [auditConstraint]=await sql`SELECT pg_get_constraintdef(oid) AS definition FROM pg_constraint WHERE conrelid='public.media_editorial_audit_events'::regclass AND conname='media_editorial_audit_events_action_check'`;
   assert.match(auditConstraint.definition,/social_channel_configured/);
 
