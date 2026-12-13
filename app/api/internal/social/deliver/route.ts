@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { env } from 'cloudflare:workers';
 import {
   isFactsportSocialMediaProviderReady,
   isFactsportSocialChannelReady,
@@ -37,7 +38,7 @@ export async function POST(request: Request) {
       const rows = await tx`
         SELECT o.id AS outbox_id, o.publication_id, o.status AS outbox_status,
                o.lease_owner, o.lease_expires_at, o.attempts,
-               p.idempotency_key, p.content_text, p.link_url, p.media_asset_ids,
+               p.idempotency_key, p.content_text, p.link_url, p.media_asset_ids, p.auto_article_kind,
                c.provider, c.channel_key, c.settings, c.supports_media, c.is_enabled,
                c.surface_scope,p.distribution_scope,p.public_content_confirmed_by,p.public_content_confirmed_at,p.status AS publication_status,
                attempt.id AS attempt_id, attempt.outcome, attempt.provider_started_at,
@@ -71,6 +72,11 @@ export async function POST(request: Request) {
         throw new Error('Dispatch claim is missing, expired or already consumed.');
       }
       if (row.provider_started_at) throw new Error('This delivery attempt has already started a provider request.');
+      if ((env as unknown as Record<string,unknown>).FACTSPORT_SOCIAL_CANARY_ONLY==='true' &&
+          (env.FACTSPORT_ENVIRONMENT!=='staging'||row.auto_article_kind!==null||input.attemptNumber!==1||
+           !((row.provider==='meta'&&row.channel_key==='fb1')||(row.provider==='telegram'&&['tg_public_1','tg_public_2'].includes(String(row.channel_key)))))) {
+        throw new Error('Delivery is outside the staging canary scope.');
+      }
       const decodedMedia=decodeDispatchMedia(row.expected_assets,row.media_assets);
       const media = decodedMedia||[];
       const mediaInvalid = !decodedMedia || (media.length>0 && !row.supports_media);
