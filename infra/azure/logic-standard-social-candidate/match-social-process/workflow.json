@@ -28,6 +28,11 @@
               "name": "stop",
               "type": "boolean",
               "value": false
+            },
+            {
+              "name": "failure",
+              "type": "boolean",
+              "value": false
             }
           ]
         },
@@ -80,7 +85,7 @@
                 "type": "SetVariable",
                 "inputs": {
                   "name": "stop",
-                  "value": "@contains(createArray('empty','disabled'),coalesce(body('Process_one')?['status'],'invalid'))"
+                  "value": "@not(contains(createArray('queued','skipped','duplicate'),coalesce(body('Process_one')?['status'],'invalid')))"
                 },
                 "runAfter": {
                   "Process_one": [
@@ -101,9 +106,58 @@
                     "Skipped"
                   ]
                 }
+              },
+              "Record_unexpected_result": {
+                "type": "SetVariable",
+                "inputs": {
+                  "name": "failure",
+                  "value": "@not(contains(createArray('empty','disabled','queued','skipped','duplicate'),coalesce(body('Process_one')?['status'],'invalid')))"
+                },
+                "runAfter": {
+                  "Stop_on_empty_or_disabled": [
+                    "Succeeded"
+                  ]
+                }
+              },
+              "Record_http_failure": {
+                "type": "SetVariable",
+                "inputs": {
+                  "name": "failure",
+                  "value": true
+                },
+                "runAfter": {
+                  "Stop_on_failure": [
+                    "Succeeded"
+                  ]
+                }
               }
             },
             "runAfter": {}
+          },
+          "Fail_on_delivery_error": {
+            "type": "If",
+            "expression": "@equals(variables('failure'),true)",
+            "actions": {
+              "Terminate_failed": {
+                "type": "Terminate",
+                "inputs": {
+                  "runStatus": "Failed",
+                  "runError": {
+                    "code": "MatchSocialExecutionFailed",
+                    "message": "The scheduler stopped on an unconfirmed or dead-lettered result. Inspect the protected delivery monitor."
+                  }
+                },
+                "runAfter": {}
+              }
+            },
+            "else": {
+              "actions": {}
+            },
+            "runAfter": {
+              "Drain_bounded": [
+                "Succeeded"
+              ]
+            }
           }
         },
         "else": {
