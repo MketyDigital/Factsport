@@ -5,6 +5,7 @@ import { authorizeMediaEditorialAction } from '@/app/lib/admin/v2-editorial-auth
 import { isFactsportSocialReconciliationReady } from '@/lib/adapters/postgres-client';
 import { loadAdminSocial, adminReadErrorCode } from '@/lib/adapters/postgres-admin-workspace';
 import SocialClient from './SocialClient';
+import MatchDeliveryMonitor from './MatchDeliveryMonitor';
 
 export default async function AdminSocialPage() {
   const authorization = await authorizeMediaEditorialAction('social');
@@ -19,6 +20,7 @@ export default async function AdminSocialPage() {
         <h1 className="mt-1 text-3xl font-black tracking-tight">Social Publishing</h1>
         <p className="mt-1 text-sm text-slate-500">Prepare and schedule channel-specific social posts independently from match-event automation.</p>
       </header>
+      <MatchDeliveryMonitor />
       <SocialClient channels={data.channels as any[]} publications={data.publications as any[]} reconciliations={data.reconciliations as any[]} reconciliationReady={isFactsportSocialReconciliationReady()} />
     </div>;
   } catch (error) {
