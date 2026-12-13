@@ -1,7 +1,7 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
-import { isFactsportSocialDispatchReady, isFactsportSocialMediaProviderReady, isFactsportSocialProviderReady, isFactsportSocialReconciliationReady, withFactsportEditorialPostgres, type FactsportSocialProvider } from '@/lib/adapters/postgres-client';
+import { isFactsportSocialDispatchReady, isFactsportSocialChannelReady, isFactsportSocialMediaProviderReady, isFactsportSocialProviderReady, isFactsportSocialReconciliationReady, withFactsportEditorialPostgres, type FactsportSocialProvider } from '@/lib/adapters/postgres-client';
 import { authorizeMediaEditorialAction } from '@/app/lib/admin/v2-editorial-authorization';
 import { inspectPublicMediaArticle } from '@/lib/public-media-content-policy';
 
@@ -193,7 +193,7 @@ export async function updateSocialChannel(input: {
   try {
     await withFactsportEditorialPostgres(async sql => sql.begin(async tx => {
       const rows = await tx`
-        SELECT id, provider, supports_media FROM public.media_social_channels
+        SELECT id, provider, supports_media, channel_key FROM public.media_social_channels
         WHERE id=${input.channelId}::uuid
         FOR UPDATE
       `;
@@ -202,7 +202,7 @@ export async function updateSocialChannel(input: {
       if (!['meta', 'telegram', 'buffer', 'make'].includes(provider)) {
         throw new Error('This social provider has no approved V2 adapter mapping.');
       }
-      if (input.isEnabled && (!isFactsportSocialDispatchReady() || !isFactsportSocialProviderReady(provider))) {
+      if (input.isEnabled && (!isFactsportSocialDispatchReady() || !isFactsportSocialChannelReady(provider,String(rows[0].channel_key)))) {
         throw new Error('Channel activation is blocked until the Logic Apps dispatcher and this provider adapter pass staging readiness checks.');
       }
       if (input.supportsMedia && !rows[0].supports_media && !isFactsportSocialMediaProviderReady(provider)) {
