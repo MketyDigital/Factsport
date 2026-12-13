@@ -1,4 +1,5 @@
 import 'server-only';
+import {makeAdapterReceipt} from './make-adapter-receipt.mjs';
 import { env } from 'cloudflare:workers';
 import { BUFFER_ENDPOINT,BUFFER_UPLOAD_ENDPOINT,bufferTextRequest,bufferReceipt,metaTokenForChannel,bufferUploadMetadata,bufferUploadedImage,bufferPublicImageRequest } from './direct-social-provider-policy.mjs';
 
@@ -263,6 +264,12 @@ async function dispatchLogicApps(job: any, adapterUrl: string, adapterToken: str
   }
   if(response.status>=300&&response.status<400)return providerError('unknown_result','adapter_redirect_result_unknown','Provider adapter redirected the request; reconcile before retrying.');
   const data = await readJson(response);
+  if(job.provider==='make'){
+    const receipt=makeAdapterReceipt(response.status,data,job);
+    if(receipt.outcome!=='succeeded')return providerError('unknown_result',receipt.errorCode||'make_adapter_result_unconfirmed','Make downstream publication requires reconciliation; no automatic replay.');
+    return {success:true,outcome:'succeeded' as const,providerPostId:receipt.providerPostId,providerPostUrl:receipt.providerPostUrl,responseSummary:{provider:'make'}};
+  }
+
   if (!response.ok) {
     if (response.status === 429) return providerError('retryable_failure', 'logic_apps_adapter_rate_limited', 'The Logic Apps adapter is rate-limited; the post will be retried.');
     if (response.status >= 500) return providerError('unknown_result', 'logic_apps_adapter_result_unknown', 'The Logic Apps adapter returned a server error; reconcile before retrying.');
