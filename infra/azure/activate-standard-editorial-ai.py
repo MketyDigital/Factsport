@@ -37,8 +37,8 @@ def receipt(token,task):
         raise RuntimeError("recent generation requires reconciliation")
     return {"task":task,"executionEnabled":True,"recentReceiptCount":len(data["receipts"])}
 
-def activate(run_id,release_prepared=False):
-    h.successful_preflight(run_id,release_prepared=release_prepared)
+def activate(run_id,release_prepared=False,motion_prepared=False):
+    h.successful_preflight(run_id,release_prepared=release_prepared,motion_prepared=motion_prepared)
     before,names=h.inventory()
     if "FACTSPORT_EDITORIAL_SCHEDULER_TOKEN" not in names:raise RuntimeError("independent GitHub scheduler credential absent")
     if any(before.get(k)!=v for k,v in DISABLED.items()):
@@ -62,6 +62,7 @@ def main():
     p.add_argument("--disable",action="store_true")
     p.add_argument("--staging-run")
     p.add_argument("--release-prepared",action="store_true",help="verify combined release runtime readiness with database switches still off")
+    p.add_argument("--motion-prepared",action="store_true")
     args=p.parse_args()
     if args.enable==args.disable:raise RuntimeError("choose exactly one action")
     if args.disable:
@@ -72,7 +73,7 @@ def main():
         print("Staging editorial scheduler settings disabled.")
     else:
         if not args.staging_run:raise RuntimeError("successful exact-head staging deployment receipt required")
-        activate(args.staging_run,args.release_prepared)
+        activate(args.staging_run,args.release_prepared,args.motion_prepared)
 if __name__=="__main__":
     try:main()
     except (RuntimeError,ValueError,KeyError,OSError,TypeError,subprocess.TimeoutExpired) as exc:
