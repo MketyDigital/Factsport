@@ -2,6 +2,7 @@
 const fs=require('node:fs');
 const {readLegacyRows}=require('./inspect-legacy-social-inventory.cjs');
 const {prepare}=require('./prepare-staging-social-credentials.cjs');
+const {resolveLegacyTelegram}=require('./resolve-legacy-telegram.cjs');
 const str=v=>typeof v==='string'?v.trim():'';
 const id=v=>/^[A-Za-z0-9_-]{1,200}$/.test(str(v));
 const page=v=>/^\d{5,30}$/.test(str(v));
@@ -23,7 +24,7 @@ function diagnoseLegacy(rows){
   telegram:{credentialFormatAccepted:bot(c.telegram_bot_token),twoPublicChannels:chats.length===2,numericIdentifiersAccepted:numeric,usernameAliasPresent:alias,distinctNumericIdentifiers:numeric&&new Set(chats.map(x=>str(x.chatId))).size===2,previewPreferenceMatches:chats.filter(x=>x?.wants_preview!==false).length===1,summaryPreferenceMatches:chats.filter(x=>x?.wants_summary!==false).length===1}
  };
 }
-const safeReasons=new Set(['legacy_source_invalid','reviewed_buffer_configuration_invalid','duplicate_buffer_destination','reviewed_facebook_configuration_invalid','reviewed_telegram_configuration_invalid','numeric_public_telegram_ids_required','legacy_public_preferences_changed','conflicting_destination_plan','handoff_not_authorized']);
+const safeReasons=new Set(['legacy_source_invalid','reviewed_buffer_configuration_invalid','duplicate_buffer_destination','reviewed_facebook_configuration_invalid','reviewed_telegram_configuration_invalid','numeric_public_telegram_ids_required','legacy_public_preferences_changed','conflicting_destination_plan','handoff_not_authorized','telegram_identity_transport_failed','telegram_identity_not_confirmed','telegram_identity_invalid_response','telegram_alias_mismatch','telegram_numeric_mismatch','telegram_identifier_invalid','telegram_private_boundary_unconfirmed','duplicate_resolved_telegram_destination','telegram_public_private_overlap']);
 function safeFailure(error){
  if(safeReasons.has(error?.message))return error.message;
  if(/^Conflicting staging binding: FACTSPORT_(?:BUFFER_API_KEY|BUFFER_TRANSPORT|META_PAGE_1_ACCESS_TOKEN|TELEGRAM_BOT_TOKEN)$/.test(error?.message||''))return 'conflicting_explicit_staging_credential';
@@ -61,20 +62,28 @@ async function main(){
  const base=JSON.parse(fs.readFileSync(input,'utf8'));
  const rows=await readLegacyRows(process.env);
  let next;
- try{next=prepareLegacy(base,rows);}
+ try{
+  const resolved=await resolveLegacyTelegram(rows);
+  next=prepareLegacy(base,resolved.rows);
+  console.log(JSON.stringify({telegramResolution:resolved.receipt}));
+ }
  catch(error){console.log(JSON.stringify({legacyHandoffDiagnostic:diagnoseLegacy(rows)},null,2));throw error;}
  // Mask the three dynamically sourced provider tokens before the deployment.
  for(const key of ['FACTSPORT_BUFFER_API_KEY','FACTSPORT_META_PAGE_1_ACCESS_TOKEN','FACTSPORT_TELEGRAM_BOT_TOKEN'])console.log('::add-mask::'+next[key]);
  fs.writeFileSync(output,JSON.stringify(next),{mode:0o600,flag:'wx'});
  console.log('Reviewed legacy direct-provider credentials and six destination mappings prepared; no publishing gates enabled.');
 }
-async function diagnose(){
+async function diagnose(resolve=false){
  if(process.env.GITHUB_REPOSITORY!=='MketyDigital/Factsport'||process.env.GITHUB_REF!=='refs/heads/refactor/factsport-v2'||process.env.FACTSPORT_LEGACY_SOCIAL_DIAGNOSTIC!=='true')throw Error('handoff_not_authorized');
  const rows=await readLegacyRows(process.env);
  const report=diagnoseLegacy(rows);
- let validation='accepted';
- try{prepareLegacy({},rows);}catch(error){validation=safeFailure(error);}
- console.log(JSON.stringify({legacyHandoffDiagnostic:report,validation,deployPerformed:false,credentialsTransferred:false},null,2));
+ let validation='accepted',telegramResolution=null;
+ try{
+  const resolved=resolve?await resolveLegacyTelegram(rows):null;
+  if(resolved)telegramResolution=resolved.receipt;
+  prepareLegacy({},resolved?resolved.rows:rows);
+ }catch(error){validation=safeFailure(error);}
+ console.log(JSON.stringify({legacyHandoffDiagnostic:report,telegramResolution,validation,deployPerformed:false,credentialsTransferred:false},null,2));
 }
-if(require.main===module)(process.argv[2]==='--diagnose'?diagnose():main()).catch(error=>{console.error('STOP: Legacy provider handoff not prepared; reason='+safeFailure(error)+'; source values withheld.');process.exitCode=1;});
+if(require.main===module)(process.argv[2]==='--diagnose'||process.argv[2]==='--resolve-telegram'?diagnose(process.argv[2]==='--resolve-telegram'):main()).catch(error=>{console.error('STOP: Legacy provider handoff not prepared; reason='+safeFailure(error)+'; source values withheld.');process.exitCode=1;});
 module.exports={prepareLegacy,diagnoseLegacy,safeFailure};
