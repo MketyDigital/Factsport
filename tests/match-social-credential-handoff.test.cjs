@@ -46,3 +46,34 @@ assert not calls
  const r=spawnSync('python3',['-c',code,script],{encoding:'utf8'});
  assert.equal(r.status,0,r.stderr);
 });
+
+test('Azure probe uses exact HTTPS route, stdin credential, no redirects and sanitized receipt',()=>{
+ const code=String.raw`
+import importlib.util,sys,types,json
+s=importlib.util.spec_from_file_location("handoff",sys.argv[1]);m=importlib.util.module_from_spec(s);s.loader.exec_module(m)
+token="a"*64
+calls=[]
+def mock(args,**kwargs):
+ calls.append(args)
+ assert token not in repr(args)
+ assert kwargs["input"]=="Authorization: Bearer "+token+"\n"
+ assert args[1]=="-q" and "--location" not in args and "-L" not in args
+ assert args[args.index("--proto")+1]=="=https"
+ assert args[args.index("--data")+1]=='{"probe":true}'
+ assert args[-1]==m.BASE+"/api/internal/social/events/process"
+ return types.SimpleNamespace(returncode=0,stdout=json.dumps({"status":"probe","identityOk":True,"runtimeEnabled":False,"captureEnabled":False,"secret":token})+"\n200",stderr=token)
+m.subprocess.run=mock
+r=m.probe_receipt("process",token)
+assert r=={"passed":True,"curlExitCode":0,"httpStatus":200,"reason":"verified_disabled"}
+assert token not in repr(r)
+assert not m.probe("unexpected",token)
+assert not m.probe("process","bad\nheader")
+assert len(calls)==1
+for code,body,status in [(0,'{"identityOk":true}','200'),(0,'{}','302'),(28,'','000'),(0,'not json','200'),(0,'[]','200'),(0,'{"status":"probe","identityOk":true,"runtimeEnabled":true,"captureEnabled":false}','200')]:
+ m.subprocess.run=lambda *a,**k:types.SimpleNamespace(returncode=code,stdout=body+"\n"+status,stderr=token)
+ r=m.probe_receipt("process",token)
+ assert r["passed"] is False and token not in repr(r)
+`;
+ const r=spawnSync('python3',['-c',code,script],{encoding:'utf8'});
+ assert.equal(r.status,0,r.stderr);
+});

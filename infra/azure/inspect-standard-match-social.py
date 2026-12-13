@@ -63,8 +63,9 @@ def main():
       "credentials":{},"executionSettings":{}}
     for route,github,azure,_ in handoff.PAIRS:
         token=settings.get(azure)
+        receipt=handoff.probe_receipt(route,token)
         report["credentials"][route]={"githubConfigured":github in gh,"azureConfigured":bool(token),
-          "disabledWorkerProbePassed":isinstance(token,str) and bool(handoff.TOKEN.fullmatch(token)) and handoff.probe(route,token)}
+          "disabledWorkerProbePassed":receipt["passed"],"probeReceipt":receipt}
         name="match-social-"+route
         flow=settings.get("Workflows."+name+".FlowState")
         gate=settings.get("FACTSPORT_STANDARD_MATCH_SOCIAL_"+route.upper()+"_ENABLED")

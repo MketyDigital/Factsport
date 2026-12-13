@@ -11,8 +11,6 @@ import re
 import secrets
 import subprocess
 import tempfile
-import urllib.request
-import urllib.error
 
 REPO="MketyDigital/Factsport"
 RG="rg-factsport-v2-staging"
@@ -60,17 +58,33 @@ def successful_preflight(run_id):
         raise RuntimeError("runtime bindings or disabled switches not verified")
     return out
 
-def probe(route,token):
-    req=urllib.request.Request(BASE+"/api/internal/social/events/"+route,data=b'{"probe":true}',headers={"Authorization":"Bearer "+token,"Content-Type":"application/json"},method="POST")
-    # Reject redirects before any bearer credential can leave the reviewed host.
-    class NoRedirect(urllib.request.HTTPRedirectHandler):
-        def redirect_request(self,*args,**kwargs):return None
+def probe_receipt(route,token):
+    # Same transport proven from both GitHub Actions and Azure Cloud Shell.
+    # Token travels via stdin, never process arguments, logs or redirect targets.
+    if route not in ("process","dispatch") or not isinstance(token,str) or not TOKEN.fullmatch(token):
+        return {"passed":False,"reason":"invalid_route_or_credential"}
     try:
-        with urllib.request.build_opener(NoRedirect).open(req,timeout=25) as resp:
-            body=json.loads(resp.read(4096))
+        result=subprocess.run([
+            "curl","-q","-sS","--max-time","30","--proto","=https",
+            "--max-redirs","0","--max-filesize","4096","-H","@-",
+            "-H","Content-Type: application/json","--data",'{"probe":true}',
+            "-w","\n%{http_code}",BASE+"/api/internal/social/events/"+route
+        ],input="Authorization: Bearer "+token+"\n",capture_output=True,text=True,timeout=35)
+        body,_,status=result.stdout.rpartition("\n")
+        receipt={"passed":False,"curlExitCode":result.returncode,"httpStatus":int(status) if re.fullmatch(r"[0-9]{3}",status) else None}
+        if result.returncode!=0 or status!="200":
+            return {**receipt,"reason":"transport_or_http_failure"}
+        data=json.loads(body)
+        if not isinstance(data,dict):
+            return {**receipt,"reason":"invalid_response"}
         gate="captureEnabled" if route=="process" else "dispatchEnabled"
-        return body.get("status")=="probe" and body.get("identityOk") is True and body.get("runtimeEnabled") is False and body.get(gate) is False
-    except (urllib.error.URLError,ValueError,TimeoutError):return False
+        passed=data.get("status")=="probe" and data.get("identityOk") is True and data.get("runtimeEnabled") is False and data.get(gate) is False
+        return {**receipt,"passed":passed,"reason":"verified_disabled" if passed else "identity_or_disabled_gate_unconfirmed"}
+    except (OSError,ValueError,subprocess.TimeoutExpired):
+        return {"passed":False,"reason":"transport_or_parse_failure"}
+
+def probe(route,token):
+    return probe_receipt(route,token)["passed"]
 
 def set_azure(values):
     with tempfile.TemporaryDirectory(prefix="factsport-secret-") as d:
