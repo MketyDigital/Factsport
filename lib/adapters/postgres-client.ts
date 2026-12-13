@@ -217,6 +217,7 @@ export function isFactsportSocialProviderReady(provider: FactsportSocialProvider
     make: 'FACTSPORT_SOCIAL_PROVIDER_MAKE_READY',
   };
   if (bindings[readiness[provider]] !== 'true') return false;
+  if(provider==='make'&&bindings.FACTSPORT_MAKE_RECEIPT_CONTRACT!=='factsport-make-v1')return false;
   if (provider === 'meta') {
     return ['fb1','fb2','default'].some(key=>metaTokenForChannel(bindings,key).length>=40);
   }
