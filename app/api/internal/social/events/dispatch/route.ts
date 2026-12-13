@@ -6,6 +6,7 @@ import {
 } from '@/lib/adapters/postgres-client';
 import { claimNextMatchDelivery,startMatchDelivery,recordMatchDeliveryResult } from '@/lib/media/match-social-dispatch.mjs';
 import { dispatchSocialProvider,providerError } from '@/lib/media/social-provider-delivery';
+import {sameArtworkSpec} from '@/lib/media/lineup-artwork.mjs';
 import { matchArtworkSpec } from '@/lib/media/visual-artwork.mjs';
 import { renderFactsportArtwork } from '@/lib/media/render-factsport-artwork';
 import { renderArtworkMotion } from '@/lib/media/render-artwork-motion';
@@ -56,10 +57,7 @@ export async function POST(request:Request){
         try{
           // Reconstruct from the committed canonical public event, never from a request image URL.
           const spec=matchArtworkSpec(job.eventType,job.eventPayload?.match);
-          if(!spec||JSON.stringify(spec)!==JSON.stringify(job.artworkSpec)){
-            // PostgreSQL JSONB can reorder object keys; compare the known fields.
-            if(!spec||!['type','label','accent','ink','scene','title','category','altText'].every(key=>(spec as Record<string,unknown>)[key]===job.artworkSpec[key])||JSON.stringify(spec.lines)!==JSON.stringify(job.artworkSpec.lines))throw Error('artwork_snapshot_mismatch');
-          }
+          if(!spec||!sameArtworkSpec(spec,job.artworkSpec))throw Error('artwork_snapshot_mismatch');
           const png=new Uint8Array(await renderFactsportArtwork(spec!).arrayBuffer());
           const dimensions=imageDimensions('image/png',png);
           if(!validImageSignature('image/png',png)||png.byteLength>2_500_000||dimensions?.width!==1200||dimensions.height!==630)throw Error('invalid_original_artwork');

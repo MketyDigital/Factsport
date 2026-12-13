@@ -160,3 +160,27 @@ test('second-half restart has independent dedupe identity and label',()=>{
  assert.equal(p.event.eventKey,'kickoff_second_half');
  assert.match(p.deliveries[0].contentSnapshot.contentText,/Second-half kickoff/);
 });
+
+test('lineup artwork snapshots complete public starting players and reconstructs identically after JSONB key reordering',async()=>{
+ const {matchArtworkSpec}=await import('../lib/media/visual-artwork.mjs');
+ const {sameArtworkSpec,formationRows,lineupArtworkSnapshot}=await import('../lib/media/lineup-artwork.mjs');
+ const xi=side=>Array.from({length:11},(_,i)=>({name:side+' Player '+i,number:String(i+1),is_starter:true,privateField:'not public'}));
+ const roster={home:[...xi('Home'),{name:'Bench',is_starter:false}],away:xi('Away'),formations:{home:'4-3-3',away:'4-2-3-1'}};
+ const before={...oldMatch,lineups:{home:[],away:[]}};
+ const after={...oldMatch,lineups:roster};
+ const plan=planMatchSocialDeliveries({...input,oldMatch:before,newMatch:after,routes:channels.map(c=>({channel_id:c.id,event_key:'lineups',is_enabled:true}))});
+ assert.equal(plan.reason,'planned');
+ const spec=plan.deliveries[0].contentSnapshot.artworkSpec;
+ assert.equal(spec.lineup.home.players.length,11);
+ assert.equal(spec.lineup.home.formation,'4-3-3');
+ assert.equal(spec.lineup.away.players[10].number,'11');
+ assert.doesNotMatch(JSON.stringify(plan),/privateField|Bench/);
+ const rebuilt=matchArtworkSpec('lineups',plan.event.eventPayload.match);
+ assert.ok(sameArtworkSpec(spec,rebuilt));
+ assert.ok(sameArtworkSpec(spec,JSON.parse(JSON.stringify(rebuilt,(_,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.entries(v).reverse()):v))));
+ assert.equal(sameArtworkSpec(spec,{...rebuilt,lineup:{...rebuilt.lineup,home:{...rebuilt.lineup.home,formation:'3-4-3'}}}),false);
+ assert.deepEqual(formationRows('4-2-3-1'),[1,4,2,3,1]);
+ assert.equal(formationRows('4-4-4'),null);
+ assert.equal(lineupArtworkSnapshot({...roster,home:xi('Home').slice(0,10)}),null);
+ assert.equal(lineupArtworkSnapshot({...roster,formations:{home:'4-4-4'}}).home.formation,null);
+});
