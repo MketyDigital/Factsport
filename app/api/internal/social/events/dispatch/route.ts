@@ -1,7 +1,7 @@
 import { env } from 'cloudflare:workers';
 import { NextResponse } from 'next/server';
 import {
-  isFactsportSocialMediaProviderReady,isFactsportSocialProviderReady,
+  isFactsportSocialMediaProviderReady,isFactsportSocialProviderReady,isFactsportSocialChannelReady,
   withFactsportSocialDispatcherPostgres,type FactsportSocialProvider,
 } from '@/lib/adapters/postgres-client';
 import { claimNextMatchDelivery,startMatchDelivery,recordMatchDeliveryResult } from '@/lib/media/match-social-dispatch.mjs';
@@ -70,7 +70,7 @@ export async function POST(request:Request){
           return respond(await recordMatchDeliveryResult(sql,job,providerError('retryable_failure','artwork_render_failed','Original artwork could not be prepared.'),{beforeHandoff:true}));
         }
       }
-      if(!isFactsportSocialProviderReady(job.provider as FactsportSocialProvider)||(upload&&!isFactsportSocialMediaProviderReady(job.provider as FactsportSocialProvider))){
+      if(!isFactsportSocialChannelReady(job.provider as FactsportSocialProvider,job.channelKey)||(upload&&!isFactsportSocialMediaProviderReady(job.provider as FactsportSocialProvider))){
         return respond(await recordMatchDeliveryResult(sql,job,providerError('retryable_failure','provider_not_ready','Provider readiness changed.'),{beforeHandoff:true}));
       }
       if(!(await startMatchDelivery(sql,job))){
