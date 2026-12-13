@@ -11,7 +11,7 @@ import { buildAiEvidenceCatalog, fingerprintAiFacts, validateAiEditorialBody } f
 import { EDITORIAL_COMPETITIONS, digestHighlights, editorialDay, editorialDayWindow, localTimeMarkdown, renderDailyMatchCoverage, verifiedDigestResult } from '@/lib/media/daily-editorial.mjs';
 import { competitionProgression } from '@/lib/media/competition-progression.mjs';
 import { editorialSeason, exactEditorialStanding } from '@/lib/media/editorial-standings.mjs';
-import { isEditorialAiAutomationAuthorized } from '../_auth';
+import { isEditorialAiAutomationAuthorized,isEditorialSchedulerAuthorized } from '../_auth';
 
 export const runtime = 'edge';
 export const dynamic = 'force-dynamic';
@@ -379,7 +379,8 @@ async function recoverGeneratedCover(task: Task, dryRun: boolean) {
 }
 
 export async function POST(request: Request) {
-  if (!(await isEditorialAiAutomationAuthorized(request))) {
+  const scheduler=await isEditorialSchedulerAuthorized(request);
+  if (!scheduler&&!(await isEditorialAiAutomationAuthorized(request))) {
     return NextResponse.json({ error: 'Not found' }, { status: 404, headers: { 'Cache-Control': 'private, no-store' } });
   }
   let input: { task?: unknown; dryRun?: unknown; receiptOnly?: unknown; acknowledgeInvalidOutputAt?: unknown; digest?: unknown; recoverRejectedRoundup?: unknown; coverRecovery?: unknown };
@@ -390,6 +391,16 @@ export async function POST(request: Request) {
   } catch { return NextResponse.json({ error: 'Invalid request.' }, { status: 400 }); }
   const tasks: Task[] = ['editorial-preview', 'match-analysis', 'results-roundup'];
   if (!tasks.includes(input?.task as Task)) return NextResponse.json({ error: 'Unsupported task.' }, { status: 400 });
+  if(scheduler){
+    const allowed=new Set(['task','dryRun','receiptOnly','digest']);
+    if(!input||Object.keys(input).some(key=>!allowed.has(key))||
+      typeof input.dryRun!=='boolean'||(input.digest!==undefined&&typeof input.digest!=='boolean')||
+      (input.receiptOnly!==undefined&&input.receiptOnly!==true)||
+      (input.receiptOnly===true&&input.dryRun!==true))
+      return NextResponse.json({ok:false,error:'scheduler_request_not_allowed'},{status:400,headers:{'Cache-Control':'private, no-store'}});
+    if(input.dryRun===false&&(env as unknown as Record<string,unknown>).FACTSPORT_EDITORIAL_SCHEDULER_READY!=='true')
+      return NextResponse.json({ok:false,error:'scheduler_execution_disabled'},{status:409,headers:{'Cache-Control':'private, no-store'}});
+  }
   const task = input.task as Task;
   const dryRun = input.dryRun !== false;
   const digest = task !== 'match-analysis' && input.digest !== false;
@@ -443,7 +454,7 @@ export async function POST(request: Request) {
         FROM public.media_ai_generation_runs WHERE task=${task}
         ORDER BY created_at DESC LIMIT 5
       `);
-      return NextResponse.json({ok:true,receiptOnly:true,task,receipts:rows.map(row => ({
+      return NextResponse.json({ok:true,receiptOnly:true,task,...(scheduler?{schedulerCredential:true,schedulerExecutionEnabled:(env as unknown as Record<string,unknown>).FACTSPORT_EDITORIAL_SCHEDULER_READY==='true'}:{}),receipts:rows.map(row => ({
         status: row.status, errorCode: typeof row.error_code === 'string' && /^[a-zA-Z0-9_.-]{1,100}$/.test(row.error_code) ? row.error_code : null,
         createdAt:row.created_at, updatedAt:row.updated_at, hasArticle:row.has_article === true
       }))},{headers:{'Cache-Control':'private, no-store'}});
