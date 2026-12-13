@@ -56,3 +56,38 @@ with tempfile.TemporaryDirectory() as d:
 `],{encoding:'utf8'});
  assert.equal(r.status,0,r.stderr);
 });
+
+test('editorial credential handoff verifies before writing and preserves existing credentials',()=>{
+ const {spawnSync}=require('node:child_process');
+ const r=spawnSync('python3',['-c',String.raw`
+import importlib.util,contextlib,io
+p='infra/azure/sync-standard-editorial-credential.py'
+s=importlib.util.spec_from_file_location('sync',p);m=importlib.util.module_from_spec(s);s.loader.exec_module(m)
+settings={};names={m.GITHUB_KEY};calls=[];token='a'*64
+m.handoff.inventory=lambda:(dict(settings),set(names))
+m.handoff.probe=lambda route,value:True
+m.inspector.receipt=lambda value,task:{"passed":value==token}
+m.getpass.getpass=lambda prompt:token
+def write(values):
+ calls.append(dict(values));settings.update(values)
+m.handoff.set_azure=write
+def sync():
+ with contextlib.redirect_stdout(io.StringIO()) as capture:m.sync()
+ assert token not in capture.getvalue()
+sync()
+assert calls==[{m.KEY:token,**m.DISABLED}]
+sync()
+assert len(calls)==1
+settings.clear();calls.clear();m.getpass.getpass=lambda prompt:'b'*64
+try:sync()
+except RuntimeError:pass
+else:raise AssertionError('invalid credential accepted')
+assert not calls
+settings.update({m.KEY:token,"FACTSPORT_STANDARD_EDITORIAL_AI_ENABLED":"true"})
+try:sync()
+except RuntimeError:pass
+else:raise AssertionError('enabled gate accepted')
+assert not calls
+`],{encoding:'utf8'});
+ assert.equal(r.status,0,r.stderr);
+});
