@@ -10,7 +10,7 @@ const respond=(body:unknown,status=200)=>NextResponse.json(body,{status,headers:
 async function authorized(request:Request){
   const b=env as unknown as Record<string,unknown>;
   const binding=b.FACTSPORT_MEDIA_AUTOMATION_HYPERDRIVE as {connectionString?:string}|undefined;
-  if(b.FACTSPORT_MEDIA_AUTOMATION_READY!=='true'||!binding?.connectionString)return false;
+  if(!binding?.connectionString)return false;
   const expected=typeof b.FACTSPORT_MEDIA_AUTOMATION_TOKEN==='string'?b.FACTSPORT_MEDIA_AUTOMATION_TOKEN:'';
   const header=request.headers.get('authorization')||'';
   const supplied=header.startsWith('Bearer ')?header.slice(7):'';
@@ -25,10 +25,29 @@ async function authorized(request:Request){
 
 export async function POST(request:Request){
   if(!(await authorized(request)))return respond({error:'Not found'},404);
+  let command:unknown;
   try{
     const raw=await request.text();
-    if(raw.length>1024||JSON.parse(raw)?.execute!==true)return respond({error:'Explicit execution required'},400);
+    if(raw.length>1024)return respond({error:'Invalid request'},400);
+    command=JSON.parse(raw);
   }catch{return respond({error:'Invalid request'},400);}
+  const b=env as unknown as Record<string,unknown>;
+  const keys=command&&typeof command==='object'&&!Array.isArray(command)?Object.keys(command):[];
+  if(keys.length===1&&keys[0]==='probe'&&(command as {probe?:unknown}).probe===true){
+    if(env.FACTSPORT_ENVIRONMENT!=='staging')return respond({error:'Not found'},404);
+    try{
+      const result=await withFactsportMediaAutomationPostgres(async sql=>{
+        const [r]=await sql`SELECT current_database()='factsport_v2' AND current_user='factsport_v2_media_automation_writer_app'
+          AND pg_has_role(current_user,'factsport_v2_media_automation_writer','USAGE') AS identity_ok,
+          (SELECT capture_enabled FROM public.media_social_capture_control WHERE singleton_id=1) AS capture_enabled`;
+        if(r?.identity_ok!==true||typeof r.capture_enabled!=='boolean')throw Error('identity_or_gate_missing');
+        return {status:'probe',identityOk:true,captureEnabled:r.capture_enabled,runtimeEnabled:b.FACTSPORT_MEDIA_AUTOMATION_READY==='true'};
+      });
+      return respond(result);
+    }catch{return respond({error:'Match event probe not confirmed'},503);}
+  }
+  if(b.FACTSPORT_MEDIA_AUTOMATION_READY!=='true')return respond({error:'Not found'},404);
+  if(keys.length!==1||keys[0]!=='execute'||(command as {execute?:unknown}).execute!==true)return respond({error:'Explicit execution required'},400);
   try{
     const result=await withFactsportMediaAutomationPostgres(sql=>processNextMatchSocialTransition(sql));
     return respond(result);
