@@ -432,14 +432,14 @@ export async function POST(request: Request) {
         const rows = await tx`
           SELECT run_key FROM public.media_ai_generation_runs
           WHERE task=${task} AND date_trunc('milliseconds',created_at)=${at}::timestamptz
-            AND status='needs_reconciliation' AND error_code IN ('ai_editorial_output_not_json','ai_editorial_claim_field_invalid','ai_editorial_claim_evidence_invalid')
+            AND status='needs_reconciliation' AND error_code IN ('ai_editorial_output_not_json','ai_editorial_claim_field_invalid','ai_editorial_claim_evidence_invalid','ai_editorial_output_content_invalid')
             AND article_id IS NULL AND revision_id IS NULL FOR UPDATE
         `;
         if (rows.length !== 1) return false;
         const updated = await tx`
           UPDATE public.media_ai_generation_runs SET status='skipped', completed_at=now(), updated_at=now()
           WHERE run_key=${String(rows[0].run_key)} AND status='needs_reconciliation'
-            AND error_code IN ('ai_editorial_output_not_json','ai_editorial_claim_field_invalid','ai_editorial_claim_evidence_invalid') AND article_id IS NULL AND revision_id IS NULL
+            AND error_code IN ('ai_editorial_output_not_json','ai_editorial_claim_field_invalid','ai_editorial_claim_evidence_invalid','ai_editorial_output_content_invalid') AND article_id IS NULL AND revision_id IS NULL
           RETURNING status
         `;
         return updated.length === 1;
