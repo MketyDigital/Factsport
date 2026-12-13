@@ -9,6 +9,8 @@ on:
     paths:
       - '.github/workflows/v2-app-staging.yml'
       - 'app/**'
+      - 'cloudflare.config.ts'
+      - 'lib/media/staging-access.mjs'
       - 'db/migrations/**'
       - 'infra/azure/logic-app-media-sports-sync-staging.json'
       - 'lib/adapters/**'
@@ -327,6 +329,33 @@ jobs:
             echo "::error::Duplicate social dispatcher Hyperdrive names were found."
             exit 1
           fi
+      - name: Resolve and verify optional Media automation Hyperdrive
+        shell: bash
+        run: |
+          set -euo pipefail
+          STATUS="$(curl -sS -o /tmp/factsport-media-automation-hd-list.json -w '%{http_code}' \
+            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/hyperdrive/configs")"
+          [ "$STATUS" = "200" ] || { echo "::error::Unable to list Hyperdrive configs."; exit 1; }
+          COUNT="$(jq '[.result[]? | select(.name == "factsport-v2-media-automation-postgres")] | length' /tmp/factsport-media-automation-hd-list.json)"
+          if [ "$COUNT" = "0" ]; then
+            echo "Media automation Hyperdrive not provisioned; capture processing unavailable."
+          elif [ "$COUNT" = "1" ]; then
+            CONFIG="$(jq -c '.result[]? | select(.name == "factsport-v2-media-automation-postgres")' /tmp/factsport-media-automation-hd-list.json)"
+            jq -e '.origin.database == "factsport_v2" and
+              .origin.host == "mketypostgres.postgres.database.azure.com" and
+              .origin.user == "factsport_v2_media_automation_writer_app" and
+              .mtls.sslmode == "require" and .caching.disabled == true and
+              .origin_connection_limit == 5' <<<"$CONFIG" >/dev/null || {
+              echo "::error::Media automation Hyperdrive failed identity/TLS/capacity checks."; exit 1;
+            }
+            ID="$(jq -r '.id // empty' <<<"$CONFIG")"
+            [[ "$ID" =~ ^[a-f0-9]{32}$ ]] || exit 1
+            printf 'FACTSPORT_MEDIA_AUTOMATION_HYPERDRIVE_ID=%s\n' "$ID" >> "$GITHUB_ENV"
+            echo "Verified dedicated automation Hyperdrive; no execution readiness enabled."
+          else
+            echo "::error::Duplicate Media automation Hyperdrive names."; exit 1
+          fi
       - name: Build native Factsport Cloudflare Worker
         run: npm run build:vinext
       # cf --prebuilt currently assumes v0 output while the vinext Vite build emits v1.
@@ -591,6 +620,37 @@ jobs:
           fi
           echo "Factsport staging database preflight (sanitized):"
           jq . /tmp/factsport-staging-db-preflight.json | tee -a "$GITHUB_STEP_SUMMARY"
+
+          # Runtime identities only. Never enable capture or call a provider.
+          SOCIAL_PREFLIGHT="/api/v2/staging/match-social-preflight"
+          STATUS="$(curl -sS --max-time 25 -o /dev/null -w '%{http_code}' "$BASE$SOCIAL_PREFLIGHT")"
+          [ "$STATUS" = "404" ] || { echo "::error::Private social preflight was accessible."; exit 1; }
+          for route in process dispatch; do
+            STATUS="$(curl -sS --max-time 25 -o /dev/null -w '%{http_code}' -X POST \
+              -H 'Content-Type: application/json' --data '{"execute":true}' "$BASE/api/internal/social/events/$route")"
+            [ "$STATUS" = "404" ] || { echo "::error::Unauthenticated match automation was not rejected."; exit 1; }
+            STATUS="$(curl -sS --max-time 25 -o /dev/null -w '%{http_code}' -X POST \
+              -H 'Authorization: Bearer factsport-invalid-ci-diagnostic-token' \
+              -H 'Content-Type: application/json' --data '{"execute":true}' "$BASE/api/internal/social/events/$route")"
+            [ "$STATUS" = "404" ] || { echo "::error::Invalid automation credential was not rejected."; exit 1; }
+          done
+          STATUS="$(curl -sS --max-time 30 -o /tmp/factsport-match-social-preflight.json -w '%{http_code}' \
+            -H "x-factsport-staging-token: $FACTSPORT_STAGING_TOKEN" "$BASE$SOCIAL_PREFLIGHT")"
+          EXPECTED_AUTOMATION=false
+          EXPECTED_DISPATCHER=false
+          if [ -n "${FACTSPORT_MEDIA_AUTOMATION_HYPERDRIVE_ID:-}" ]; then EXPECTED_AUTOMATION=true; fi
+          if [ -n "${FACTSPORT_SOCIAL_DISPATCHER_HYPERDRIVE_ID:-}" ]; then EXPECTED_DISPATCHER=true; fi
+          [ "$STATUS" = "200" ] && jq -e --argjson automation "$EXPECTED_AUTOMATION" --argjson dispatcher "$EXPECTED_DISPATCHER" \
+            '.ok == true and .automationBound == $automation and .dispatcherBound == $dispatcher and
+             (.processRuntimeEnabled | not) and (.dispatchRuntimeEnabled | not) and (.motionRuntimeEnabled | not) and
+             (if $automation then .automation.identity_ok and .automation.isolation_ok and (.automation.capture_enabled == false) else .automation == null end) and
+             (if $dispatcher then .dispatcher.identity_ok and .dispatcher.isolation_ok and (.dispatcher.dispatch_enabled == false) else .dispatcher == null end)' \
+             /tmp/factsport-match-social-preflight.json >/dev/null || {
+               echo "::error::Match social runtime preflight or disabled-gate verification failed."; exit 1;
+             }
+          echo "Match social runtime preflight (boolean identity/grants and switches only):"
+          jq . /tmp/factsport-match-social-preflight.json | tee -a "$GITHUB_STEP_SUMMARY"
+
 
           ENTRA_STATUS="$(curl --silent --show-error --max-time 30 \
             -D /tmp/factsport-entra-start.headers \
