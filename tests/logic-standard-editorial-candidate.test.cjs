@@ -12,15 +12,16 @@ test('candidate editorial workflow is not bundled into active Standard sports pa
  assert.equal(actions.length,4);
  for(const action of actions){
   assert.ok(action.expression.startsWith("@and(equals(appsetting('FACTSPORT_STANDARD_EDITORIAL_AI_ENABLED'),'true'),"));
-  const http=action.actions.Generate_draft;
+  assert.equal(Object.keys(action.actions).length,1);
+  const http=Object.values(action.actions)[0];
   assert.equal(http.inputs.retryPolicy.type,'none');
   assert.deepEqual(http.runtimeConfiguration.secureData.properties,['inputs','outputs']);
   assert.match(http.inputs.uri,/factsport-v2-staging\./);
   assert.match(http.inputs.headers.Authorization,/appsetting\('FACTSPORT_STANDARD_EDITORIAL_AI_TOKEN'\)/);
  }
- assert.equal(wf.definition.actions.Morning_preview.actions.Generate_draft.inputs.body.digest,true);
- assert.equal(wf.definition.actions.Individual_preview.actions.Generate_draft.inputs.body.digest,false);
- assert.equal(wf.definition.actions.Evening_roundup.actions.Generate_draft.inputs.body.digest,true);
+ assert.equal(wf.definition.actions.Morning_preview.actions.Generate_morning_preview_draft.inputs.body.digest,true);
+ assert.equal(wf.definition.actions.Individual_preview.actions.Generate_individual_preview_draft.inputs.body.digest,false);
+ assert.equal(wf.definition.actions.Evening_roundup.actions.Generate_evening_roundup_draft.inputs.body.digest,true);
 });
 
 test('morning editorial slot begins at 05 UTC / 06 WAT',()=>{
@@ -140,4 +141,15 @@ test('scheduler credential is independent, staging-only and cannot use operator 
  assert.ok(route.indexOf('scheduler_execution_disabled')<route.indexOf("diagnosticPhase = 'cover_recovery'"));
  assert.match(deploy,/FACTSPORT_EDITORIAL_SCHEDULER_READY:"false"/);
  assert.match(deploy,/Editorial credentials must be independent/);
+});
+
+test('all six Standard definitions have globally unique trigger and nested action names',()=>{
+ const paths=['logic-standard-staging/factsport-v2-staging','logic-standard-staging/sports-sync','logic-standard-social-candidate/match-social-process','logic-standard-social-candidate/match-social-dispatch','logic-standard-editorial-candidate/editorial-ai','logic-standard-article-social-candidate/article-social-dispatch'];
+ for(const path of paths){
+  const d=JSON.parse(fs.readFileSync('infra/azure/'+path+'/workflow.json','utf8')).definition;
+  const seen=new Set();
+  const add=name=>{const key=name.toLowerCase();assert.ok(!seen.has(key),path+': duplicate '+name);seen.add(key);};
+  function walk(actions){for(const [name,action] of Object.entries(actions||{})){add(name);walk(action.actions);walk(action.else?.actions);for(const c of Object.values(action.cases||{}))walk(c.actions);walk(action.default?.actions);}}
+  Object.keys(d.triggers||{}).forEach(add);walk(d.actions);
+ }
 });
