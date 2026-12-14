@@ -114,11 +114,15 @@ jobs:
         run: |
           set -euo pipefail
           umask 077
-          jq -n --arg name "$HD_NAME" --rawfile password "$RUNNER_TEMP/pro-analysis-db-password" '{name:$name,origin:{scheme:"postgresql",host:"mketypostgres.postgres.database.azure.com",port:5432,database:"factsport_v2",user:"factsport_v2_pro_analysis_app",password:$password},mtls:{sslmode:"require"},caching:{disabled:true},origin_connection_limit:3}' > "$RUNNER_TEMP/pro-hd-request.json"
+          jq -n --arg name "$HD_NAME" --rawfile password "$RUNNER_TEMP/pro-analysis-db-password" '{name:$name,origin:{scheme:"postgresql",host:"mketypostgres.postgres.database.azure.com",port:5432,database:"factsport_v2",user:"factsport_v2_pro_analysis_app",password:$password},mtls:{sslmode:"require"},caching:{disabled:true},origin_connection_limit:5}' > "$RUNNER_TEMP/pro-hd-request.json"
           STATUS="$(curl -sS --max-time 60 -o "$RUNNER_TEMP/pro-hd-result.json" -w '%{http_code}' -X POST -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H 'Content-Type: application/json' --data-binary @"$RUNNER_TEMP/pro-hd-request.json" "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/hyperdrive/configs")"
           rm -f "$RUNNER_TEMP/pro-hd-request.json" "$RUNNER_TEMP/pro-analysis-db-password"
-          [[ "$STATUS" == 200 || "$STATUS" == 201 ]]
-          jq -e --arg name "$HD_NAME" '.success and .result.name==$name and .result.origin.database=="factsport_v2" and .result.origin.user=="factsport_v2_pro_analysis_app" and .result.caching.disabled==true and .result.mtls.sslmode=="require"' "$RUNNER_TEMP/pro-hd-result.json" >/dev/null
+          if [[ "$STATUS" != 200 && "$STATUS" != 201 ]]; then
+            CODES="$(jq -r '[.errors[]?.code]|join(",")' "$RUNNER_TEMP/pro-hd-result.json" 2>/dev/null || true)"
+            echo "::error::Pro Analysis Hyperdrive creation failed (HTTP $STATUS; API codes: $CODES)."
+            exit 1
+          fi
+          jq -e --arg name "$HD_NAME" '.success and .result.name==$name and .result.origin.database=="factsport_v2" and .result.origin.user=="factsport_v2_pro_analysis_app" and .result.caching.disabled==true and .result.mtls.sslmode=="require" and .result.origin_connection_limit==5' "$RUNNER_TEMP/pro-hd-result.json" >/dev/null
           ID="$(jq -r '.result.id' "$RUNNER_TEMP/pro-hd-result.json")"
           [[ "$ID" =~ ^[a-f0-9]{32}$ ]]
           START_DAY="$(date -u -d tomorrow +%F)"
