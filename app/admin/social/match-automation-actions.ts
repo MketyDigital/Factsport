@@ -99,7 +99,7 @@ export async function restoreVerifiedLegacyMatchRoutes(expected:unknown):Promise
 export async function saveDailySocialPolicy(input:{fixturesEnabled:boolean;resultsEnabled:boolean;fixturesMinute:number;resultsMinute:number}):Promise<{success:boolean;error?:string}>{
  const auth=await authorizeMediaEditorialAction('social_admin');
  if(!auth.ok)return {success:false,error:auth.error};
- if(!input||typeof input.fixturesEnabled!=='boolean'||typeof input.resultsEnabled!=='boolean'||[input.fixturesMinute,input.resultsMinute].some(n=>!Number.isInteger(n)||n<0||n>1439))return {success:false,error:'Enter valid UTC schedule times.'};
+ if(!input||typeof input.fixturesEnabled!=='boolean'||typeof input.resultsEnabled!=='boolean'||[input.fixturesMinute,input.resultsMinute].some(n=>!Number.isInteger(n)||n<0||n>1439))return {success:false,error:'Enter valid schedule times.'};
  try{
   await withFactsportEditorialPostgres(sql=>sql.begin(async tx=>{
    const rows=await tx`UPDATE public.media_social_automation_settings SET daily_fixtures_enabled=${input.fixturesEnabled},daily_results_enabled=${input.resultsEnabled},daily_fixtures_minute_utc=${input.fixturesMinute},daily_results_minute_utc=${input.resultsMinute},updated_at=now() WHERE singleton_id=1 RETURNING singleton_id`;
