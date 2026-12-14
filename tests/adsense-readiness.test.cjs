@@ -26,9 +26,9 @@ test('publisher transparency and ads.txt are present but do not imply account ap
   const privacy = read('app/privacy-policy/page.tsx');
   const advertising = read('app/advertising-policy/page.tsx');
   const adsTxt = read('public/ads.txt').trim().split(/\\r?\\n/).filter(Boolean);
-  assert.match(privacy, /AdSense is not currently enabled/);
+  assert.match(privacy, /does not currently serve Google AdSense advertisements/);
   assert.match(privacy, /Google-certified consent management platform/);
-  assert.match(advertising, /AdSense is not currently enabled/);
+  assert.match(advertising, /does not currently serve Google AdSense advertisements/);
   assert.equal(adsTxt.length, 1);
   assert.match(adsTxt[0], /^google\.com, pub-[0-9]{16}, DIRECT, f08c47fec0942fa0$/);
 });
@@ -235,5 +235,5 @@ test('public legal copy describes Media only and does not advertise Prediction o
   assert.doesNotMatch(footer, /Gamble Responsibly|18\+/i);
   assert.match(privacy, /separately operated Prediction product has its own privacy notice/);
   assert.match(terms, /Prediction entries, premium memberships, payment services and prize campaigns are not part of this public Media service/);
-  assert.match(disclaimer, /Prediction entries, wagering and prize campaigns are not features of the public Media website/);
+  assert.match(disclaimer, /This website provides sports information and editorial coverage, not wagering services/);
 });
