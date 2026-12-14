@@ -153,7 +153,7 @@ export default function MatchHeaderClient({ dbData }: any) {
                       {isUpcoming ? (
                            <div className="py-2 text-2xl font-black italic tracking-widest text-white/45 md:text-4xl">VS</div>
                       ) : isStaleScheduled ? (
-                          <div className="max-w-36 py-2 text-center text-xs font-black leading-tight tracking-wide text-amber-100 md:max-w-48 md:text-sm">MATCH STATUS<br />NEEDS CONFIRMATION</div>
+                          <div className="max-w-36 py-2 text-center text-xs font-black leading-tight tracking-wide text-amber-100 md:max-w-48 md:text-sm">Awaiting match<br />update</div>
                       ) : (
                           <div className="mt-1 flex flex-col items-center">
                               <div className="fs-match-score flex items-center gap-2 rounded-2xl border border-white/10 bg-black/25 px-4 py-1 text-4xl font-black tracking-tight text-white shadow-inner md:gap-4 md:px-7 md:py-2 md:text-6xl" aria-label={`${homeTeamName} ${homeScore ?? 'score unavailable'} to ${awayScore ?? 'score unavailable'} ${awayTeamName}`} aria-live="polite">
