@@ -95,7 +95,7 @@ export default async function LiveMediaPage() {
                 <h1 className="font-black text-lg leading-none italic uppercase flex items-center gap-2 tracking-tight">
                     <Radio className="text-red-500 motion-safe:animate-pulse"/> Live Center
                 </h1>
-                <p className="text-[10px] text-slate-400 font-bold tracking-widest mt-0.5">VIDEO|AUDIO COVERAGE & LIVE SCORES</p>
+                <p className="text-[10px] text-slate-400 font-bold tracking-widest mt-0.5">LIVE SCORES, VIDEO & AUDIO</p>
               </div>
           </div>
           <Link href="/tournaments" className="hidden sm:flex items-center gap-1 bg-yellow-500/10 hover:bg-yellow-500/20 text-yellow-500 px-3 py-1.5 rounded-lg border border-yellow-500/30 transition-colors">
