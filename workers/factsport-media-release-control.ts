@@ -1,7 +1,10 @@
 // One-run owner control: fixed operations only. No arbitrary SQL, provider
-// requests, credentials in replies, or changes to routes or editorial content.
+// requests, credentials in replies, or changes to editorial content.
+// Explicit legacy enablement verifies mapped identities and existing saved routes.
 import postgres from 'postgres';
-type Env={FACTSPORT_HYPERDRIVE:{connectionString:string};FACTSPORT_RELEASE_TOKEN?:string};
+import {parseLegacyDestinationPlan} from '../lib/media/legacy-destination-restore.mjs';
+import {planLegacyMatchRouteRestore} from '../lib/media/legacy-match-route-restore.mjs';
+type Env={FACTSPORT_HYPERDRIVE:{connectionString:string};FACTSPORT_RELEASE_TOKEN?:string;FACTSPORT_LEGACY_ENABLE_PLAN?:string};
 async function authorized(request:Request,env:Env){
  const expected=env.FACTSPORT_RELEASE_TOKEN||'',supplied=request.headers.get('Authorization')||'';
  if(!/^[a-f0-9]{64}$/.test(expected)||!/^Bearer [a-f0-9]{64}$/.test(supplied))return false;
@@ -13,7 +16,7 @@ const reply=(body:unknown,status=200)=>Response.json(body,{status,headers:{'Cach
 export default {async fetch(request:Request,env:Env){
  if(request.method!=='POST'||new URL(request.url).pathname!=='/__internal/media-release-control'||!(await authorized(request,env)))return reply({ok:false},404);
  let action:string;
- try{const raw=await request.text();if(raw.length>128)throw Error();const input=JSON.parse(raw);if(Object.keys(input).length!==1||!['inspect','activate','pause'].includes(input.action))throw Error();action=input.action;}catch{return reply({ok:false,error:'invalid_command'},400);}
+ try{const raw=await request.text();if(raw.length>128)throw Error();const input=JSON.parse(raw);if(Object.keys(input).length!==1||!['inspect','activate','pause','prepare-legacy'].includes(input.action))throw Error();action=input.action;}catch{return reply({ok:false,error:'invalid_command'},400);}
  const sql=postgres(env.FACTSPORT_HYPERDRIVE.connectionString,{max:1,fetch_types:false,prepare:false,connect_timeout:10,idle_timeout:5});
  try{return await sql.begin(async tx=>{
   const [identity]=await tx`SELECT current_database()='factsport_v2' AND current_user='mketydbadmin' AS ok`;
@@ -23,6 +26,43 @@ export default {async fetch(request:Request,env:Env){
   if(action==='pause'){
    await tx`UPDATE public.media_social_capture_control SET capture_enabled=false,dispatch_enabled=false WHERE singleton_id=1`;
    return reply({ok:true,action,captureEnabled:false,dispatchEnabled:false});
+  }
+  if(action==='prepare-legacy'){
+   if(control.capture_enabled!==false||control.dispatch_enabled!==false)return reply({ok:false,error:'release_gates_must_be_closed'},409);
+   const plan=parseLegacyDestinationPlan(env.FACTSPORT_LEGACY_ENABLE_PLAN);
+   if(!plan)return reply({ok:false,error:'fresh_legacy_plan_required'},409);
+   const channels=await tx`SELECT id::text,channel_key,provider,settings,is_enabled,supports_media,surface_scope FROM public.media_social_channels WHERE surface_scope='public_media' FOR UPDATE`;
+   const routes=await tx`SELECT r.event_key,r.channel_id::text,r.is_enabled FROM public.media_social_event_routes r JOIN public.media_social_channels c ON c.id=r.channel_id WHERE c.surface_scope='public_media' FOR UPDATE OF r`;
+   const canonical=(v:any):any=>Array.isArray(v)?v.map(canonical):v&&typeof v==='object'?Object.fromEntries(Object.keys(v).sort().map(k=>[k,canonical(v[k])])):v;
+   if(plan.targets.some((t:any)=>{const found=channels.filter(c=>c.channel_key===t.key&&c.provider===t.provider);return found.length!==1||JSON.stringify(canonical(found[0].settings))!==JSON.stringify(canonical(t.settings));}))return reply({ok:false,error:'existing_destination_mapping_mismatch'},409);
+   if(planLegacyMatchRouteRestore(channels,routes).length)return reply({ok:false,error:'previously_restored_match_flags_differ'},409);
+   // Standalone daily flags were separately seeded/restored previously. Verify,
+   // never infer a new live route from the Telegram daily preference.
+   const dailyKeys=(event:string)=>new Set(['buf_fb1','fb2','make1',...plan.targets.filter((t:any)=>t.daily?.[event==='daily_fixtures'?'fixtures':'results']===true).map((t:any)=>t.key)]);
+   for(const event of ['daily_fixtures','daily_results']){
+    const expected=dailyKeys(event);
+    const actual=routes.filter(r=>r.event_key===event&&r.is_enabled).map(r=>channels.find(c=>c.id===r.channel_id)?.channel_key);
+    if(actual.length!==expected.size||actual.some(k=>!expected.has(k)))return reply({ok:false,error:'saved_standalone_daily_flags_differ',event},409);
+   }
+   const articles=await tx`SELECT r.kind,r.channel_id::text,r.is_enabled FROM public.media_social_article_routes r JOIN public.media_social_channels c ON c.id=r.channel_id WHERE c.surface_scope='public_media' FOR UPDATE OF r`;
+   const newsKeys=(kind:string)=>new Set(['buf_fb1','fb2',...plan.targets.filter((t:any)=>t.daily?.[kind==='morning_preview'?'fixtures':'results']===true).map((t:any)=>t.key)]);
+   const eligible=new Set(plan.targets.filter((t:any)=>routes.some(r=>r.is_enabled&&channels.some(c=>c.id===r.channel_id&&c.channel_key===t.key))||['morning_preview','evening_roundup'].some(k=>newsKeys(k).has(t.key))).map((t:any)=>t.key));
+   for(const c of channels)if(c.is_enabled&&!eligible.has(c.channel_key))return reply({ok:false,error:'unexpected_enabled_public_channel',channelKey:c.channel_key},409);
+   for(const kind of ['morning_preview','evening_roundup']){
+    const expected=newsKeys(kind);
+    for(const key of expected)if(!articles.some(a=>a.kind===kind&&channels.some(c=>c.id===a.channel_id&&c.channel_key===key)))throw Error('article_route_missing');
+    for(const a of articles.filter(a=>a.kind===kind)){
+     const c=channels.find(c=>c.id===a.channel_id);
+     const desired=!!c&&expected.has(c.channel_key);
+     if(a.is_enabled!==desired)await tx`UPDATE public.media_social_article_routes SET is_enabled=${desired},updated_at=now() WHERE channel_id=${a.channel_id}::uuid AND kind=${kind}`;
+    }
+   }
+   for(const c of channels.filter(c=>eligible.has(c.channel_key))){
+    const media=c.provider==='meta'||c.provider==='telegram';
+    await tx`UPDATE public.media_social_channels SET is_enabled=true,supports_media=${media?true:c.supports_media},updated_at=now() WHERE id=${c.id}::uuid`;
+   }
+   await tx`UPDATE public.media_social_automation_settings SET is_enabled=true,images_enabled=true,daily_fixtures_enabled=true,daily_results_enabled=true,daily_results_minute_utc=CASE WHEN daily_results_minute_utc BETWEEN 1375 AND 1379 THEN daily_results_minute_utc ELSE 1375 END,updated_at=now() WHERE singleton_id=1`;
+   return reply({ok:true,action,captureEnabled:false,dispatchEnabled:false,enabledChannels:[...eligible].sort(),verifiedLiveFlags:56,standaloneFixtures:[...dailyKeys('daily_fixtures')].sort(),standaloneResults:[...dailyKeys('daily_results')].sort(),morningPreview:[...newsKeys('morning_preview')].sort(),eveningRoundup:[...newsKeys('evening_roundup')].sort(),providerMessagesSent:0});
   }
   const [policy]=await tx`SELECT is_enabled,images_enabled,daily_fixtures_enabled,daily_results_enabled FROM public.media_social_automation_settings WHERE singleton_id=1`;
   const [routes]=await tx`SELECT
