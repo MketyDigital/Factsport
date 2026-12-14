@@ -1,0 +1,14 @@
+name: Factsport v2 real public browser acceptance (no CI header)
+# Default-branch registration only. The actual browser audit is on refactor/factsport-v2.
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  registration:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Refuse legacy branch execution
+        run: |
+          echo "::error::Select refactor/factsport-v2 or use the one-click Media preparation workflow on main."
+          exit 1

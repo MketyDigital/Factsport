@@ -1,0 +1,111 @@
+name: Factsport Media - one-click final preparation
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: write
+concurrency:
+  group: factsport-media-one-click-preparation
+  cancel-in-progress: false
+jobs:
+  prepare:
+    if: github.repository == 'MketyDigital/Factsport' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: MketyDigital/Factsport
+      BRANCH: refactor/factsport-v2
+      EXPECTED_SHA: 8827983b3ddabaeb115a424975bde23df26d613a
+    steps:
+      - name: Validate reviewed head and run guarded preparation
+        shell: bash
+        run: |
+          set -euo pipefail
+          shopt -s inherit_errexit
+          api() {
+            gh api -H 'X-GitHub-Api-Version: 2026-03-10' "$@"
+          }
+          assert_head() {
+            local actual
+            actual="$(api "repos/$REPO/git/ref/heads/$BRANCH" --jq '.object.sha')"
+            [[ "$actual" == "$EXPECTED_SHA" ]] || {
+              echo "::error::V2 head changed; review and update the pinned release first." >&2
+              exit 1
+            }
+          }
+          assert_idle() {
+            local file="$1" active
+            active="$(api "repos/$REPO/actions/workflows/$file/runs?branch=refactor%2Ffactsport-v2&per_page=100" --jq '[.workflow_runs[] | select(.status != "completed")] | length')"
+            [[ "$active" == 0 ]] || {
+              echo "::error::Another $file run is active. Do not overlap release operations."
+              exit 1
+            }
+          }
+          require_job() {
+            local id="$1" name="$2"
+            api "repos/$REPO/actions/runs/$id/jobs?per_page=100" |
+              jq -e --arg name "$name" '[.jobs[] | select(.name==$name and .conclusion=="success")] | length==1' >/dev/null
+          }
+          dispatch_and_verify() {
+            local file="$1" inputs="$2" job="$3" label="$4"
+            local id result workflow_id deadline
+            assert_head
+            assert_idle "$file"
+            workflow_id="$(api "repos/$REPO/actions/workflows/$file" --jq '.id')"
+            id="$(jq -cn --arg ref "$BRANCH" --argjson inputs "$inputs" '{ref:$ref,inputs:$inputs}' |
+              api --method POST "repos/$REPO/actions/workflows/$file/dispatches" --input - --jq '.workflow_run_id')"
+            [[ "$id" =~ ^[0-9]+$ ]] || { echo "::error::Dispatch returned no exact run ID; inspect Actions before retrying."; exit 1; }
+            echo "$label run: $id" >&2
+            printf '\n- %s: [%s](https://github.com/%s/actions/runs/%s)\n' "$label" "$id" "$REPO" "$id" >> "$GITHUB_STEP_SUMMARY"
+            deadline=$((SECONDS+3000))
+            while (( SECONDS < deadline )); do
+              if ! result="$(api "repos/$REPO/actions/runs/$id")"; then
+                sleep 15
+                continue
+              fi
+              jq -e --arg sha "$EXPECTED_SHA" --arg branch "$BRANCH" --argjson wid "$workflow_id" '.head_sha==$sha and .head_branch==$branch and .workflow_id==$wid and .event=="workflow_dispatch"' <<< "$result" >/dev/null
+              if [[ "$(jq -r '.status' <<< "$result")" == completed ]]; then
+                jq -e '.conclusion=="success"' <<< "$result" >/dev/null || {
+                  echo "::error::$label failed; no later step dispatched." >&2
+                  exit 1
+                }
+                require_job "$id" "$job"
+                assert_head
+                CHILD_RUN="$id"
+                return 0
+              fi
+              sleep 15
+            done
+            echo "::error::$label timed out; inspect child run before retrying." >&2
+            exit 1
+          }
+          assert_head
+          for file in v2-app-staging.yml v2-media-public-browser.yml v2-media-release-control.yml; do
+            assert_idle "$file"
+          done
+          # These post-merge verification receipts must match the pinned V2 head.
+          for id in 49215403365 49215403425; do
+            api "repos/$REPO/actions/runs/$id" |
+              jq -e --arg sha "$EXPECTED_SHA" '.head_sha==$sha and .conclusion=="success" and .status=="completed"' >/dev/null
+          done
+          echo '### Media preparation receipts (not production activation)' >> "$GITHUB_STEP_SUMMARY"
+          dispatch_and_verify v2-app-staging.yml '{"prepare_media_release":"true","prepare_telegram_motion":"true","enable_editorial_scheduler":"true"}' deploy 'Prepared staging deployment'
+          STAGING_RUN="$CHILD_RUN"
+          dispatch_and_verify v2-media-public-browser.yml '{}' browser 'Public browser acceptance'
+          BROWSER_RUN="$CHILD_RUN"
+          require_job "$BROWSER_RUN" auth-diagnostic
+          # Confirm no concurrent staging run or newer deployment intervened.
+          assert_idle v2-app-staging.yml
+          latest="$(api "repos/$REPO/actions/workflows/v2-app-staging.yml/runs?branch=refactor%2Ffactsport-v2&event=workflow_dispatch&per_page=1" --jq '.workflow_runs[0].id')"
+          [[ "$latest" == "$STAGING_RUN" ]]
+          CONTROL_INPUTS="$(jq -cn --arg id "$STAGING_RUN" '{action:"prepare-legacy",staging_run:$id,confirmation:"ENABLE-REVIEWED-LEGACY"}')"
+          dispatch_and_verify v2-media-release-control.yml "$CONTROL_INPUTS" control 'Restore reviewed legacy preferences'
+          CONTROL_RUN="$CHILD_RUN"
+          {
+            echo ''
+            echo 'Preparation passed. V2 capture and dispatch gates remain OFF.'
+            echo 'No legacy pause, Azure activation, DNS or production route change was requested.'
+            echo ''
+            printf 'STAGING_RUN=%s\nBROWSER_RUN=%s\nCONTROL_RUN=%s\n' "$STAGING_RUN" "$BROWSER_RUN" "$CONTROL_RUN"
+          } | tee -a "$GITHUB_STEP_SUMMARY"

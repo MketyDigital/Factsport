@@ -3,16 +3,16 @@ on:
   workflow_dispatch:
     inputs:
       action:
-        description: Inspect, activate or pause the existing staging social database gates
+        description: Inspect, enable reviewed legacy preferences, activate or pause staging social
         type: choice
-        options: [inspect, activate, pause]
+        options: [inspect, prepare-legacy, activate, pause]
         default: inspect
       staging_run:
-        description: Successful exact-head prepared staging deployment run ID (required for activate)
+        description: Successful exact-head prepared staging deployment run ID (required for prepare-legacy or activate)
         type: string
         required: false
       confirmation:
-        description: Type ACTIVATE-REVIEWED-MEDIA or PAUSE-MEDIA for changes
+        description: Type ENABLE-REVIEWED-LEGACY, ACTIVATE-REVIEWED-MEDIA or PAUSE-MEDIA
         type: string
         required: false
 permissions:
