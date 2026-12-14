@@ -32,6 +32,7 @@ export default {async fetch(req:Request,env:Env){
     match_id uuid NOT NULL REFERENCES factsport_pro_analysis.analyses(match_id),
     audience text NOT NULL CHECK(audience IN ('public','private')),
     status text NOT NULL CHECK(status IN ('started','sent','rejected','unknown')),
+    attempts integer NOT NULL DEFAULT 1 CHECK(attempts BETWEEN 1 AND 3),
     provider_message_id text, started_at timestamptz NOT NULL DEFAULT now(), finished_at timestamptz
   );
   GRANT CONNECT ON DATABASE factsport_v2 TO factsport_v2_pro_analysis_app;
@@ -47,7 +48,7 @@ export default {async fetch(req:Request,env:Env){
     has_table_privilege('factsport_v2_pro_analysis_app','public.app_users','SELECT') AS user_read,
     has_table_privilege('factsport_v2_pro_analysis_app','public.media_social_channels','SELECT') AS media_read,
     has_table_privilege('factsport_v2_reader','factsport_pro_analysis.analyses','SELECT') AS public_analysis_read,
-    has_table_privilege('factsport_v2_pro_analysis_app','factsport_pro_analysis.analyses','SELECT,INSERT') AS analysis_write,
+    (has_table_privilege('factsport_v2_pro_analysis_app','factsport_pro_analysis.analyses','SELECT') AND has_table_privilege('factsport_v2_pro_analysis_app','factsport_pro_analysis.analyses','INSERT')) AS analysis_write,
     has_schema_privilege('factsport_v2_pro_analysis_app','public','CREATE') AS public_create`;
   if(!check.match_read||!check.analysis_write||check.match_write||check.user_read||check.media_read||check.public_analysis_read||check.public_create)throw Error('privilege_boundary');
   return response({ok:true,privateSchema:true,leastPrivilege:true,publicMatchWrites:false,providerMessagesSent:0});
