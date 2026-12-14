@@ -10,10 +10,16 @@ jobs:
   map-matches:
     runs-on: ubuntu-latest
     steps:
+      - name: Hit the Matchmaker API on Production
+        if: vars.FACTSPORT_LEGACY_PUBLIC_MEDIA_PAUSED != 'true'
+        run: |
+          curl -L -sS -H "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36" "https://factsport.com/api/matchmaker?key=${{ secrets.CRON_KEY }}&t=$(date +%s)"
       - uses: actions/checkout@v4
+        if: vars.FACTSPORT_LEGACY_PUBLIC_MEDIA_PAUSED == 'true'
         with:
           persist-credentials: false
-      - name: Run guarded legacy matchmaker
+      - name: Run guarded legacy matchmaker after Media handover
+        if: vars.FACTSPORT_LEGACY_PUBLIC_MEDIA_PAUSED == 'true'
         env:
           CRON_KEY: ${{ secrets.CRON_KEY }}
           FACTSPORT_LEGACY_PUBLIC_MEDIA_PAUSED: ${{ vars.FACTSPORT_LEGACY_PUBLIC_MEDIA_PAUSED }}
