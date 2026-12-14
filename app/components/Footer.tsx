@@ -90,7 +90,7 @@ export default function Footer() {
       <div className="border-t border-white/5 pt-8 text-center text-[10px] text-slate-300 leading-relaxed">
         <p>&copy; {currentYear} FactSport. All rights reserved.</p>
         <p className="mt-2 max-w-2xl mx-auto">
-            FactSport provides sports information, original editorial coverage, live match data and highlights. Private Prediction and premium services, where available, are separately operated under their own terms and are not part of this public Media experience.
+            Follow the game with FactSport: football news, live scores, fixtures, results, match analysis and highlights from around the world.
         </p>
       </div>
     </footer>
