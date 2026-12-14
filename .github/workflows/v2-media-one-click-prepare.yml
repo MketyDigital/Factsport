@@ -16,7 +16,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       REPO: MketyDigital/Factsport
       BRANCH: refactor/factsport-v2
-      EXPECTED_SHA: 8827983b3ddabaeb115a424975bde23df26d613a
+      EXPECTED_SHA: 4e8938a5c216f307ac7e8e054a2a0be61c96cd16
     steps:
       - name: Validate reviewed head and run guarded preparation
         shell: bash
@@ -85,7 +85,7 @@ jobs:
             assert_idle "$file"
           done
           # These post-merge verification receipts must match the pinned V2 head.
-          for id in 49215403365 49215403425; do
+          for id in 49225753853 49225753953 49225753929; do
             api "repos/$REPO/actions/runs/$id" |
               jq -e --arg sha "$EXPECTED_SHA" '.head_sha==$sha and .conclusion=="success" and .status=="completed"' >/dev/null
           done
@@ -102,10 +102,68 @@ jobs:
           CONTROL_INPUTS="$(jq -cn --arg id "$STAGING_RUN" '{action:"prepare-legacy",staging_run:$id,confirmation:"ENABLE-REVIEWED-LEGACY"}')"
           dispatch_and_verify v2-media-release-control.yml "$CONTROL_INPUTS" control 'Restore reviewed legacy preferences'
           CONTROL_RUN="$CHILD_RUN"
+          dispatch_and_verify v2-media-release-control.yml '{"action":"inspect"}' control 'Inspect final activation readiness'
+          INSPECTION_RUN="$CHILD_RUN"
           {
             echo ''
             echo 'Preparation passed. V2 capture and dispatch gates remain OFF.'
             echo 'No legacy pause, Azure activation, DNS or production route change was requested.'
             echo ''
-            printf 'STAGING_RUN=%s\nBROWSER_RUN=%s\nCONTROL_RUN=%s\n' "$STAGING_RUN" "$BROWSER_RUN" "$CONTROL_RUN"
+            printf 'STAGING_RUN=%s\nBROWSER_RUN=%s\nCONTROL_RUN=%s\nINSPECTION_RUN=%s\n' "$STAGING_RUN" "$BROWSER_RUN" "$CONTROL_RUN" "$INSPECTION_RUN"
           } | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Inspect legacy service origins and Cloudflare production routing (read-only)
+        shell: bash
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_2 || secrets.CLOUDFLARE_KEY }}
+        run: |
+          set -euo pipefail
+          umask 077
+          {
+            echo ''
+            echo '### Legacy origin continuity (anonymous, no credential sent)'
+            for host in factsport.com predict.factsport.com factsport.pages.dev; do
+              for path in /api/matchmaker /api/admin/run-audit; do
+                body="$(mktemp)"
+                code="$(curl -sS --max-time 15 --proto '=https' -o "$body" -w '%{http_code}' "https://$host$path" || true)"
+                if [[ "$code" == 401 ]] && jq -e '.error=="Unauthorized"' "$body" >/dev/null 2>&1; then
+                  echo "- $host$path: legacy authentication boundary confirmed"
+                else
+                  echo "- $host$path: HTTP ${code:-unavailable}; legacy origin not confirmed"
+                fi
+                rm -f "$body"
+              done
+            done
+            echo ''
+            echo '### Cloudflare route inventory (no writes)'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+          api() {
+            curl -fsS --max-time 20 --proto '=https' -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/$1" 2>/dev/null
+          }
+          if result="$(api "accounts/$CLOUDFLARE_ACCOUNT_ID/pages/projects/factsport")" && jq -e '.success and .result.name=="factsport"' <<<"$result" >/dev/null; then
+            jq -c '{legacyPagesProject:.result.name,productionBranch:.result.production_branch,domains:[.result.domains[]? | select(.=="factsport.com" or .=="www.factsport.com" or .=="predict.factsport.com" or .=="tv.factsport.com")]}' <<<"$result" | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            echo 'Legacy Pages project inventory unavailable.' | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+          if result="$(api "accounts/$CLOUDFLARE_ACCOUNT_ID/workers/domains?per_page=100")" && jq -e '.success' <<<"$result" >/dev/null; then
+            jq -c '{workerDomains:[.result[]? | select(.hostname=="factsport.com" or .hostname=="www.factsport.com" or .hostname=="predict.factsport.com" or .hostname=="tv.factsport.com") | {hostname,service,environment}]}' <<<"$result" | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            echo 'Worker custom domain inventory unavailable.' | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+          if result="$(api "zones?name=factsport.com")" && jq -e '.success and (.result|length==1)' <<<"$result" >/dev/null; then
+            zone="$(jq -r '.result[0].id' <<<"$result")"
+            if result="$(api "zones/$zone/workers/routes")" && jq -e '.success' <<<"$result" >/dev/null; then
+              jq -c '{workerRoutes:[.result[]? | {pattern,script}]}' <<<"$result" | tee -a "$GITHUB_STEP_SUMMARY"
+            else
+              echo 'Worker route inventory unavailable.' | tee -a "$GITHUB_STEP_SUMMARY"
+            fi
+            for host in factsport.com www.factsport.com predict.factsport.com tv.factsport.com; do
+              if result="$(api "zones/$zone/dns_records?name=$host")" && jq -e '.success' <<<"$result" >/dev/null; then
+                jq -c --arg host "$host" '{host:$host,records:[.result[]?|{type,proxied,target:(if .type=="CNAME" then .content else null end)}]}' <<<"$result" | tee -a "$GITHUB_STEP_SUMMARY"
+              else
+                echo "DNS inventory unavailable: $host" | tee -a "$GITHUB_STEP_SUMMARY"
+              fi
+            done
+          else
+            echo 'Zone inventory unavailable; production transfer is not authorized by this receipt.' | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
