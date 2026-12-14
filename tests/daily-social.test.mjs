@@ -9,13 +9,16 @@ const fixture=(i,changes={})=>({id:'11111111-1111-4111-8111-'+String(i).padStart
 const channel=(i,channel_key,provider,extra={})=>({id:'22222222-2222-4222-8222-'+String(i).padStart(12,'0'),channel_key,provider,is_enabled:true,supports_media:true,surface_scope:'public_media',settings:{},...extra});
 const channels=[channel(1,'fb1','meta'),channel(2,'buf_x1','buffer'),channel(3,'tg_public_1','telegram',{settings:{chat_ids:['-1001234567890']}}),channel(4,'tg_general','telegram',{is_enabled:false,settings:{chat_ids:['@legacychannel']}}),channel(5,'make1','make'),channel(6,'private','telegram',{surface_scope:'private_prediction',is_enabled:false})];
 const routes=channels.flatMap(c=>['daily_fixtures','daily_results'].map(event_key=>({event_key,channel_id:c.id,is_enabled:true})));
-const plan=(matches,overrides={})=>planDailySocial({due:dueDailySocial(settings,clock)[0],matches,settings,channels,routes,templates:[],nowMs:clock,...overrides});
-test('separate UTC posting windows, previous-day results and disabled defaults',()=>{
- assert.deepEqual(dueDailySocial(settings,clock),[{type:'daily_fixtures',day,from:day+'T00:00:00.000Z',to:'2026-12-14T00:00:00.000Z',elapsedMinutes:5}]);
- const r=dueDailySocial(settings,Date.parse(day+'T00:16:00Z'));
- assert.equal(r[0].type,'daily_results');assert.equal(r[0].day,'2026-12-12');
+const plan=(matches,overrides={})=>planDailySocial({due:dueDailySocial(settings,clock).find(x=>x.type==='daily_fixtures'),matches,settings,channels,routes,templates:[],nowMs:clock,...overrides});
+test('WAT matchday, legacy default maps to 23:55 and results never select yesterday',()=>{
+ const f=dueDailySocial(settings,clock).find(x=>x.type==='daily_fixtures');
+ assert.deepEqual(f,{type:'daily_fixtures',day,from:'2026-12-12T23:00:00.000Z',to:'2026-12-13T23:00:00.000Z',elapsedMinutes:5,deadlineReached:true});
+ const r=dueDailySocial(settings,Date.parse(day+'T22:55:00Z')).find(x=>x.type==='daily_results');
+ assert.equal(r.day,day);assert.equal(r.deadlineReached,true);
+ assert.equal(dueDailySocial(settings,Date.parse(day+'T22:54:00Z')).find(x=>x.type==='daily_results').deadlineReached,false);
+ assert.equal(dueDailySocial(settings,Date.parse(day+'T23:00:00Z')).find(x=>x.type==='daily_results').day,'2026-12-14');
  assert.deepEqual(dueDailySocial({},clock),[]);
- assert.deepEqual(dueDailySocial(settings,Date.parse(day+'T09:00:00Z')),[]);
+ assert.ok(!dueDailySocial(settings,Date.parse(day+'T09:00:00Z')).some(x=>x.type==='daily_fixtures'));
 });
 test('fixtures use grouped canonical data, omit cancelled rows, and never invent scores',()=>{
  const input=[fixture(1),fixture(2),fixture(3,{status:'CANCELLED'}),fixture(4,{status:'LIVE',home_score:2,away_score:0})];
@@ -27,19 +30,23 @@ test('fixtures use grouped canonical data, omit cancelled rows, and never invent
  assert.equal(dailySocialSnapshot('daily_fixtures',day,[fixture(1,{match_date:'2026-12-14T00:00:00Z'})]),null);
  assert.equal(dailySocialSnapshot('daily_fixtures',day,Array.from({length:301},(_,i)=>fixture(i))),null);
 });
-test('results wait for verification; unverified and provisional scores never appear',()=>{
- const time=Date.parse('2026-12-14T00:20:00Z');
- const due=dueDailySocial(settings,time)[0];
- const matches=[fixture(1,{status:'FT',home_score:2,away_score:1,final_result_provider:'espn',final_result_verified_at:day+'T17:00:00Z'}),fixture(2,{status:'FT',home_score:7,away_score:3}),fixture(3,{status:'LIVE',home_score:1,away_score:0})];
- assert.equal(plan(matches,{due,nowMs:time}).reason,'awaiting_verified_results');
- const later=Date.parse('2026-12-14T01:46:00Z');
- const p=plan(matches,{due:dueDailySocial(settings,later)[0],nowMs:later});
- assert.equal(p.reason,'planned');
- assert.equal(p.event.matchId,null);assert.equal(p.event.dedupeKey,'daily_results:'+day);
- assert.equal(p.event.eventPayload.daily.rows.find(r=>r.home==='Home 2').score,null);
- assert.match(p.deliveries[0].contentSnapshot.contentText,/2–1/);
- assert.doesNotMatch(p.deliveries[0].contentSnapshot.contentText,/7–3/);
- assert.match(p.deliveries[0].contentSnapshot.contentText,/Pending/);
+test('same-day results publish after last terminal match or deadline, without extra verification delay',()=>{
+ const early=Date.parse(day+'T19:00:00Z'),due=dueDailySocial(settings,early).find(x=>x.type==='daily_results');
+ const ft=fixture(1,{status:'FT',home_score:2,away_score:1});
+ const live=fixture(2,{status:'LIVE',home_score:7,away_score:3});
+ const scheduled=fixture(3,{match_date:day+'T22:58:00Z',home_score:0,away_score:0});
+ assert.equal(plan([ft,live,scheduled],{due,nowMs:early}).reason,'awaiting_last_match');
+ const all=plan([ft,fixture(2,{status:'FT',home_score:1,away_score:0})],{due,nowMs:early});
+ assert.equal(all.reason,'planned');assert.match(all.deliveries[0].contentSnapshot.contentText,/2–1/);
+ const deadline=Date.parse(day+'T22:55:00Z');
+ const p=plan([ft,live,scheduled],{due:dueDailySocial(settings,deadline).find(x=>x.type==='daily_results'),nowMs:deadline});
+ assert.equal(p.reason,'planned');assert.equal(p.event.dedupeKey,'daily_results:'+day);
+ assert.match(p.deliveries[0].contentSnapshot.contentText,/7–3.*Live/);
+ assert.match(p.deliveries[0].contentSnapshot.contentText,/Scheduled 23:58 WAT/);
+ assert.doesNotMatch(p.deliveries[0].contentSnapshot.contentText,/0–0/);
+ assert.equal(p.event.eventPayload.daily.timezone,'WAT');
+ assert.equal(p.deliveries[0].contentSnapshot.artworkSpec.daily.timezone,'WAT');
+ assert.equal(dailySocialSnapshot('daily_results',day,[fixture(4,{status:'FT'})]).rows[0].score,null);
 });
 test('bounded platform copy, original artwork, per-destination preferences and immutable reconstruction',()=>{
  const p=plan(Array.from({length:35},(_,i)=>fixture(i+1)));
