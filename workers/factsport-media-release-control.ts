@@ -44,7 +44,7 @@ export default {async fetch(request:Request,env:Env){
     const actual=routes.filter(r=>r.event_key===event&&r.is_enabled).map(r=>channels.find(c=>c.id===r.channel_id)?.channel_key);
     if(actual.length!==expected.size||actual.some(k=>!expected.has(k)))return reply({ok:false,error:'saved_standalone_daily_flags_differ',event},409);
    }
-   const articles=await tx`SELECT r.kind,r.channel_id::text,r.is_enabled FROM public.media_social_article_routes r JOIN public.media_social_channels c ON c.id=r.channel_id WHERE c.surface_scope='public_media' FOR UPDATE OF r`;
+   const articles=await tx`SELECT r.kind,r.channel_id::text,r.is_enabled,r.include_cover FROM public.media_social_article_routes r JOIN public.media_social_channels c ON c.id=r.channel_id WHERE c.surface_scope='public_media' FOR UPDATE OF r`;
    const newsKeys=(kind:string)=>new Set(['buf_fb1','fb2',...plan.targets.filter((t:any)=>t.daily?.[kind==='morning_preview'?'fixtures':'results']===true).map((t:any)=>t.key)]);
    const eligible=new Set(plan.targets.filter((t:any)=>routes.some(r=>r.is_enabled&&channels.some(c=>c.id===r.channel_id&&c.channel_key===t.key))||['morning_preview','evening_roundup'].some(k=>newsKeys(k).has(t.key))).map((t:any)=>t.key));
    for(const c of channels)if(c.is_enabled&&!eligible.has(c.channel_key))return reply({ok:false,error:'unexpected_enabled_public_channel',channelKey:c.channel_key},409);
@@ -54,7 +54,9 @@ export default {async fetch(request:Request,env:Env){
     for(const a of articles.filter(a=>a.kind===kind)){
      const c=channels.find(c=>c.id===a.channel_id);
      const desired=!!c&&expected.has(c.channel_key);
-     if(a.is_enabled!==desired)await tx`UPDATE public.media_social_article_routes SET is_enabled=${desired},updated_at=now() WHERE channel_id=${a.channel_id}::uuid AND kind=${kind}`;
+     // Legacy Buffer digest transport is text/link; do not silently require an unavailable image upload.
+     const includeCover=desired&&c?.provider==='buffer'&&c.supports_media!==true?false:a.include_cover;
+     if(a.is_enabled!==desired||a.include_cover!==includeCover)await tx`UPDATE public.media_social_article_routes SET is_enabled=${desired},include_cover=${includeCover},updated_at=now() WHERE channel_id=${a.channel_id}::uuid AND kind=${kind}`;
     }
    }
    for(const c of channels.filter(c=>eligible.has(c.channel_key))){
