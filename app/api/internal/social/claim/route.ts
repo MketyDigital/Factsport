@@ -59,7 +59,7 @@ export async function POST(request: Request) {
     const result = await withFactsportSocialDispatcherPostgres(async sql => sql.begin(async tx => {
       if(releasePrepared){
         const [control]=await tx`SELECT dispatch_enabled FROM public.media_social_capture_control WHERE singleton_id=1`;
-        if(!control||(!target&&control.dispatch_enabled!==true))return {workerId,claimed:0,jobs:[],releasePaused:true};
+        if(!control||(!target&&control.dispatch_enabled!==true)||(target&&control.dispatch_enabled!==false))return {workerId,claimed:0,jobs:[],releasePaused:true};
       }
       const expired = await tx`
         UPDATE public.media_social_outbox
@@ -106,7 +106,7 @@ export async function POST(request: Request) {
         JOIN public.media_social_publications p ON p.id=o.publication_id
         JOIN public.media_social_channels c ON c.id=p.channel_id
         WHERE o.status IN ('pending','retry')
-          AND (${target}::uuid IS NULL OR (p.id=${target}::uuid AND p.auto_article_kind IS NULL AND ((c.provider='meta' AND c.channel_key='fb1') OR (c.provider='telegram' AND c.channel_key IN ('tg_public_1','tg_public_2')))))
+          AND (${target}::uuid IS NULL OR (p.id=${target}::uuid AND (p.auto_article_kind IS NULL OR ${releasePrepared}::boolean) AND ((c.provider='meta' AND c.channel_key='fb1') OR (c.provider='telegram' AND c.channel_key IN ('tg_public_1','tg_public_2')))))
           AND o.available_at <= now()
           AND p.status IN ('scheduled','queued')
           AND p.scheduled_at <= now()
@@ -151,7 +151,7 @@ export async function POST(request: Request) {
           JOIN public.media_social_publications p ON p.id=o.publication_id
           JOIN public.media_social_channels c ON c.id=p.channel_id
           WHERE o.status IN ('pending','retry')
-            AND (${target}::uuid IS NULL OR (p.id=${target}::uuid AND p.auto_article_kind IS NULL AND ((c.provider='meta' AND c.channel_key='fb1') OR (c.provider='telegram' AND c.channel_key IN ('tg_public_1','tg_public_2'))) AND o.attempts=0))
+            AND (${target}::uuid IS NULL OR (p.id=${target}::uuid AND (p.auto_article_kind IS NULL OR ${releasePrepared}::boolean) AND ((c.provider='meta' AND c.channel_key='fb1') OR (c.provider='telegram' AND c.channel_key IN ('tg_public_1','tg_public_2'))) AND o.attempts=0))
             AND o.available_at <= now()
             AND p.status IN ('scheduled','queued')
             AND p.scheduled_at <= now()
