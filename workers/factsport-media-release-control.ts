@@ -46,19 +46,29 @@ export default {async fetch(request:Request,env:Env){
         AND a.provider_post_id IS NOT NULL AND a.provider_response->>'stagingCanary'='true'
         AND a.finished_at>now()-interval '7 days'
         AND (NOT c.supports_media OR cardinality(p.media_asset_ids)>0)
+    ) AND NOT EXISTS (
+      SELECT 1 FROM public.media_social_match_deliveries d
+      JOIN public.media_social_match_delivery_attempts a ON a.delivery_id=d.id
+      JOIN public.media_social_match_events e ON e.id=d.event_id
+      WHERE d.channel_id=c.id AND d.status='completed' AND a.outcome='succeeded'
+        AND e.event_type IN ('daily_fixtures','daily_results') AND a.provider_post_id IS NOT NULL
+        AND a.provider_response->>'stagingCanary'='true' AND a.finished_at>now()-interval '7 days'
+        AND (NOT c.supports_media OR jsonb_typeof(d.content_snapshot->'artworkSpec')='object')
     ))::int AS direct_without_canary
     FROM public.media_social_channels c WHERE c.is_enabled`;
   const [queue]=await tx`SELECT count(*) FILTER (WHERE o.status='processing')::int AS processing,
     count(*) FILTER (WHERE o.status IN ('pending','retry') AND p.auto_article_kind IS NULL AND p.scheduled_at<=now())::int AS due_manual
     FROM public.media_social_outbox o JOIN public.media_social_publications p ON p.id=o.publication_id`;
+  const [matchQueue]=await tx`SELECT count(*) FILTER (WHERE status='processing')::int AS processing FROM public.media_social_match_deliveries`;
+  const matchProcessing=matchQueue?.processing;
   const report={captureEnabled:control.capture_enabled===true,dispatchEnabled:control.dispatch_enabled===true,
-    policy, routes,articles,channels,queue};
+    policy, routes,articles,channels,queue,matchProcessing};
   if(action==='inspect')return reply({ok:true,action,...report});
   if(control.capture_enabled!==false||control.dispatch_enabled!==false||policy?.is_enabled!==true||
      policy.daily_fixtures_enabled!==true||policy.daily_results_enabled!==true||
      !routes?.live_count||!routes.fixtures_count||!routes.results_count||!articles?.morning_count||!articles.evening_count||
      channels?.unsupported_enabled!==0||!channels.direct_enabled||channels.direct_without_canary!==0||
-     queue?.processing!==0||queue.due_manual!==0)return reply({ok:false,error:'release_acceptance_incomplete',...report},409);
+     queue?.processing!==0||queue.due_manual!==0||matchProcessing!==0)return reply({ok:false,error:'release_acceptance_incomplete',...report},409);
   await tx`UPDATE public.media_social_capture_control SET capture_enabled=true,dispatch_enabled=true WHERE singleton_id=1`;
   return reply({ok:true,action,...report,captureEnabled:true,dispatchEnabled:true});
  });}catch{return reply({ok:false,error:'release_control_unconfirmed'},503);}finally{try{await sql.end();}catch{}}
