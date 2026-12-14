@@ -46,13 +46,14 @@ export async function POST(request:Request){
   }
   if(!executeAuthorized)return respond({error:'Not found'},404);
   const selected=(command as {deliveryId?:unknown})?.deliveryId;
-  const canary=env.FACTSPORT_ENVIRONMENT==='staging'&&bindings.FACTSPORT_SOCIAL_RELEASE_PREPARED==='true'&&keys.length===1&&keys[0]==='deliveryId'&&typeof selected==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(selected);
+  const dailyType=(command as {dailyType?:unknown})?.dailyType;
+  const canary=env.FACTSPORT_ENVIRONMENT==='staging'&&bindings.FACTSPORT_SOCIAL_RELEASE_PREPARED==='true'&&keys.length===2&&keys.includes('deliveryId')&&keys.includes('dailyType')&&(dailyType==='daily_fixtures'||dailyType==='daily_results')&&typeof selected==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(selected);
   if(!canary&&(keys.length!==1||keys[0]!=='execute'||(command as {execute?:unknown}).execute!==true))return respond({error:'Explicit execution required'},400);
   const readyProviders=providers.filter(isFactsportSocialProviderReady);
   const imageProviders=readyProviders.filter(p=>(p==='meta'||p==='telegram'||(p==='buffer'&&bindings.FACTSPORT_BUFFER_TRANSPORT==='direct'))&&isFactsportSocialMediaProviderReady(p));
   try{
     return await withFactsportSocialDispatcherPostgres(async sql=>{
-      const claimed=await claimNextMatchDelivery(sql,{workerId:crypto.randomUUID(),readyProviders,imageProviders,canaryDeliveryId:canary?String(selected):null});
+      const claimed=await claimNextMatchDelivery(sql,{workerId:crypto.randomUUID(),readyProviders,imageProviders,canaryDeliveryId:canary?String(selected):null,canaryDailyType:canary?String(dailyType):null});
       if(claimed.status!=='claimed'||!claimed.job)return respond({status:claimed.status});
       const job=claimed.job;
       let upload:Blob|undefined;
