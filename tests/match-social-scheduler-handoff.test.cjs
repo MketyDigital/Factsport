@@ -16,9 +16,12 @@ test('credential probes are read only, staging-only, and cannot authorize execut
  assert.match(dispatch,/if\(!executeAuthorized\)return/);
  assert.match(dispatch,/keys\.length===1&&keys\[0\]==='probe'/);
  assert.match(auth,/FACTSPORT_ENVIRONMENT==='staging' && await matchesDispatcherCredential/);
- for(const [source,call] of [[process,'processNextMatchSocialTransition(sql)'],[dispatch,'claimNextMatchDelivery(sql,']]){
+ for(const [source,call,boundary] of [[process,'processNextMatchSocialTransition(sql)',"if(b.FACTSPORT_MEDIA_AUTOMATION_READY!=='true')"],[dispatch,'claimNextMatchDelivery(sql,','if(!executeAuthorized)return']]){
   assert.ok(source.indexOf("status:'probe'")<source.indexOf(call));
-  const probe=source.slice(source.indexOf("keys.length===1&&keys[0]==='probe'"),source.indexOf("if(keys.length!==1"));
+  const start=source.indexOf("keys.length===1&&keys[0]==='probe'");
+  const end=source.indexOf(boundary,start);
+  assert.ok(start>=0&&end>start&&end<source.indexOf(call));
+  const probe=source.slice(start,end);
   assert.doesNotMatch(probe,/INSERT INTO|UPDATE public\.|dispatchSocialProvider\(|claimNextMatchDelivery\(|processNextMatchSocialTransition\(/);
  }
  const ci=read('.github/workflows/v2-app-staging.yml');
