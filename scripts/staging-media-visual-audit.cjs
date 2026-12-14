@@ -94,7 +94,7 @@ async function main() {
           missingAltImages: [...document.images].filter((image) => !image.hasAttribute('alt')).length,
           reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches,
         }));
-        if (layout.frameworkError || !layout.documentLanguage || (route.startsWith('/search') && layout.heading !== 'Search the coverage.')) {
+        if (layout.frameworkError || !layout.documentLanguage || (route.startsWith('/search') && layout.heading !== 'Search football news')) {
           const diagnostic = {route,...viewport,status:response.status(),...layout,runtimeErrors:[...runtimeErrors]};
           report.pages.push(diagnostic);
           await page.screenshot({path:path.join(outputDir,`${safeName(route)}-${viewport.width}-document-error.png`),animations:'disabled'}).catch(()=>{});
@@ -110,7 +110,7 @@ async function main() {
         }
         if (route === '/about') {
           const aboutText = await page.locator('body').innerText();
-          const requiredAttribution = 'Football data provided by the Football-Data.org API';
+          const requiredAttribution = 'Football data is also provided by the Football-Data.org API';
           if (!aboutText.includes(requiredAttribution)) {
             throw new Error('The visitor-facing About page is missing the required football-data attribution.');
           }

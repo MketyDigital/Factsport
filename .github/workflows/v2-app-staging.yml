@@ -625,7 +625,7 @@ jobs:
             }
             echo "Factsport staging Media login page: Entra and editorial database readiness passed."
           else
-            grep -q 'Media sign-in is not provisioned yet' /tmp/factsport-staging-media-login || {
+            grep -q 'Sign-in is temporarily unavailable' /tmp/factsport-staging-media-login || {
               echo "::error::Unconfigured Entra sign-in did not fail closed on the Media login page."
               exit 1
             }
@@ -983,7 +983,7 @@ jobs:
             SEARCH_PAGE_STATUS="$(curl --silent --show-error --max-time 30 \
               -o /tmp/factsport-staging-search.html -w '%{http_code}' \
               -H "x-factsport-staging-token: $FACTSPORT_STAGING_TOKEN" "$BASE/search" || true)"
-            if [ "$SEARCH_PAGE_STATUS" = "200" ] && grep -q 'name="q"' /tmp/factsport-staging-search.html && grep -q 'Search the coverage' /tmp/factsport-staging-search.html; then
+            if [ "$SEARCH_PAGE_STATUS" = "200" ] && grep -q 'name="q"' /tmp/factsport-staging-search.html && grep -q 'Search football news' /tmp/factsport-staging-search.html; then
               SEARCH_PAGE_READY=true
               break
             fi
