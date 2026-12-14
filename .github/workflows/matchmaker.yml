@@ -10,6 +10,12 @@ jobs:
   map-matches:
     runs-on: ubuntu-latest
     steps:
-      - name: Hit the Matchmaker API on Production
-        run: |
-          curl -L -sS -H "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36" "https://factsport.com/api/matchmaker?key=${{ secrets.CRON_KEY }}&t=$(date +%s)"
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Run guarded legacy matchmaker
+        env:
+          CRON_KEY: ${{ secrets.CRON_KEY }}
+          FACTSPORT_LEGACY_PUBLIC_MEDIA_PAUSED: ${{ vars.FACTSPORT_LEGACY_PUBLIC_MEDIA_PAUSED }}
+          FACTSPORT_LEGACY_API_ORIGIN: ${{ vars.FACTSPORT_LEGACY_API_ORIGIN }}
+        run: bash scripts/invoke-legacy-job.sh matchmaker
