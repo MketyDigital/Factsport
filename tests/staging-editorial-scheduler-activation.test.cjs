@@ -1,7 +1,7 @@
 const test=require('node:test');
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
-const {prepare}=require('../scripts/prepare-staging-social-canary.cjs');
+const {prepare,safeFailure}=require('../scripts/prepare-staging-social-canary.cjs');
 const {verify}=require('../scripts/verify-staging-editorial-scheduler.cjs');
 const token='a'.repeat(64);
 const base={FACTSPORT_EDITORIAL_SCHEDULER_TOKEN:token,FACTSPORT_MEDIA_AI_AUTOMATION_TOKEN:'b'.repeat(64),FACTSPORT_MEDIA_AI_AUTOMATION_READY:'true'};
@@ -40,4 +40,15 @@ test('Azure activation changes only editorial settings after exact deployment an
  const stage=fs.readFileSync('.github/workflows/v2-app-staging.yml','utf8');
  assert.match(stage,/enable_editorial_scheduler:[\s\S]*?type: boolean\s+default: false/);
  assert.match(stage,/verify-staging-editorial-scheduler.cjs/);
+});
+
+test('existing operator tokens accepted by runtime need not be base64url; new scheduler remains independent',()=>{
+ const legacyOperator='example+operator/credential='.repeat(3);
+ const prepared=prepare({...base,FACTSPORT_MEDIA_AI_AUTOMATION_TOKEN:legacyOperator},'off',undefined,true);
+ assert.equal(prepared.FACTSPORT_MEDIA_AI_AUTOMATION_TOKEN,legacyOperator);
+ assert.equal(prepared.FACTSPORT_EDITORIAL_SCHEDULER_READY,'true');
+ for(const value of ['', 'short', 'x'.repeat(4097)])assert.throws(()=>prepare({...base,FACTSPORT_MEDIA_AI_AUTOMATION_TOKEN:value},'off',undefined,true),/operator_credential_invalid/);
+ assert.throws(()=>prepare({...base,FACTSPORT_MEDIA_AI_AUTOMATION_TOKEN:token},'off',undefined,true),/scheduler_credential_not_independent/);
+ assert.equal(safeFailure(Error('operator_credential_invalid')),'operator_credential_invalid');
+ assert.equal(safeFailure(Error('secret '+legacyOperator)),'configuration_or_file_error');
 });
