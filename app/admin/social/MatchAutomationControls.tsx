@@ -11,13 +11,15 @@ type Vip={display_name:string;is_enabled:boolean};
 type DailyPolicy={daily_fixtures_enabled:boolean;daily_results_enabled:boolean;daily_fixtures_minute_utc:number;daily_results_minute_utc:number};
 const timeLabel=(n:number)=>String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0');
 const minuteOf=(v:string)=>{const [h,m]=v.split(':').map(Number);return h*60+m;};
+const watLabel=(n:number)=>timeLabel((n+60)%1440);
+const utcMinute=(v:string)=>(minuteOf(v)+1380)%1440;
 const isDaily=(event:string)=>['daily_fixtures','daily_results'].includes(event);
 const routeRestricted=(event:string,key:string)=>event==='lineups'&&!lineupChannels.has(key)||isDaily(event)&&key==='tg_general';
 type Policy={is_enabled:boolean;images_enabled:boolean;fallback_first_match_when_no_vip_today:boolean;timezone:string};
 export default function MatchAutomationControls({channels,routes,templates,policy,vipTeams,vipLeagues,daily}:{channels:Channel[];routes:Route[];templates:Template[];policy:Policy;vipTeams:Vip[];vipLeagues:Vip[];daily?:DailyPolicy|null}){
  const [pending,start]=useTransition();
  const events=daily?[...matchEvents,'daily_fixtures','daily_results']:matchEvents;
- const [dailyConfig,setDailyConfig]=useState({fixturesEnabled:daily?.daily_fixtures_enabled===true,resultsEnabled:daily?.daily_results_enabled===true,fixturesMinute:daily?.daily_fixtures_minute_utc??420,resultsMinute:daily?.daily_results_minute_utc??15});
+ const [dailyConfig,setDailyConfig]=useState({fixturesEnabled:daily?.daily_fixtures_enabled===true,resultsEnabled:daily?.daily_results_enabled===true,fixturesMinute:daily?.daily_fixtures_minute_utc??420,resultsMinute:daily&&daily.daily_results_minute_utc>=1375&&daily.daily_results_minute_utc<=1379?daily.daily_results_minute_utc:1375});
  const [message,setMessage]=useState('');
  const [vip,setVip]=useState({team:vipTeams,league:vipLeagues});
  const [vipKind,setVipKind]=useState<'team'|'league'>('team');
@@ -51,10 +53,10 @@ export default function MatchAutomationControls({channels,routes,templates,polic
     <h3 className="font-bold">Standalone daily social posts</h3>
     <p className="text-sm text-slate-600">Separate factual fixture and score cards. No AI generation or article required. Both share the master social automation, capture, dispatch and destination safety gates.</p>
     <div className="grid gap-3 sm:grid-cols-2">
-     <label className="flex flex-col gap-2 text-sm"><span><input type="checkbox" checked={dailyConfig.fixturesEnabled} onChange={e=>setDailyConfig({...dailyConfig,fixturesEnabled:e.target.checked})}/> Today’s fixtures</span><span>UTC posting time</span><input type="time" className={field} value={timeLabel(dailyConfig.fixturesMinute)} onChange={e=>{if(e.target.value)setDailyConfig({...dailyConfig,fixturesMinute:minuteOf(e.target.value)});}}/></label>
-     <label className="flex flex-col gap-2 text-sm"><span><input type="checkbox" checked={dailyConfig.resultsEnabled} onChange={e=>setDailyConfig({...dailyConfig,resultsEnabled:e.target.checked})}/> Previous UTC day’s results</span><span>UTC posting time</span><input type="time" className={field} value={timeLabel(dailyConfig.resultsMinute)} onChange={e=>{if(e.target.value)setDailyConfig({...dailyConfig,resultsMinute:minuteOf(e.target.value)});}}/></label>
+     <label className="flex flex-col gap-2 text-sm"><span><input type="checkbox" checked={dailyConfig.fixturesEnabled} onChange={e=>setDailyConfig({...dailyConfig,fixturesEnabled:e.target.checked})}/> Today’s fixtures</span><span>WAT posting time</span><input type="time" className={field} value={watLabel(dailyConfig.fixturesMinute)} onChange={e=>{if(e.target.value)setDailyConfig({...dailyConfig,fixturesMinute:utcMinute(e.target.value)});}}/></label>
+     <label className="flex flex-col gap-2 text-sm"><span><input type="checkbox" checked={dailyConfig.resultsEnabled} onChange={e=>setDailyConfig({...dailyConfig,resultsEnabled:e.target.checked})}/> Today’s results</span><span>UTC posting time</span><input type="time" className={field} min="23:55" max="23:59" value={watLabel(dailyConfig.resultsMinute)} onChange={e=>{if(e.target.value&&utcMinute(e.target.value)>=1375&&utcMinute(e.target.value)<=1379)setDailyConfig({...dailyConfig,resultsMinute:utcMinute(e.target.value)});}}/></label>
     </div>
-    <p className="text-xs text-slate-600">Each has a two-hour posting window (ending at UTC midnight at the latest). Results wait up to 90 minutes for verification; remaining pending results are labelled. The matrix below controls destinations and templates independently.</p>
+    <p className="text-xs text-slate-600">Fixtures have a two-hour posting window, ending at local midnight. Results post when the last recorded match finishes, or by the configured same-day deadline (default 23:55 WAT). Live scores are marked Live; scheduled games retain their kickoff. No extra verification delay. The matrix below controls destinations and templates independently.</p>
     <button disabled={pending} className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-bold text-white disabled:opacity-40" onClick={()=>start(async()=>{const r=await saveDailySocialPolicy(dailyConfig);setMessage(r.success?'Daily social policy saved.':r.error||'Not saved.');})}>Save daily posting policy</button>
    </div>}
   <div className="space-y-3 border-t border-slate-200 pt-4"><h3 className="font-bold">VIP routing rules</h3>

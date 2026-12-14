@@ -23,7 +23,7 @@ export async function generateMetadata({ searchParams }: { searchParams: Promise
     }
     const league = hasRequestedLeague ? requestedLeague : 'Premier League';
     const title = `${league} Table & Standings | FactSport`;
-    const description = `Check the latest ${league} table, points, and provider-sourced recent team form.`;
+    const description = `Check the latest ${league} table, points, and recent team form.`;
     // Reuse the existing branded Media Open Graph renderer, with approved
     // league metadata only. Never fabricate ranks or standings results.
     const payload = JSON.stringify({ type: 'standings', league, label: 'League standings' });
@@ -105,7 +105,7 @@ export default async function StandingsPage({ searchParams }: { searchParams: Pr
         '@context': 'https://schema.org',
         '@type': 'WebPage',
         name: `${validLeague} Table & Standings | FactSport`,
-        description: `Check the latest ${validLeague} table, points, and provider-sourced recent team form.`,
+        description: `Check the latest ${validLeague} table, points, and recent team form.`,
         url: `${process.env.NEXT_PUBLIC_SITE_URL || 'https://factsport.com'}/standings?league=${encodeURIComponent(validLeague)}`
     };
 
@@ -152,7 +152,7 @@ export default async function StandingsPage({ searchParams }: { searchParams: Pr
                 {error && (
                     <div className="bg-red-50 border-2 border-red-500 text-red-700 p-4 rounded-xl mb-4 shadow-sm flex flex-col items-center text-center">
                         <AlertTriangle size={32} className="mb-2 text-red-500" />
-                        <h3 className="font-black uppercase tracking-widest text-sm mb-1">Data Unavailable</h3>
+                        <h3 className="font-black uppercase tracking-widest text-sm mb-1">Standings unavailable</h3>
                         <p className="text-xs font-bold">{error}</p>
                     </div>
                 )}
@@ -177,7 +177,7 @@ export default async function StandingsPage({ searchParams }: { searchParams: Pr
                                 )}
                                 <div role="region" aria-label={`${validLeague} ${groupKey === 'League' ? 'standings' : `${groupKey} group standings`} table`} tabIndex={0} className="w-full min-w-0 max-w-full overflow-x-auto scrollbar-hide focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-600">
                                     <table className={`w-full text-[10px] md:text-xs ${hasFormData ? 'min-w-[340px] md:min-w-[550px]' : 'min-w-[280px] md:min-w-[400px]'}`}>
-                                        <caption className="sr-only">{validLeague} {groupKey === 'League' ? 'standings' : `${groupKey} group standings`}, ordered by the provider supplied position.</caption>
+                                        <caption className="sr-only">{validLeague} {groupKey === 'League' ? 'standings' : `${groupKey} group standings`}, ordered by league position.</caption>
                                         <thead className="bg-[#f8f9fa] border-b-2 border-slate-200 text-slate-500 font-black uppercase tracking-widest text-[8px] md:text-[9px]">
                                             <tr>
                                                 <th scope="col" className="py-2 md:py-3 px-1 md:px-2 text-center w-6 md:w-8">#</th>

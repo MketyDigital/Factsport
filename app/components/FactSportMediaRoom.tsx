@@ -68,7 +68,7 @@ const PremiumListenerUI = ({ role }: { role: string }) => {
             ) : (
                 <p className="mt-2 max-w-sm text-center text-[11px] font-semibold leading-5 text-slate-400">
                     {role === 'anonymous'
-                      ? 'You are listening anonymously. Call-in access requires a verified Factsport account and an assigned caller role.'
+                      ? 'You can listen without signing in. To join the conversation, sign in and request access.'
                       : 'You are listening. Call-in requests are enabled only for users with an active room caller grant.'}
                 </p>
             )}

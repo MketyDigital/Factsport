@@ -3,7 +3,7 @@ import { FootballArtworkScene } from '@/app/components/FootballArtworkScene';
 import {formationRows} from './lineup-artwork.mjs';
 type LineupSide={team:string;formation:string|null;players:{name:string;number:string|null}[]};
 type DailyRow={home:string;away:string;league:string;kickoff:string;score:string|null;detail:string};
-type DailyArtwork={day:string;total:number;rows:DailyRow[]};
+type DailyArtwork={day:string;timezone?:string;total:number;rows:DailyRow[]};
 type ArtworkSpec={type?:string;label:string;accent:string;ink:string;scene:string;title:string;lines:string[];category:string;altText:string;lineup?:{home:LineupSide;away:LineupSide};daily?:DailyArtwork};
 export function renderFactsportArtwork(spec:ArtworkSpec){
  if(spec.lineup)return renderLineupArtwork(spec,spec.lineup);
@@ -79,7 +79,7 @@ function renderDailyArtwork(spec:ArtworkSpec,daily:DailyArtwork){
    <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',paddingBottom:16,borderBottom:'1px solid #557083'}}>
     <span style={{fontSize:22,fontWeight:900,letterSpacing:3,color:spec.accent}}>FACTSPORT</span>
     <span style={{fontSize:30,fontWeight:900}}>{spec.label}</span>
-    <span style={{fontSize:17,fontWeight:800,color:'#c4ddec'}}>{daily.day} · UTC</span>
+    <span style={{fontSize:17,fontWeight:800,color:'#c4ddec'}}>{daily.day} · {daily.timezone||'UTC'}</span>
    </div>
    <div style={{display:'flex',gap:20,flex:1,paddingTop:16,alignItems:'flex-start'}}>
     {columns.map((rows,col)=><div key={col} style={{display:'flex',flexDirection:'column',flex:1,gap:9}}>
@@ -90,11 +90,11 @@ function renderDailyArtwork(spec:ArtworkSpec,daily:DailyArtwork){
        <span style={{display:'flex',justifyContent:'center',background:spec.ink,border:'1px solid '+spec.accent,borderRadius:6,padding:'5px 8px',fontSize:17,fontWeight:900,color:spec.accent,minWidth:70}}>{results?(r.score||'—'):r.kickoff}</span>
        <span style={{fontSize:r.away.length>26?14:18,fontWeight:800,flex:1,textAlign:'right',overflow:'hidden',whiteSpace:'nowrap',textOverflow:'ellipsis'}}>{r.away}</span>
       </div>
-      {results&&<span style={{alignSelf:'center',fontSize:11,color:r.score?'#c4e7d0':'#ffda88'}}>{r.detail}</span>}
+      {results&&<span style={{alignSelf:'center',fontSize:11,color:r.score?'#c4e7d0':'#ffda88'}}>{r.detail}{r.detail==='Scheduled'?' '+r.kickoff+' '+(daily.timezone||'UTC'):''}</span>}
      </div>)}
     </div>)}
    </div>
-   <div style={{display:'flex',justifyContent:'space-between',borderTop:'1px solid #557083',paddingTop:10,fontSize:14,fontWeight:700,color:'#c4ddec'}}><span>{daily.rows.length} of {daily.total} fixtures · {results?'Verified results only; pending if unconfirmed':'Kickoff times in UTC'}</span><span>Full matchday · factsport.com/matches</span></div>
+   <div style={{display:'flex',justifyContent:'space-between',borderTop:'1px solid #557083',paddingTop:10,fontSize:14,fontWeight:700,color:'#c4ddec'}}><span>{daily.rows.length} of {daily.total} fixtures · {results?(daily.timezone==='WAT'?'Recorded status at publication; live scores may change':'Verified results only; pending if unconfirmed'):'Kickoff times in '+(daily.timezone||'UTC')}</span><span>Full matchday · factsport.com/matches</span></div>
   </div>,{width:1200,height:630}
  );
 }

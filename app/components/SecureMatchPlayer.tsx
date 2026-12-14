@@ -97,7 +97,7 @@ export default function SecureMatchPlayer(props: {
       <div className="relative z-10 flex flex-col items-center gap-2 px-4 text-center">
         {state === 'loading' ? <Loader2 className="w-8 h-8 text-slate-300 motion-safe:animate-spin" /> : state === 'locked' ? <Clock className="w-8 h-8 text-slate-300 motion-safe:animate-pulse" /> : <Radio className="w-8 h-8 text-red-500" />}
         <span className="text-white font-black uppercase tracking-widest text-[10px]">
-          {state === 'loading' ? 'Checking broadcast availability' : state === 'locked' ? 'Live coverage is locked' : 'Broadcast currently unavailable'}
+          {state === 'loading' ? 'Loading broadcast' : state === 'locked' ? 'Live coverage hasn’t started' : 'Broadcast currently unavailable'}
         </span>
         {state === 'locked' && (
           <span className="text-blue-300 font-bold text-[9px] uppercase tracking-wider">

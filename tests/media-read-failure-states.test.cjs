@@ -9,7 +9,7 @@ test('news listing distinguishes a failed editorial read from an empty published
   const page = read('app/news/page.tsx');
   assert.match(page, /let editorialDataUnavailable = false/);
   assert.match(page, /catch \{\s*editorialDataUnavailable = true;/);
-  assert.match(page, /editorialDataUnavailable \? 'News is temporarily unavailable' : 'No News Available'/);
+  assert.match(page, /editorialDataUnavailable \? 'News is temporarily unavailable' : 'No stories found'/);
   assert.match(page, /editorialDataUnavailable \? 'Refresh the page to try again\.'/);
 });
 

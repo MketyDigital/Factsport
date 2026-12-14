@@ -96,7 +96,7 @@ export default function MOTMVoteWidget({ matchId, lineups }: { matchId: string, 
     return (
         <div className="w-[95%] md:max-w-md mx-auto bg-[#0a1428] rounded-lg border border-slate-800 mb-3 text-white relative overflow-hidden py-2 px-3 shadow-sm flex flex-col justify-center min-h-[40px]">
             
-            {!COMMUNITY_VOTING_ENABLED && <p role="status" className="mb-2 text-center text-[10px] font-bold text-amber-300">MOTM voting is being prepared for account-free visitors; results remain available when enabled.</p>}
+            {!COMMUNITY_VOTING_ENABLED && <p role="status" className="mb-2 text-center text-[10px] font-bold text-amber-300">Voting is temporarily unavailable.</p>}
             {voteError && <p role="alert" className="mb-2 text-center text-[10px] text-red-300">{voteError}</p>}
             {COMMUNITY_VOTING_ENABLED && !hasVoted && <p className="mb-1 text-center text-[10px] text-slate-300">No account or email needed. One vote per visitor cookie, with bot and network protections.</p>}
             {COMMUNITY_VOTING_ENABLED && !hasVoted && !isVotingClosed && (
@@ -104,7 +104,7 @@ export default function MOTMVoteWidget({ matchId, lineups }: { matchId: string, 
                     <Turnstile ref={turnstileRef} siteKey={COMMUNITY_TURNSTILE_SITE_KEY}
                         options={{ action: 'media-motm' }}
                         onSuccess={setTurnstileToken} onExpire={() => setTurnstileToken('')} />
-                ) : <p className="text-[10px] text-amber-300">Visitor verification is not configured.</p>
+                ) : <p className="text-[10px] text-amber-300">Voting is temporarily unavailable.</p>
             )}
             {!hasVoted && !isVotingClosed ? (
                 <div className="relative z-10 flex items-center justify-between gap-2 w-full">
@@ -143,7 +143,7 @@ export default function MOTMVoteWidget({ matchId, lineups }: { matchId: string, 
                                 <CheckCircle size={10} className="text-green-400" />
                             )}
                             <span className={`text-[8px] md:text-[9px] font-black uppercase tracking-widest ${isVotingClosed ? 'text-slate-400' : 'text-green-400'}`}>
-                                {isVotingClosed ? (!matchDateMs ? 'Voting unavailable' : hoursSinceKickoff < 0 ? 'Voting opens at kickoff' : 'Voting closed (final results)') : 'MOTM Vote Cast'}
+                                {isVotingClosed ? (!matchDateMs ? 'Voting unavailable' : hoursSinceKickoff < 0 ? 'Voting opens at kickoff' : 'Voting closed (final results)') : 'Vote for player of the match'}
                             </span>
                         </div>
                     </div>

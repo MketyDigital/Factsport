@@ -28,6 +28,21 @@ on:
         type: string
         required: false
         default: ''
+      daily_mode:
+        description: "Prepare or deliver genuine daily posts using saved routes (none by default)"
+        type: choice
+        options: [none, preview, prepare, deliver]
+        default: none
+      daily_type:
+        description: "Canonical same-day content"
+        type: choice
+        options: [daily_fixtures, daily_results]
+        default: daily_fixtures
+      daily_delivery_id:
+        description: "Exact daily delivery UUID for one confirmed send"
+        type: string
+        required: false
+        default: ''
       social_canary_confirmation:
         description: "Type SEND-ONE-STAGING-POST only to send the selected public post"
         type: string
@@ -119,7 +134,7 @@ jobs:
 
   one-draft:
     needs: smoke
-    if: github.repository == 'MketyDigital/Factsport' && github.ref == 'refs/heads/refactor/factsport-v2' && github.event_name == 'workflow_dispatch' && inputs.generate_one_draft == true && inputs.acknowledge_roundup_at == '' && inputs.social_canary_publication_id == '' && inputs.social_canary_confirmation == ''
+    if: github.repository == 'MketyDigital/Factsport' && github.ref == 'refs/heads/refactor/factsport-v2' && github.event_name == 'workflow_dispatch' && inputs.generate_one_draft == true && inputs.acknowledge_roundup_at == '' && inputs.social_canary_publication_id == '' && inputs.social_canary_confirmation == '' && inputs.daily_mode == 'none'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
@@ -195,7 +210,7 @@ jobs:
 
   acknowledge-roundup:
     needs: smoke
-    if: github.repository == 'MketyDigital/Factsport' && github.ref == 'refs/heads/refactor/factsport-v2' && github.event_name == 'workflow_dispatch' && inputs.generate_one_draft == false && inputs.acknowledge_roundup_at != '' && inputs.social_canary_publication_id == '' && inputs.social_canary_confirmation == ''
+    if: github.repository == 'MketyDigital/Factsport' && github.ref == 'refs/heads/refactor/factsport-v2' && github.event_name == 'workflow_dispatch' && inputs.generate_one_draft == false && inputs.acknowledge_roundup_at != '' && inputs.social_canary_publication_id == '' && inputs.social_canary_confirmation == '' && inputs.daily_mode == 'none'
     runs-on: ubuntu-latest
     timeout-minutes: 3
     env:
@@ -233,7 +248,7 @@ jobs:
 
   social-canary:
     needs: smoke
-    if: github.repository == 'MketyDigital/Factsport' && github.ref == 'refs/heads/refactor/factsport-v2' && github.event_name == 'workflow_dispatch' && inputs.generate_one_draft == false && inputs.acknowledge_roundup_at == '' && inputs.social_canary_publication_id != '' && inputs.social_canary_confirmation == 'SEND-ONE-STAGING-POST'
+    if: github.repository == 'MketyDigital/Factsport' && github.ref == 'refs/heads/refactor/factsport-v2' && github.event_name == 'workflow_dispatch' && inputs.generate_one_draft == false && inputs.acknowledge_roundup_at == '' && inputs.social_canary_publication_id != '' && inputs.social_canary_confirmation == 'SEND-ONE-STAGING-POST' && inputs.daily_mode == 'none'
     runs-on: ubuntu-latest
     timeout-minutes: 4
     env:
@@ -249,3 +264,25 @@ jobs:
           node-version: '22'
       - name: Deliver only the explicitly confirmed staging publication
         run: node scripts/run-staging-social-canary.cjs
+
+  daily-acceptance:
+    needs: smoke
+    if: github.repository == 'MketyDigital/Factsport' && github.ref == 'refs/heads/refactor/factsport-v2' && github.event_name == 'workflow_dispatch' && inputs.generate_one_draft == false && inputs.acknowledge_roundup_at == '' && inputs.social_canary_publication_id == '' && inputs.daily_mode != 'none'
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    env:
+      DAILY_MODE: ${{ inputs.daily_mode }}
+      DAILY_TYPE: ${{ inputs.daily_type }}
+      DAILY_DELIVERY_ID: ${{ inputs.daily_delivery_id }}
+      CANARY_CONFIRMATION: ${{ inputs.social_canary_confirmation }}
+      FACTSPORT_MEDIA_AUTOMATION_TOKEN: ${{ secrets.FACTSPORT_MEDIA_AUTOMATION_TOKEN }}
+      FACTSPORT_SOCIAL_DISPATCH_TOKEN: ${{ secrets.FACTSPORT_SOCIAL_DISPATCH_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Prepare canonical daily content or deliver one explicitly selected item
+        run: node scripts/run-staging-daily-acceptance.cjs

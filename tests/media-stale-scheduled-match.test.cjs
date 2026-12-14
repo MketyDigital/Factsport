@@ -31,7 +31,7 @@ test('stale scheduled matches do not render as upcoming or unlock date-based pla
 
   assert.match(header, /isStaleScheduledMatch\(currentStatus, dbData\?\.match_date\)/);
   assert.match(header, /STATUS UNCONFIRMED/);
-  assert.match(header, /MATCH STATUS<br \/>NEEDS CONFIRMATION/);
+  assert.match(header, /Awaiting match<br \/>update/);
   assert.match(page, /!isStaleScheduled && \(isFinished \|\| isLive \|\|/);
   assert.match(page, /!isStaleScheduled && hasCompleteStartingLineups/);
   assert.match(page, /!isStaleScheduled && !!sanitizeUrl/);

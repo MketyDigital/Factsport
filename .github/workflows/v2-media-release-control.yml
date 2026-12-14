@@ -3,16 +3,16 @@ on:
   workflow_dispatch:
     inputs:
       action:
-        description: Inspect, activate or pause the existing staging social database gates
+        description: Inspect, enable reviewed legacy preferences, activate or pause staging social
         type: choice
-        options: [inspect, activate, pause]
+        options: [inspect, prepare-legacy, activate, pause]
         default: inspect
       staging_run:
-        description: Successful exact-head prepared staging deployment run ID (required for activate)
+        description: Successful exact-head prepared staging deployment run ID (required for prepare-legacy or activate)
         type: string
         required: false
       confirmation:
-        description: Type ACTIVATE-REVIEWED-MEDIA or PAUSE-MEDIA for changes
+        description: Type ENABLE-REVIEWED-LEGACY, ACTIVATE-REVIEWED-MEDIA or PAUSE-MEDIA
         type: string
         required: false
 permissions:
@@ -50,8 +50,9 @@ jobs:
           case "$MODE" in
             inspect) ;;
             pause) [[ "$CONFIRMATION" == PAUSE-MEDIA ]] ;;
-            activate)
-              [[ "$CONFIRMATION" == ACTIVATE-REVIEWED-MEDIA && "$STAGING_RUN" =~ ^[0-9]+$ ]]
+            activate|prepare-legacy)
+              if [ "$MODE" = activate ]; then [[ "$CONFIRMATION" == ACTIVATE-REVIEWED-MEDIA ]]; else [[ "$CONFIRMATION" == ENABLE-REVIEWED-LEGACY ]]; fi
+              [[ "$STAGING_RUN" =~ ^[0-9]+$ ]]
               gh run view "$STAGING_RUN" --repo MketyDigital/Factsport --json headSha,headBranch,conclusion,workflowName |
                 jq -e --arg sha "$GITHUB_SHA" '.headSha==$sha and .headBranch=="refactor/factsport-v2" and .conclusion=="success" and .workflowName=="Factsport v2 staging + read-only database preflight"' >/dev/null
               BASE=https://factsport-v2-staging.dry-glitter-7e16.workers.dev/api/internal/social
@@ -76,6 +77,12 @@ jobs:
             jq -e '.success and .result.name=="factsport-v2-postgres" and .result.origin.database=="factsport_v2" and .result.origin.user=="mketydbadmin" and .result.mtls.sslmode=="require"' >/dev/null
           npm ci --ignore-scripts --no-audit --no-fund
           npm run typecheck
+      - name: Verify current legacy settings and mapped public identities
+        if: inputs.action == 'prepare-legacy'
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: node scripts/prepare-reviewed-legacy-enable.cjs "$RUNNER_TEMP/reviewed-legacy-enable.json"
       - name: Deploy one-run fixed release controller
         id: controller
         shell: bash
@@ -88,6 +95,10 @@ jobs:
           TOKEN="$(openssl rand -hex 32)"
           echo "::add-mask::$TOKEN"
           printf '%s' "$TOKEN" | npx --yes wrangler@4.171.0 secret put FACTSPORT_RELEASE_TOKEN --config wrangler.media-release-control.jsonc
+          if [ "$MODE" = prepare-legacy ]; then
+            npx --yes wrangler@4.171.0 secret put FACTSPORT_LEGACY_ENABLE_PLAN --config wrangler.media-release-control.jsonc < "$RUNNER_TEMP/reviewed-legacy-enable.json"
+            rm -f "$RUNNER_TEMP/reviewed-legacy-enable.json"
+          fi
           DOMAIN="$(curl -fsS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain" | jq -r '.result.subdomain')"
           [[ "$DOMAIN" == dry-glitter-7e16 ]]
           URL="https://$NAME.$DOMAIN.workers.dev/__internal/media-release-control"
@@ -98,6 +109,7 @@ jobs:
           [[ "$STATUS" == 200 ]]
           jq -e --arg action "$MODE" '.ok==true and .action==$action' /tmp/media-release-result.json >/dev/null
           if [ "$MODE" = activate ]; then jq -e '.captureEnabled and .dispatchEnabled' /tmp/media-release-result.json >/dev/null; fi
+          if [ "$MODE" = prepare-legacy ]; then jq -e '(.captureEnabled|not) and (.dispatchEnabled|not) and .verifiedLiveFlags==56 and .providerMessagesSent==0' /tmp/media-release-result.json >/dev/null; fi
           if [ "$MODE" = pause ]; then jq -e '(.captureEnabled|not) and (.dispatchEnabled|not)' /tmp/media-release-result.json >/dev/null; fi
       - name: Remove temporary controller
         if: always() && steps.controller.outputs.name != ''

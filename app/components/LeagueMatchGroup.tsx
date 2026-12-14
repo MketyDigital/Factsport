@@ -93,11 +93,11 @@ export default function LeagueMatchGroup({ leagueName, matches: allMatches, edit
         <div className="space-y-6">
             <div className="rounded-xl border border-slate-700 bg-slate-900 p-3 space-y-3">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    {!editionManagedByPage&&<label className="text-xs text-slate-200">Recorded edition<select value={edition} onChange={e=>{setEdition(e.target.value);setActiveTab('fixtures');}} className="mt-1 block w-full rounded-lg bg-slate-800 p-2 text-white">{editions.map(e=><option key={e} value={e}>{e==='unknown'?'Edition unverified':e}</option>)}</select></label>}
+                    {!editionManagedByPage&&<label className="text-xs text-slate-200">Season<select value={edition} onChange={e=>{setEdition(e.target.value);setActiveTab('fixtures');}} className="mt-1 block w-full rounded-lg bg-slate-800 p-2 text-white">{editions.map(e=><option key={e} value={e}>{e==='unknown'?'Other fixtures':e}</option>)}</select></label>}
                     <label className="text-xs text-slate-200">Find a team<input value={search} onChange={e=>{setSearch(e.target.value);setActiveTab('fixtures');}} maxLength={100} placeholder="Team name" className="mt-1 block w-full rounded-lg bg-slate-800 p-2 text-white"/></label>
                 </div>
                 <div role="group" aria-label="Filter matches" className="flex flex-wrap gap-2">{[['all','All matches'],['upcoming','Upcoming'],['live','Live'],['results','Results']].map(([key,label])=><button key={key} type="button" aria-pressed={filter===key} onClick={()=>{setFilter(key);setActiveTab('fixtures');}} className={`rounded-lg px-3 py-2 text-xs font-bold focus-visible:ring-2 focus-visible:ring-blue-400 ${filter===key?'bg-blue-700 text-white':'bg-slate-800 text-slate-200'}`}>{label}</button>)}</div>
-                <p className="text-xs text-slate-300">{visibleMatches.length} of {matches.length} loaded fixtures in this edition. Unverified editions are kept separate from dated seasons.</p>
+                <p className="text-xs text-slate-300">{visibleMatches.length} of {matches.length} fixtures shown for this season.</p>
             </div>
             {/* COMPOSITE SELECTOR TABS FOR CUPS */}
             {isCup && knockoutMatches.length > 0 && (
@@ -131,12 +131,12 @@ export default function LeagueMatchGroup({ leagueName, matches: allMatches, edit
                         </span>
                     </div>
 
-                    <p className="mb-4 text-xs text-slate-300">Recorded rounds only. Individual match scores do not establish aggregate winners, qualification or a future bracket pairing.</p>
+                    <p className="mb-4 text-xs text-slate-300">Explore results by knockout round. Aggregate scores and qualification are shown when confirmed.</p>
                     <div className="flex gap-4" style={{width:'max-content'}}>
                         {knockoutStages.filter(stage=>groupedKnockout[stage].length>0).map(stage=>(
                             <section key={stage} className="w-[240px] shrink-0 rounded-xl border border-slate-700 bg-slate-900 p-3 space-y-3">
                                 <h4 className="text-sm font-bold text-blue-300">{STAGE_LABELS[stage as keyof typeof STAGE_LABELS]||stage.replaceAll('_',' ')}</h4>
-                                <p className="text-xs text-slate-300">{groupedKnockout[stage].length} recorded matches</p>
+                                <p className="text-xs text-slate-300">{groupedKnockout[stage].length} matches</p>
                                 {groupedKnockout[stage].map(m=><BracketMatchCard key={m.id||m.api_id} match={m} getWinnerBadge={getWinnerBadge} isFinal={stage==='FINAL'}/>)}
                             </section>
                         ))}

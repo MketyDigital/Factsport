@@ -334,6 +334,6 @@ test('match timeline adds motion-safe 2.5D event cards without changing event da
 
 test('live match clock retains sufficient contrast on its red badge',()=>{
  const header=read('app/components/MatchHeaderClient.tsx');
- assert.match(header,/<span className="text-white">\{liveData.displayClock\}<\/span>/);
+ assert.match(header,/className="text-white tabular-nums" aria-label=\{\x27Match clock \x27\+liveClock\}/);
  assert.doesNotMatch(header,/<span className="text-red-100">\{liveData.displayClock\}/);
 });

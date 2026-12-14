@@ -3,6 +3,7 @@
 import { createContext, useContext, useState, useRef, useEffect } from 'react';
 import { useSmartInterval } from '@/app/hooks/useSmartInterval';
 import { fetchLiveMatchDeduplicated, subscribeLiveMatch } from '@/app/utils/liveFetcher';
+import {normalizeMatchClock} from '@/lib/live/public-match-clock.mjs';
 import { isFinishedMatchStatus, isLiveMatchStatus } from '@/lib/media/match-phase';
 
 const MatchLiveContext = createContext<any>(null);
@@ -40,7 +41,8 @@ export function MatchLiveProvider({ matchId, espnId, source, initialData, childr
                         prev.status === data.status && 
                         prev.home_score === data.home_score && 
                         prev.away_score === data.away_score && 
-                        prev.displayClock === data.displayClock && 
+                        prev.displayClock === data.displayClock &&
+                        prev.observedAt === data.observedAt &&
                         prev.final_result_provider === data.final_result_provider &&
                         prev.final_result_verified_at === data.final_result_verified_at &&
                         !eventsChanged
@@ -53,7 +55,7 @@ export function MatchLiveProvider({ matchId, espnId, source, initialData, childr
                         status: data.status,
                         home_score: data.home_score,
                         away_score: data.away_score,
-                        displayClock: data.displayClock,
+                        displayClock: normalizeMatchClock(data.displayClock),
                         source: data.source,
                         stale: data.stale === true,
                         observedAt: data.observedAt || null,
@@ -82,7 +84,7 @@ export function MatchLiveProvider({ matchId, espnId, source, initialData, childr
                 status: data.status,
                 home_score: data.home_score,
                 away_score: data.away_score,
-                displayClock: data.displayClock,
+                displayClock: normalizeMatchClock(data.displayClock),
                 source: data.source,
                 stale: false,
                 observedAt: data.observedAt || null,

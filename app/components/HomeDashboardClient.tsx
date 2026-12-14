@@ -324,7 +324,7 @@ export default function HomeDashboardClient({
                                     <div className="text-center py-10 px-4 bg-white rounded-xl border border-dashed border-slate-300 shadow-sm">
                                         <Calendar size={24} className="mx-auto mb-2 text-slate-300"/>
                                         <p className="text-xs font-black text-slate-700 mb-1">No fixtures available right now</p>
-                                        <p className="text-[10px] text-slate-500">Check back later for verified fixtures.</p>
+                                        <p className="text-[10px] text-slate-500">Check back for the latest fixtures.</p>
                                     </div>
                                 )}
                             </>

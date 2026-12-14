@@ -1,3 +1,5 @@
+import {normalizeMatchClock} from '@/lib/live/public-match-clock.mjs';
+import {isLiveMatchStatus,isHalfTimeMatchStatus,isPausedMatchStatus} from '@/lib/media/match-phase';
 import { fetchEspnDetails } from '@/app/lib/espn';
 import { readVerifiedFullTimeScore } from '@/lib/football-data-score.cjs';
 
@@ -131,11 +133,13 @@ export async function getExternalData(dbData: any): Promise<UnifiedMatchData> {
   const rawStatus = (dbData.status || '').toUpperCase();
   const safeStatus = (rawStatus === 'SCHEDULED' || rawStatus === 'PRE_MATCH') ? 'PRE_MATCH' : rawStatus;
 
+  const detailedClock=isLiveMatchStatus(safeStatus)&&!isHalfTimeMatchStatus(safeStatus)&&!isPausedMatchStatus(safeStatus)&&espnLive?.live_status==='in'&&espnLive.normalized_status==='LIVE'?normalizeMatchClock(espnLive.clock):'';
   return {
     ...dbData, 
     
     status: safeStatus,
-    displayClock: dbData.displayClock || (safeStatus === 'LIVE' ? 'Live' : (safeStatus === 'HT' ? 'HT' : '')),
+    displayClock: detailedClock || normalizeMatchClock(dbData.displayClock),
+    ...(detailedClock?{observedAt:espnLive?.observedAt,stale:false}:{}),
     home: { name: dbData.home_team, logo: dbData.home_logo, score: dbData.home_score ?? null, id: 'home' },
     away: { name: dbData.away_team, logo: dbData.away_logo, score: dbData.away_score ?? null, id: 'away' },
     
