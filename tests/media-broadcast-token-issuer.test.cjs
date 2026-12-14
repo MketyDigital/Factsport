@@ -60,7 +60,7 @@ test('broadcast caller UI follows server call-in eligibility and separates host 
   assert.match(provider, /setCanRequestCallIn\(data\.canRequestCallIn === true\)/);
   assert.match(provider, /canRequestCallIn,/);
   assert.match(room, /canRequestCallIn \? \(/);
-  assert.match(room, /assigned caller role/);
+  assert.match(room, /To join the conversation, sign in and request access/);
   assert.doesNotMatch(room, /href="\/login"/);
   assert.match(room, /role === 'moderator'/);
   assert.match(room, /role === 'admin' \? \(!isLive/);
