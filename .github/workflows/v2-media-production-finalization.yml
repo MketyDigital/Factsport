@@ -1,0 +1,104 @@
+name: Factsport Media - production domain finalization
+on:
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: Type FINALIZE-FACTSPORT after the domain is attached and Entra Web callback registered
+        type: string
+        required: true
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: factsport-media-production-finalization
+  cancel-in-progress: false
+jobs:
+  finalize:
+    if: github.repository == 'MketyDigital/Factsport' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_2 || secrets.CLOUDFLARE_KEY }}
+      PROCESS_TOKEN: ${{ secrets.FACTSPORT_MEDIA_AUTOMATION_TOKEN }}
+      DISPATCH_TOKEN: ${{ secrets.FACTSPORT_SOCIAL_DISPATCH_TOKEN }}
+      ENTRA_CLIENT_ID: ${{ secrets.ENTRA_EXTERNAL_CLIENT_ID }}
+      META: ${{ secrets.FACTSPORT_STAGING_META_PAGE_1_ACCESS_TOKEN }}
+      TELEGRAM: ${{ secrets.FACTSPORT_STAGING_TELEGRAM_BOT_TOKEN }}
+      BUFFER: ${{ secrets.FACTSPORT_STAGING_BUFFER_API_KEY }}
+      ORGANIZATION: ${{ secrets.FACTSPORT_STAGING_BUFFER_ORGANIZATION_ID }}
+      LEGACY_IMPORT: ${{ vars.FACTSPORT_STAGING_LEGACY_SOCIAL_IMPORT }}
+      CONFIRMATION: ${{ inputs.confirmation }}
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify active V2 Worker, domains, permanent credentials and retired jobs
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          [[ "$CONFIRMATION" == FINALIZE-FACTSPORT && "$LEGACY_IMPORT" == false ]]
+          [[ -n "$META" && -n "$TELEGRAM" && -n "$BUFFER" && -n "$ORGANIZATION" && -n "$ENTRA_CLIENT_ID" ]]
+          [[ "$(gh api repos/MketyDigital/Factsport/git/ref/heads/refactor/factsport-v2 --jq '.object.sha')" == 4e8938a5c216f307ac7e8e054a2a0be61c96cd16 ]]
+          for id in 49368775862 49368814974 49377075458; do
+            gh api "repos/MketyDigital/Factsport/actions/runs/$id" | jq -e '.status=="completed" and .conclusion=="success"' >/dev/null
+          done
+          for file in allInOne.yml schedule.yml matchmaker.yml monthly-audit.yml; do
+            gh api "repos/MketyDigital/Factsport/actions/workflows/$file" | jq -e '.state=="disabled_manually"' >/dev/null
+          done
+          API="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID"
+          curl -fsS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$API/workers/domains" > "$RUNNER_TEMP/factsport-domains.json"
+          jq -e '.success and ([.result[]|select(.hostname=="factsport.com" and .service=="factsport-v2-staging")]|length)==1' "$RUNNER_TEMP/factsport-domains.json" >/dev/null || { echo "::error::Attach factsport.com directly to factsport-v2-staging in the V2 Cloudflare account first."; exit 1; }
+          jq -e '([.result[]|select(.hostname=="www.factsport.com" and .service=="factsport-v2-staging")]|length)==1' "$RUNNER_TEMP/factsport-domains.json" >/dev/null || { echo "::error::Attach www.factsport.com to the same Worker first."; exit 1; }
+          echo 'Both production hostnames belong to the reviewed Worker.'
+          BASE=https://factsport-v2-staging.dry-glitter-7e16.workers.dev/api/internal/social
+          for route in process dispatch; do
+            token="$DISPATCH_TOKEN"; gate=dispatchEnabled
+            if [[ "$route" == process ]]; then token="$PROCESS_TOKEN"; gate=captureEnabled; fi
+            printf 'Authorization: Bearer %s\n' "$token" | curl -q -fsS --max-time 30 -H @- -H 'Content-Type: application/json' --data '{"probe":true}' "$BASE/events/$route" | jq -e --arg gate "$gate" '.status=="probe" and .identityOk and .runtimeEnabled and .[$gate]==true' >/dev/null
+          done
+          for path in / /news /matches /live /standings /tournaments /media-login; do
+            code="$(curl -sS --max-time 30 --proto '=https' -o /dev/null -w '%{http_code}' "https://factsport.com$path")"
+            [[ "$code" == 200 ]] || { echo "::error::Production $path returned HTTP $code; no runtime configuration written."; exit 1; }
+          done
+      - name: Update only production callback and PostgreSQL sitemap settings
+        shell: bash
+        run: |
+          set -euo pipefail
+          API="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/factsport-v2-staging"
+          jq -n '{secrets:{ENTRA_EXTERNAL_REDIRECT_URI:{name:"ENTRA_EXTERNAL_REDIRECT_URI",type:"secret_text",text:"https://factsport.com/api/auth/entra/callback"},FACTSPORT_INDEXING_ENABLED:{name:"FACTSPORT_INDEXING_ENABLED",type:"secret_text",text:"true"},FACTSPORT_SITEMAP_BACKEND:{name:"FACTSPORT_SITEMAP_BACKEND",type:"secret_text",text:"postgres"}}}' |
+            curl -fsS -X PATCH -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H 'Content-Type: application/json' --data-binary @- "$API/secrets-bulk" | jq -e '.success' >/dev/null
+          echo 'Production callback and indexing bindings updated; unrelated Worker secrets untouched.'
+      - name: Confirm public hostname, authentication redirect, indexing and live automation
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          for attempt in {1..12}; do
+            code="$(curl -sS --max-time 20 -D "$RUNNER_TEMP/factsport-auth-headers" -o /dev/null -w '%{http_code}' 'https://factsport.com/api/auth/entra/start?returnTo=%2Fadmin' || true)"
+            [[ "$code" == 302 ]] && break
+            sleep 5
+          done
+          [[ "$code" == 302 ]] || { echo "::error::Production callback binding not yet effective."; exit 1; }
+          node <<'NODE'
+          const fs=require('node:fs');
+          const raw=fs.readFileSync(process.env.RUNNER_TEMP+'/factsport-auth-headers','utf8');
+          const loc=raw.match(/^location:\s*(.+)$/im)?.[1]?.trim();
+          const url=new URL(loc);
+          if(url.protocol!=='https:'||url.searchParams.get('client_id')!==process.env.ENTRA_CLIENT_ID||url.searchParams.get('redirect_uri')!=='https://factsport.com/api/auth/entra/callback'||url.searchParams.get('code_challenge_method')!=='S256')throw Error('Production Entra redirect mismatch');
+          console.log('Production Entra start uses the correct callback and PKCE. Interactive sign-in remains owner-verified.');
+          NODE
+          curl -fsS --max-time 30 https://factsport.com/robots.txt > "$RUNNER_TEMP/factsport-robots"
+          grep -Eiq '^sitemap: https://factsport\.com/sitemap\.xml' "$RUNNER_TEMP/factsport-robots"
+          curl -fsS --max-time 60 https://factsport.com/sitemap.xml > "$RUNNER_TEMP/factsport-sitemap"
+          grep -Fq 'https://factsport.com/matches' "$RUNNER_TEMP/factsport-sitemap"
+          grep -Fq 'https://factsport.com/news' "$RUNNER_TEMP/factsport-sitemap"
+          BASE=https://factsport-v2-staging.dry-glitter-7e16.workers.dev/api/internal/social
+          for route in process dispatch; do
+            token="$DISPATCH_TOKEN"; gate=dispatchEnabled
+            if [[ "$route" == process ]]; then token="$PROCESS_TOKEN"; gate=captureEnabled; fi
+            printf 'Authorization: Bearer %s\n' "$token" | curl -q -fsS --max-time 30 -H @- -H 'Content-Type: application/json' --data '{"probe":true}' "$BASE/events/$route" | jq -e --arg gate "$gate" '.status=="probe" and .identityOk and .runtimeEnabled and .[$gate]==true' >/dev/null
+          done
+          echo 'Production Media hostname, Entra initiation, robots/sitemap and live automation verified. No provider messages or application rebuild.' | tee -a "$GITHUB_STEP_SUMMARY"
