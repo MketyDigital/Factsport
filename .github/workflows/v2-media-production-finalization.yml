@@ -49,9 +49,9 @@ jobs:
             gh api "repos/MketyDigital/Factsport/actions/workflows/$file" | jq -e '.state=="disabled_manually"' >/dev/null
           done
           API="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID"
-          curl -fsS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$API/workers/domains" > "$RUNNER_TEMP/factsport-domains.json"
-          jq -e '.success and ([.result[]|select(.hostname=="factsport.com" and .service=="factsport-v2-staging")]|length)==1' "$RUNNER_TEMP/factsport-domains.json" >/dev/null || { echo "::error::Attach factsport.com directly to factsport-v2-staging in the V2 Cloudflare account first."; exit 1; }
-          jq -e '([.result[]|select(.hostname=="www.factsport.com" and .service=="factsport-v2-staging")]|length)==1' "$RUNNER_TEMP/factsport-domains.json" >/dev/null || { echo "::error::Attach www.factsport.com to the same Worker first."; exit 1; }
+          curl -fsS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$API/workers/domains?service=factsport-v2-staging&per_page=100" > "$RUNNER_TEMP/factsport-domains.json"
+          jq -e '.success and ([.result[]|select(.hostname=="factsport.com" and .service=="factsport-v2-staging" and .enabled==true and .zone_name=="factsport.com")]|length)==1' "$RUNNER_TEMP/factsport-domains.json" >/dev/null || { echo "::error::Attach factsport.com directly to factsport-v2-staging in the V2 Cloudflare account first."; exit 1; }
+          jq -e '([.result[]|select(.hostname=="www.factsport.com" and .service=="factsport-v2-staging" and .enabled==true and .zone_name=="factsport.com")]|length)==1' "$RUNNER_TEMP/factsport-domains.json" >/dev/null || { echo "::error::Attach www.factsport.com to the same Worker first."; exit 1; }
           echo 'Both production hostnames belong to the reviewed Worker.'
           BASE=https://factsport-v2-staging.dry-glitter-7e16.workers.dev/api/internal/social
           for route in process dispatch; do
