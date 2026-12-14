@@ -34,7 +34,8 @@ test('Media sign-in stays hidden until Entra and dedicated editorial PostgreSQL 
   assert.match(login, /await isFactsportEditorialPostgresReady\(\)/);
   assert.match(login, /isEntraMediaRequestHost/);
   assert.match(login, /signInReady/);
-  assert.match(login, /No legacy email allowlist fallback is available/);
+  assert.match(login, /Sign-in is temporarily unavailable/);
+  assert.doesNotMatch(login, /legacy email allowlist|dedicated editorial database connection/);
   assert.doesNotMatch(login, /createClient|supabase/i);
   assert.match(authorization, /readFactsportEntraSession/);
   assert.match(authorization, /No legacy admin fallback is allowed/);
