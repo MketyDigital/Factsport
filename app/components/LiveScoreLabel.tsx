@@ -29,7 +29,7 @@ export default function LiveScoreLabel({
   }, [initialStatus, homeScore, awayScore, displayClock, disablePolling]);
 
   const fetchLiveScore = async () => {
-      if ((matchFinished && hasFetchedLive.current) || !espnId || isFetching.current || disablePolling) return;
+      if (finalResultVerified || !espnId || isFetching.current || disablePolling) return;
       isFetching.current = true;
 
       try {
