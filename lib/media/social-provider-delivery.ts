@@ -1,7 +1,7 @@
 import 'server-only';
 import {makeAdapterReceipt} from './make-adapter-receipt.mjs';
 import { env } from 'cloudflare:workers';
-import { BUFFER_ENDPOINT,BUFFER_UPLOAD_ENDPOINT,bufferTextRequest,bufferReceipt,metaTokenForChannel,bufferUploadMetadata,bufferUploadedImage,bufferPublicImageRequest } from './direct-social-provider-policy.mjs';
+import { BUFFER_ENDPOINT,BUFFER_UPLOAD_ENDPOINT,bufferTextRequest,bufferReceipt,metaTokenForChannel,bufferUploadMetadata,bufferUploadedImage,bufferPublicImageRequest,bufferXArtworkFallback } from './direct-social-provider-policy.mjs';
 
 type MediaAsset = { id: string; url: string; content_type: string; byte_size: number; width: number | null; height: number | null; alt_text: string | null; attribution_text: string | null };
 
@@ -181,13 +181,19 @@ async function dispatchTelegram(job: any, token: string) {
   };
 }
 
-async function dispatchBufferDirect(job:any,token:string,organizationId:string){
+async function dispatchBufferDirect(job:any,token:string,organizationId:string):Promise<any>{
   if(token.length<32)return providerError('retryable_failure','buffer_credential_unavailable','Direct Buffer credential is not configured.');
   const hasMedia=Boolean(job.upload)||Boolean(job.media?.length);
   const assetIds:string[]=[];
+  const fallback=async(reason:string)=>{
+    const textJob={...job,upload:undefined,media:[]};
+    const receipt:any=await dispatchBufferDirect(textJob,token,organizationId);
+    return {...receipt,responseSummary:{...receipt.responseSummary,provider:'buffer',artworkAttached:false,artworkFallback:reason}};
+  };
+  const mayFallback=bufferXArtworkFallback(job);
   if(hasMedia){
     const metadata=bufferUploadMetadata(organizationId);
-    if(!metadata)return providerError('retryable_failure','buffer_organization_missing','Buffer media organization is not configured.');
+    if(!metadata)return mayFallback?fallback('buffer_organization_missing'):providerError('retryable_failure','buffer_organization_missing','Buffer media organization is not configured.');
     if(job.upload&&(!(job.upload instanceof Blob)||job.upload.type!=='image/png'||job.upload.size<=0||job.upload.size>2_500_000||job.media.length))return providerError('permanent_failure','buffer_original_image_invalid','Only bounded original PNG artwork is supported.');
     if(!Array.isArray(job.media)||job.media.length>4)return providerError('permanent_failure','buffer_image_count_invalid','Too many Buffer images.');
     const requests=job.media.map((asset:MediaAsset)=>bufferPublicImageRequest(asset,organizationId));
@@ -203,13 +209,14 @@ async function dispatchBufferDirect(job:any,token:string,organizationId:string){
         const id=bufferUploadedImage(response.status,data);
         if(!id){
           // No createPost request has been issued. An unattached asset is not a
-          // published post; it may expire on Buffer. Never fall back to text.
+          // published post; it may expire on Buffer. X slots may use text now.
+          if(mayFallback)return fallback('buffer_image_not_ready');
           if([400,401,403,413,415,422].includes(response.status))return providerError('permanent_failure','buffer_image_rejected','Buffer rejected the image upload.');
           return providerError('retryable_failure','buffer_image_not_ready','Buffer image was not confirmed ready; no post was created.');
         }
         assetIds.push(id);
       }
-    }catch{return providerError('retryable_failure','buffer_image_upload_unconfirmed','Buffer image upload was not confirmed; no post was created.');}
+    }catch{return mayFallback?fallback('buffer_image_upload_unconfirmed'):providerError('retryable_failure','buffer_image_upload_unconfirmed','Buffer image upload was not confirmed; no post was created.');}
   }
   const payload=bufferTextRequest(job,assetIds);
   if(!payload)return providerError('permanent_failure','buffer_post_invalid','Invalid Buffer post configuration.');
@@ -220,7 +227,7 @@ async function dispatchBufferDirect(job:any,token:string,organizationId:string){
     });
     const data=await readJson(response);
     const receipt=bufferReceipt(response.status,data);
-    if(receipt.outcome==='succeeded')return {success:true,outcome:'succeeded' as const,providerPostId:receipt.providerPostId,responseSummary:{provider:'buffer'}};
+    if(receipt.outcome==='succeeded')return {success:true,outcome:'succeeded' as const,providerPostId:receipt.providerPostId,responseSummary:{provider:'buffer',artworkAttached:assetIds.length>0}};
     return providerError(receipt.outcome as 'retryable_failure'|'permanent_failure'|'unknown_result',receipt.errorCode||'buffer_unconfirmed_response','Buffer did not return a confirmed post receipt; inspect the provider result before replaying.');
   }catch{return providerError('unknown_result','buffer_network_result_unknown','Buffer outcome requires reconciliation.');}
 }

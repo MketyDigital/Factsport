@@ -60,7 +60,7 @@ export default {async fetch(request:Request,env:Env){
     }
    }
    for(const c of channels.filter(c=>eligible.has(c.channel_key))){
-    const media=c.provider==='meta'||c.provider==='telegram';
+    const media=c.provider==='meta'||c.provider==='telegram'||(c.provider==='buffer'&&['buf_x1','buf_x2'].includes(c.channel_key));
     await tx`UPDATE public.media_social_channels SET is_enabled=true,supports_media=${media?true:c.supports_media},updated_at=now() WHERE id=${c.id}::uuid`;
    }
    await tx`UPDATE public.media_social_automation_settings SET is_enabled=true,images_enabled=true,daily_fixtures_enabled=true,daily_results_enabled=true,daily_results_minute_utc=CASE WHEN daily_results_minute_utc BETWEEN 1375 AND 1379 THEN daily_results_minute_utc ELSE 1375 END,updated_at=now() WHERE singleton_id=1`;

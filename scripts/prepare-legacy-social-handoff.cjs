@@ -3,6 +3,7 @@ const fs=require('node:fs');
 const {readLegacyRows}=require('./inspect-legacy-social-inventory.cjs');
 const {prepare}=require('./prepare-staging-social-credentials.cjs');
 const {resolveLegacyTelegram}=require('./resolve-legacy-telegram.cjs');
+const {discoverBufferOrganization}=require('./discover-buffer-organization.cjs');
 const str=v=>typeof v==='string'?v.trim():'';
 const id=v=>/^[A-Za-z0-9_-]{1,200}$/.test(str(v));
 const page=v=>/^\d{5,30}$/.test(str(v));
@@ -68,6 +69,12 @@ async function main(){
   console.log(JSON.stringify({telegramResolution:resolved.receipt}));
  }
  catch(error){console.log(JSON.stringify({legacyHandoffDiagnostic:diagnoseLegacy(rows)},null,2));throw error;}
+ // Read-only account lookup. A missing/ambiguous organization is explicitly
+ // reported; it does not authorize an unverified media destination.
+ const organization=await discoverBufferOrganization(next);
+ if(organization){next.FACTSPORT_BUFFER_ORGANIZATION_ID=organization;console.log('::add-mask::'+organization);}
+ else delete next.FACTSPORT_BUFFER_ORGANIZATION_ID;
+ console.log(JSON.stringify({bufferXArtworkOrganizationVerified:Boolean(organization),providerMessagesSent:0}));
  // Mask the three dynamically sourced provider tokens before the deployment.
  for(const key of ['FACTSPORT_BUFFER_API_KEY','FACTSPORT_META_PAGE_1_ACCESS_TOKEN','FACTSPORT_TELEGRAM_BOT_TOKEN'])console.log('::add-mask::'+next[key]);
  fs.writeFileSync(output,JSON.stringify(next),{mode:0o600,flag:'wx'});

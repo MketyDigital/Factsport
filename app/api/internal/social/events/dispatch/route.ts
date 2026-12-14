@@ -6,6 +6,7 @@ import {
 } from '@/lib/adapters/postgres-client';
 import { claimNextMatchDelivery,startMatchDelivery,recordMatchDeliveryResult } from '@/lib/media/match-social-dispatch.mjs';
 import { dispatchSocialProvider,providerError } from '@/lib/media/social-provider-delivery';
+import {bufferXArtworkFallback} from '@/lib/media/direct-social-provider-policy.mjs';
 import {sameArtworkSpec} from '@/lib/media/lineup-artwork.mjs';
 import {dailySocialArtworkSpec} from '@/lib/media/daily-social.mjs';
 import { matchArtworkSpec } from '@/lib/media/visual-artwork.mjs';
@@ -57,13 +58,14 @@ export async function POST(request:Request){
       if(claimed.status!=='claimed'||!claimed.job)return respond({status:claimed.status});
       const job=claimed.job;
       let upload:Blob|undefined;
+      let renderFallback=false;
       if(job.artworkSpec){
         try{
           // Reconstruct from the committed canonical public event, never from a request image URL.
           const spec=job.eventType==='daily_fixtures'||job.eventType==='daily_results'
             ?dailySocialArtworkSpec(job.eventType,job.eventPayload?.daily)
             :matchArtworkSpec(job.eventType,job.eventPayload?.match);
-          if(!spec||!sameArtworkSpec(spec,job.artworkSpec))throw Error('artwork_snapshot_mismatch');
+          if(!spec||!sameArtworkSpec(spec,job.artworkSpec))return respond(await recordMatchDeliveryResult(sql,job,providerError('permanent_failure','artwork_snapshot_mismatch','Artwork snapshot validation failed.'),{beforeHandoff:true}));
           const png=new Uint8Array(await renderFactsportArtwork(spec!).arrayBuffer());
           const dimensions=imageDimensions('image/png',png);
           if(!validImageSignature('image/png',png)||png.byteLength>2_500_000||dimensions?.width!==1200||dimensions.height!==630)throw Error('invalid_original_artwork');
@@ -71,10 +73,11 @@ export async function POST(request:Request){
           const bytes=motion?renderArtworkMotion(png):png;
           upload=new Blob([new Uint8Array(bytes)],{type:motion?'image/gif':'image/png'});
         }catch{
-          return respond(await recordMatchDeliveryResult(sql,job,providerError('retryable_failure','artwork_render_failed','Original artwork could not be prepared.'),{beforeHandoff:true}));
+          if(!bufferXArtworkFallback(job))return respond(await recordMatchDeliveryResult(sql,job,providerError('retryable_failure','artwork_render_failed','Original artwork could not be prepared.'),{beforeHandoff:true}));
+          renderFallback=true;
         }
       }
-      if(!isFactsportSocialChannelReady(job.provider as FactsportSocialProvider,job.channelKey)||(upload&&!isFactsportSocialMediaProviderReady(job.provider as FactsportSocialProvider))){
+      if(!isFactsportSocialChannelReady(job.provider as FactsportSocialProvider,job.channelKey)||(upload&&!isFactsportSocialMediaProviderReady(job.provider as FactsportSocialProvider)&&!bufferXArtworkFallback(job))){
         return respond(await recordMatchDeliveryResult(sql,job,providerError('retryable_failure','provider_not_ready','Provider readiness changed.'),{beforeHandoff:true}));
       }
       if(!(await startMatchDelivery(sql,job))){
@@ -84,6 +87,7 @@ export async function POST(request:Request){
       try{
         // Only the committed handoff marker permits a network request.
         receipt=await dispatchSocialProvider({...job,publicationId:job.eventId,media:[],upload});
+        if(renderFallback)receipt={...receipt,responseSummary:{...receipt.responseSummary,provider:'buffer',artworkAttached:false,artworkFallback:'artwork_render_failed'}};
       }catch{
         receipt=providerError('unknown_result','provider_result_unknown','Provider outcome requires reconciliation.');
       }
