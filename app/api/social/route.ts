@@ -280,6 +280,12 @@ export async function POST(request: Request) {
   const authHeader = request.headers.get('Authorization');
   if (authHeader !== `Bearer ${process.env.CRON_KEY}`) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
+  // Separate hosting-environment switch; default behavior is unchanged.
+  // Honor authenticated legacy webhook calls without starting public delivery.
+  if (process.env.FACTSPORT_LEGACY_PUBLIC_MEDIA_PAUSED === 'true') {
+    return NextResponse.json({ message: 'Legacy public Media delivery paused.', paused: true }, { headers: { 'Cache-Control': 'no-store' } });
+  }
+
   const body = await request.json();
   const newState = body.record;
   const oldState = body.old_record || { home_score: 0, away_score: 0, status: 'PRE_MATCH', lineups: { home: [], away: [] }, match_events: [] };

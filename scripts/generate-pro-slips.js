@@ -315,6 +315,12 @@ async function runProSlipEngine() {
         }
     }
 
+    // Media handover pauses ordinary legacy Media, not the Prediction-owned
+    // Pro Slip engine. Free daily analysis stays on the two saved public
+    // Telegram slots; private/VIP fanout above remains untouched.
+    const telegramOnly = process.env.FACTSPORT_LEGACY_PUBLIC_MEDIA_PAUSED === 'true';
+    if (telegramOnly) console.log('Pro Slip: Telegram-only public delivery; private VIP delivery retained.');
+
     console.log(`\n🎁 Evaluating Free Bet of the Day...`);
 
     const startOfToday = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 0, 0, 0)).toISOString();
@@ -362,7 +368,7 @@ async function runProSlipEngine() {
 
     if (freeTipMatch) {
         let successfullyPosted = false;
-        const matchLink = `https://factsport.com/match/${freeTipMatch.id}`;
+        const matchLink = telegramOnly ? `https://predict.factsport.com/match/${freeTipMatch.id}` : `https://factsport.com/match/${freeTipMatch.id}`;
         const matchDateObj = formatDate(freeTipMatch.match_date); 
         
         // 🟢 SANITIZE FREE TIP TEXT SO TELEGRAM DOESN'T CRASH
@@ -377,9 +383,18 @@ async function runProSlipEngine() {
         const make1Text = parseTemplate(templates.make1 || `🎁 FREE BET OF THE DAY!\n\n📅 [DATE]\n⚽️ [HOME] vs [AWAY]\n🎯 Pick: [PICK] ([ODDS])\n\n👇 Full stats:\n[LINK]`, freeTipMatch, freeTipMatch.pro_analysis, matchLink, matchDateObj);
         const make2Text = parseTemplate(templates.make2 || make1Text, freeTipMatch, freeTipMatch.pro_analysis, matchLink, matchDateObj);
 
-        if (eventsConfig.free_tips?.tg_general && tgGeneralChannels.length > 0) {
-            for (const channel of tgGeneralChannels) {
-                if (channel.wants_freetips) {
+        // The owner explicitly approved both existing public slots for free
+        // daily Pro Analysis after handover. Keep other Telegram preferences,
+        // templates and the private list unchanged. Fail closed if slots drift.
+        const publicSlots = Array.isArray(tgGeneralChannels) ? tgGeneralChannels : [];
+        const publicIdentities = publicSlots.map(channel => String(channel?.chatId || '').trim().toLowerCase());
+        const privateIdentities = new Set((Array.isArray(tgVipChannels) ? tgVipChannels : []).map(channel => String(channel?.chatId || '').trim().toLowerCase()));
+        const reviewedPublicSlots = publicSlots.length === 2 && new Set(publicIdentities).size === 2 &&
+            publicIdentities.every(id => /^-[1-9]\d{1,19}$|^@[a-z0-9_]{5,32}$/.test(id) && !privateIdentities.has(id));
+        if (telegramOnly && !reviewedPublicSlots) console.error('Pro Slip: public Telegram slots changed; free daily delivery held.');
+        if (telegramOnly ? reviewedPublicSlots : eventsConfig.free_tips?.tg_general && publicSlots.length > 0) {
+            for (const channel of publicSlots) {
+                if (telegramOnly || channel.wants_freetips) {
                     const linkToUse = channel.link || matchLink; 
                     const rawTgMsg = templates.tg_general || `🎁 <b>FREE BET OF THE DAY</b> 🎁\n\n📅 <b>Date:</b> [DATE]\n⚽️ <b>[HOME] vs [AWAY]</b>\n\n🎯 <b>Prediction:</b> [PICK]\n🔥 <b>Odds:</b> [ODDS]\n\n🧠 <b>Why?:</b> <i>[RATIONALE]</i>\n\n👉 <a href="[LINK]">Bet on this match here!</a>`;
                     const freeTgMsg = parseTemplate(rawTgMsg, freeTipMatch, safeAnalysis, linkToUse, matchDateObj);
@@ -391,39 +406,42 @@ async function runProSlipEngine() {
             }
         }
 
-        const bufferToken = creds.buffer_token || process.env.BUFFER_ACCESS_TOKEN;
+        if (!telegramOnly) {
+            const bufferToken = creds.buffer_token || process.env.BUFFER_ACCESS_TOKEN;
 
-        if (eventsConfig.free_tips?.buf_x1) { const ok = await postToBufferDirectly(make1Text, null, creds.buffer_x1_id, bufferToken); if (ok) successfullyPosted = true; }
-        if (eventsConfig.free_tips?.buf_x2) { const ok = await postToBufferDirectly(make2Text, null, creds.buffer_x2_id, bufferToken); if (ok) successfullyPosted = true; }
-        if (eventsConfig.free_tips?.buf_fb1) { const ok = await postToBufferDirectly(fb1Text, null, creds.buffer_fb1_id, bufferToken); if (ok) successfullyPosted = true; }
-        if (eventsConfig.free_tips?.buf_fb2) { const ok = await postToBufferDirectly(fb2Text, null, creds.buffer_fb2_id, bufferToken); if (ok) successfullyPosted = true; }
+            if (eventsConfig.free_tips?.buf_x1) { const ok = await postToBufferDirectly(make1Text, null, creds.buffer_x1_id, bufferToken); if (ok) successfullyPosted = true; }
+            if (eventsConfig.free_tips?.buf_x2) { const ok = await postToBufferDirectly(make2Text, null, creds.buffer_x2_id, bufferToken); if (ok) successfullyPosted = true; }
+            if (eventsConfig.free_tips?.buf_fb1) { const ok = await postToBufferDirectly(fb1Text, null, creds.buffer_fb1_id, bufferToken); if (ok) successfullyPosted = true; }
+            if (eventsConfig.free_tips?.buf_fb2) { const ok = await postToBufferDirectly(fb2Text, null, creds.buffer_fb2_id, bufferToken); if (ok) successfullyPosted = true; }
 
-        // 🟢 LOUD API: Tracks Webhook Success
-        if (eventsConfig.free_tips?.make1 && (creds.make_webhook_1 || process.env.MAKE_WEBHOOK_URL)) {
-            try {
-                const res = await fetch(creds.make_webhook_1 || process.env.MAKE_WEBHOOK_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fb2_text: fb1Text, x_text: make1Text, x_image_url: null }) });
-                if (res.ok) { successfullyPosted = true; console.log("✅ Webhook 1 Success"); } 
-                else console.error("❌ Webhook 1 Failed:", await res.text());
-            } catch(e) { console.error("❌ Webhook 1 Network Error:", e.message); }
-        }
+            // 🟢 LOUD API: Tracks Webhook Success
+            if (eventsConfig.free_tips?.make1 && (creds.make_webhook_1 || process.env.MAKE_WEBHOOK_URL)) {
+                try {
+                    const res = await fetch(creds.make_webhook_1 || process.env.MAKE_WEBHOOK_URL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fb2_text: fb1Text, x_text: make1Text, x_image_url: null }) });
+                    if (res.ok) { successfullyPosted = true; console.log("✅ Webhook 1 Success"); } 
+                    else console.error("❌ Webhook 1 Failed:", await res.text());
+                } catch(e) { console.error("❌ Webhook 1 Network Error:", e.message); }
+            }
 
-        if (eventsConfig.free_tips?.make2 && creds.make_webhook_2) {
-            try {
-                const res = await fetch(creds.make_webhook_2, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fb2_text: fb2Text, x_text: make2Text, x_image_url: null }) });
-                if (res.ok) { successfullyPosted = true; console.log("✅ Webhook 2 Success"); } 
-                else console.error("❌ Webhook 2 Failed:", await res.text());
-            } catch(e) { console.error("❌ Webhook 2 Network Error:", e.message); }
-        }
+            if (eventsConfig.free_tips?.make2 && creds.make_webhook_2) {
+                try {
+                    const res = await fetch(creds.make_webhook_2, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fb2_text: fb2Text, x_text: make2Text, x_image_url: null }) });
+                    if (res.ok) { successfullyPosted = true; console.log("✅ Webhook 2 Success"); } 
+                    else console.error("❌ Webhook 2 Failed:", await res.text());
+                } catch(e) { console.error("❌ Webhook 2 Network Error:", e.message); }
+            }
 
-        // 🟢 LOUD API: Tracks FB Graph Success
-        if (eventsConfig.free_tips?.fb1 && (creds.fb1_id || process.env.FB_PAGE_ID) && (creds.fb1_token || process.env.FB_ACCESS_TOKEN)) {
-            const pageId = creds.fb1_id || process.env.FB_PAGE_ID; const token = creds.fb1_token || process.env.FB_ACCESS_TOKEN;
-            try {
-                const res = await fetch(`https://graph.facebook.com/v19.0/${pageId}/feed?message=${encodeURIComponent(fb1Text)}&access_token=${token}`, { method: 'POST' });
-                if (res.ok) { successfullyPosted = true; console.log("✅ FB1 Graph Success"); } 
-                else console.error("❌ FB1 Graph Failed:", await res.text());
-            } catch(e) { console.error("❌ FB1 Graph Network Error:", e.message); }
-        }
+            // 🟢 LOUD API: Tracks FB Graph Success
+            if (eventsConfig.free_tips?.fb1 && (creds.fb1_id || process.env.FB_PAGE_ID) && (creds.fb1_token || process.env.FB_ACCESS_TOKEN)) {
+                const pageId = creds.fb1_id || process.env.FB_PAGE_ID; const token = creds.fb1_token || process.env.FB_ACCESS_TOKEN;
+                try {
+                    const res = await fetch(`https://graph.facebook.com/v19.0/${pageId}/feed?message=${encodeURIComponent(fb1Text)}&access_token=${token}`, { method: 'POST' });
+                    if (res.ok) { successfullyPosted = true; console.log("✅ FB1 Graph Success"); } 
+                    else console.error("❌ FB1 Graph Failed:", await res.text());
+                } catch(e) { console.error("❌ FB1 Graph Network Error:", e.message); }
+            }
+
+        } // Ordinary public Buffer, Make and Facebook free-tip fanout stops at Media handover.
 
         // 🟢 STRICT DB LOCK: Only locks if one of the APIs above successfully returned a 200 OK status
         if (successfullyPosted) {
