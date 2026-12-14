@@ -2,6 +2,7 @@
 // existing V2 dispatch endpoint; never creates news, credentials or fake receipts.
 import postgres from 'postgres';
 import {dailyWindow,watDay,planDailySocial} from '../lib/media/daily-social.mjs';
+import {telegramRoutingConflict} from '../lib/media/telegram-destination-policy.mjs';
 import {persistMatchSocialPlanInTransaction} from '../lib/media/persist-match-social-plan.mjs';
 type Env={FACTSPORT_HYPERDRIVE:{connectionString:string};FACTSPORT_RELEASE_TOKEN?:string;FACTSPORT_ACCEPTANCE_RUN?:string};
 const reply=(v:unknown,status=200)=>Response.json(v,{status,headers:{'Cache-Control':'no-store'}});
@@ -37,7 +38,7 @@ export default {async fetch(req:Request,env:Env){
     else if(route?.is_enabled!==false)throw Error('route_changed');
    }
    await tx`UPDATE public.media_social_match_events e SET status=(SELECT CASE WHEN count(*) FILTER(WHERE status='processing')>0 THEN 'processing' WHEN count(*) FILTER(WHERE status='completed')=count(*) THEN 'completed' WHEN count(*) FILTER(WHERE status='completed')>0 THEN 'partial' WHEN count(*) FILTER(WHERE status='dead_letter')>0 THEN 'failed' ELSE 'cancelled' END FROM public.media_social_match_deliveries WHERE event_id=e.id),updated_at=now() WHERE id=${e.id}::uuid`;
-   return reply({ok:true,action:'cleanup',prepared:true,routeRestored:true,deliveries:rows.map(r=>({slot:r.channel_key,status:r.status,attempts:r.attempts}))});
+   return reply({ok:true,action:'cleanup',prepared:true,routeRestored:true,deliveries:rows.map(r=>({slot:r.channel_key,status:r.status==='pending'&&Number(r.attempts)===0?'cancelled':r.status,attempts:r.attempts}))});
   }
   const now=Date.now(),day=watDay(now),window=dailyWindow(day);
   const [existing]=await tx`SELECT id FROM public.media_social_match_events WHERE dedupe_key=${'daily_fixtures:'+day}`;
@@ -51,6 +52,7 @@ export default {async fetch(req:Request,env:Env){
   if(chosen.length!==2||chosen.some(c=>c.is_enabled!==true||c.supports_media!==true||c.provider!==(c.channel_key==='fb1'?'meta':'telegram')))throw Error('channel_policy');
   const routes=await tx`SELECT event_key,channel_id::text,is_enabled FROM public.media_social_event_routes WHERE event_key='daily_fixtures' FOR UPDATE`;
   const fb=chosen.find(c=>c.channel_key==='fb1')!,tg=chosen.find(c=>c.channel_key==='tg_public_1')!;
+  if(!/^\d{5,30}$/.test(String(fb.settings?.page_id||''))||!Array.isArray(tg.settings?.chat_ids)||tg.settings.chat_ids.length!==1||!/^-[1-9]\d{1,19}$/.test(tg.settings.chat_ids[0])||telegramRoutingConflict('tg_public_1',tg.settings,true,channels))throw Error('destination_policy');
   const fbRoute=routes.find(r=>r.channel_id===fb.id),tgRoute=routes.find(r=>r.channel_id===tg.id);
   if(!fbRoute||tgRoute?.is_enabled!==true)throw Error('route_policy');
   const matches=await tx`SELECT id::text,home_team,away_team,league,match_date::text,status,home_score,away_score,final_result_provider,final_result_verified_at::text FROM public.matches WHERE match_date>=${window.from}::timestamptz AND match_date<${window.to}::timestamptz ORDER BY match_date,id LIMIT 301`;
