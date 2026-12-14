@@ -8,7 +8,6 @@ const keys=['primary','odds','safe','safeOdds','rationale'] as const;
 const esc=(v:unknown)=>String(v??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 const chatId=(v:unknown)=>typeof v==='string'&&/^-[1-9]\d{1,19}$/.test(v);
 const utcDay=(d=new Date())=>d.toISOString().slice(0,10);
-const limit=(s:unknown,n:number)=>String(s??'').replace(/[\u0000-\u001f]/g,' ').slice(0,n);
 const valid=(a:any):a is Analysis=>a&&keys.every(k=>typeof a[k]==='string'&&a[k].trim().length>0&&a[k].length<=(k==='rationale'?800:160));
 function config(env:Env){
  const c=JSON.parse(env.PRO_ANALYSIS_CONFIG||'null');
@@ -45,7 +44,9 @@ async function send(sql:any,env:Env,m:any,chat:Chat,audience:'public'|'private',
  const key=audience+':'+(audience==='public'?day:m.id)+':'+hash;
  const claimed=await sql`INSERT INTO factsport_pro_analysis.deliveries(delivery_key,match_id,audience,status)
  VALUES(${key},${m.id}::uuid,${audience},'started')
- ON CONFLICT(delivery_key) DO NOTHING RETURNING delivery_key`;
+ ON CONFLICT(delivery_key) DO UPDATE SET status='started',attempts=factsport_pro_analysis.deliveries.attempts+1,started_at=now(),finished_at=NULL
+ WHERE factsport_pro_analysis.deliveries.status='rejected' AND factsport_pro_analysis.deliveries.attempts<3
+ RETURNING delivery_key`;
  if(!claimed.length)return 'held';
  let status='unknown',providerId=null;
  try{
@@ -58,7 +59,7 @@ async function send(sql:any,env:Env,m:any,chat:Chat,audience:'public'|'private',
  return status;
 }
 async function run(env:Env){
- const c=config(env),now=new Date(),day=utcDay(now);
+ const c=config(env),now=new Date(),day=utcDay(now),deadline=now.getTime()+11*60*1000;
  if(day<env.START_DAY)return;
  const sql=postgres(env.PRO_ANALYSIS_DB.connectionString,{max:1,prepare:false,fetch_types:false,connect_timeout:10,idle_timeout:5});
  try{
@@ -88,7 +89,6 @@ async function run(env:Env){
    ORDER BY m.match_date,m.id LIMIT 80`;
   const counts:Record<string,number>={sent:0,rejected:0,unknown:0,held:0};
   const record=(s:string)=>{counts[s]=(counts[s]||0)+1;};
-  for(const m of upcoming)if(valid(m.analysis))for(const chat of c.private)record(await send(sql,env,m,chat,'private',day));
   const giants=/\b(arsenal|chelsea|liverpool|man(?:chester)? (?:city|united)|real madrid|barcelona|bayern|juventus|psg|inter|ac milan|atletico)\b/i;
   const rank=(m:any)=>Number(giants.test(m.home_team))+Number(giants.test(m.away_team));
   const today=upcoming.filter(m=>utcDay(new Date(m.match_date))===day&&valid(m.analysis)).sort((a,b)=>rank(b)-rank(a)||Date.parse(b.match_date)-Date.parse(a.match_date));
@@ -97,7 +97,12 @@ async function run(env:Env){
    FROM factsport_pro_analysis.daily_selection d JOIN factsport_pro_analysis.analyses a ON a.match_id=d.match_id JOIN public.matches m ON m.id=d.match_id
    WHERE d.day=${day}::date AND m.match_date>now() AND m.status IN ('SCHEDULED','TIMED','NS','PRE_MATCH','PRE','UPCOMING')`;
   if(picked&&valid(picked.analysis))for(const chat of c.public)record(await send(sql,env,picked,chat,'public',day,c.template));
-  console.log(JSON.stringify({generated,generationFailures:failed,deliveries:counts,publicSlots:2,privateSlotCount:c.private.length}));
+  let deferred=false;
+  privateDelivery: for(const m of upcoming)if(valid(m.analysis))for(const chat of c.private){
+    if(Date.now()>deadline){deferred=true;break privateDelivery;}
+    record(await send(sql,env,m,chat,'private',day));
+  }
+  console.log(JSON.stringify({generated,generationFailures:failed,deliveries:counts,deferred,publicSlots:2,privateSlotCount:c.private.length}));
   if(failed||counts.rejected||counts.unknown)throw Error('pro_analysis_partial_review_required');
  }finally{await sql.end().catch(()=>{});}
 }
