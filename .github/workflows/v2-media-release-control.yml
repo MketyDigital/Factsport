@@ -1,0 +1,111 @@
+name: Factsport V2 Media release database control (guarded)
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: Inspect, activate or pause the existing staging social database gates
+        type: choice
+        options: [inspect, activate, pause]
+        default: inspect
+      staging_run:
+        description: Successful exact-head prepared staging deployment run ID (required for activate)
+        type: string
+        required: false
+      confirmation:
+        description: Type ACTIVATE-REVIEWED-MEDIA or PAUSE-MEDIA for changes
+        type: string
+        required: false
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: factsport-v2-media-release-control
+  cancel-in-progress: false
+jobs:
+  control:
+    if: github.repository == 'MketyDigital/Factsport' && github.ref == 'refs/heads/refactor/factsport-v2' && github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_2 || secrets.CLOUDFLARE_KEY }}
+      GH_TOKEN: ${{ github.token }}
+      MODE: ${{ inputs.action }}
+      CONFIRMATION: ${{ inputs.confirmation }}
+      STAGING_RUN: ${{ inputs.staging_run }}
+      DISPATCH_TOKEN: ${{ secrets.FACTSPORT_SOCIAL_DISPATCH_TOKEN }}
+      PROCESS_TOKEN: ${{ secrets.FACTSPORT_MEDIA_AUTOMATION_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify owner action and exact staging release
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          case "$MODE" in
+            inspect) ;;
+            pause) [[ "$CONFIRMATION" == PAUSE-MEDIA ]] ;;
+            activate)
+              [[ "$CONFIRMATION" == ACTIVATE-REVIEWED-MEDIA && "$STAGING_RUN" =~ ^[0-9]+$ ]]
+              gh run view "$STAGING_RUN" --repo MketyDigital/Factsport --json headSha,headBranch,conclusion,workflowName |
+                jq -e --arg sha "$GITHUB_SHA" '.headSha==$sha and .headBranch=="refactor/factsport-v2" and .conclusion=="success" and .workflowName=="Factsport v2 staging + read-only database preflight"' >/dev/null
+              BASE=https://factsport-v2-staging.dry-glitter-7e16.workers.dev/api/internal/social
+              for route in process dispatch claim; do
+                TOKEN="$DISPATCH_TOKEN"
+                URL="$BASE/events/$route"
+                GATE=dispatchEnabled
+                if [ "$route" = process ]; then TOKEN="$PROCESS_TOKEN"; GATE=captureEnabled; fi
+                if [ "$route" = claim ]; then URL="$BASE/claim"; fi
+                [ -n "$TOKEN" ]
+                curl -fsS --max-time 30 -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' --data '{"probe":true}' "$URL" > /tmp/media-release-probe.json
+                if [ "$route" = claim ]; then
+                  jq -e '.status=="probe" and .identityOk and .runtimeEnabled and .releasePrepared and .canaryOnly' /tmp/media-release-probe.json >/dev/null
+                else
+                  jq -e --arg gate "$GATE" '.status=="probe" and .identityOk and .runtimeEnabled and .[$gate]==false' /tmp/media-release-probe.json >/dev/null
+                fi
+              done
+              ;;
+            *) exit 1 ;;
+          esac
+          curl -fsS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/hyperdrive/configs/08cee41a81be4c3980450be9563af5e2" |
+            jq -e '.success and .result.name=="factsport-v2-postgres" and .result.origin.database=="factsport_v2" and .result.origin.user=="mketydbadmin" and .result.mtls.sslmode=="require"' >/dev/null
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm run typecheck
+      - name: Deploy one-run fixed release controller
+        id: controller
+        shell: bash
+        run: |
+          set -euo pipefail
+          NAME="factsport-v2-release-control-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          echo "name=$NAME" >> "$GITHUB_OUTPUT"
+          jq --arg name "$NAME" '.name=$name | .main="workers/factsport-media-release-control.ts" | .observability.enabled=false | del(.triggers)' wrangler.factsport-db-migrate.jsonc > wrangler.media-release-control.jsonc
+          npx --yes wrangler@4.171.0 deploy --config wrangler.media-release-control.jsonc
+          TOKEN="$(openssl rand -hex 32)"
+          echo "::add-mask::$TOKEN"
+          printf '%s' "$TOKEN" | npx --yes wrangler@4.171.0 secret put FACTSPORT_RELEASE_TOKEN --config wrangler.media-release-control.jsonc
+          DOMAIN="$(curl -fsS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain" | jq -r '.result.subdomain')"
+          [[ "$DOMAIN" == dry-glitter-7e16 ]]
+          URL="https://$NAME.$DOMAIN.workers.dev/__internal/media-release-control"
+          sleep 10
+          [[ "$(curl -sS -o /dev/null -w '%{http_code}' -X POST "$URL")" == 404 ]]
+          STATUS="$(curl -sS --max-time 60 -o /tmp/media-release-result.json -w '%{http_code}' -X POST -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' --data "$(jq -cn --arg action "$MODE" '{action:$action}')" "$URL")"
+          jq . /tmp/media-release-result.json | tee -a "$GITHUB_STEP_SUMMARY"
+          [[ "$STATUS" == 200 ]]
+          jq -e --arg action "$MODE" '.ok==true and .action==$action' /tmp/media-release-result.json >/dev/null
+          if [ "$MODE" = activate ]; then jq -e '.captureEnabled and .dispatchEnabled' /tmp/media-release-result.json >/dev/null; fi
+          if [ "$MODE" = pause ]; then jq -e '(.captureEnabled|not) and (.dispatchEnabled|not)' /tmp/media-release-result.json >/dev/null; fi
+      - name: Remove temporary controller
+        if: always() && steps.controller.outputs.name != ''
+        shell: bash
+        env:
+          NAME: ${{ steps.controller.outputs.name }}
+        run: |
+          set -euo pipefail
+          [[ "$NAME" == "factsport-v2-release-control-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" ]]
+          curl -fsS -X DELETE -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/$NAME" | jq -e '.success==true' >/dev/null
+          echo "Temporary owner controller deleted."
