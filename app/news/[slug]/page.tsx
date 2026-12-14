@@ -94,7 +94,7 @@ export default async function ArticlePage({ params }: { params: { slug: string }
     return (
       <main role="status" className="mx-auto flex min-h-[60vh] max-w-3xl flex-col items-center justify-center px-5 py-16 text-center text-slate-900">
         <h1 className="text-2xl font-black">This story is temporarily unavailable</h1>
-        <p className="mt-3 text-sm text-slate-600">The published article could not be loaded right now. Refresh the page to try again.</p>
+        <p className="mt-3 text-sm text-slate-600">Please refresh the page or check back shortly.</p>
         <Link href="/news" className="mt-6 inline-flex min-h-11 items-center justify-center rounded-xl bg-blue-700 px-5 text-sm font-bold text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 focus-visible:ring-offset-2">
           Back to the newsroom
         </Link>
