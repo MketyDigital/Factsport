@@ -182,7 +182,9 @@ export async function fetchEspnDetails(gameId: string) {
         stage: stageName,     
         match_group: groupName,
         live_status: statusState,
-        clock,
+        clock: canonical.displayClock,
+        normalized_status: canonical.status,
+        observedAt: new Date().toISOString(),
         live_home_score,
         live_away_score
     };
