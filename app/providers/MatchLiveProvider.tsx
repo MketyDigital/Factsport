@@ -42,7 +42,7 @@ export function MatchLiveProvider({ matchId, espnId, source, initialData, childr
                         prev.home_score === data.home_score && 
                         prev.away_score === data.away_score && 
                         prev.displayClock === data.displayClock &&
-                        prev.observedAt === data.observedAt && 
+                        prev.observedAt === data.observedAt &&
                         prev.final_result_provider === data.final_result_provider &&
                         prev.final_result_verified_at === data.final_result_verified_at &&
                         !eventsChanged
