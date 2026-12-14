@@ -20,8 +20,8 @@ export default async function MediaLoginPage({ searchParams }: { searchParams?: 
     'identity-state-failed': 'The sign-in session expired or did not match. Start again using the same browser tab.',
     'identity-client-credential-failed': 'Microsoft rejected the application credential. The Media operator must check the Entra web app client secret.',
     'identity-token-exchange-failed': 'Microsoft could not exchange the sign-in code. Check the Entra application platform and callback registration.',
-    'identity-token-validation-failed': 'The returned identity could not be verified. Contact the Media operator.',
-    'identity-account-store-unavailable': 'Your identity was verified, but the Factsport account store is temporarily unavailable.',
+    'identity-token-validation-failed': 'We couldn’t verify your sign-in. Please try again or contact support.',
+    'identity-account-store-unavailable': 'Sign-in is temporarily unavailable. Please try again shortly.',
     'identity-provider-error': 'Microsoft did not complete sign-in. Try again or contact your administrator.',
     'identity-callback-failed': 'Sign-in could not be completed. Contact the Media administrator.',
   };
@@ -50,7 +50,7 @@ export default async function MediaLoginPage({ searchParams }: { searchParams?: 
       {signInReady
         ? <a href="/api/auth/entra/start?returnTo=%2Fadmin" className="mt-7 block rounded-xl bg-slate-950 px-5 py-3 text-center text-sm font-bold text-white hover:bg-slate-800">Sign in to Factsport</a>
         : <div role="status" className="mt-7 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm leading-6 text-amber-900">
-            Media sign-in is not provisioned yet. The Entra external tenant/app registration, HTTPS callback, session secret and dedicated editorial database connection must all be configured before sign-in is enabled. No legacy email allowlist fallback is available.
+            Sign-in is temporarily unavailable. Please check back later or contact support.
           </div>}
       {signInReady && <details className="mt-5 rounded-xl border p-3 text-sm">
         <summary className="cursor-pointer font-semibold">Accept an administrator invitation</summary>
