@@ -16,7 +16,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       REPO: MketyDigital/Factsport
       BRANCH: refactor/factsport-v2
-      EXPECTED_SHA: 8827983b3ddabaeb115a424975bde23df26d613a
+      EXPECTED_SHA: 4e8938a5c216f307ac7e8e054a2a0be61c96cd16
     steps:
       - name: Validate reviewed head and run guarded preparation
         shell: bash
@@ -85,7 +85,7 @@ jobs:
             assert_idle "$file"
           done
           # These post-merge verification receipts must match the pinned V2 head.
-          for id in 49215403365 49215403425; do
+          for id in 49225753853 49225753953 49225753929; do
             api "repos/$REPO/actions/runs/$id" |
               jq -e --arg sha "$EXPECTED_SHA" '.head_sha==$sha and .conclusion=="success" and .status=="completed"' >/dev/null
           done
@@ -102,10 +102,12 @@ jobs:
           CONTROL_INPUTS="$(jq -cn --arg id "$STAGING_RUN" '{action:"prepare-legacy",staging_run:$id,confirmation:"ENABLE-REVIEWED-LEGACY"}')"
           dispatch_and_verify v2-media-release-control.yml "$CONTROL_INPUTS" control 'Restore reviewed legacy preferences'
           CONTROL_RUN="$CHILD_RUN"
+          dispatch_and_verify v2-media-release-control.yml '{"action":"inspect"}' control 'Inspect final activation readiness'
+          INSPECTION_RUN="$CHILD_RUN"
           {
             echo ''
             echo 'Preparation passed. V2 capture and dispatch gates remain OFF.'
             echo 'No legacy pause, Azure activation, DNS or production route change was requested.'
             echo ''
-            printf 'STAGING_RUN=%s\nBROWSER_RUN=%s\nCONTROL_RUN=%s\n' "$STAGING_RUN" "$BROWSER_RUN" "$CONTROL_RUN"
+            printf 'STAGING_RUN=%s\nBROWSER_RUN=%s\nCONTROL_RUN=%s\nINSPECTION_RUN=%s\n' "$STAGING_RUN" "$BROWSER_RUN" "$CONTROL_RUN" "$INSPECTION_RUN"
           } | tee -a "$GITHUB_STEP_SUMMARY"
