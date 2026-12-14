@@ -2,6 +2,7 @@
 'use client';
 import { useState, useEffect, useRef } from 'react';
 import { useSmartInterval } from '@/app/hooks/useSmartInterval'; 
+import {usePublicMatchClock} from '@/app/hooks/usePublicMatchClock';
 import MatchTime from '@/app/components/MatchTime'; 
 import { fetchLiveMatchDeduplicated, subscribeLiveMatch } from '@/app/utils/liveFetcher';
 import { isFinishedMatchStatus, isHalfTimeMatchStatus, isLiveMatchStatus, isPausedMatchStatus, isScheduledMatchStatus } from '@/lib/media/match-phase';
@@ -28,7 +29,7 @@ export default function LiveScoreLabel({
   }, [initialStatus, homeScore, awayScore, displayClock, disablePolling]);
 
   const fetchLiveScore = async () => {
-      if ((matchFinished && hasFastObservation.current) || !espnId || isFetching.current || disablePolling) return;
+      if ((matchFinished && hasFetchedLive.current) || !espnId || isFetching.current || disablePolling) return;
       isFetching.current = true;
 
       try {
@@ -46,6 +47,8 @@ export default function LiveScoreLabel({
                       home: matchData.home_score, 
                       away: matchData.away_score,
                       clock: matchData.displayClock,
+                      observedAt: null,
+                      stale: true,
                       stats: matchData.stats,
                       final_result_provider: matchData.final_result_provider || null,
                       final_result_verified_at: matchData.final_result_verified_at || null,
@@ -67,7 +70,8 @@ export default function LiveScoreLabel({
   const cleanStatus = (data.status || '').trim().toUpperCase();
   const isLiveNow = isLiveMatchStatus(cleanStatus);
   const isPaused = isPausedMatchStatus(cleanStatus);
-  const liveStatusLabel = isHalfTimeMatchStatus(cleanStatus) ? 'HT' : isPaused ? cleanStatus : data.clock || 'LIVE';
+  const liveClock = usePublicMatchClock(data.clock,cleanStatus,data.observedAt,data.stale===true);
+  const liveStatusLabel = isHalfTimeMatchStatus(cleanStatus) ? 'HT' : isPaused ? cleanStatus : liveClock || 'LIVE';
   const isScheduled = isScheduledMatchStatus(cleanStatus);
 
   useEffect(() => {
@@ -81,6 +85,8 @@ export default function LiveScoreLabel({
               home: matchData.home_score,
               away: matchData.away_score,
               clock: matchData.displayClock || '',
+              observedAt: matchData.observedAt || null,
+              stale: false,
               stats: matchData.stats || prev.stats,
           }));
           setMatchFinished(isFinishedMatchStatus(matchData.status));
@@ -125,7 +131,7 @@ export default function LiveScoreLabel({
                   <div className="text-slate-300 font-black text-lg italic mb-1">{isFinished ? 'FT' : isScheduled || isLiveNow ? 'VS' : 'STATUS UNCONFIRMED'}</div>
                   {isHT && <span className="bg-amber-100 text-amber-700 text-[9px] px-2 py-0.5 rounded font-black border border-amber-200">HT</span>}
                   {isPaused && <span className="bg-amber-100 text-amber-700 text-[9px] px-2 py-0.5 rounded font-black border border-amber-200">{liveStatusLabel}</span>}
-                  {isLiveNow && !isHT && !isPaused && data.clock && <span className="text-red-500 text-[10px] font-black motion-safe:animate-pulse bg-red-50 px-2 py-0.5 rounded">{data.clock}</span>}
+                  {isLiveNow && !isHT && !isPaused && liveClock && <span className="text-red-500 text-[10px] font-black motion-safe:animate-pulse bg-red-50 px-2 py-0.5 rounded">{liveClock}</span>}
                   {hasPens && <span className="text-[9px] font-black text-amber-500 mt-1">(Pens: {homePens}-{awayPens})</span>}
                   {hasHT && !isHT && (isLiveNow || isFinished) && <span className="text-[9px] text-slate-400 font-bold mt-1">(HT: {homeHT}-{awayHT})</span>}
               </div>
@@ -150,7 +156,7 @@ export default function LiveScoreLabel({
             {isPaused && <span className="mt-0.5 text-[8px] font-bold uppercase text-amber-700">{liveStatusLabel}</span>}
             {hasPens && <span className="text-[9px] text-amber-500 font-black mt-0.5">(Pens: {homePens}-{awayPens})</span>}
             {hasHT && <span className="text-[8px] text-slate-400 font-bold mt-0.5">(HT: {homeHT}-{awayHT})</span>}
-            {data.clock && !isHT && !isPaused && <span className="text-[9px] text-red-500 font-bold mt-1">{data.clock}</span>}
+            {data.clock && !isHT && !isPaused && <span className="text-[9px] text-red-500 font-bold mt-1">{liveClock}</span>}
         </div>
     );
   }
