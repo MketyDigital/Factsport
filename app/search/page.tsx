@@ -46,7 +46,7 @@ export default async function MediaSearchPage({ searchParams }: { searchParams?:
         <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-[#0a1428] via-[#102854] to-[#0c4774] p-6 text-white shadow-xl md:p-9">
           <div aria-hidden="true" className="pointer-events-none absolute -right-12 -top-16 h-48 w-48 rounded-full bg-cyan-300/10 blur-3xl" />
           <p className="text-[10px] font-black uppercase tracking-[.2em] text-cyan-300">FactSport newsroom</p>
-          <h1 className="mt-2 text-3xl font-black tracking-tight md:text-4xl">Search the coverage.</h1>
+          <h1 className="mt-2 text-3xl font-black tracking-tight md:text-4xl">Search football news</h1>
           <p className="mt-2 max-w-2xl text-sm leading-6 text-blue-100">Find published stories by headline, summary, category or tag.</p>
           <form role="search" action="/search" method="get" className="relative z-10 mt-6 flex flex-col gap-2 sm:flex-row">
             <label htmlFor="factsport-search" className="sr-only">Search published FactSport coverage</label>
@@ -75,7 +75,7 @@ export default async function MediaSearchPage({ searchParams }: { searchParams?:
                 <p className="mt-1 text-xs font-semibold text-slate-700">{searchDataUnavailable ? 'Search is temporarily unavailable.' : `${total} ${total === 1 ? 'story' : 'stories'} found`}</p>
               </div>
               <span className="hidden items-center gap-2 rounded-full border border-slate-200 bg-white px-3 py-2 text-[10px] font-bold uppercase tracking-wide text-slate-500 sm:inline-flex">
-                <SlidersHorizontal size={13} aria-hidden="true" /> Published coverage
+                <SlidersHorizontal size={13} aria-hidden="true" /> News & analysis
               </span>
             </div>
 
