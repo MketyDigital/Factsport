@@ -8,11 +8,11 @@ async function run({mode,type,deliveryId,confirmation,processToken,dispatchToken
  if(mode!=='deliver'&&deliveryId)throw Error('unexpected_delivery_id');
  const token=mode==='deliver'?dispatchToken:processToken;
  if(typeof token!=='string'||token.length<32||token.length>4096)throw Error('credential_unavailable');
- const response=await fetcher(BASE+(mode==='deliver'?'dispatch':'process'),{method:'POST',redirect:'error',cache:'no-store',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(mode==='deliver'?{deliveryId}:{dailyType:type,mode}),signal:AbortSignal.timeout(mode==='deliver'?90000:30000)});
+ const response=await fetcher(BASE+(mode==='deliver'?'dispatch':'process'),{method:'POST',redirect:'error',cache:'no-store',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(mode==='deliver'?{deliveryId,dailyType:type}:{dailyType:type,mode}),signal:AbortSignal.timeout(mode==='deliver'?90000:30000)});
  if(response.status!==200)throw Error('daily_operation_not_confirmed');
  const result=await response.json();
  if(mode==='deliver'){
-  if(result?.status!=='completed'||result.outcome!=='succeeded'||result.providerReceiptPresent!==true||!['fb1','tg_public_1','tg_public_2'].includes(result.channelKey))throw Error('provider_receipt_not_confirmed_do_not_replay');
+  if(result?.status!=='completed'||result.outcome!=='succeeded'||result.providerReceiptPresent!==true||result.eventType!==type||!['fb1','tg_public_1','tg_public_2'].includes(result.channelKey))throw Error('provider_receipt_not_confirmed_do_not_replay');
  }else if(mode==='preview'){
   if(result?.status!=='preview'||result.type!==type||!Array.isArray(result.deliveries))throw Error('no_eligible_daily_preview');
  }else if(result?.status!=='queued'||!Number.isInteger(result.deliveries)||result.deliveries<1)throw Error('daily_queue_not_confirmed_check_monitor');
