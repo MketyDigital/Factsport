@@ -1,0 +1,159 @@
+name: Factsport V2 - standalone Pro Analysis cutover
+on:
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: "Type MIGRATE-PRO-ANALYSIS to provision V2 PostgreSQL, import Telegram settings once, and retire old GitHub schedulers"
+        required: true
+        type: string
+permissions:
+  contents: read
+  actions: write
+concurrency:
+  group: factsport-pro-analysis-cutover
+  cancel-in-progress: false
+jobs:
+  cutover:
+    if: github.repository == 'MketyDigital/Factsport' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: MketyDigital/Factsport
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_2 || secrets.CLOUDFLARE_KEY }}
+      CONFIRMATION: ${{ inputs.confirmation }}
+      HD_NAME: factsport-v2-pro-analysis-postgres
+      WORKER_NAME: factsport-v2-pro-analysis
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: owner
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 4e8938a5c216f307ac7e8e054a2a0be61c96cd16
+          path: v2
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify existing database target and dependency inventory
+        working-directory: v2
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$CONFIRMATION" == MIGRATE-PRO-ANALYSIS ]]
+          [[ -n "$CLOUDFLARE_ACCOUNT_ID" && -n "$CLOUDFLARE_API_TOKEN" ]]
+          API="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID"
+          curl -fsS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$API/hyperdrive/configs/08cee41a81be4c3980450be9563af5e2" |
+            jq -e '.success and .result.name=="factsport-v2-postgres" and .result.origin.database=="factsport_v2" and .result.origin.user=="mketydbadmin" and .result.origin.host=="mketypostgres.postgres.database.azure.com" and .result.mtls.sslmode=="require"' >/dev/null
+          curl -fsS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$API/hyperdrive/configs" > "$RUNNER_TEMP/pro-hd-list.json"
+          jq -e '.success and (.result|type)=="array"' "$RUNNER_TEMP/pro-hd-list.json" >/dev/null
+          if jq -e --arg name "$HD_NAME" '.result[]? | select(.name==$name)' "$RUNNER_TEMP/pro-hd-list.json" >/dev/null; then
+            echo "::error::Dedicated Pro Analysis Hyperdrive already exists; inspect before replay."
+            exit 1
+          fi
+          curl -fsS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$API/workers/scripts" |
+            jq -e --arg name "$WORKER_NAME" '.success and ([.result[]? | select(.id==$name)]|length)==0' >/dev/null
+          for file in allInOne.yml schedule.yml matchmaker.yml monthly-audit.yml; do
+            gh api "repos/$REPO/actions/workflows/$file/runs?per_page=100" |
+              jq -e '[.workflow_runs[]|select(.status!="completed")]|length==0' >/dev/null
+          done
+          npm ci --ignore-scripts --no-audit --no-fund
+          mkdir -p ops/pro-analysis
+          cp ../owner/ops/pro-analysis/* ops/pro-analysis/
+      - name: Transfer existing Telegram configuration once without sending
+        working-directory: v2
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: node ops/pro-analysis/import-config.cjs "$RUNNER_TEMP/pro-analysis-secrets.json"
+      - name: Provision private database role and schema
+        id: bootstrap
+        working-directory: v2
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          NAME="factsport-pro-analysis-provision-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          echo "name=$NAME" >> "$GITHUB_OUTPUT"
+          jq --arg name "$NAME" '.name=$name | .main="ops/pro-analysis/provision.ts" | .observability.enabled=false | .preview_urls=false' wrangler.factsport-db-migrate.jsonc > wrangler.pro-analysis-provision.jsonc
+          npx --yes wrangler@4.171.0 deploy --config wrangler.pro-analysis-provision.jsonc
+          PASSWORD="$(openssl rand -hex 32)"
+          TOKEN="$(openssl rand -hex 32)"
+          echo "::add-mask::$PASSWORD"
+          echo "::add-mask::$TOKEN"
+          printf '%s' "$PASSWORD" | npx --yes wrangler@4.171.0 secret put PRO_ANALYSIS_PASSWORD --config wrangler.pro-analysis-provision.jsonc
+          printf '%s' "$TOKEN" | npx --yes wrangler@4.171.0 secret put PROVISION_TOKEN --config wrangler.pro-analysis-provision.jsonc
+          DOMAIN="$(curl -fsS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain" | jq -r '.result.subdomain')"
+          [[ "$DOMAIN" == dry-glitter-7e16 ]]
+          sleep 10
+          URL="https://$NAME.$DOMAIN.workers.dev/provision"
+          [[ "$(curl -sS -o /dev/null -w '%{http_code}' -X POST "$URL")" == 404 ]]
+          STATUS="$(printf 'Authorization: Bearer %s\n' "$TOKEN" | curl -q -sS --max-time 60 -X POST -H @- -o "$RUNNER_TEMP/pro-provision.json" -w '%{http_code}' "$URL")"
+          jq . "$RUNNER_TEMP/pro-provision.json" | tee -a "$GITHUB_STEP_SUMMARY"
+          [[ "$STATUS" == 200 ]]
+          jq -e '.ok and .privateSchema and .leastPrivilege and (.publicMatchWrites==false) and .providerMessagesSent==0' "$RUNNER_TEMP/pro-provision.json" >/dev/null
+          printf '%s' "$PASSWORD" > "$RUNNER_TEMP/pro-analysis-db-password"
+      - name: Create dedicated non-cached Hyperdrive
+        working-directory: v2
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          jq -n --arg name "$HD_NAME" --rawfile password "$RUNNER_TEMP/pro-analysis-db-password" '{name:$name,origin:{scheme:"postgresql",host:"mketypostgres.postgres.database.azure.com",port:5432,database:"factsport_v2",user:"factsport_v2_pro_analysis_app",password:$password},mtls:{sslmode:"require"},caching:{disabled:true},origin_connection_limit:3}' > "$RUNNER_TEMP/pro-hd-request.json"
+          STATUS="$(curl -sS --max-time 60 -o "$RUNNER_TEMP/pro-hd-result.json" -w '%{http_code}' -X POST -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H 'Content-Type: application/json' --data-binary @"$RUNNER_TEMP/pro-hd-request.json" "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/hyperdrive/configs")"
+          rm -f "$RUNNER_TEMP/pro-hd-request.json" "$RUNNER_TEMP/pro-analysis-db-password"
+          [[ "$STATUS" == 200 || "$STATUS" == 201 ]]
+          jq -e --arg name "$HD_NAME" '.success and .result.name==$name and .result.origin.database=="factsport_v2" and .result.origin.user=="factsport_v2_pro_analysis_app" and .result.caching.disabled==true and .result.mtls.sslmode=="require"' "$RUNNER_TEMP/pro-hd-result.json" >/dev/null
+          ID="$(jq -r '.result.id' "$RUNNER_TEMP/pro-hd-result.json")"
+          [[ "$ID" =~ ^[a-f0-9]{32}$ ]]
+          START_DAY="$(date -u -d tomorrow +%F)"
+          jq -n --arg name "$WORKER_NAME" --arg id "$ID" --arg day "$START_DAY" '{name:$name,main:"ops/pro-analysis/worker.ts",compatibility_date:"2026-11-18",compatibility_flags:["nodejs_compat"],workers_dev:false,preview_urls:false,observability:{enabled:true},vars:{START_DAY:$day},hyperdrive:[{binding:"PRO_ANALYSIS_DB",id:$id}],triggers:{crons:[]}}' > wrangler.pro-analysis.jsonc
+          echo "First eligible UTC day: $START_DAY" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Deploy isolated script and bind imported credentials (no cron yet)
+        working-directory: v2
+        shell: bash
+        run: |
+          set -euo pipefail
+          npx --yes wrangler@4.171.0 deploy --config wrangler.pro-analysis.jsonc
+          npx --yes wrangler@4.171.0 secret bulk "$RUNNER_TEMP/pro-analysis-secrets.json" --config wrangler.pro-analysis.jsonc
+          rm -f "$RUNNER_TEMP/pro-analysis-secrets.json"
+      - name: Retire obsolete GitHub jobs and activate the existing hourly schedule in V2
+        working-directory: v2
+        shell: bash
+        run: |
+          set -euo pipefail
+          for file in allInOne.yml schedule.yml matchmaker.yml monthly-audit.yml; do
+            gh api "repos/$REPO/actions/workflows/$file/runs?per_page=100" |
+              jq -e '[.workflow_runs[]|select(.status!="completed")]|length==0' >/dev/null
+          done
+          for file in allInOne.yml schedule.yml matchmaker.yml monthly-audit.yml; do
+            gh api --method PUT "repos/$REPO/actions/workflows/$file/disable" >/dev/null
+            gh api "repos/$REPO/actions/workflows/$file" | jq -e '.state=="disabled_manually"' >/dev/null
+            echo "Retired: $file" | tee -a "$GITHUB_STEP_SUMMARY"
+          done
+          # Recheck after retirement; never overlap the previous Pro engine.
+          for file in allInOne.yml schedule.yml matchmaker.yml monthly-audit.yml; do
+            gh api "repos/$REPO/actions/workflows/$file/runs?per_page=100" |
+              jq -e '[.workflow_runs[]|select(.status!="completed")]|length==0' >/dev/null
+          done
+          jq '.triggers.crons=["0 2-12 * * *"]' wrangler.pro-analysis.jsonc > wrangler.pro-analysis-active.jsonc
+          npx --yes wrangler@4.171.0 deploy --config wrangler.pro-analysis-active.jsonc
+          curl -fsS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/$WORKER_NAME/schedules" |
+            jq -e '.success and ([.result.schedules[]?.cron]==["0 2-12 * * *"])' >/dev/null
+          echo 'V2 Pro Analysis scheduled. Public Telegram slots 1 and 2 and all imported private slots only. No live test, no generation or message sent by this cutover.' | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Remove temporary provisioning Worker and local secret material
+        if: always()
+        env:
+          NAME: ${{ steps.bootstrap.outputs.name }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          rm -f "$RUNNER_TEMP/pro-analysis-secrets.json" "$RUNNER_TEMP/pro-analysis-db-password" "$RUNNER_TEMP/pro-hd-request.json"
+          if [[ -n "$NAME" ]]; then
+            [[ "$NAME" == "factsport-pro-analysis-provision-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" ]]
+            curl -fsS -X DELETE -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/$NAME" | jq -e '.success' >/dev/null
+          fi
