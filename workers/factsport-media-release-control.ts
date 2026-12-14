@@ -50,7 +50,7 @@ export default {async fetch(request:Request,env:Env){
    for(const c of channels)if(c.is_enabled&&!eligible.has(c.channel_key))return reply({ok:false,error:'unexpected_enabled_public_channel',channelKey:c.channel_key},409);
    for(const kind of ['morning_preview','evening_roundup']){
     const expected=newsKeys(kind);
-    for(const key of expected)if(!articles.some(a=>a.kind===kind&&channels.some(c=>c.id===a.channel_id&&c.channel_key===key)))throw Error('article_route_missing');
+    for(const key of Array.from(expected))if(!articles.some(a=>a.kind===kind&&channels.some(c=>c.id===a.channel_id&&c.channel_key===key)))throw Error('article_route_missing');
     for(const a of articles.filter(a=>a.kind===kind)){
      const c=channels.find(c=>c.id===a.channel_id);
      const desired=!!c&&expected.has(c.channel_key);
@@ -64,7 +64,7 @@ export default {async fetch(request:Request,env:Env){
     await tx`UPDATE public.media_social_channels SET is_enabled=true,supports_media=${media?true:c.supports_media},updated_at=now() WHERE id=${c.id}::uuid`;
    }
    await tx`UPDATE public.media_social_automation_settings SET is_enabled=true,images_enabled=true,daily_fixtures_enabled=true,daily_results_enabled=true,daily_results_minute_utc=CASE WHEN daily_results_minute_utc BETWEEN 1375 AND 1379 THEN daily_results_minute_utc ELSE 1375 END,updated_at=now() WHERE singleton_id=1`;
-   return reply({ok:true,action,captureEnabled:false,dispatchEnabled:false,enabledChannels:[...eligible].sort(),verifiedLiveFlags:56,standaloneFixtures:[...dailyKeys('daily_fixtures')].sort(),standaloneResults:[...dailyKeys('daily_results')].sort(),morningPreview:[...newsKeys('morning_preview')].sort(),eveningRoundup:[...newsKeys('evening_roundup')].sort(),providerMessagesSent:0});
+   return reply({ok:true,action,captureEnabled:false,dispatchEnabled:false,enabledChannels:Array.from(eligible).sort(),verifiedLiveFlags:56,standaloneFixtures:Array.from(dailyKeys('daily_fixtures')).sort(),standaloneResults:Array.from(dailyKeys('daily_results')).sort(),morningPreview:Array.from(newsKeys('morning_preview')).sort(),eveningRoundup:Array.from(newsKeys('evening_roundup')).sort(),providerMessagesSent:0});
   }
   const [policy]=await tx`SELECT is_enabled,images_enabled,daily_fixtures_enabled,daily_results_enabled FROM public.media_social_automation_settings WHERE singleton_id=1`;
   const [routes]=await tx`SELECT
