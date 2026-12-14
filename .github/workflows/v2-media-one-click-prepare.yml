@@ -22,6 +22,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          shopt -s inherit_errexit
           api() {
             gh api -H 'X-GitHub-Api-Version: 2026-03-10' "$@"
           }
@@ -29,7 +30,7 @@ jobs:
             local actual
             actual="$(api "repos/$REPO/git/ref/heads/$BRANCH" --jq '.object.sha')"
             [[ "$actual" == "$EXPECTED_SHA" ]] || {
-              echo "::error::V2 head changed; review and update the pinned release first."
+              echo "::error::V2 head changed; review and update the pinned release first." >&2
               exit 1
             }
           }
@@ -59,7 +60,10 @@ jobs:
             printf '\n- %s: [%s](https://github.com/%s/actions/runs/%s)\n' "$label" "$id" "$REPO" "$id" >> "$GITHUB_STEP_SUMMARY"
             deadline=$((SECONDS+3000))
             while (( SECONDS < deadline )); do
-              result="$(api "repos/$REPO/actions/runs/$id")"
+              if ! result="$(api "repos/$REPO/actions/runs/$id")"; then
+                sleep 15
+                continue
+              fi
               jq -e --arg sha "$EXPECTED_SHA" --arg branch "$BRANCH" --argjson wid "$workflow_id" '.head_sha==$sha and .head_branch==$branch and .workflow_id==$wid and .event=="workflow_dispatch"' <<< "$result" >/dev/null
               if [[ "$(jq -r '.status' <<< "$result")" == completed ]]; then
                 jq -e '.conclusion=="success"' <<< "$result" >/dev/null || {
@@ -68,7 +72,7 @@ jobs:
                 }
                 require_job "$id" "$job"
                 assert_head
-                printf '%s\n' "$id"
+                CHILD_RUN="$id"
                 return 0
               fi
               sleep 15
@@ -86,15 +90,18 @@ jobs:
               jq -e --arg sha "$EXPECTED_SHA" '.head_sha==$sha and .conclusion=="success" and .status=="completed"' >/dev/null
           done
           echo '### Media preparation receipts (not production activation)' >> "$GITHUB_STEP_SUMMARY"
-          STAGING_RUN="$(dispatch_and_verify v2-app-staging.yml '{"prepare_media_release":"true","prepare_telegram_motion":"true","enable_editorial_scheduler":"true"}' deploy 'Prepared staging deployment')"
-          BROWSER_RUN="$(dispatch_and_verify v2-media-public-browser.yml '{}' browser 'Public browser acceptance')"
+          dispatch_and_verify v2-app-staging.yml '{"prepare_media_release":"true","prepare_telegram_motion":"true","enable_editorial_scheduler":"true"}' deploy 'Prepared staging deployment'
+          STAGING_RUN="$CHILD_RUN"
+          dispatch_and_verify v2-media-public-browser.yml '{}' browser 'Public browser acceptance'
+          BROWSER_RUN="$CHILD_RUN"
           require_job "$BROWSER_RUN" auth-diagnostic
           # Confirm no concurrent staging run or newer deployment intervened.
           assert_idle v2-app-staging.yml
           latest="$(api "repos/$REPO/actions/workflows/v2-app-staging.yml/runs?branch=refactor%2Ffactsport-v2&event=workflow_dispatch&per_page=1" --jq '.workflow_runs[0].id')"
           [[ "$latest" == "$STAGING_RUN" ]]
           CONTROL_INPUTS="$(jq -cn --arg id "$STAGING_RUN" '{action:"prepare-legacy",staging_run:$id,confirmation:"ENABLE-REVIEWED-LEGACY"}')"
-          CONTROL_RUN="$(dispatch_and_verify v2-media-release-control.yml "$CONTROL_INPUTS" control 'Restore reviewed legacy preferences')"
+          dispatch_and_verify v2-media-release-control.yml "$CONTROL_INPUTS" control 'Restore reviewed legacy preferences'
+          CONTROL_RUN="$CHILD_RUN"
           {
             echo ''
             echo 'Preparation passed. V2 capture and dispatch gates remain OFF.'
