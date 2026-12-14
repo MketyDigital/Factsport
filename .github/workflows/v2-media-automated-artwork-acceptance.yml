@@ -1,0 +1,140 @@
+name: Factsport Media - automated artwork acceptance
+on:
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: 'Type SEND-TODAY-MEDIA to post today’s genuine fixtures with artwork to Facebook 1 and Telegram public 1 only'
+        type: string
+        required: true
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: factsport-v2-media-release-control
+  cancel-in-progress: false
+jobs:
+  acceptance:
+    if: github.repository == 'MketyDigital/Factsport' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      GH_TOKEN: ${{ github.token }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_2 || secrets.CLOUDFLARE_KEY }}
+      DISPATCH_TOKEN: ${{ secrets.FACTSPORT_SOCIAL_DISPATCH_TOKEN }}
+      PROCESS_TOKEN: ${{ secrets.FACTSPORT_MEDIA_AUTOMATION_TOKEN }}
+      CONFIRMATION: ${{ inputs.confirmation }}
+      EXPECTED_SHA: 4e8938a5c216f307ac7e8e054a2a0be61c96cd16
+      BASE: https://factsport-v2-staging.dry-glitter-7e16.workers.dev
+      LEGACY_PAUSED: ${{ vars.FACTSPORT_LEGACY_PUBLIC_MEDIA_PAUSED }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          path: owner
+      - uses: actions/checkout@v4
+        with:
+          ref: 4e8938a5c216f307ac7e8e054a2a0be61c96cd16
+          persist-credentials: false
+          path: v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify release, closed gates and legacy continuity
+        working-directory: v2
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$CONFIRMATION" == SEND-TODAY-MEDIA ]]
+          [[ -z "$LEGACY_PAUSED" || "$LEGACY_PAUSED" == false ]]
+          [[ "$(gh api repos/MketyDigital/Factsport/git/ref/heads/refactor/factsport-v2 --jq '.object.sha')" == "$EXPECTED_SHA" ]]
+          gh run view 49231052462 --repo MketyDigital/Factsport --json headSha,headBranch,conclusion |
+            jq -e --arg sha "$EXPECTED_SHA" '.headSha==$sha and .headBranch=="refactor/factsport-v2" and .conclusion=="success"' >/dev/null
+          for route in process dispatch; do
+            token="$DISPATCH_TOKEN"; gate=dispatchEnabled
+            if [[ "$route" == process ]]; then token="$PROCESS_TOKEN"; gate=captureEnabled; fi
+            [[ -n "$token" ]]
+            curl -fsS --max-time 30 -H "Authorization: Bearer $token" -H 'Content-Type: application/json' --data '{"probe":true}' "$BASE/api/internal/social/events/$route" |
+              jq -e --arg gate "$gate" '.status=="probe" and .identityOk and .runtimeEnabled and .[$gate]==false' >/dev/null
+          done
+          curl -fsS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/hyperdrive/configs/08cee41a81be4c3980450be9563af5e2" |
+            jq -e '.success and .result.name=="factsport-v2-postgres" and .result.origin.database=="factsport_v2" and .result.origin.user=="mketydbadmin" and .result.mtls.sslmode=="require"' >/dev/null
+          npm ci --ignore-scripts --no-audit --no-fund
+          cp ../owner/ops/m276-daily-acceptance-worker.ts workers/m276-daily-acceptance-worker.ts
+      - name: Deploy temporary fixed-function controller
+        id: controller
+        working-directory: v2
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          NAME="factsport-v2-daily-acceptance-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          echo "name=$NAME" >> "$GITHUB_OUTPUT"
+          jq --arg name "$NAME" --arg run "${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" '.name=$name | .main="workers/m276-daily-acceptance-worker.ts" | .observability.enabled=false | .vars={FACTSPORT_ACCEPTANCE_RUN:$run} | del(.triggers)' wrangler.factsport-db-migrate.jsonc > wrangler.daily-acceptance.jsonc
+          npx --yes wrangler@4.171.0 deploy --config wrangler.daily-acceptance.jsonc
+          TOKEN="$(openssl rand -hex 32)"
+          echo "::add-mask::$TOKEN"
+          printf '%s' "$TOKEN" > "$RUNNER_TEMP/daily-acceptance-token"
+          printf '%s' "$TOKEN" | npx --yes wrangler@4.171.0 secret put FACTSPORT_RELEASE_TOKEN --config wrangler.daily-acceptance.jsonc
+          DOMAIN="$(curl -fsS -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain" | jq -r '.result.subdomain')"
+          [[ "$DOMAIN" == dry-glitter-7e16 ]]
+          sleep 10
+          [[ "$(curl -sS -o /dev/null -w '%{http_code}' -X POST "https://$NAME.$DOMAIN.workers.dev/__internal/daily-acceptance")" == 404 ]]
+      - name: Generate today's real fixture artwork jobs and deliver once per reviewed channel
+        working-directory: v2
+        shell: bash
+        env:
+          NAME: ${{ steps.controller.outputs.name }}
+        run: |
+          set -euo pipefail
+          umask 077
+          TOKEN="$(cat "$RUNNER_TEMP/daily-acceptance-token")"
+          URL="https://$NAME.dry-glitter-7e16.workers.dev/__internal/daily-acceptance"
+          STATUS="$(curl -sS --max-time 60 -o "$RUNNER_TEMP/daily-acceptance-plan.json" -w '%{http_code}' -H "Authorization: Bearer $TOKEN" --data-binary prepare "$URL")"
+          jq 'del(.deliveries)' "$RUNNER_TEMP/daily-acceptance-plan.json"
+          [[ "$STATUS" == 200 ]]
+          jq -e '.ok and .action=="prepare" and .matchCount>0 and ([.deliveries[].slot]|sort)==["fb1","tg_public_1"] and (.deliveries|length)==2' "$RUNNER_TEMP/daily-acceptance-plan.json" >/dev/null
+          node <<'NODE'
+          const fs=require('node:fs');
+          const {run}=require('./scripts/run-staging-daily-acceptance.cjs');
+          const plan=JSON.parse(fs.readFileSync(process.env.RUNNER_TEMP+'/daily-acceptance-plan.json','utf8'));
+          async function main(){
+            for(const slot of ['fb1','tg_public_1']){
+              const delivery=plan.deliveries.find(x=>x.slot===slot);
+              const receipt=await run({mode:'deliver',type:'daily_fixtures',deliveryId:delivery.id,confirmation:'SEND-ONE-STAGING-POST',dispatchToken:process.env.DISPATCH_TOKEN});
+              if(receipt.channelKey!==slot||receipt.providerReceiptPresent!==true||!['image/png','image/gif'].includes(receipt.artwork))throw Error('Artwork receipt not confirmed');
+              const line=JSON.stringify({slot,status:receipt.status,outcome:receipt.outcome,artwork:receipt.artwork,providerReceiptPresent:true});
+              console.log(line);fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,line+'\n');
+            }
+          }
+          main().catch(()=>{console.error('STOP: exact artwork delivery not confirmed; do not replay an uncertain provider handoff.');process.exitCode=1;});
+          NODE
+      - name: Restore original daily routing and cancel only unattempted test jobs
+        id: cleanup
+        if: always() && steps.controller.outputs.name != ''
+        shell: bash
+        env:
+          NAME: ${{ steps.controller.outputs.name }}
+        run: |
+          set -euo pipefail
+          if [[ ! -f "$RUNNER_TEMP/daily-acceptance-token" ]]; then
+            echo 'Controller not authenticated; no preparation request was issued.'
+            exit 0
+          fi
+          TOKEN="$(cat "$RUNNER_TEMP/daily-acceptance-token")"
+          URL="https://$NAME.dry-glitter-7e16.workers.dev/__internal/daily-acceptance"
+          STATUS="$(curl -sS --max-time 60 -o "$RUNNER_TEMP/daily-acceptance-cleanup.json" -w '%{http_code}' -H "Authorization: Bearer $TOKEN" --data-binary cleanup "$URL")"
+          jq . "$RUNNER_TEMP/daily-acceptance-cleanup.json" | tee -a "$GITHUB_STEP_SUMMARY"
+          [[ "$STATUS" == 200 ]]
+          jq -e '.ok and .action=="cleanup" and (.prepared==false or .routeRestored==true)' "$RUNNER_TEMP/daily-acceptance-cleanup.json" >/dev/null
+          rm -f "$RUNNER_TEMP/daily-acceptance-token"
+      - name: Remove temporary owner controller
+        if: always() && steps.controller.outputs.name != '' && steps.cleanup.outcome == 'success'
+        shell: bash
+        env:
+          NAME: ${{ steps.controller.outputs.name }}
+        run: |
+          set -euo pipefail
+          [[ "$NAME" == "factsport-v2-daily-acceptance-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" ]]
+          curl -fsS -X DELETE -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/$NAME" | jq -e '.success==true' >/dev/null
+          echo 'Temporary acceptance controller removed.'
