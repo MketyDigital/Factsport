@@ -41,14 +41,14 @@ export default function PrivacyPage() {
           <section>
             <h2 className="font-bold text-xl text-slate-900 mb-3 flex items-center gap-2"><Cookie size={20} /> 3. Cookies, local storage and advertising</h2>
             <p>Essential cookies and storage may be used for security, session continuity, preferences and core site functionality. These are distinct from optional advertising or analytics technologies.</p>
-            <p><strong>Google AdSense is not currently enabled on the public V2 website.</strong> If advertising is introduced, the policy and consent experience will be updated before activation. Google and its partners may use cookies, local storage, device identifiers or similar technologies to serve, measure and personalize ads, subject to the user&apos;s choices and applicable law.</p>
-            <p>For visitors in the European Economic Area, the United Kingdom and Switzerland, personalized Google advertising requires a Google-certified consent management platform integrated with the IAB Transparency and Consent Framework. Ad technology must not be loaded in a way that bypasses applicable consent requirements. The live CMP and its provider list will be identified here before ads are enabled.</p>
+            <p><strong>FactSport does not currently serve Google AdSense advertisements.</strong> If advertising is introduced, the policy and consent experience will be updated before activation. Google and its partners may use cookies, local storage, device identifiers or similar technologies to serve, measure and personalize ads, subject to the user&apos;s choices and applicable law.</p>
+            <p>For visitors in the European Economic Area, the United Kingdom and Switzerland, personalized Google advertising requires a Google-certified consent management platform integrated with the IAB Transparency and Consent Framework. Ad technology must not be loaded in a way that bypasses applicable consent requirements. If personalized advertising is introduced, this policy will identify the consent service and relevant partners.</p>
             <p>Users will be able to review or change advertising consent choices through the consent controls provided on the site once advertising is activated. Browser settings may also control cookies, although disabling essential storage can affect site functionality.</p>
           </section>
 
           <section>
             <h2 className="font-bold text-xl text-slate-900 mb-3">4. Public display and user-generated information</h2>
-            <p>Public Media pages display editorial content, sports information, match data and media. Do not submit sensitive personal information in public fields or comments. Private account, payment, prediction and communication data must not be included in public editorial pages.</p>
+            <p>Please do not share sensitive personal information in public comments or other public features.</p>
           </section>
 
           <section>
