@@ -22,7 +22,7 @@ test('ordinary article claims and handoff are held by the owner database switch;
  const claim=fs.readFileSync('app/api/internal/social/claim/route.ts','utf8');
  const deliver=fs.readFileSync('app/api/internal/social/deliver/route.ts','utf8');
  const result=fs.readFileSync('app/api/internal/social/result/route.ts','utf8');
- assert.ok(claim.indexOf('if(!control||(!target&&control.dispatch_enabled!==true))')<claim.indexOf('const expired = await tx'));
+ assert.ok(claim.indexOf('if(!control||(!target&&control.dispatch_enabled!==true)||(target&&control.dispatch_enabled!==false))')<claim.indexOf('const expired = await tx'));
  assert.match(claim,/target\?\{stagingCanary:true\}/);
  assert.match(claim,/auto_article_expired/);
  assert.match(deliver,/!row.staging_canary&&control.dispatch_enabled!==true/);
