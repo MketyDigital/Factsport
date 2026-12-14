@@ -359,7 +359,7 @@ export default function FanZoneChat({ matchId, espnId }: { matchId: string, espn
                                 <Turnstile ref={turnstileRef} siteKey={COMMUNITY_TURNSTILE_SITE_KEY}
                                     options={{ action: 'media-chat' }}
                                     onSuccess={setTurnstileToken} onExpire={() => setTurnstileToken('')} />
-                            ) : <p role="status" className="text-xs text-amber-700">Visitor verification is not configured.</p>}
+                            ) : <p role="status" className="text-xs text-amber-700">Guest chat is temporarily unavailable.</p>}
                             <form onSubmit={handleSendMessage} className="relative flex items-center">
                                 <input 
                                     type="text" 
