@@ -181,7 +181,7 @@ async function dispatchTelegram(job: any, token: string) {
   };
 }
 
-async function dispatchBufferDirect(job:any,token:string,organizationId:string){
+async function dispatchBufferDirect(job:any,token:string,organizationId:string):Promise<any>{
   if(token.length<32)return providerError('retryable_failure','buffer_credential_unavailable','Direct Buffer credential is not configured.');
   const hasMedia=Boolean(job.upload)||Boolean(job.media?.length);
   const assetIds:string[]=[];
@@ -210,7 +210,7 @@ async function dispatchBufferDirect(job:any,token:string,organizationId:string){
         if(!id){
           // No createPost request has been issued. An unattached asset is not a
           // published post; it may expire on Buffer. X slots may use text now.
-          if(mayFallback&&response.status!==401&&response.status!==403&&response.status!==429)return fallback('buffer_image_not_ready');
+          if(mayFallback)return fallback('buffer_image_not_ready');
           if([400,401,403,413,415,422].includes(response.status))return providerError('permanent_failure','buffer_image_rejected','Buffer rejected the image upload.');
           return providerError('retryable_failure','buffer_image_not_ready','Buffer image was not confirmed ready; no post was created.');
         }
