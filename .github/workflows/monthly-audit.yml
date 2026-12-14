@@ -10,10 +10,18 @@ jobs:
   run-audit:
     runs-on: ubuntu-latest
     steps:
+      - name: Trigger Audit API
+        if: vars.FACTSPORT_LEGACY_PUBLIC_MEDIA_PAUSED != 'true'
+        env:
+          CRON_KEY: ${{ secrets.CRON_KEY }}
+        run: |
+          curl -X GET "https://factsport.com/api/admin/run-audit?key=${CRON_KEY}"
       - uses: actions/checkout@v4
+        if: vars.FACTSPORT_LEGACY_PUBLIC_MEDIA_PAUSED == 'true'
         with:
           persist-credentials: false
-      - name: Run guarded legacy monthly-audit
+      - name: Run guarded legacy monthly-audit after Media handover
+        if: vars.FACTSPORT_LEGACY_PUBLIC_MEDIA_PAUSED == 'true'
         env:
           CRON_KEY: ${{ secrets.CRON_KEY }}
           FACTSPORT_LEGACY_PUBLIC_MEDIA_PAUSED: ${{ vars.FACTSPORT_LEGACY_PUBLIC_MEDIA_PAUSED }}
