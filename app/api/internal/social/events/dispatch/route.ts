@@ -45,12 +45,14 @@ export async function POST(request:Request){
     }catch{return respond({error:'Match dispatch probe not confirmed'},503);}
   }
   if(!executeAuthorized)return respond({error:'Not found'},404);
-  if(keys.length!==1||keys[0]!=='execute'||(command as {execute?:unknown}).execute!==true)return respond({error:'Explicit execution required'},400);
+  const selected=(command as {deliveryId?:unknown})?.deliveryId;
+  const canary=env.FACTSPORT_ENVIRONMENT==='staging'&&bindings.FACTSPORT_SOCIAL_RELEASE_PREPARED==='true'&&keys.length===1&&keys[0]==='deliveryId'&&typeof selected==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(selected);
+  if(!canary&&(keys.length!==1||keys[0]!=='execute'||(command as {execute?:unknown}).execute!==true))return respond({error:'Explicit execution required'},400);
   const readyProviders=providers.filter(isFactsportSocialProviderReady);
   const imageProviders=readyProviders.filter(p=>(p==='meta'||p==='telegram'||(p==='buffer'&&bindings.FACTSPORT_BUFFER_TRANSPORT==='direct'))&&isFactsportSocialMediaProviderReady(p));
   try{
     return await withFactsportSocialDispatcherPostgres(async sql=>{
-      const claimed=await claimNextMatchDelivery(sql,{workerId:crypto.randomUUID(),readyProviders,imageProviders});
+      const claimed=await claimNextMatchDelivery(sql,{workerId:crypto.randomUUID(),readyProviders,imageProviders,canaryDeliveryId:canary?String(selected):null});
       if(claimed.status!=='claimed'||!claimed.job)return respond({status:claimed.status});
       const job=claimed.job;
       let upload:Blob|undefined;
@@ -84,7 +86,8 @@ export async function POST(request:Request){
       }catch{
         receipt=providerError('unknown_result','provider_result_unknown','Provider outcome requires reconciliation.');
       }
-      return respond(await recordMatchDeliveryResult(sql,job,receipt));
+      const recorded=await recordMatchDeliveryResult(sql,job,receipt);
+      return respond(canary?{...recorded,channelKey:job.channelKey,eventType:job.eventType,providerReceiptPresent:recorded.outcome==='succeeded'&&!!receipt.providerPostId,artwork:upload?.type||null}:recorded);
     });
   }catch{
     // Do not leak provider tokens, destination IDs, match payloads or credentials.
