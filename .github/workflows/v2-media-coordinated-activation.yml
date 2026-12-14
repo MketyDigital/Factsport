@@ -3,12 +3,12 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: Verify legacy pause or activate V2 social after confirmed handover
+        description: Verify release receipts or activate V2 after obsolete external publishing triggers are retired
         type: choice
         options: [verify, activate]
         default: verify
       confirmation:
-        description: Type ACTIVATE-REVIEWED-MEDIA only after legacy publishing is paused
+        description: Type RETIRED-LEGACY-ACTIVATE-MEDIA after retiring old external Media cron/webhook triggers
         type: string
         required: false
 permissions:
@@ -29,23 +29,20 @@ jobs:
       EXPECTED_SHA: 4e8938a5c216f307ac7e8e054a2a0be61c96cd16
       STAGING_RUN: '49231052462'
       LEGACY_PAUSED: ${{ vars.FACTSPORT_LEGACY_PUBLIC_MEDIA_PAUSED }}
-      LEGACY_ORIGIN: ${{ vars.FACTSPORT_LEGACY_API_ORIGIN }}
-      CRON_KEY: ${{ secrets.CRON_KEY }}
       PROCESS_TOKEN: ${{ secrets.FACTSPORT_MEDIA_AUTOMATION_TOKEN }}
       DISPATCH_TOKEN: ${{ secrets.FACTSPORT_SOCIAL_DISPATCH_TOKEN }}
       MODE: ${{ inputs.mode }}
       CONFIRMATION: ${{ inputs.confirmation }}
     steps:
-      - name: Verify legacy runtime and optionally activate the reviewed V2 release
+      - name: Verify reviewed V2 release and owner-confirmed external trigger retirement
         shell: bash
         run: |
           set -euo pipefail
           umask 077
           api() { gh api -H 'X-GitHub-Api-Version: 2026-03-10' "$@"; }
-          [[ "$LEGACY_ORIGIN" == https://factsport.pages.dev && -n "$CRON_KEY" ]]
           [[ "$MODE" == verify || "$MODE" == activate ]]
           if [[ "$MODE" == activate ]]; then
-            [[ "$CONFIRMATION" == ACTIVATE-REVIEWED-MEDIA && "$LEGACY_PAUSED" == true ]]
+            [[ "$CONFIRMATION" == RETIRED-LEGACY-ACTIVATE-MEDIA && "$LEGACY_PAUSED" == true ]]
           else
             [[ -z "$CONFIRMATION" ]]
           fi
@@ -53,13 +50,11 @@ jobs:
           for run in "$STAGING_RUN" 49275019163 49276618462; do
             api "repos/$REPO/actions/runs/$run" | jq -e '.status=="completed" and .conclusion=="success"' >/dev/null
           done
-          for spec in 'POST /api/social legacy-match-social' 'GET /api/cron/morning-post legacy-morning-post'; do
-            read -r method path route <<< "$spec"
-            result="$(printf 'Authorization: Bearer %s\n' "$CRON_KEY" | curl -q -fsS --max-time 30 --proto '=https' -H @- -X "$method" "$LEGACY_ORIGIN$path?handover_probe=1")"
-            jq -e --arg route "$route" '.route==$route and .probeOnly==true and (.paused|type)=="boolean"' <<< "$result" >/dev/null
-            printf '%s paused=%s\n' "$route" "$(jq -r .paused <<< "$result")" | tee -a "$GITHUB_STEP_SUMMARY"
-            if [[ "$MODE" == activate ]]; then jq -e '.paused==true' <<< "$result" >/dev/null; fi
-          done
+          # The owner confirmed the old frontend is not a deployable service.
+          # Retire its external Media cron/webhook triggers at their source.
+          # Explicit dispatch confirmation is an operator attestation, not
+          # a network proof. No dependency on new legacy frontend code.
+          echo 'External Media trigger retirement is owner-confirmed for activation; not independently probed.' | tee -a "$GITHUB_STEP_SUMMARY"
           printf 'Legacy repository pause: %s\n' "${LEGACY_PAUSED:-unset}" | tee -a "$GITHUB_STEP_SUMMARY"
           if [[ "$MODE" == verify ]]; then
             echo 'Verification only; no V2 switch changed.' | tee -a "$GITHUB_STEP_SUMMARY"
@@ -103,4 +98,4 @@ jobs:
             fi
             echo "V2 $route live gate confirmed" | tee -a "$GITHUB_STEP_SUMMARY"
           done
-          echo 'V2 social capture and dispatch active. No DNS change. Legacy pause retained.' | tee -a "$GITHUB_STEP_SUMMARY"
+          echo 'V2 social capture and dispatch active. No DNS change. Legacy GitHub Media schedules retired; Pro Analysis retained.' | tee -a "$GITHUB_STEP_SUMMARY"

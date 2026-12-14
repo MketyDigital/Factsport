@@ -368,7 +368,7 @@ async function runProSlipEngine() {
 
     if (freeTipMatch) {
         let successfullyPosted = false;
-        const matchLink = telegramOnly ? `https://predict.factsport.com/match/${freeTipMatch.id}` : `https://factsport.com/match/${freeTipMatch.id}`;
+        const matchLink = telegramOnly ? 'https://factsport.com/matches' : `https://factsport.com/match/${freeTipMatch.id}`;
         const matchDateObj = formatDate(freeTipMatch.match_date); 
         
         // 🟢 SANITIZE FREE TIP TEXT SO TELEGRAM DOESN'T CRASH
@@ -396,7 +396,8 @@ async function runProSlipEngine() {
             for (const channel of publicSlots) {
                 if (telegramOnly || channel.wants_freetips) {
                     const linkToUse = channel.link || matchLink; 
-                    const rawTgMsg = templates.tg_general || `🎁 <b>FREE BET OF THE DAY</b> 🎁\n\n📅 <b>Date:</b> [DATE]\n⚽️ <b>[HOME] vs [AWAY]</b>\n\n🎯 <b>Prediction:</b> [PICK]\n🔥 <b>Odds:</b> [ODDS]\n\n🧠 <b>Why?:</b> <i>[RATIONALE]</i>\n\n👉 <a href="[LINK]">Bet on this match here!</a>`;
+                    const defaultLinkLabel = telegramOnly && !channel.link ? "Follow football on Factsport" : "Bet on this match here!";
+                    const rawTgMsg = templates.tg_general || `🎁 <b>FREE BET OF THE DAY</b> 🎁\n\n📅 <b>Date:</b> [DATE]\n⚽️ <b>[HOME] vs [AWAY]</b>\n\n🎯 <b>Prediction:</b> [PICK]\n🔥 <b>Odds:</b> [ODDS]\n\n🧠 <b>Why?:</b> <i>[RATIONALE]</i>\n\n👉 <a href="[LINK]">${defaultLinkLabel}</a>`;
                     const freeTgMsg = parseTemplate(rawTgMsg, freeTipMatch, safeAnalysis, linkToUse, matchDateObj);
                     
                     const tgSuccess = await postToTelegram(creds.telegram_bot_token, channel.chatId, freeTgMsg);
