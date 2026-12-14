@@ -76,10 +76,10 @@ export async function POST(request: Request) {
       const releasePrepared=(env as unknown as Record<string,unknown>).FACTSPORT_SOCIAL_RELEASE_PREPARED==='true';
       if(releasePrepared){
         const [control]=await tx`SELECT dispatch_enabled FROM public.media_social_capture_control WHERE singleton_id=1`;
-        if(env.FACTSPORT_ENVIRONMENT!=='staging'||!control||(!row.staging_canary&&control.dispatch_enabled!==true))throw Error('Release dispatch is paused.');
+        if(env.FACTSPORT_ENVIRONMENT!=='staging'||!control||(!row.staging_canary&&control.dispatch_enabled!==true)||(row.staging_canary&&control.dispatch_enabled!==false))throw Error('Release dispatch is paused.');
       }
       if (((env as unknown as Record<string,unknown>).FACTSPORT_SOCIAL_CANARY_ONLY==='true'||row.staging_canary===true) &&
-          (env.FACTSPORT_ENVIRONMENT!=='staging'||row.auto_article_kind!==null||input.attemptNumber!==1||
+          (env.FACTSPORT_ENVIRONMENT!=='staging'||(!releasePrepared&&row.auto_article_kind!==null)||input.attemptNumber!==1||
            !((row.provider==='meta'&&row.channel_key==='fb1')||(row.provider==='telegram'&&['tg_public_1','tg_public_2'].includes(String(row.channel_key)))))) {
         throw new Error('Delivery is outside the staging canary scope.');
       }
