@@ -18,7 +18,7 @@ export default async function MediaLoginPage({ searchParams }: { searchParams?: 
   try { isConfiguredMediaHost = !!host && isEntraMediaRequestHost(new URL(protocol + '://' + host)); } catch { isConfiguredMediaHost = false; }
   const errorMessages: Record<string, string> = {
     'identity-state-failed': 'The sign-in session expired or did not match. Start again using the same browser tab.',
-    'identity-client-credential-failed': 'Microsoft rejected the application credential. The Media operator must check the Entra web app client secret.',
+    'identity-client-credential-failed': 'Sign-in is temporarily unavailable. Please contact support.',
     'identity-token-exchange-failed': 'Microsoft could not exchange the sign-in code. Check the Entra application platform and callback registration.',
     'identity-token-validation-failed': 'We couldn’t verify your sign-in. Please try again or contact support.',
     'identity-account-store-unavailable': 'Sign-in is temporarily unavailable. Please try again shortly.',
@@ -36,17 +36,17 @@ export default async function MediaLoginPage({ searchParams }: { searchParams?: 
     <section className="w-full max-w-md rounded-3xl border border-white/10 bg-white p-8 text-slate-950 shadow-2xl">
       <p className="text-xs font-black uppercase tracking-[.2em] text-blue-700">Factsport Media</p>
       <h1 className="mt-3 text-3xl font-black">Editor sign in</h1>
-      <p className="mt-3 text-sm leading-6 text-slate-600">Sign in with your authorized Factsport editorial identity. Access is assigned through Factsport Media roles.</p>
+      <p className="mt-3 text-sm leading-6 text-slate-600">Sign in to your FactSport editorial account.</p>
       {errorMessage && <p role="alert" className="mt-4 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">{errorMessage}</p>}
       {enrollment && enrollmentCode && <div className="mt-5 space-y-3 rounded-xl border border-blue-200 bg-blue-50 p-4 text-sm">
-        <h2 className="font-bold text-blue-950">Identity verified — access approval required</h2>
-        <p>{enrollment.email || 'Your Microsoft identity'} has signed in successfully. A Factsport Media administrator must approve this account and assign its role.</p>
+        <h2 className="font-bold text-blue-950">Account approval pending</h2>
+        <p>{enrollment.email || 'Your Microsoft identity'} has signed in successfully. Our team will review your access request.</p>
         <label htmlFor="enrollment-code" className="block font-semibold">Private access request code (valid 30 minutes)</label>
         <textarea id="enrollment-code" readOnly rows={4} value={enrollmentCode} className="w-full break-all rounded border bg-white p-2 font-mono text-xs"/>
         <p>Share this code privately with your authorized Media administrator. It is not a password or an administrator session. After approval, sign in again.</p>
         <form method="post" action="/api/auth/entra/logout"><button type="submit" className="font-semibold text-blue-800 underline">Clear request and sign out</button></form>
       </div>}
-      {query?.access === 'pending' && !enrollment && <p role="alert" className="mt-4 rounded bg-amber-50 p-3 text-sm">Access request expired. Sign in again to generate a fresh request.</p>}
+      {query?.access === 'pending' && !enrollment && <p role="alert" className="mt-4 rounded bg-amber-50 p-3 text-sm">Your access request has expired. Please sign in again.</p>}
       {signInReady
         ? <a href="/api/auth/entra/start?returnTo=%2Fadmin" className="mt-7 block rounded-xl bg-slate-950 px-5 py-3 text-center text-sm font-bold text-white hover:bg-slate-800">Sign in to Factsport</a>
         : <div role="status" className="mt-7 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm leading-6 text-amber-900">
