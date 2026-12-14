@@ -87,9 +87,9 @@ export default async function TournamentDetailsPage({ params, searchParams }: { 
     const hasUpcoming = matches.some(m => isScheduledMatchStatus(m.status) &&
         Number.isFinite(Date.parse(m.match_date)) && Date.parse(m.match_date) >= Date.now());
     const tournamentStatus = matchesDataUnavailable ? 'Data unavailable' : hasLive ? 'Live now' : hasUpcoming ? 'Upcoming' :
-        matches.length > 0 && !partialEdition && matches.every(m => isFinishedMatchStatus(m.status)) ? 'Recorded matches finished' :
+        matches.length > 0 && !partialEdition && matches.every(m => isFinishedMatchStatus(m.status)) ? 'Matches completed' :
         matches.length > 0 ? 'Status unconfirmed' : 'No fixtures yet';
-    const seasonLabel=selectedEdition!=='unknown'?`Fixture season ${selectedEdition}`:'Edition not yet verified';
+    const seasonLabel=selectedEdition!=='unknown'?`Fixture season ${selectedEdition}`:'Season unavailable';
 
     return (
         <div className="min-h-screen bg-[#070d19] text-white pb-24 font-sans selection:bg-blue-600/30 select-none">
@@ -129,7 +129,7 @@ export default async function TournamentDetailsPage({ params, searchParams }: { 
                         <div className="bg-[#0f1c3a]/80 backdrop-blur-md border border-white/5 rounded-2xl p-4 flex items-center gap-6 shadow-xl shrink-0">
                             <div>
                                 <span className="text-[8px] text-slate-400 font-black tracking-widest uppercase block">Match Count</span>
-                                <span className="text-lg font-black text-white">{matchesDataUnavailable ? 'Unavailable' : `${editionCount.toLocaleString('en-GB')} Records`}</span>
+                                <span className="text-lg font-black text-white">{matchesDataUnavailable ? 'Unavailable' : `${editionCount.toLocaleString('en-GB')} Matches`}</span>
                             </div>
                             <div className="w-px h-8 bg-white/10"></div>
                             <div>
@@ -163,14 +163,14 @@ export default async function TournamentDetailsPage({ params, searchParams }: { 
                         </div>
                         
                         {editions.length>0&&<form method="get" className="flex flex-wrap items-end gap-3 rounded-xl border border-slate-700 bg-slate-900 p-4">
-                            <label className="flex-1 text-xs text-slate-200">Recorded edition
+                            <label className="flex-1 text-xs text-slate-200">Season
                                 <select name="edition" defaultValue={selectedEdition} className="mt-1 block w-full rounded-lg bg-slate-800 p-2 text-white">
-                                    {editions.map(row=><option key={row.edition} value={row.edition}>{row.edition==='unknown'?'Edition unverified':row.edition} · {row.match_count} matches</option>)}
+                                    {editions.map(row=><option key={row.edition} value={row.edition}>{row.edition==='unknown'?'Other fixtures':row.edition} · {row.match_count} matches</option>)}
                                 </select>
                             </label>
                             <button type="submit" className="rounded-lg bg-blue-700 px-4 py-2 text-xs font-bold text-white focus-visible:ring-2 focus-visible:ring-blue-400">View edition</button>
                         </form>}
-                        {partialEdition&&!matchesDataUnavailable&&<p role="status" className="rounded-xl border border-amber-500/40 bg-amber-950 p-3 text-xs text-amber-100">Showing {matches.length} of {editionCount} recorded fixtures in this edition. Bracket and status reflect only the loaded records.</p>}
+                        {partialEdition&&!matchesDataUnavailable&&<p role="status" className="rounded-xl border border-amber-500/40 bg-amber-950 p-3 text-xs text-amber-100">Showing {matches.length} of {editionCount} fixtures this season. Some fixtures are not shown.</p>}
                         {matches.length > 0 ? <LeagueMatchGroup key={selectedEdition} leagueName={`${leagueName} Matches`} matches={matches} editionManagedByPage /> :
                             <p role="status" className="rounded-2xl border border-white/10 bg-white/5 p-6 text-sm text-slate-300">{matchesDataUnavailable ? 'Fixture data could not be loaded right now. Refresh the page to try again.' : 'No fixtures are available for this competition yet.'}</p>}
                     </div>
