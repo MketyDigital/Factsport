@@ -11,12 +11,13 @@ const base={id,event_id:eventId,attempt_id:id,attempts:1,lease_owner:workerId,le
   detected_at:new Date(now-60000),provider:'meta',channel_key:'fb1',is_enabled:true,route_enabled:true,surface_scope:'public_media',supports_media:true,
   settings:JSON.stringify(settings),content_snapshot:JSON.stringify(snapshot),event_payload:'{}',event_type:'goals'};
 const job={deliveryId:id,eventId,workerId,attemptNumber:1,provider:'meta',channelKey:'fb1',settings};
-function db({gate=true,row=base,expired=null,role='factsport_v2_social_dispatcher'}={}){
+function db({gate=true,capture=true,row=base,expired=null,role='factsport_v2_social_dispatcher'}={}){
   const statements=[];
   const sql={begin:async fn=>fn(async(strings,...values)=>{
     const s=strings.join('?');statements.push({s,values});
     if(s.includes('current_database'))return [{database:'factsport_v2',role}];
-    if(s.includes('SELECT c.capture_enabled'))return [{capture_enabled:true,dispatch_enabled:gate,is_enabled:true,images_enabled:true}];
+    if(s.includes('SELECT c.capture_enabled'))return [{capture_enabled:capture,dispatch_enabled:gate,is_enabled:true,images_enabled:true}];
+    if(s.includes('SELECT daily_fixtures_enabled'))return [{daily_fixtures_enabled:true,daily_results_enabled:true}];
     if(s.includes('lease_expires_at<=now()'))return expired?[expired]:[];
     if(s.includes('d.content_snapshot::text')&&s.includes('SKIP LOCKED'))return row?[row]:[];
     if(s.includes('a.id::text AS attempt_id'))return row?[row]:[];
@@ -80,4 +81,23 @@ test('partial receipt is retained and sanitized without retry or raw payload',as
  assert.ok(statement.values.includes(JSON.stringify(matchReceiptSummary('telegram',input))));
  assert.ok(!JSON.stringify(statement.values).includes('not-for-ledger'));
  assert.deepEqual(matchReceiptSummary('telegram',{responseSummary:{destinationCount:6,expectedDestinationCount:'2'},errorCode:'bad code'}),{provider:'telegram'});
+});
+
+test('canonical daily acceptance requires both switches closed and exactly the selected content type',async()=>{
+ const daily={...base,attempts:0,event_type:'daily_fixtures',event_key:new Date(now+3600000).toISOString().slice(0,10)};
+ const options={workerId,readyProviders:['meta'],canaryDeliveryId:id,canaryDailyType:'daily_fixtures'};
+ const a=db({capture:false,gate:false,row:daily});
+ const result=await claimNextMatchDelivery(a.sql,options);
+ assert.equal(result.status,'claimed');
+ assert.equal(result.job.stagingCanary,true);
+ assert.ok(a.statements.some(x=>x.s.includes('d.id=?::uuid AND d.attempts=0 AND e.event_type=?')&&x.values.includes(id)&&x.values.includes('daily_fixtures')));
+ assert.ok(a.statements.some(x=>x.s.includes('INSERT INTO public.media_social_match_delivery_attempts')&&x.values.includes('{"stagingCanary":true}')));
+ assert.equal((await claimNextMatchDelivery(db({capture:true,gate:false,row:daily}).sql,options)).status,'disabled');
+ assert.equal((await claimNextMatchDelivery(db({capture:false,gate:false,row:daily}).sql,{workerId})).status,'disabled');
+ const handoff={...daily,attempts:1,staging_canary:true};
+ assert.equal(await startMatchDelivery(db({capture:false,gate:false,row:handoff}).sql,{...job,stagingCanary:true}),true);
+ assert.equal(await startMatchDelivery(db({capture:false,gate:true,row:handoff}).sql,{...job,stagingCanary:true}),false);
+ assert.equal((await recordMatchDeliveryResult(db({capture:false,gate:false,row:handoff}).sql,{...job,stagingCanary:true},{outcome:'retryable_failure'},{beforeHandoff:true})).status,'dead_letter');
+ const yesterday=new Date(now+3600000-86400000).toISOString().slice(0,10);
+ assert.equal((await claimNextMatchDelivery(db({capture:false,gate:false,row:{...daily,event_key:yesterday}}).sql,options)).status,'skipped');
 });
