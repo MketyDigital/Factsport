@@ -23,6 +23,8 @@ jobs:
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ID }}
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_2 || secrets.CLOUDFLARE_KEY }}
       CONFIRMATION: ${{ inputs.confirmation }}
+      PROCESS_TOKEN: ${{ secrets.FACTSPORT_MEDIA_AUTOMATION_TOKEN }}
+      DISPATCH_TOKEN: ${{ secrets.FACTSPORT_SOCIAL_DISPATCH_TOKEN }}
       HD_NAME: factsport-v2-pro-analysis-postgres
       WORKER_NAME: factsport-v2-pro-analysis
     steps:
@@ -59,6 +61,15 @@ jobs:
           for file in allInOne.yml schedule.yml matchmaker.yml monthly-audit.yml; do
             gh api "repos/$REPO/actions/workflows/$file/runs?per_page=100" |
               jq -e '[.workflow_runs[]|select(.status!="completed")]|length==0' >/dev/null
+          done
+          # Do not retire legacy Media schedules until the previously reviewed V2
+          # automation has been activated. These are read-only runtime gate probes.
+          BASE=https://factsport-v2-staging.dry-glitter-7e16.workers.dev/api/internal/social
+          for route in process dispatch; do
+            token="$DISPATCH_TOKEN"; gate=dispatchEnabled
+            if [[ "$route" == process ]]; then token="$PROCESS_TOKEN"; gate=captureEnabled; fi
+            [[ -n "$token" ]]
+            printf 'Authorization: Bearer %s\n' "$token" | curl -q -fsS --max-time 30 --proto '=https' -H @- -H 'Content-Type: application/json' --data '{"probe":true}' "$BASE/events/$route" | jq -e --arg gate "$gate" '.status=="probe" and .identityOk and .runtimeEnabled and .[$gate]==true' >/dev/null || { echo "::error::Activate the reviewed V2 Media release before retiring the old GitHub jobs."; exit 1; }
           done
           npm ci --ignore-scripts --no-audit --no-fund
           mkdir -p ops/pro-analysis
