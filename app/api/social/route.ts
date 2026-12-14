@@ -278,7 +278,10 @@ const getOgLabel = (eventKey: string, match: any, stakes: any) => {
 
 export async function POST(request: Request) {
   const authHeader = request.headers.get('Authorization');
-  if (authHeader !== `Bearer ${process.env.CRON_KEY}`) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (!process.env.CRON_KEY || authHeader !== `Bearer ${process.env.CRON_KEY}`) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  if (new URL(request.url).searchParams.get('handover_probe') === '1') {
+    return NextResponse.json({ route: 'legacy-match-social', paused: process.env.FACTSPORT_LEGACY_PUBLIC_MEDIA_PAUSED === 'true', probeOnly: true }, { headers: { 'Cache-Control': 'no-store' } });
+  }
 
   // Separate hosting-environment switch; default behavior is unchanged.
   // Honor authenticated legacy webhook calls without starting public delivery.
