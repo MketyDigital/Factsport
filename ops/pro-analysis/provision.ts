@@ -13,9 +13,21 @@ export default {async fetch(req:Request,env:Env){
   const [identity]=await tx`SELECT current_database()='factsport_v2' AND current_user='mketydbadmin' AS ok`;
   if(!identity?.ok)throw Error('identity');
   await tx`SELECT pg_advisory_xact_lock(279,1)`;
-  const [exists]=await tx`SELECT EXISTS(SELECT 1 FROM pg_roles WHERE rolname='factsport_v2_pro_analysis_app') OR EXISTS(SELECT 1 FROM pg_namespace WHERE nspname='factsport_pro_analysis') AS present`;
-  if(exists.present)return response({ok:false,error:'existing_pro_analysis_resources_inspect_before_retry'},409);
-  await tx.unsafe("CREATE ROLE factsport_v2_pro_analysis_app LOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS CONNECTION LIMIT 3 PASSWORD '"+env.PRO_ANALYSIS_PASSWORD+"'");
+  const [exists]=await tx`SELECT EXISTS(SELECT 1 FROM pg_roles WHERE rolname='factsport_v2_pro_analysis_app') AS role_present, EXISTS(SELECT 1 FROM pg_namespace WHERE nspname='factsport_pro_analysis') AS schema_present`;
+  if(exists.role_present!==exists.schema_present)return response({ok:false,error:'partial_role_schema_requires_review'},409);
+  if(exists.role_present){
+   const [role]=await tx`SELECT rolcanlogin,rolsuper,rolinherit,rolcreaterole,rolcreatedb,rolreplication,rolbypassrls FROM pg_roles WHERE rolname='factsport_v2_pro_analysis_app'`;
+   const [members]=await tx`SELECT count(*)::int AS count FROM pg_auth_members m JOIN pg_roles r ON r.oid=m.member WHERE r.rolname='factsport_v2_pro_analysis_app'`;
+   if(!role?.rolcanlogin||role.rolsuper||role.rolinherit||role.rolcreaterole||role.rolcreatedb||role.rolreplication||role.rolbypassrls||members.count!==0)throw Error('role_drift');
+   const [schema]=await tx`SELECT nspowner=(SELECT oid FROM pg_roles WHERE rolname=current_user) AS owned FROM pg_namespace WHERE nspname='factsport_pro_analysis'`;
+   if(!schema?.owned)throw Error('schema_owner');
+   const [rows]=await tx`SELECT (SELECT count(*) FROM factsport_pro_analysis.analyses)::int AS analyses,(SELECT count(*) FROM factsport_pro_analysis.daily_selection)::int AS selections,(SELECT count(*) FROM factsport_pro_analysis.deliveries)::int AS deliveries`;
+   if(rows.analyses!==0||rows.selections!==0||rows.deliveries!==0)return response({ok:false,error:'existing_pro_analysis_data_do_not_rotate'},409);
+   // Recovery only for an unused role/schema. The workflow has separately
+   // confirmed no deployed Worker or dedicated Hyperdrive exists.
+   await tx.unsafe("ALTER ROLE factsport_v2_pro_analysis_app CONNECTION LIMIT 10 PASSWORD '"+env.PRO_ANALYSIS_PASSWORD+"'");
+  }else{
+  await tx.unsafe("CREATE ROLE factsport_v2_pro_analysis_app LOGIN NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS CONNECTION LIMIT 10 PASSWORD '"+env.PRO_ANALYSIS_PASSWORD+"'");
   await tx.unsafe(`CREATE SCHEMA factsport_pro_analysis;
   REVOKE ALL ON SCHEMA factsport_pro_analysis FROM PUBLIC;
   CREATE TABLE factsport_pro_analysis.analyses (
@@ -42,6 +54,7 @@ export default {async fetch(req:Request,env:Env){
   GRANT SELECT,INSERT ON factsport_pro_analysis.analyses,factsport_pro_analysis.daily_selection TO factsport_v2_pro_analysis_app;
   GRANT SELECT,INSERT,UPDATE ON factsport_pro_analysis.deliveries TO factsport_v2_pro_analysis_app;
   REVOKE ALL ON ALL TABLES IN SCHEMA factsport_pro_analysis FROM PUBLIC;`);
+  }
   const [check]=await tx`SELECT
     has_column_privilege('factsport_v2_pro_analysis_app','public.matches','id','SELECT') AS match_read,
     has_column_privilege('factsport_v2_pro_analysis_app','public.matches','status','UPDATE') AS match_write,
@@ -51,6 +64,6 @@ export default {async fetch(req:Request,env:Env){
     (has_table_privilege('factsport_v2_pro_analysis_app','factsport_pro_analysis.analyses','SELECT') AND has_table_privilege('factsport_v2_pro_analysis_app','factsport_pro_analysis.analyses','INSERT')) AS analysis_write,
     has_schema_privilege('factsport_v2_pro_analysis_app','public','CREATE') AS public_create`;
   if(!check.match_read||!check.analysis_write||check.match_write||check.user_read||check.media_read||check.public_analysis_read||check.public_create)throw Error('privilege_boundary');
-  return response({ok:true,privateSchema:true,leastPrivilege:true,publicMatchWrites:false,providerMessagesSent:0});
+  return response({ok:true,privateSchema:true,resumedUnusedSchema:exists.role_present,leastPrivilege:true,publicMatchWrites:false,providerMessagesSent:0});
  });}catch{return response({ok:false,error:'provision_unconfirmed'},503);}finally{await sql.end().catch(()=>{});}
 }};
