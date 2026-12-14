@@ -256,7 +256,7 @@ test('VIP analysis is only returned after server-side session and profile verifi
 
 
 test('About page includes the required visible football-data attribution', () => {
-  assert.match(aboutPage, /Football data provided by the Football-Data\.org API/);
+  assert.match(aboutPage, /Football data is also provided by the Football-Data\.org API/);
 });
 
 
