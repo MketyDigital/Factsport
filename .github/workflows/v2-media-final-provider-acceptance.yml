@@ -1,0 +1,120 @@
+name: Factsport Media - final provider acceptance
+on:
+  workflow_dispatch:
+    inputs:
+      facebook_publication_id:
+        description: 'Exact due Facebook 1 publication UUID with approved image (blank for inspection only)'
+        type: string
+        required: false
+      telegram_publication_id:
+        description: 'Exact due Telegram public 1 publication UUID with approved image (blank for inspection only)'
+        type: string
+        required: false
+      confirmation:
+        description: 'Type SEND-REVIEWED-MEDIA-POSTS to send the selected real public posts'
+        type: string
+        required: false
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: factsport-media-final-provider-acceptance
+  cancel-in-progress: false
+jobs:
+  legacy-preflight:
+    if: github.repository == 'MketyDigital/Factsport' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      LEGACY_PAUSED: ${{ vars.FACTSPORT_LEGACY_PUBLIC_MEDIA_PAUSED }}
+      LEGACY_ORIGIN: ${{ vars.FACTSPORT_LEGACY_API_ORIGIN }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 8b7d0053e7a5ec3ad56f408b6f638d908ef33997
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Review dormant legacy handover without executing it
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --check scripts/generate-pro-slips.js
+          bash -n scripts/invoke-legacy-job.sh
+          if [[ "$LEGACY_PAUSED" == true ]]; then
+            echo "::error::Legacy repository pause is already enabled. Reconcile before proceeding."
+            exit 1
+          fi
+          [[ -z "$LEGACY_PAUSED" || "$LEGACY_PAUSED" == false ]] || exit 1
+          for path in /api/matchmaker /api/admin/run-audit; do
+            code="$(curl -sS --max-time 20 --proto '=https' -o /tmp/legacy.json -w '%{http_code}' "https://factsport.pages.dev$path")"
+            [[ "$code" == 401 ]] && jq -e '.error=="Unauthorized"' /tmp/legacy.json >/dev/null
+          done
+          {
+            echo 'Legacy candidate JavaScript and shell syntax: passed.'
+            echo 'Legacy repository pause is unset or false.'
+            echo 'Alternate legacy endpoint authentication boundary: passed.'
+            if [[ "$LEGACY_ORIGIN" == https://factsport.pages.dev ]]; then echo 'Alternate origin variable already configured.'; else echo 'Alternate origin variable needs configuration at handover.'; fi
+            echo 'No legacy engine or provider send invoked.'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+  provider-acceptance:
+    needs: legacy-preflight
+    if: github.repository == 'MketyDigital/Factsport' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ github.token }}
+      EXPECTED_SHA: 4e8938a5c216f307ac7e8e054a2a0be61c96cd16
+      FB_PUBLICATION: ${{ inputs.facebook_publication_id }}
+      TG_PUBLICATION: ${{ inputs.telegram_publication_id }}
+      CONFIRMATION: ${{ inputs.confirmation }}
+      FACTSPORT_SOCIAL_DISPATCH_TOKEN: ${{ secrets.FACTSPORT_SOCIAL_DISPATCH_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 4e8938a5c216f307ac7e8e054a2a0be61c96cd16
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify exact release and optionally deliver approved image publications
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$(gh api repos/MketyDigital/Factsport/git/ref/heads/refactor/factsport-v2 --jq '.object.sha')" == "$EXPECTED_SHA" ]]
+          gh run view 49231052462 --repo MketyDigital/Factsport --json headSha,headBranch,conclusion |
+            jq -e --arg sha "$EXPECTED_SHA" '.headSha==$sha and .headBranch=="refactor/factsport-v2" and .conclusion=="success"' >/dev/null
+          if [[ -z "$FB_PUBLICATION" && -z "$TG_PUBLICATION" && -z "$CONFIRMATION" ]]; then
+            echo 'Inspection only. No public posts sent.' | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          [[ "$CONFIRMATION" == SEND-REVIEWED-MEDIA-POSTS ]]
+          [[ -n "$FB_PUBLICATION" || -n "$TG_PUBLICATION" ]]
+          [[ -z "$FB_PUBLICATION" || "$FB_PUBLICATION" != "$TG_PUBLICATION" ]]
+          node <<'NODE'
+          const fs=require('node:fs');
+          const {run}=require('./scripts/run-staging-social-canary.cjs');
+          const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+          const selected=[['fb1',process.env.FB_PUBLICATION],['tg_public_1',process.env.TG_PUBLICATION]].filter(([,id])=>id);
+          async function main(){
+            if(!selected.length||selected.some(([,id])=>!uuid.test(id)))throw Error('Invalid publication identifier');
+            for(const [slot,id] of selected){
+              const receipt=await run({publicationId:id,token:process.env.FACTSPORT_SOCIAL_DISPATCH_TOKEN,confirmation:'SEND-ONE-STAGING-POST'},async(url,init)=>{
+                const response=await fetch(url,init);
+                if(url.endsWith('/claim')&&!JSON.parse(init.body).probe&&response.ok){
+                  const result=await response.clone().json();
+                  const job=result.jobs?.[0];
+                  if(result.claimed!==1||job?.channelKey!==slot||job?.publicationId!==id||!Array.isArray(job.media)||job.media.length!==1){
+                    throw Error('Claim is not the exact reviewed one-image destination. Inspect queue before retrying.');
+                  }
+                }
+                return response;
+              });
+              const line=JSON.stringify(receipt);
+              console.log(line);fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,'\n'+line+'\n');
+              if(receipt.slot!==slot||receipt.outcome!=='succeeded'||receipt.status!=='completed'||!receipt.providerReceiptPresent||receipt.imageCount!==1)throw Error('Provider receipt incomplete; inspect before retrying.');
+            }
+          }
+          main().catch(()=>{console.error('STOP: provider acceptance incomplete; inspect exact selected publication before retrying.');process.exitCode=1;});
+          NODE
