@@ -48,6 +48,12 @@ export async function POST(request:Request){
     }catch{return respond({error:'Match event probe not confirmed'},503);}
   }
   if(b.FACTSPORT_MEDIA_AUTOMATION_READY!=='true')return respond({error:'Not found'},404);
+  if(env.FACTSPORT_ENVIRONMENT==='staging'&&b.FACTSPORT_SOCIAL_RELEASE_PREPARED==='true'&&keys.length===2&&keys.includes('dailyType')&&keys.includes('mode')){
+    const input=command as {dailyType?:string;mode?:string};
+    if(!['daily_fixtures','daily_results'].includes(input.dailyType||'')||!['preview','prepare'].includes(input.mode||''))return respond({error:'Invalid daily preparation'},400);
+    try{return respond(await withFactsportMediaAutomationPostgres(sql=>processNextDailySocial(sql,{prepareType:input.dailyType!,preview:input.mode==='preview'})));}
+    catch{return respond({error:'Daily preparation not confirmed'},503);}
+  }
   if(keys.length!==1||keys[0]!=='execute'||(command as {execute?:unknown}).execute!==true)return respond({error:'Explicit execution required'},400);
   try{
     const result=await withFactsportMediaAutomationPostgres(async sql=>{
