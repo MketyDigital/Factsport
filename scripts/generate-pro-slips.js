@@ -315,11 +315,11 @@ async function runProSlipEngine() {
         }
     }
 
-    // Media cutover keeps the existing private generation/VIP path above.
-    if (process.env.FACTSPORT_LEGACY_PUBLIC_MEDIA_PAUSED === 'true') {
-        console.log('Legacy public free-tip delivery paused; private generation path retained.');
-        return;
-    }
+    // Media handover pauses ordinary legacy Media, not the Prediction-owned
+    // Pro Slip engine. Free daily analysis stays on the two saved public
+    // Telegram slots; private/VIP fanout above remains untouched.
+    const telegramOnly = process.env.FACTSPORT_LEGACY_PUBLIC_MEDIA_PAUSED === 'true';
+    if (telegramOnly) console.log('Pro Slip: Telegram-only public delivery; private VIP delivery retained.');
 
     console.log(`\n🎁 Evaluating Free Bet of the Day...`);
 
@@ -368,7 +368,7 @@ async function runProSlipEngine() {
 
     if (freeTipMatch) {
         let successfullyPosted = false;
-        const matchLink = `https://factsport.com/match/${freeTipMatch.id}`;
+        const matchLink = telegramOnly ? `https://predict.factsport.com/match/${freeTipMatch.id}` : `https://factsport.com/match/${freeTipMatch.id}`;
         const matchDateObj = formatDate(freeTipMatch.match_date); 
         
         // 🟢 SANITIZE FREE TIP TEXT SO TELEGRAM DOESN'T CRASH
@@ -384,7 +384,9 @@ async function runProSlipEngine() {
         const make2Text = parseTemplate(templates.make2 || make1Text, freeTipMatch, freeTipMatch.pro_analysis, matchLink, matchDateObj);
 
         if (eventsConfig.free_tips?.tg_general && tgGeneralChannels.length > 0) {
-            for (const channel of tgGeneralChannels) {
+            // Do not copy private identifiers into the public list or infer new destinations.
+            const publicSlots = telegramOnly ? tgGeneralChannels.slice(0, 2) : tgGeneralChannels;
+            for (const channel of publicSlots) {
                 if (channel.wants_freetips) {
                     const linkToUse = channel.link || matchLink; 
                     const rawTgMsg = templates.tg_general || `🎁 <b>FREE BET OF THE DAY</b> 🎁\n\n📅 <b>Date:</b> [DATE]\n⚽️ <b>[HOME] vs [AWAY]</b>\n\n🎯 <b>Prediction:</b> [PICK]\n🔥 <b>Odds:</b> [ODDS]\n\n🧠 <b>Why?:</b> <i>[RATIONALE]</i>\n\n👉 <a href="[LINK]">Bet on this match here!</a>`;
@@ -397,6 +399,7 @@ async function runProSlipEngine() {
             }
         }
 
+        if (!telegramOnly) {
         const bufferToken = creds.buffer_token || process.env.BUFFER_ACCESS_TOKEN;
 
         if (eventsConfig.free_tips?.buf_x1) { const ok = await postToBufferDirectly(make1Text, null, creds.buffer_x1_id, bufferToken); if (ok) successfullyPosted = true; }
@@ -430,6 +433,8 @@ async function runProSlipEngine() {
                 else console.error("❌ FB1 Graph Failed:", await res.text());
             } catch(e) { console.error("❌ FB1 Graph Network Error:", e.message); }
         }
+
+        } // Ordinary public Buffer, Make and Facebook free-tip fanout stops at Media handover.
 
         // 🟢 STRICT DB LOCK: Only locks if one of the APIs above successfully returned a 200 OK status
         if (successfullyPosted) {
