@@ -5,6 +5,7 @@ import { useEffect, useState, useRef } from 'react';
 import Link from 'next/link';
 import ScoreAxisWidget from '@/app/components/ScoreAxisWidget'; 
 import { getLeagueAssets } from '@/app/lib/league-assets';
+import {usePublicMatchClock} from '@/app/hooks/usePublicMatchClock';
 import MatchTime from '@/app/components/MatchTime';
 import { MapPin, Trophy, Calendar, Flag, Zap } from 'lucide-react';
 import { useMatchLive } from '@/app/providers/MatchLiveProvider'; 
@@ -47,9 +48,10 @@ export default function MatchHeaderClient({ dbData }: any) {
       prevAwayScore.current = liveData?.away_score || 0;
   }, [liveData?.home_score, liveData?.away_score]);
 
+  const currentStatus = String(liveData?.status || dbData?.status || '').trim().toUpperCase();
+  const liveClock = usePublicMatchClock(liveData?.displayClock || dbData?.displayClock,currentStatus,liveData?.observedAt,liveData?.stale===true);
   if (hasPremiumWidget) return <><h1 className="sr-only">{matchHeading}</h1><ScoreAxisWidget matchId={dbData.widget_id} /></>;
 
-  const currentStatus = String(liveData?.status || dbData?.status || '').trim().toUpperCase();
   const isHT = isHalfTimeMatchStatus(currentStatus);
   const isPaused = isPausedMatchStatus(currentStatus);
   const isCalmLiveStatus = isHT || isPaused;
@@ -133,7 +135,7 @@ export default function MatchHeaderClient({ dbData }: any) {
                       {isLive && (
                           <div className="mb-2 flex flex-wrap items-center justify-center gap-2">
                               <div className={`inline-flex items-center gap-2 rounded-full border px-3 py-1 text-[10px] font-black tracking-wider text-white md:text-xs ${isCalmLiveStatus ? 'border-amber-300/30 bg-amber-700' : 'border-red-300/30 bg-red-600 shadow-[0_0_18px_rgba(220,38,38,0.3)]'}`}>
-                                  {!isCalmLiveStatus && <span className="h-2 w-2 motion-safe:animate-pulse rounded-full bg-white"></span>} {isPaused ? currentStatus : isHT ? 'HALF TIME' : 'LIVE'} {liveData?.displayClock && !isCalmLiveStatus && <span className="text-white">{liveData.displayClock}</span>}
+                                  {!isCalmLiveStatus && <span className="h-2 w-2 motion-safe:animate-pulse rounded-full bg-white"></span>} {isPaused ? currentStatus : isHT ? 'HALF TIME' : 'LIVE'} {liveClock && !isCalmLiveStatus && <span className="text-white tabular-nums" aria-label={'Match clock '+liveClock}>{liveClock}</span>}
                               </div>
                               {!dbData?.espn_id && dbData?.source === 'football-data' && (
                                   <span className="rounded-full border border-sky-200/25 bg-sky-950/70 px-2.5 py-1 text-[9px] font-bold tracking-wide text-sky-100 md:text-[10px]">
