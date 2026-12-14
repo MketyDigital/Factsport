@@ -1,0 +1,106 @@
+name: Factsport Media - coordinated social activation
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Verify legacy pause or activate V2 social after confirmed handover
+        type: choice
+        options: [verify, activate]
+        default: verify
+      confirmation:
+        description: Type ACTIVATE-REVIEWED-MEDIA only after legacy publishing is paused
+        type: string
+        required: false
+permissions:
+  contents: read
+  actions: write
+concurrency:
+  group: factsport-media-coordinated-activation
+  cancel-in-progress: false
+jobs:
+  activate:
+    if: github.repository == 'MketyDigital/Factsport' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: MketyDigital/Factsport
+      BRANCH: refactor/factsport-v2
+      EXPECTED_SHA: 4e8938a5c216f307ac7e8e054a2a0be61c96cd16
+      STAGING_RUN: '49231052462'
+      LEGACY_PAUSED: ${{ vars.FACTSPORT_LEGACY_PUBLIC_MEDIA_PAUSED }}
+      LEGACY_ORIGIN: ${{ vars.FACTSPORT_LEGACY_API_ORIGIN }}
+      CRON_KEY: ${{ secrets.CRON_KEY }}
+      PROCESS_TOKEN: ${{ secrets.FACTSPORT_MEDIA_AUTOMATION_TOKEN }}
+      DISPATCH_TOKEN: ${{ secrets.FACTSPORT_SOCIAL_DISPATCH_TOKEN }}
+      MODE: ${{ inputs.mode }}
+      CONFIRMATION: ${{ inputs.confirmation }}
+    steps:
+      - name: Verify legacy runtime and optionally activate the reviewed V2 release
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          api() { gh api -H 'X-GitHub-Api-Version: 2026-03-10' "$@"; }
+          [[ "$LEGACY_ORIGIN" == https://factsport.pages.dev && -n "$CRON_KEY" ]]
+          [[ "$MODE" == verify || "$MODE" == activate ]]
+          if [[ "$MODE" == activate ]]; then
+            [[ "$CONFIRMATION" == ACTIVATE-REVIEWED-MEDIA && "$LEGACY_PAUSED" == true ]]
+          else
+            [[ -z "$CONFIRMATION" ]]
+          fi
+          [[ "$(api "repos/$REPO/git/ref/heads/$BRANCH" --jq '.object.sha')" == "$EXPECTED_SHA" ]]
+          for run in "$STAGING_RUN" 49275019163 49276618462; do
+            api "repos/$REPO/actions/runs/$run" | jq -e '.status=="completed" and .conclusion=="success"' >/dev/null
+          done
+          for spec in 'POST /api/social legacy-match-social' 'GET /api/cron/morning-post legacy-morning-post'; do
+            read -r method path route <<< "$spec"
+            result="$(printf 'Authorization: Bearer %s\n' "$CRON_KEY" | curl -q -fsS --max-time 30 --proto '=https' -H @- -X "$method" "$LEGACY_ORIGIN$path?handover_probe=1")"
+            jq -e --arg route "$route" '.route==$route and .probeOnly==true and (.paused|type)=="boolean"' <<< "$result" >/dev/null
+            printf '%s paused=%s\n' "$route" "$(jq -r .paused <<< "$result")" | tee -a "$GITHUB_STEP_SUMMARY"
+            if [[ "$MODE" == activate ]]; then jq -e '.paused==true' <<< "$result" >/dev/null; fi
+          done
+          printf 'Legacy repository pause: %s\n' "${LEGACY_PAUSED:-unset}" | tee -a "$GITHUB_STEP_SUMMARY"
+          if [[ "$MODE" == verify ]]; then
+            echo 'Verification only; no V2 switch changed.' | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          for file in allInOne.yml v2-app-staging.yml v2-media-release-control.yml v2-media-automated-artwork-acceptance.yml; do
+            active="$(api "repos/$REPO/actions/workflows/$file/runs?per_page=100" --jq '[.workflow_runs[] | select(.status != "completed")] | length')"
+            [[ "$active" == 0 ]] || { echo "::error::Another $file run is active; reconcile it before activating."; exit 1; }
+          done
+          # The reviewed V2 controller itself rechecks all required receipts,
+          # routes, live runtime probes and queue state before changing both gates.
+          file=v2-media-release-control.yml
+          wid="$(api "repos/$REPO/actions/workflows/$file" --jq '.id')"
+          id="$(jq -cn --arg ref "$BRANCH" --arg run "$STAGING_RUN" '{ref:$ref,inputs:{action:"activate",staging_run:$run,confirmation:"ACTIVATE-REVIEWED-MEDIA"}}' |
+            api --method POST "repos/$REPO/actions/workflows/$file/dispatches" --input - --jq '.workflow_run_id')"
+          [[ "$id" =~ ^[0-9]+$ ]] || { echo 'Dispatch receipt missing; inspect Actions before retrying.'; exit 1; }
+          echo "Activation child: https://github.com/$REPO/actions/runs/$id" | tee -a "$GITHUB_STEP_SUMMARY"
+          deadline=$((SECONDS+720))
+          while (( SECONDS < deadline )); do
+            result="$(api "repos/$REPO/actions/runs/$id")" || { sleep 10; continue; }
+            jq -e --arg sha "$EXPECTED_SHA" --arg branch "$BRANCH" --argjson wid "$wid" '.head_sha==$sha and .head_branch==$branch and .workflow_id==$wid and .event=="workflow_dispatch"' <<< "$result" >/dev/null
+            if [[ "$(jq -r .status <<< "$result")" == completed ]]; then
+              jq -e '.conclusion=="success"' <<< "$result" >/dev/null
+              api "repos/$REPO/actions/runs/$id/jobs?per_page=100" | jq -e '[.jobs[] | select(.name=="control" and .conclusion=="success")]|length==1' >/dev/null
+              break
+            fi
+            sleep 10
+          done
+          (( SECONDS < deadline )) || { echo 'Activation outcome unconfirmed; inspect child before retrying.'; exit 1; }
+          BASE=https://factsport-v2-staging.dry-glitter-7e16.workers.dev/api/internal/social
+          for route in process dispatch claim; do
+            token="$DISPATCH_TOKEN"; url="$BASE/events/$route"; gate=dispatchEnabled
+            if [[ "$route" == process ]]; then token="$PROCESS_TOKEN"; gate=captureEnabled; fi
+            if [[ "$route" == claim ]]; then url="$BASE/claim"; fi
+            [[ -n "$token" ]]
+            result="$(printf 'Authorization: Bearer %s\n' "$token" | curl -q -fsS --max-time 30 --proto '=https' -H @- -H 'Content-Type: application/json' --data '{"probe":true}' "$url")"
+            if [[ "$route" == claim ]]; then
+              jq -e '.status=="probe" and .identityOk and .runtimeEnabled and .releasePrepared and .canaryOnly==false' <<< "$result" >/dev/null
+            else
+              jq -e --arg gate "$gate" '.status=="probe" and .identityOk and .runtimeEnabled and .[$gate]==true' <<< "$result" >/dev/null
+            fi
+            echo "V2 $route live gate confirmed" | tee -a "$GITHUB_STEP_SUMMARY"
+          done
+          echo 'V2 social capture and dispatch active. No DNS change. Legacy pause retained.' | tee -a "$GITHUB_STEP_SUMMARY"

@@ -32,7 +32,11 @@ function parseArticleTemplate(templateText: string, generatedContent: string, li
 
 export async function GET(request: Request) {
     const url = new URL(request.url);
-    if (url.searchParams.get('key') !== process.env.CRON_KEY) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    if (url.searchParams.get('handover_probe') === '1') {
+        if (!process.env.CRON_KEY || request.headers.get('Authorization') !== `Bearer ${process.env.CRON_KEY}`) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+        return NextResponse.json({ route: 'legacy-morning-post', paused: process.env.FACTSPORT_LEGACY_PUBLIC_MEDIA_PAUSED === 'true', probeOnly: true }, { headers: { 'Cache-Control': 'no-store' } });
+    }
+    if (!process.env.CRON_KEY || url.searchParams.get('key') !== process.env.CRON_KEY) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     
     const supabase = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!);
     
@@ -45,6 +49,11 @@ export async function GET(request: Request) {
             await supabase.from('campaigns').update({ is_active: false }).in('id', expiredIds);
         }
     } catch (e) { }
+
+    // Keep legacy Prediction campaign expiry above; suppress only Media publishing.
+    if (process.env.FACTSPORT_LEGACY_PUBLIC_MEDIA_PAUSED === 'true') {
+        return NextResponse.json({ message: 'Legacy public Media delivery paused.', paused: true }, { headers: { 'Cache-Control': 'no-store' } });
+    }
 
     const today = new Date().toISOString().split('T')[0];
     const lockKey = `${today}-morning`;
