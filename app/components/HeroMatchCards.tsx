@@ -1,4 +1,5 @@
 'use client';
+import { teamCrestUrl } from '@/lib/media/team-crest-source.mjs';
 import { useState, useEffect, useMemo, useRef, useId } from 'react';
 import Link from "next/link";
 import { Video, Radio } from "lucide-react";
@@ -142,7 +143,7 @@ export default function HeroMatchCards({ heroMatches }: { heroMatches: any[] }) 
                                     
                                     <div className="flex justify-between items-center mt-auto gap-0.5">
                                         <div className="flex flex-col items-center w-[35%]">
-                                            {match.home_logo ? <img src={match.home_logo} alt={`${match.home_team} crest`} className="w-4 h-4 object-contain mb-0.5"/> : <div aria-hidden="true" className="w-4 h-4 bg-white/10 rounded-full mb-0.5 flex items-center justify-center text-[7px] font-bold text-white">H</div>}
+                                            {match.home_logo ? <img src={teamCrestUrl(match.home_logo)} alt={`${match.home_team} crest`} className="w-4 h-4 object-contain mb-0.5"/> : <div aria-hidden="true" className="w-4 h-4 bg-white/10 rounded-full mb-0.5 flex items-center justify-center text-[7px] font-bold text-white">H</div>}
                                             <span className="text-[7px] font-bold text-center text-white truncate w-full">{match.home_team}</span>
                                         </div>
                                         <div className="flex flex-col items-center justify-center w-[30%]">
@@ -151,7 +152,7 @@ export default function HeroMatchCards({ heroMatches }: { heroMatches: any[] }) 
                                             </div>
                                         </div>
                                         <div className="flex flex-col items-center w-[35%]">
-                                            {match.away_logo ? <img src={match.away_logo} alt={`${match.away_team} crest`} className="w-4 h-4 object-contain mb-0.5"/> : <div aria-hidden="true" className="w-4 h-4 bg-white/10 rounded-full mb-0.5 flex items-center justify-center text-[7px] font-bold text-white">A</div>}
+                                            {match.away_logo ? <img src={teamCrestUrl(match.away_logo)} alt={`${match.away_team} crest`} className="w-4 h-4 object-contain mb-0.5"/> : <div aria-hidden="true" className="w-4 h-4 bg-white/10 rounded-full mb-0.5 flex items-center justify-center text-[7px] font-bold text-white">A</div>}
                                             <span className="text-[7px] font-bold text-center text-white truncate w-full">{match.away_team}</span>
                                         </div>
                                     </div>
