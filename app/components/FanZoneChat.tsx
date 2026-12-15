@@ -18,10 +18,10 @@ const ADMIN_EMAILS = [
 
 // V2 community writes are fail-closed until authenticated PostgreSQL
 // identity, moderation and rate limiting are fully verified.
-const COMMUNITY_WRITES_ENABLED = process.env.NEXT_PUBLIC_FACTSPORT_MEDIA_COMMUNITY_WRITES === 'enabled';
-const COMMUNITY_TURNSTILE_SITE_KEY = process.env.NEXT_PUBLIC_FACTSPORT_MEDIA_TURNSTILE_SITE_KEY || '';
 
-export default function FanZoneChat({ matchId, espnId }: { matchId: string, espnId?: string }) {
+export default function FanZoneChat({ matchId, espnId, communityWrites = false, turnstileSiteKey = '' }: { matchId: string, espnId?: string, communityWrites?: boolean, turnstileSiteKey?: string }) {
+    const COMMUNITY_WRITES_ENABLED = communityWrites && Boolean(turnstileSiteKey);
+    const COMMUNITY_TURNSTILE_SITE_KEY = turnstileSiteKey;
     const [messages, setMessages] = useState<any[]>([]);
     const [newMessage, setNewMessage] = useState("");
     const [isSending, setIsSending] = useState(false);
