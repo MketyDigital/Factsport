@@ -284,7 +284,7 @@ test('editorial article metadata uses the branded text-only Factsport share rend
   assert.match(og, /parsedData\.type === 'article'/);
   assert.match(og, /renderFactsportArtwork\(editorialArtworkSpec/);
   assert.match(og, /getPublicEditorialArticle\(publishedSlug\)/);
-  assert.match(read('lib/media/render-factsport-artwork.tsx'),/ORIGINAL EDITORIAL ILLUSTRATION/);
+  assert.doesNotMatch(read('lib/media/render-factsport-artwork.tsx'),/ORIGINAL EDITORIAL ILLUSTRATION/i);
   assert.doesNotMatch(og, /fetch\([^)]*parsedData/);
 });
 
