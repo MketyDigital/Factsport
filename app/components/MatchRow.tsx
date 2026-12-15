@@ -1,5 +1,6 @@
 'use client';
 
+import { teamCrestUrl } from '@/lib/media/team-crest-source.mjs';
 import ViewerDateTime from '@/app/components/ViewerDateTime';
 import { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
@@ -78,7 +79,7 @@ export default function MatchRow({ match }: { match: any }) {
                     <div className="flex items-center justify-between">
                         <div className="flex items-center gap-2.5">
                             <div className="w-5 h-5 flex items-center justify-center shrink-0">
-                                {match.home_logo ? <img src={match.home_logo} className="w-full h-full object-contain" /> : <div className="w-4 h-4 bg-slate-200 rounded-full"></div>}
+                                {match.home_logo ? <img src={teamCrestUrl(match.home_logo)} className="w-full h-full object-contain" /> : <div className="w-4 h-4 bg-slate-200 rounded-full"></div>}
                             </div>
                             <span className="text-xs font-bold text-slate-800 line-clamp-1">{match.home_team}</span>
                         </div>
@@ -90,7 +91,7 @@ export default function MatchRow({ match }: { match: any }) {
                     <div className="flex items-center justify-between">
                         <div className="flex items-center gap-2.5">
                             <div className="w-5 h-5 flex items-center justify-center shrink-0">
-                                {match.away_logo ? <img src={match.away_logo} className="w-full h-full object-contain" /> : <div className="w-4 h-4 bg-slate-200 rounded-full"></div>}
+                                {match.away_logo ? <img src={teamCrestUrl(match.away_logo)} className="w-full h-full object-contain" /> : <div className="w-4 h-4 bg-slate-200 rounded-full"></div>}
                             </div>
                             <span className="text-xs font-bold text-slate-800 line-clamp-1">{match.away_team}</span>
                         </div>
