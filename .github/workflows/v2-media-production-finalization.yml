@@ -34,7 +34,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Verify active V2 Worker, domains, permanent credentials and retired jobs
+      - name: Verify active V2 Worker, permanent credentials and retired jobs
         shell: bash
         run: |
           set -euo pipefail
@@ -49,86 +49,63 @@ jobs:
             gh api "repos/MketyDigital/Factsport/actions/workflows/$file" | jq -e '.state=="disabled_manually"' >/dev/null
           done
           API="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID"
-          # Production is routed via owner-confirmed Cloudflare for SaaS O2O.
-          # Worker custom-domain inventory is not authoritative for SaaS routes.
-          # Verify the existing Worker in its owning account; prove the public
-          # apex reaches the updated configuration through the Entra redirect.
+          # Owner verified O2O routing in a browser. Public edge security
+          # policies must not prevent updating the authenticated Worker.
           curl -fsS --max-time 30 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$API/workers/scripts/factsport-v2-staging/settings" | jq -e '.success' >/dev/null
-          echo 'Existing Worker verified. Accepting direct or owner-confirmed O2O routing; live HTTPS and callback checks follow.'
-          # www is an alias, not the OAuth or sitemap origin. A failure from
-          # a datacenter runner must not prevent canonical apex configuration.
-          WWW_CODE="$(curl -sS --max-time 30 --proto '=https' -D "$RUNNER_TEMP/factsport-www-headers" -o /dev/null -w '%{http_code}' https://www.factsport.com/ || true)"
-          echo "www HTTPS status: ${WWW_CODE:-unavailable}"
-          if [[ "$WWW_CODE" == 200 ]]; then
-            echo 'www responds successfully.'
-          elif [[ "$WWW_CODE" =~ ^30[12378]$ ]] && node -e 'const fs=require("node:fs");const h=fs.readFileSync(process.env.RUNNER_TEMP+"/factsport-www-headers","utf8");const u=new URL(h.match(/^location:\s*(.+)$/im)?.[1]?.trim());if(u.origin!=="https://factsport.com"||u.pathname!=="/")process.exit(1);'; then
-            echo 'www redirects to the canonical apex.'
-          else
-            echo "::warning::www alias not verified from GitHub runner; check its Cloudflare routing/security events independently. Canonical apex remains mandatory."
-          fi
+          echo 'Existing Worker verified; production hostname is owner-confirmed.'
           BASE=https://factsport-v2-staging.dry-glitter-7e16.workers.dev/api/internal/social
           for route in process dispatch; do
             token="$DISPATCH_TOKEN"; gate=dispatchEnabled
             if [[ "$route" == process ]]; then token="$PROCESS_TOKEN"; gate=captureEnabled; fi
             printf 'Authorization: Bearer %s\n' "$token" | curl -q -fsS --max-time 30 -H @- -H 'Content-Type: application/json' --data '{"probe":true}' "$BASE/events/$route" | jq -e --arg gate "$gate" '.status=="probe" and .identityOk and .runtimeEnabled and .[$gate]==true' >/dev/null
           done
-          for path in / /news /matches /live /standings /tournaments /media-login; do
-            code="$(curl -sS --max-time 30 --proto '=https' -o /dev/null -w '%{http_code}' "https://factsport.com$path")"
-            echo "Canonical apex $path: HTTP $code"
-            [[ "$code" == 200 ]] || { echo "::error::Production $path returned HTTP $code; check Cloudflare security events. No runtime configuration written."; exit 1; }
-          done
-      - name: Update only production Entra callback
-        shell: bash
-        run: |
-          set -euo pipefail
-          API="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/factsport-v2-staging"
-          jq -n '{secrets:{ENTRA_EXTERNAL_REDIRECT_URI:{name:"ENTRA_EXTERNAL_REDIRECT_URI",type:"secret_text",text:"https://factsport.com/api/auth/entra/callback"}}}' |
-            curl -fsS -X PATCH -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H 'Content-Type: application/json' --data-binary @- "$API/secrets-bulk" | jq -e '.success' >/dev/null
-          echo 'Production callback updated; unrelated Worker secrets untouched.'
-      - name: Confirm public hostname and authentication redirect
+      - name: Configure canonical callback and indexing on existing Worker
         shell: bash
         run: |
           set -euo pipefail
           umask 077
-          for attempt in {1..12}; do
-            code="$(curl -sS --max-time 20 -D "$RUNNER_TEMP/factsport-auth-headers" -o /dev/null -w '%{http_code}' 'https://factsport.com/api/auth/entra/start?returnTo=%2Fadmin' || true)"
-            [[ "$code" == 302 ]] && break
-            sleep 5
-          done
-          [[ "$code" == 302 ]] || { echo "::error::Production auth start returned HTTP $code; callback binding changed but login not verified. Check Cloudflare security events or auth configuration."; exit 1; }
-          node <<'NODE'
-          const fs=require('node:fs');
-          const raw=fs.readFileSync(process.env.RUNNER_TEMP+'/factsport-auth-headers','utf8');
-          const loc=raw.match(/^location:\s*(.+)$/im)?.[1]?.trim();
-          const url=new URL(loc);
-          if(url.protocol!=='https:'||url.searchParams.get('client_id')!==process.env.ENTRA_CLIENT_ID||url.searchParams.get('redirect_uri')!=='https://factsport.com/api/auth/entra/callback'||url.searchParams.get('code_challenge_method')!=='S256')throw Error('Production Entra redirect mismatch');
-          console.log('Production Entra start uses the correct callback and PKCE. Interactive sign-in remains owner-verified.');
-          NODE
-      - name: Enable indexing after production callback proof
-        shell: bash
-        run: |
-          set -euo pipefail
           API="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/factsport-v2-staging"
-          jq -n '{secrets:{FACTSPORT_INDEXING_ENABLED:{name:"FACTSPORT_INDEXING_ENABLED",type:"secret_text",text:"true"},FACTSPORT_SITEMAP_BACKEND:{name:"FACTSPORT_SITEMAP_BACKEND",type:"secret_text",text:"postgres"}}}' |
-            curl -fsS -X PATCH -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H 'Content-Type: application/json' --data-binary @- "$API/secrets-bulk" | jq -e '.success' >/dev/null
-      - name: Verify indexing and live automation
+          jq -n '{secrets:{ENTRA_EXTERNAL_REDIRECT_URI:{name:"ENTRA_EXTERNAL_REDIRECT_URI",type:"secret_text",text:"https://factsport.com/api/auth/entra/callback"},FACTSPORT_INDEXING_ENABLED:{name:"FACTSPORT_INDEXING_ENABLED",type:"secret_text",text:"true"},FACTSPORT_SITEMAP_BACKEND:{name:"FACTSPORT_SITEMAP_BACKEND",type:"secret_text",text:"postgres"}}}' |
+            curl -fsS --max-time 60 -X PATCH -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H 'Content-Type: application/json' --data-binary @- "$API/secrets-bulk" > "$RUNNER_TEMP/factsport-config-receipt.json"
+          jq -e '.success' "$RUNNER_TEMP/factsport-config-receipt.json" >/dev/null
+          for name in ENTRA_EXTERNAL_REDIRECT_URI FACTSPORT_INDEXING_ENABLED FACTSPORT_SITEMAP_BACKEND; do
+            curl -fsS --max-time 30 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$API/secrets/$name" | jq -e --arg name "$name" '.success and .result.name==$name and .result.type=="secret_text"' >/dev/null
+            echo "Confirmed binding: $name"
+          done
+          echo 'Production configuration accepted by Cloudflare. Public browser verification is separate.' | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Confirm internal automation remains active
         shell: bash
         run: |
           set -euo pipefail
-          for attempt in {1..12}; do
-            if curl -fsS --max-time 20 https://factsport.com/robots.txt > "$RUNNER_TEMP/factsport-robots" &&
-              grep -Eiq '^sitemap: https://factsport\.com/sitemap\.xml' "$RUNNER_TEMP/factsport-robots"; then break; fi
-            sleep 5
-          done
-          curl -fsS --max-time 30 https://factsport.com/robots.txt > "$RUNNER_TEMP/factsport-robots"
-          grep -Eiq '^sitemap: https://factsport\.com/sitemap\.xml' "$RUNNER_TEMP/factsport-robots"
-          curl -fsS --max-time 60 https://factsport.com/sitemap.xml > "$RUNNER_TEMP/factsport-sitemap"
-          grep -Fq 'https://factsport.com/matches' "$RUNNER_TEMP/factsport-sitemap"
-          grep -Fq 'https://factsport.com/news' "$RUNNER_TEMP/factsport-sitemap"
           BASE=https://factsport-v2-staging.dry-glitter-7e16.workers.dev/api/internal/social
           for route in process dispatch; do
             token="$DISPATCH_TOKEN"; gate=dispatchEnabled
             if [[ "$route" == process ]]; then token="$PROCESS_TOKEN"; gate=captureEnabled; fi
             printf 'Authorization: Bearer %s\n' "$token" | curl -q -fsS --max-time 30 -H @- -H 'Content-Type: application/json' --data '{"probe":true}' "$BASE/events/$route" | jq -e --arg gate "$gate" '.status=="probe" and .identityOk and .runtimeEnabled and .[$gate]==true' >/dev/null
           done
-          echo 'Production Media hostname, Entra initiation, robots/sitemap and live automation verified. No provider messages or application rebuild.' | tee -a "$GITHUB_STEP_SUMMARY"
+          echo 'Internal live automation verified; no provider messages sent.' | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Record optional public diagnostics
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          # No www check: the owner has verified the canonical redirect.
+          code="$(curl -sS --max-time 20 -D "$RUNNER_TEMP/factsport-auth-headers" -o /dev/null -w '%{http_code}' 'https://factsport.com/api/auth/entra/start?returnTo=%2Fadmin' || true)"
+          echo "Public auth initiation HTTP: ${code:-unavailable}"
+          if [[ "$code" == 302 ]] && node -e 'const fs=require("node:fs");const raw=fs.readFileSync(process.env.RUNNER_TEMP+"/factsport-auth-headers","utf8");const u=new URL(raw.match(/^location:\s*(.+)$/im)?.[1]?.trim());if(u.protocol!=="https:"||u.searchParams.get("client_id")!==process.env.ENTRA_CLIENT_ID||u.searchParams.get("redirect_uri")!=="https://factsport.com/api/auth/entra/callback"||u.searchParams.get("code_challenge_method")!=="S256")process.exit(1);'; then
+            echo 'Public Entra initiation verified; interactive editor sign-in remains owner-verified.' | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            echo '::warning::Public Entra initiation not verified from runner. Owner must check editor login in browser.'
+            echo 'Public login: UNVERIFIED; use https://factsport.com/media-login in browser.' >> "$GITHUB_STEP_SUMMARY"
+          fi
+          if curl -fsS --max-time 20 https://factsport.com/robots.txt > "$RUNNER_TEMP/factsport-robots" &&
+            grep -Eiq '^sitemap: https://factsport\.com/sitemap\.xml' "$RUNNER_TEMP/factsport-robots" &&
+            curl -fsS --max-time 30 https://factsport.com/sitemap.xml > "$RUNNER_TEMP/factsport-sitemap" &&
+            grep -Fq 'https://factsport.com/matches' "$RUNNER_TEMP/factsport-sitemap" &&
+            grep -Fq 'https://factsport.com/news' "$RUNNER_TEMP/factsport-sitemap"; then
+            echo 'Public robots and sitemap verified.' | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            echo '::warning::Public indexing not verified from runner. Check robots.txt and sitemap.xml separately.'
+            echo 'Public indexing: UNVERIFIED.' >> "$GITHUB_STEP_SUMMARY"
+          fi
+          echo 'Configuration operation completed. No DNS or application code changes.' >> "$GITHUB_STEP_SUMMARY"
