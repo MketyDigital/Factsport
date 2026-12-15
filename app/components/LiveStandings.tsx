@@ -64,7 +64,7 @@ const normalizeStage = (stage: string) => {
 
 const teamsMatch = (candidate:unknown,target:unknown)=>sameTeamIdentity(candidate,target);
 
-export default function LiveStandings({ leagueName, homeTeam, awayTeam, homeScore, awayScore, status, matchGroup, stage, preferTable=false }: any) {
+export default function LiveStandings({ leagueName, homeTeam, awayTeam, homeScore, awayScore, status, matchGroup, stage, preferTable=false, edition }: any) {
     const [standings, setStandings] = useState<any[]>([]);
     const [matches, setMatches] = useState<any[]>([]);
     const [isLoading, setIsLoading] = useState(true);
@@ -97,6 +97,7 @@ export default function LiveStandings({ leagueName, homeTeam, awayTeam, homeScor
     useEffect(() => {
         let isMounted = true;
         let requestInFlight = false;
+        setMatches([]); setStandings([]); setSelectedStage(''); selectedStageRef.current = '';
 
         if (selectedStageLeagueRef.current !== leagueName) {
             selectedStageLeagueRef.current = leagueName;
@@ -128,7 +129,7 @@ export default function LiveStandings({ leagueName, homeTeam, awayTeam, homeScor
 
             try {
                 const requests: Promise<Response>[] = [
-                    fetch(`/api/competitions/matches?league=${encodeURIComponent(cleanLeague)}`, { cache: 'no-store' }),
+                    fetch(`/api/competitions/matches?league=${encodeURIComponent(cleanLeague)}${edition ? '&edition='+encodeURIComponent(edition) : ''}`, { cache: 'no-store' }),
                 ];
                 if (leagueCode) {
                     requests.push(fetch(`/api/cache/standings?league=${encodeURIComponent(leagueCode)}`, { cache: 'no-store' }));
@@ -147,7 +148,7 @@ export default function LiveStandings({ leagueName, homeTeam, awayTeam, homeScor
                 const standingsResponse = responses[1];
                 if (standingsResponse?.ok) {
                     const standingsData = await standingsResponse.json();
-                    if (isMounted && Array.isArray(standingsData)) setStandings(standingsData);
+                    if (isMounted && Array.isArray(standingsData)) setStandings(edition ? standingsData.filter(row => String(row.season ?? row.season_year ?? '') === edition) : standingsData);
                 }
             } catch (error) {
                 console.error('Error fetching standings/matches:', error);
@@ -163,7 +164,7 @@ export default function LiveStandings({ leagueName, homeTeam, awayTeam, homeScor
             isMounted = false;
             clearInterval(refresh);
         };
-    }, [leagueName]);
+    }, [leagueName, edition]);
 
     if (isLoading) {
         return (
