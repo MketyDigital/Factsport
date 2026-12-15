@@ -68,3 +68,16 @@ test('editorial cover uses the saved lead match even when recovery facts are in 
  assert.match(render,/crest\(lead.away_team,assets.away,1\)/);
  assert.doesNotMatch(render,/ORIGINAL EDITORIAL ILLUSTRATION/i);
 });
+
+test('stadium photograph is subtly blurred before compositing; badges and branding stay sharp',()=>{
+ const assets=fs.readFileSync('lib/media/match-poster-assets.ts','utf8');
+ const render=fs.readFileSync('lib/media/render-factsport-artwork.tsx','utf8');
+ assert.match(assets,/repoAssetBytes\('\/tournaments\/default-bg\.jpg','image\/jpeg',700000\)/);
+ assert.match(assets,/const width=600/);
+ assert.match(assets,/gaussian_blur\(scaled,2\)/);
+ assert.match(assets,/Promise\.all\(\[loadSoftenedStadium\(\),repoAsset\('\/logo\.png'/);
+ assert.match(assets,/scaled\?\.free\(\)/);
+ assert.match(assets,/original\?\.free\(\)/);
+ assert.equal((render.match(/src=\{assets\.background\}/g)||[]).length,2);
+ assert.doesNotMatch(render,/filter:\s*['"]blur/);
+});
