@@ -180,7 +180,8 @@ export default async function Home({ searchParams }: { searchParams: { league?: 
     
   const { matches, news, highlights, featuredMatches, matchDataUnavailable } = await getHomepageData(selectedLeague);
 
-  const finalHeadlines = news.filter((n: any) => n.is_headline).slice(0, 3);
+  const promoted = news.filter((n: any) => n.is_headline).slice(0, 3);
+  const finalHeadlines = promoted.length ? promoted : news.slice(0, 1);
   const nonHeadlineNews = news.filter((n: any) => !finalHeadlines.some((h: any) => h.id === n.id));
   const latestNews = nonHeadlineNews.slice(0, 5);
   const rawTicker = nonHeadlineNews.slice(0, 20);
@@ -198,7 +199,7 @@ export default async function Home({ searchParams }: { searchParams: { league?: 
           matchDataUnavailable={matchDataUnavailable}
           selectedLeague={selectedLeague} 
           
-          /* 🟢 ZERO MARGINS BETWEEN THESE THREE COMPONENTS */
+          /* Newsroom content */
           headlinesNode={
               finalHeadlines.length > 0 ? (
                   <div className="w-full m-0 p-0"><HeadlinesSlider headlines={finalHeadlines} /></div>
