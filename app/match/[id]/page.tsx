@@ -347,9 +347,13 @@ export default async function MatchDetailsPage({ params, searchParams }: Props) 
       try {
           const fixture={id:String(dbData.id),home_team:String(dbData.home_team),away_team:String(dbData.away_team),match_date:new Date(dbData.match_date).toISOString()};
           data.h2h = await getPostgresVerifiedHeadToHead(fixture);
-          if ((!data.h2h || data.h2h.matches.length<5) && dbData.espn_id) {
+          if (dbData.espn_id && ((!data.h2h || data.h2h.matches.length<5) || !Array.isArray(data.referees) || !data.referees.length)) {
               const extra=await getEspnEditorialSupplement({...fixture,espn_id:String(dbData.espn_id)});
               if(extra?.historicalRows.length) data.h2h=await getPostgresVerifiedHeadToHead(fixture,extra.historicalRows);
+              if(extra?.referees.length && (!Array.isArray(data.referees) || !data.referees.length)) {
+                  data.referees=extra.referees;
+                  clientMatchData.referees=extra.referees;
+              }
           }
           clientMatchData.h2h = data.h2h;
       } catch {
