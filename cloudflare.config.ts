@@ -64,7 +64,7 @@ const factsportWorker = defineWorker(async () => {
       FACTSPORT_MATCH_DETAIL_BACKEND: bindings.text("postgres"),
       // Editorial reads use the dedicated least-privilege staging Hyperdrive.
       FACTSPORT_EDITORIAL_BACKEND: bindings.text("postgres"),
-      FACTSPORT_COMPETITIONS_BACKEND: bindings.text("disabled"),
+      FACTSPORT_COMPETITIONS_BACKEND: bindings.text("postgres"),
       FACTSPORT_HOMEPAGE_BACKEND: bindings.text("postgres"),
       // Public highlights are sourced from the rights-filtered PostgreSQL view.
       FACTSPORT_HIGHLIGHTS_BACKEND: bindings.text("postgres"),
