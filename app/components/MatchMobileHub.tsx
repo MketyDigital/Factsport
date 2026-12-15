@@ -8,7 +8,7 @@ import MOTMVoteWidget from '@/app/components/MOTMVoteWidget';
 import { useMatchLive } from '@/app/providers/MatchLiveProvider';
 import { isFinishedMatchStatus } from '@/lib/media/match-phase';
 
-export default function MatchMobileHub({ matchId, espnId, dbData, chatEnabled = false }: any) {
+export default function MatchMobileHub({ matchId, espnId, dbData, chatEnabled = false, communityWrites = false, turnstileSiteKey = '' }: any) {
     const [activeTab, setActiveTab] = useState<'chat' | 'stats' | 'table'>('stats');
     const liveData = useMatchLive();
     const tablistId = useId();
@@ -98,12 +98,12 @@ export default function MatchMobileHub({ matchId, espnId, dbData, chatEnabled = 
                         >
                             {tab === 'chat' && chatEnabled && (
                                 <div className="p-2 md:p-4 bg-white flex flex-col h-full">
-                                    <MOTMVoteWidget matchId={matchId} lineups={liveData?.lineups} />
-                                    <FanZoneChat matchId={matchId} espnId={espnId} />
+                                    <MOTMVoteWidget communityWrites={communityWrites} turnstileSiteKey={turnstileSiteKey} matchId={matchId} lineups={liveData?.lineups} />
+                                    <FanZoneChat communityWrites={communityWrites} turnstileSiteKey={turnstileSiteKey} matchId={matchId} espnId={espnId} />
                                 </div>
                             )}
 
-                            {tab === 'stats' && <div className="p-2 md:p-4 bg-white"><StatsLineupsTabs matchId={matchId} dbData={dbData} /></div>}
+                            {tab === 'stats' && <div className="p-2 md:p-4 bg-white"><StatsLineupsTabs communityWrites={communityWrites} turnstileSiteKey={turnstileSiteKey} matchId={matchId} dbData={dbData} /></div>}
 
                             {tab === 'table' && !isUniversallyFinished && (
                                 <div className="p-2 md:p-4 bg-white">
