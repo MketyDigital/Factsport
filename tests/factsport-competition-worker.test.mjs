@@ -32,7 +32,8 @@ test('competition sync writes standings only and never calls the paid scorer end
   assert.match(worker, /STANDINGS_COMPETITIONS = new Set\(\[[\s\S]*'PPL', 'PL', 'DED', 'ELC', 'PD', 'BL1', 'SA', 'FL1', 'BSA', 'CL'/);
   assert.match(worker, /const espnUrl = `https:\/\/site\.api\.espn\.com\/apis\/v2\/sports\/soccer\/\$\{ESPN_COMPETITIONS\[code\]\}\/standings`/);
   assert.match(worker, /standings\.source = standingsSource/);
-  assert.match(worker, /team_crest = NULL/);
+  assert.match(worker, /team_crest = COALESCE\(excluded\.team_crest,public\.competition_standings\.team_crest\)/);
+  assert.match(worker, /\$\{row\.team_crest\}/);
   assert.ok(worker.includes('async function saveSnapshots(sql, snapshots)'));
   assert.ok(worker.includes('const saved = await saveSnapshots(sql, loaded.map(item => item.snapshot))'));
   assert.ok(worker.includes('const valid = loaded.every(item => item.snapshot !== null && !item.result.error)'));
