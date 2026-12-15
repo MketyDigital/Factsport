@@ -22,9 +22,9 @@ async function limitedBody(response:Response){
  try{while(true){const {done,value}=await reader.read();if(done)break;total+=value.byteLength;if(total>MAX)return null;parts.push(value);}}finally{await reader.cancel().catch(()=>{});}
  const out=new Uint8Array(total);let offset=0;for(const part of parts){out.set(part,offset);offset+=part.length;}return out;
 }
-export async function getStoredTeamCrest(bucket:Bucket|undefined,value:unknown, authorizeMiss: (source:string)=>Promise<boolean>, refresh=false):Promise<Crest|null>{
- const source=approvedCrestSource(value);if(!source)return null;
- if(!bucket)return null;
+export async function getStoredTeamCrest(bucket:Bucket|undefined,value:unknown, authorizeMiss: (source:string)=>Promise<boolean>, refresh=false, report:(reason:string)=>void=()=>{}):Promise<Crest|null>{
+ const source=approvedCrestSource(value);if(!source){report('source_not_approved');return null;}
+ if(!bucket){report('bucket_missing');return null;}
  const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(source))),b=>b.toString(16).padStart(2,'0')).join('');
  const key='team-crests/v1/'+hash;
  let previous:Crest|null=null;
@@ -32,19 +32,20 @@ export async function getStoredTeamCrest(bucket:Bucket|undefined,value:unknown, 
   const cached=await bucket.get(key);
   if(cached){
    const bytes=new Uint8Array(await cached.arrayBuffer()),type=cached.httpMetadata?.contentType||'';
-   if(bytes.length<=MAX&&valid(type,bytes)){previous={bytes,type};if(!refresh&&Date.now()-new Date(cached.uploaded).getTime()<TTL)return previous;}
+   if(bytes.length<=MAX&&valid(type,bytes)){previous={bytes,type};if(!refresh&&Date.now()-new Date(cached.uploaded).getTime()<TTL){report('cached');return previous;}}
   }
- }catch{/* upstream only after authorization */}
+ }catch{report('cache_read_failed');}
  try{
-  if(!await authorizeMiss(source))return previous;
+  if(!await authorizeMiss(source)){report('source_not_authorized');return previous;}
   const response=await fetch(source,{redirect:'error',signal:AbortSignal.timeout(5000),headers:{Accept:'image/png,image/jpeg,image/webp,image/svg+xml'}});
-  if(!response.ok)return previous;
+  if(!response.ok){report('upstream_http_'+response.status);return previous;}
   const type=response.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase()||'';
   const bytes=await limitedBody(response);
-  if(!bytes||!valid(type,bytes))return previous;
-  try{await bucket.put(key,new Uint8Array(bytes).buffer,{httpMetadata:{contentType:type,cacheControl:'public, max-age=86400'}});}catch{/* preserve a valid provider response */}
+  if(!bytes){report('body_missing_or_oversize');return previous;}
+  if(!valid(type,bytes)){report('invalid_'+(type==='image/svg+xml'?'svg':type==='image/png'?'png':type==='image/jpeg'?'jpeg':type==='image/webp'?'webp':'mime'));return previous;}
+  try{await bucket.put(key,new Uint8Array(bytes).buffer,{httpMetadata:{contentType:type,cacheControl:'public, max-age=86400'}});;report('stored');}catch{report('r2_write_failed');/* preserve a valid provider response */}
   return {bytes,type};
- }catch{return previous;}
+ }catch{report('upstream_transport_failed');return previous;}
 }
 export function crestDataUri(crest:Crest|null){
  // Satori accepts raster data URLs. Keep complex SVG/WebP out of the
