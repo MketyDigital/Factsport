@@ -71,6 +71,6 @@ test('article read failures are not treated as unpublished articles or allowed t
 
 test('standings already separates missing current data from a failed read', () => {
   const page = read('app/standings/page.tsx');
-  assert.match(page, /No standings data available yet\./);
+  assert.match(page, /No league table has been published for this competition yet\./);
   assert.match(page, /Standings are temporarily unavailable\./);
 });
