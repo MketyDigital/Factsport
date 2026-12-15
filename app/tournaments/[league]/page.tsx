@@ -198,7 +198,7 @@ export default async function TournamentDetailsPage({ params, searchParams }: { 
                                      </Link>
                                  </div>
                                  <div className="p-3">
-                                     <LiveStandings leagueName={leagueName} preferTable />
+                                     <LiveStandings key={`${leagueName}-${selectedEdition}`} edition={selectedEdition} leagueName={leagueName} preferTable />
                                  </div>
                             </div>
                         ) : (
