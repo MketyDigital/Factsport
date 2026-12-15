@@ -53,6 +53,6 @@ export function crestDataUri(crest:Crest|null){
  // Satori accepts raster data URLs. Keep complex SVG/WebP out of the
  // social render path; a team-name fallback must remain available.
  if(!crest||!['image/png','image/jpeg'].includes(crest.type))return undefined;
- let raw='';for(let i=0;i<crest.bytes.length;i+=8192)raw+=String.fromCharCode(...crest.bytes.subarray(i,i+8192));
+ let raw='';for(let i=0;i<crest.bytes.length;i+=8192)raw+=String.fromCharCode(...Array.from(crest.bytes.subarray(i,i+8192)));
  return 'data:'+crest.type+';base64,'+btoa(raw);
 }
