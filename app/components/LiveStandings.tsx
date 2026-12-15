@@ -1,4 +1,5 @@
 'use client';
+import { teamCrestUrl } from '@/lib/media/team-crest-source.mjs';
 import { useEffect, useState, Fragment, useRef } from 'react';
 import { Trophy, ChevronUp, ChevronDown, Minus, Calendar, MapPin, Activity } from 'lucide-react';
 import Link from 'next/link';
@@ -263,7 +264,7 @@ export default function LiveStandings({ leagueName, homeTeam, awayTeam, homeScor
                                         <div className="flex items-center justify-between">
                                             <div className="flex items-center gap-2">
                                                 {m.home_logo ? (
-                                                    <img src={m.home_logo} className="w-4 h-4 object-contain" alt="" />
+                                                    <img src={teamCrestUrl(m.home_logo)} className="w-4 h-4 object-contain" alt="" />
                                                 ) : (
                                                     <div className="w-4 h-4 bg-slate-200 rounded-full flex items-center justify-center text-[7px] font-black">H</div>
                                                 )}
@@ -277,7 +278,7 @@ export default function LiveStandings({ leagueName, homeTeam, awayTeam, homeScor
                                         <div className="flex items-center justify-between">
                                             <div className="flex items-center gap-2">
                                                 {m.away_logo ? (
-                                                    <img src={m.away_logo} className="w-4 h-4 object-contain" alt="" />
+                                                    <img src={teamCrestUrl(m.away_logo)} className="w-4 h-4 object-contain" alt="" />
                                                 ) : (
                                                     <div className="w-4 h-4 bg-slate-200 rounded-full flex items-center justify-center text-[7px] font-black">A</div>
                                                 )}
@@ -449,7 +450,7 @@ export default function LiveStandings({ leagueName, homeTeam, awayTeam, homeScor
                                                     <td className="p-2.5">
                                                         <div className="flex items-center gap-2">
                                                             {team.team_crest ? (
-                                                                <img src={team.team_crest} alt="" className="w-4 h-4 object-contain" />
+                                                                <img src={teamCrestUrl(team.team_crest)} alt="" className="w-4 h-4 object-contain" />
                                                             ) : (
                                                                 <div className="w-4 h-4 bg-slate-200 rounded-full"></div>
                                                             )}
