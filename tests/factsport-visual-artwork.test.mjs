@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import {editorialArtworkSpec,matchArtworkSpec,decodeDispatchMedia} from '../lib/media/visual-artwork.mjs';
+import {editorialArtworkSpec,editorialLeadMatch,matchArtworkSpec,decodeDispatchMedia} from '../lib/media/visual-artwork.mjs';
 test('article art uses different scene types and only verified scores',()=>{
  const f={home_team:'North',away_team:'South',home_score:2,away_score:1,status:'FT',final_result_provider:'football-data',final_result_verified_at:'2026-12-12T20:00:00Z'};
  assert.equal(editorialArtworkSpec({task:'editorial-preview',facts:[f]}).lines[0],'North vs South');
@@ -52,4 +52,19 @@ test('shared renderer selects event-specific vector artwork without changing dur
  assert.equal(matchArtworkSpec('goals',f).type,'goal');
  assert.equal(matchArtworkSpec('penalty_awarded',f).type,'penalty');
  assert.equal(editorialArtworkSpec({category:'Transfers'}).type,'transfer');
+});
+
+test('editorial cover uses the saved lead match even when recovery facts are in fixture order',()=>{
+ const first={id:'first',home_team:'North',away_team:'South'};
+ const lead={id:'lead',home_team:'East',away_team:'West'};
+ assert.equal(editorialLeadMatch({facts:[first,lead],team_1_name:'East',team_2_name:'West'}),lead);
+ assert.equal(editorialLeadMatch({facts:[lead,first]}),lead);
+ assert.equal(editorialLeadMatch({facts:[first,lead],team_1_name:'Other',team_2_name:'West'}),undefined);
+ assert.equal(editorialLeadMatch({team_1_name:'East',team_2_name:'West'}),undefined);
+ const store=fs.readFileSync('lib/media/store-generated-cover.ts','utf8');
+ const render=fs.readFileSync('lib/media/render-factsport-artwork.tsx','utf8');
+ assert.match(store,/renderEditorialCover\(spec,await loadMatchPosterAssets\(lead\),lead\)/);
+ assert.match(render,/crest\(lead.home_team,assets.home,0\)/);
+ assert.match(render,/crest\(lead.away_team,assets.away,1\)/);
+ assert.doesNotMatch(render,/ORIGINAL EDITORIAL ILLUSTRATION/i);
 });

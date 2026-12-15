@@ -637,7 +637,7 @@ export async function POST(request: Request) {
         return { articleId, revisionId };
       }));
       // The draft is already committed. Cover failure must not cause another paid text generation.
-      const cover=await createPrivateGeneratedCover({...created,data:{...metadata,category:'Football',task,facts:[leadMatch,...candidate.facts.filter(f=>f.id!==leadMatch.id)]}});
+      const cover=await createPrivateGeneratedCover({...created,data:{...metadata,category:'Football',task,team_1_name:leadMatch.home_team,team_2_name:leadMatch.away_team,facts:[leadMatch,...candidate.facts.filter(f=>f.id!==leadMatch.id)]}});
       return NextResponse.json({ ok: true, dryRun: false, task, status: 'draft_created', ...created, coverStatus:cover.status }, {
         headers: { 'Cache-Control': 'private, no-store' },
       });

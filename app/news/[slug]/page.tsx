@@ -21,6 +21,9 @@ const getArticleData = cache(async (slug: string) => {
     if (!article) return null;
     return {
       ...article,
+      // Canonical match evidence is kept in the newsroom; public match links
+      // already appear in the article. Preserve external editorial attribution.
+      sources: article.sources?.filter(source=>source.publisher!=='Factsport match data'),
       body: article.body_markdown,
       content: article.body_markdown,
       image_url: article.hero_media_key ? `/api/media/${article.hero_media_key}` : `/api/og?article=${encodeURIComponent(article.slug)}`,

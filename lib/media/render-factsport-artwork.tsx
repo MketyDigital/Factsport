@@ -24,13 +24,44 @@ export function renderFactsportArtwork(spec:ArtworkSpec,assets?:MatchPosterAsset
         <div style={{fontSize:spec.title.length>85?34:spec.title.length>54?42:52,lineHeight:1.1,fontWeight:900,display:'flex',maxWidth:590}}>{spec.title}</div>
         {spec.lines.slice(0,3).map((line,i)=><div key={i} style={{display:'flex',maxWidth:585,color:spec.accent,fontSize:spec.lines.length===1&&line.length<10?64:20,fontWeight:800,borderLeft:'3px solid '+spec.accent,paddingLeft:12}}>{line}</div>)}
       </div>
-      <div style={{display:'flex',gap:20,borderTop:'1px solid #47647e',paddingTop:16,fontSize:15,fontWeight:700,color:'#d4e4f4'}}><span>ORIGINAL EDITORIAL ILLUSTRATION</span><span>factsport.com</span></div>
+      <div style={{display:'flex',gap:20,borderTop:'1px solid #47647e',paddingTop:16,fontSize:15,fontWeight:700,color:'#d4e4f4'}}><span>factsport.com</span></div>
     </div>
   </div>,
   {width:1200,height:630}
  );
 }
 
+ 
+// News artwork is composed around the lead story, not a social score panel.
+export function renderEditorialCover(spec:ArtworkSpec,assets:MatchPosterAssets,lead:{home_team:string;away_team:string}){
+ const crest=(name:string,src:string|undefined,index:number)=><div style={{display:'flex',flexDirection:'column',alignItems:'center',width:245,gap:14}}>
+   <div style={{width:204,height:204,borderRadius:102,display:'flex',alignItems:'center',justifyContent:'center',background:'linear-gradient(145deg,#ffffff,#dbe6f6)',border:'4px solid '+(index===0?spec.accent:'#dbe6f6'),boxShadow:'0 18px 35px #0009'}}>
+    {src?<img src={src} width={170} height={170} style={{objectFit:'contain'}}/>:<span style={{fontSize:58,color:'#102542',fontWeight:900}}>{name.split(/\s+/).slice(0,3).map(w=>w[0]).join('').toUpperCase()}</span>}
+   </div>
+   <span style={{fontSize:name.length>24?20:26,fontWeight:900,textAlign:'center',lineHeight:1.15,maxWidth:245}}>{name}</span>
+ </div>;
+ return new ImageResponse(
+ <div style={{width:1200,height:630,display:'flex',position:'relative',overflow:'hidden',flexDirection:'column',background:'#081426',color:'#fff',fontFamily:'Arial,sans-serif',padding:'38px 46px'}}>
+  {assets.background?<img src={assets.background} width={1200} height={630} style={{position:'absolute',top:0,left:0,objectFit:'cover'}}/>:<div style={{position:'absolute',right:0,top:0,display:'flex'}}><FootballArtworkScene accent={spec.accent} ink={spec.ink} scene="stadium" variant={spec.type}/></div>}
+  <div style={{position:'absolute',inset:0,display:'flex',background:'linear-gradient(105deg,rgba(4,12,28,.97),rgba(8,19,37,.84) 47%,rgba(4,12,28,.51))'}}/>
+  <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',paddingBottom:18,borderBottom:'1px solid #ffffff55'}}>
+   <div style={{display:'flex',alignItems:'center',gap:14}}>{assets.brand?<img src={assets.brand} width={62} height={44} style={{objectFit:'contain'}}/>:null}<span style={{fontSize:24,fontWeight:900,letterSpacing:3,color:spec.accent}}>FACTSPORT</span></div>
+   <span style={{fontSize:18,fontWeight:800,color:'#dcebf7'}}>{spec.label}</span>
+  </div>
+  <div style={{display:'flex',alignItems:'center',flex:1,gap:20}}>
+   <div style={{display:'flex',flexDirection:'column',width:520,gap:22}}>
+    <div style={{display:'flex',width:75,height:5,background:spec.accent}}/>
+    <div style={{display:'flex',fontSize:spec.title.length>100?36:spec.title.length>65?44:54,lineHeight:1.12,fontWeight:900,maxWidth:520}}>{spec.title}</div>
+    {spec.lines[0]&&<div style={{display:'flex',fontSize:22,fontWeight:800,color:spec.accent,maxWidth:510}}>{spec.lines[0]}</div>}
+   </div>
+   <div style={{display:'flex',alignItems:'center',justifyContent:'center',flex:1,gap:12}}>
+    {crest(lead.home_team,assets.home,0)}
+    {crest(lead.away_team,assets.away,1)}
+   </div>
+  </div>
+  <div style={{display:'flex',justifyContent:'space-between',borderTop:'1px solid #ffffff55',paddingTop:16,fontSize:16,fontWeight:800}}><span>{spec.category}</span><span>factsport.com</span></div>
+ </div>,{width:1200,height:630});
+}
 
 function renderMatchPoster(spec:ArtworkSpec,assets:MatchPosterAssets,home:string,away:string){
  const side=(name:string,crest:string|undefined,index:number)=><div style={{display:'flex',flexDirection:'column',alignItems:'center',justifyContent:'center',width:338,gap:18}}>
