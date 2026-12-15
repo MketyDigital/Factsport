@@ -31,7 +31,7 @@ export function renderFactsportArtwork(spec:ArtworkSpec,assets?:MatchPosterAsset
  );
 }
 
- 
+
 // News artwork is composed around the lead story, not a social score panel.
 export function renderEditorialCover(spec:ArtworkSpec,assets:MatchPosterAssets,lead:{home_team:string;away_team:string}){
  const crest=(name:string,src:string|undefined,index:number)=><div style={{display:'flex',flexDirection:'column',alignItems:'center',width:245,gap:14}}>

@@ -4,13 +4,13 @@ import { teamCrestUrl } from '@/lib/media/team-crest-source.mjs';
 import ViewerDateTime from '@/app/components/ViewerDateTime';
 import { useEffect, useState, useRef } from 'react';
 import Link from 'next/link';
-import ScoreAxisWidget from '@/app/components/ScoreAxisWidget'; 
+import ScoreAxisWidget from '@/app/components/ScoreAxisWidget';
 import { getLeagueAssets } from '@/app/lib/league-assets';
 import {usePublicMatchClock} from '@/app/hooks/usePublicMatchClock';
 import MatchTime from '@/app/components/MatchTime';
 import { MapPin, Trophy, Calendar, Flag, Zap } from 'lucide-react';
 import { useMatchLive } from '@/app/providers/MatchLiveProvider';
-import goalPolicy from '@/lib/social-match-event-policy.cjs'; 
+import goalPolicy from '@/lib/social-match-event-policy.cjs';
 import { isFinishedMatchStatus, isHalfTimeMatchStatus, isLiveMatchStatus, isPausedMatchStatus, isScheduledMatchStatus, isStaleScheduledMatch } from '@/lib/media/match-phase';
 
 const formatGoals = (goals: any[]) => {
@@ -19,7 +19,7 @@ const formatGoals = (goals: any[]) => {
         let cleanName = (typeof g.player==='string'&&g.player.trim()?g.player:'Scorer unconfirmed').split('(')[0].trim();
         if (/^(goal confirmed|goal|unknown player)$/i.test(cleanName)) cleanName = 'Scorer unconfirmed';
 
-        let cleanTime = String(g.time ?? '').replace(/['’′]/g, ''); 
+        let cleanTime = String(g.time ?? '').replace(/['’′]/g, '');
         if (g.text === 'Own Goal') cleanTime += ' (OG)';
         if (g.text === 'Penalty Goal') cleanTime += ' (PEN)';
 
@@ -33,7 +33,7 @@ export default function MatchHeaderClient({ dbData }: any) {
   const liveData = useMatchLive();
   const hasPremiumWidget = !!dbData?.widget_id;
   const matchHeading = `${dbData?.home_team || 'Home'} vs ${dbData?.away_team || 'Away'} match center`;
-  
+
   const [homeFlash, setHomeFlash] = useState(false);
   const [awayFlash, setAwayFlash] = useState(false);
   const prevHomeScore = useRef(liveData?.home_score || 0);
@@ -68,14 +68,14 @@ export default function MatchHeaderClient({ dbData }: any) {
   const homeScore = liveData?.home_score ?? dbData?.home_score ?? null;
   const awayScore = liveData?.away_score ?? dbData?.away_score ?? null;
   const formattedDate = dbData?.match_date ? <ViewerDateTime date={dbData.match_date} format="date" /> : null;
-  
+
   const officials = Array.isArray(liveData?.referees) && liveData.referees.length ? liveData.referees : Array.isArray(dbData?.referees) ? dbData.referees : [];
   const officialNames = officials.map((official: any) => typeof official === 'string' ? official : official?.name || official?.displayName || official?.fullName).filter((name: unknown): name is string => typeof name === 'string' && !!name.trim());
   const refName = officialNames[0] || null;
 
   const homeForm = liveData?.home_form || [];
   const awayForm = liveData?.away_form || [];
-  
+
   const events = liveData?.match_events ?? liveData?.events ?? dbData?.match_events ?? [];
   const goals = goalPolicy.goalsOf(events);
   const homeGoals = goals.filter((e: any) => goalPolicy.creditedGoalSide(e) === 'home');
@@ -132,7 +132,7 @@ export default function MatchHeaderClient({ dbData }: any) {
                           </div>
                       )}
                   </div>
-                  
+
                   <div className="flex min-w-[112px] flex-col items-center justify-start pt-1 drop-shadow-lg md:min-w-[190px]">
                       {isLive && (
                           <div className="mb-2 flex flex-wrap items-center justify-center gap-2">
@@ -163,7 +163,7 @@ export default function MatchHeaderClient({ dbData }: any) {
                                   <span className="text-2xl font-semibold text-white/35 md:text-4xl">:</span>
                                   <span className={`tabular-nums transition-all duration-300 ${awayFlash ? 'scale-110 text-green-400' : 'text-white'}`}>{awayScore ?? '–'}</span>
                               </div>
-                              
+
                               {hasHT && (
                                   <span className="mt-2 text-[10px] font-bold text-slate-300 drop-shadow-md md:text-xs">
                                       (HT: {homeHT}-{awayHT})
