@@ -1,12 +1,14 @@
 import { ImageResponse } from 'next/og';
 import { FootballArtworkScene } from '@/app/components/FootballArtworkScene';
 import {formationRows} from './lineup-artwork.mjs';
+import type {MatchPosterAssets} from './match-poster-assets';
 type LineupSide={team:string;formation:string|null;players:{name:string;number:string|null}[]};
 type DailyRow={home:string;away:string;league:string;kickoff:string;score:string|null;detail:string};
 type DailyArtwork={day:string;timezone?:string;total:number;rows:DailyRow[]};
 type ArtworkSpec={type?:string;label:string;accent:string;ink:string;scene:string;title:string;lines:string[];category:string;altText:string;lineup?:{home:LineupSide;away:LineupSide};daily?:DailyArtwork};
-export function renderFactsportArtwork(spec:ArtworkSpec){
- if(spec.lineup)return renderLineupArtwork(spec,spec.lineup);
+export function renderFactsportArtwork(spec:ArtworkSpec,assets?:MatchPosterAssets,match?:{home_team?:string;away_team?:string}){
+ if(spec.lineup)return renderLineupArtwork(spec,spec.lineup,assets);
+ if(assets&&match?.home_team&&match?.away_team&&!spec.daily)return renderMatchPoster(spec,assets,match.home_team,match.away_team);
  if(spec.daily)return renderDailyArtwork(spec,spec.daily);
  return new ImageResponse(
   <div style={{width:1200,height:630,display:'flex',position:'relative',overflow:'hidden',background:'linear-gradient(135deg,#050e20 0%,#10243e 65%,#091322 100%)',fontFamily:'Arial,sans-serif',color:'#fff'}}>
@@ -29,7 +31,36 @@ export function renderFactsportArtwork(spec:ArtworkSpec){
  );
 }
 
-function renderLineupArtwork(spec:ArtworkSpec,lineup:{home:LineupSide;away:LineupSide}){
+
+function renderMatchPoster(spec:ArtworkSpec,assets:MatchPosterAssets,home:string,away:string){
+ const side=(name:string,crest:string|undefined,index:number)=><div style={{display:'flex',flexDirection:'column',alignItems:'center',justifyContent:'center',width:338,gap:18}}>
+   <div style={{width:158,height:158,borderRadius:80,background:'#edf4fd',border:'5px solid '+(index===0?'#6bd4fc':'#ffb6a7'),display:'flex',alignItems:'center',justifyContent:'center',boxShadow:'0 16px 40px #0008'}}>
+    {crest?<img src={crest} width={125} height={125} style={{objectFit:'contain'}}/>:<span style={{fontSize:48,fontWeight:900,color:'#102542'}}>{name.split(/\s+/).slice(0,3).map(w=>w[0]).join('').toUpperCase()}</span>}
+   </div>
+   <div style={{fontSize:name.length>30?24:name.length>21?29:35,textAlign:'center',fontWeight:900,maxWidth:332,lineHeight:1.12}}>{name}</div>
+ </div>;
+ return new ImageResponse(
+ <div style={{width:1200,height:630,position:'relative',overflow:'hidden',display:'flex',flexDirection:'column',padding:'30px 42px',color:'#fff',fontFamily:'Arial,sans-serif',background:'#081426'}}>
+  {assets.background?<img src={assets.background} width={1200} height={630} style={{position:'absolute',top:0,left:0,objectFit:'cover'}}/>:<div style={{position:'absolute',top:0,right:0,display:'flex'}}><FootballArtworkScene accent={spec.accent} ink={spec.ink} scene="stadium" variant={spec.type}/></div>}
+  <div style={{position:'absolute',inset:0,display:'flex',background:'linear-gradient(180deg,rgba(4,12,28,.87),rgba(8,19,37,.54) 45%,rgba(4,12,28,.92))'}}/>
+  <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',paddingBottom:16,borderBottom:'1px solid #ffffff55'}}>
+   <div style={{display:'flex',alignItems:'center',gap:12}}>{assets.brand?<img src={assets.brand} width={74} height={53} style={{objectFit:'contain'}}/>:<span style={{fontSize:24,fontWeight:900,color:'#fff'}}>FACTSPORT</span>}</div>
+   <span style={{fontSize:21,fontWeight:800,color:'#e6f2fc'}}>{spec.category}</span>
+   <span style={{fontSize:20,fontWeight:900,background:spec.ink,border:'2px solid '+spec.accent,borderRadius:8,padding:'9px 14px',letterSpacing:1}}>{spec.label}</span>
+  </div>
+  <div style={{display:'flex',alignItems:'center',justifyContent:'center',gap:22,flex:1}}>
+   {side(home,assets.home,0)}
+   <div style={{display:'flex',flexDirection:'column',alignItems:'center',justifyContent:'center',width:320}}>
+    <span style={{fontSize:18,fontWeight:800,letterSpacing:4,color:spec.accent,marginBottom:16}}>{spec.lines.length?'MATCH SCORE':'MATCHDAY'}</span>
+    <div style={{display:'flex',justifyContent:'center',alignItems:'center',minWidth:270,padding:'15px 22px',background:'#08182dec',border:'2px solid '+spec.accent,borderRadius:20,fontWeight:900,fontSize:spec.lines[0]?.length>9?41:68}}>{spec.lines[0]||'VS'}</div>
+   </div>
+   {side(away,assets.away,1)}
+  </div>
+  <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',paddingTop:16,borderTop:'1px solid #ffffff55',fontSize:18,fontWeight:800}}><span style={{color:spec.accent}}>MATCH CENTRE</span><span>factsport.com</span></div>
+ </div>,{width:1200,height:630});
+}
+
+function renderLineupArtwork(spec:ArtworkSpec,lineup:{home:LineupSide;away:LineupSide},assets?:MatchPosterAssets){
  return new ImageResponse(
   <div style={{width:1200,height:630,display:'flex',flexDirection:'column',padding:'28px 38px',background:'linear-gradient(145deg,#081426,#103c36 70%,#071724)',color:'#fff',fontFamily:'Arial,sans-serif'}}>
    <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',marginBottom:16}}>
@@ -43,7 +74,7 @@ function renderLineupArtwork(spec:ArtworkSpec,lineup:{home:LineupSide;away:Lineu
      const color=index===0?'#69c7fc':'#ffca85';
      return <div key={index} style={{display:'flex',flexDirection:'column',width:553,borderRadius:18,border:'1px solid #4b796e',background:'#102a32',padding:'18px 20px'}}>
        <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:12,borderBottom:'1px solid #496867',paddingBottom:12}}>
-        <span style={{fontSize:side.team.length>30?21:25,fontWeight:900,color,maxWidth:390}}>{side.team}</span>
+        <div style={{display:'flex',alignItems:'center',gap:10}}>{(index===0?assets?.home:assets?.away)?<img src={index===0?assets!.home:assets!.away} width={36} height={36} style={{objectFit:'contain'}}/>:null}<span style={{fontSize:side.team.length>30?21:25,fontWeight:900,color,maxWidth:330}}>{side.team}</span></div>
         <span style={{fontSize:17,fontWeight:800,color:'#e4f2ee'}}>{side.formation||'XI'}</span>
        </div>
        <div style={{display:'flex',flex:1,alignItems:'center',gap:14}}>
