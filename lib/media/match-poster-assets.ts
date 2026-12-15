@@ -7,7 +7,7 @@ import {validImageSignature} from './image-inspection';
 type MatchIdentity={id?:string;home_team?:string;away_team?:string};
 export type MatchPosterAssets={home?:string;away?:string;background?:string;brand?:string};
 function dataUri(type:string,bytes:Uint8Array){
- let raw='';for(let i=0;i<bytes.length;i+=8192)raw+=String.fromCharCode(...bytes.subarray(i,i+8192));
+ let raw='';for(let i=0;i<bytes.length;i+=8192)raw+=String.fromCharCode(...Array.from(bytes.subarray(i,i+8192)));
  return 'data:'+type+';base64,'+btoa(raw);
 }
 async function repoAsset(path:string,type:string,max:number){
@@ -23,10 +23,11 @@ async function repoAsset(path:string,type:string,max:number){
 export async function loadMatchPosterAssets(match:MatchIdentity):Promise<MatchPosterAssets>{
  const local=Promise.all([repoAsset('/tournaments/default-bg.jpg','image/jpeg',700000),repoAsset('/logo.png','image/png',500000)]);
  let logos:(string|undefined)[]=[];
- if(match.id&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(match.id)){
+ const matchId=match.id;
+ if(matchId&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(matchId)){
   try{
    const row=await withFactsportPostgres(async sql=>{
-    const [r]=await sql`SELECT home_team,away_team,home_logo,away_logo FROM public.matches WHERE id=${match.id}::uuid`;
+    const [r]=await sql`SELECT home_team,away_team,home_logo,away_logo FROM public.matches WHERE id=${matchId}::uuid`;
     return r;
    });
    if(row&&sameTeamIdentity(row.home_team,match.home_team)&&sameTeamIdentity(row.away_team,match.away_team)){
