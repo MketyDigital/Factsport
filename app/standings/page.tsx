@@ -2,6 +2,7 @@ export const runtime = 'edge';
 export const revalidate = 300; 
 
 import Link from 'next/link';
+import {teamCrestUrl} from '@/lib/media/team-crest-source.mjs';
 import { Metadata } from 'next';
 import { ChevronLeft, BarChart2, AlertTriangle } from 'lucide-react';
 import { listCurrentCompetitionStandings } from '@/lib/adapters/postgres-homepage';
@@ -212,7 +213,7 @@ export default async function StandingsPage({ searchParams }: { searchParams: Pr
                                                             className="group flex items-center gap-1.5 rounded md:gap-2 hover:text-blue-600 motion-safe:transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 focus-visible:ring-offset-2"
                                                         >
                                                             {entry.team.crest ? (
-                                                                <img src={entry.team.crest} className="h-3.5 w-3.5 object-contain drop-shadow-sm motion-safe:transition-transform motion-safe:group-hover:scale-110 motion-reduce:transform-none motion-reduce:transition-none md:h-5 md:w-5" alt="" />
+                                                                <img src={teamCrestUrl(entry.team.crest)} className="h-3.5 w-3.5 object-contain drop-shadow-sm motion-safe:transition-transform motion-safe:group-hover:scale-110 motion-reduce:transform-none motion-reduce:transition-none md:h-5 md:w-5" alt="" />
                                                             ) : (
                                                                 <div className="w-3.5 h-3.5 md:w-5 md:h-5 bg-slate-200 rounded-full"></div>
                                                             )}
