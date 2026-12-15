@@ -152,7 +152,7 @@ export async function getExternalData(dbData: any): Promise<UnifiedMatchData> {
     widget_id: dbData.widget_id,
     
     venue: espnLive?.venue || dbData.venue || null,
-    referees: espnLive?.referees || dbData.referees || [],
+    referees: Array.isArray(espnLive?.referees) && espnLive.referees.length ? espnLive.referees : dbData.referees || [],
     predictor: finalPredictor, 
     
     stage: dbData.stage || null,
