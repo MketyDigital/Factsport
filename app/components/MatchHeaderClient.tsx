@@ -16,8 +16,8 @@ import { isFinishedMatchStatus, isHalfTimeMatchStatus, isLiveMatchStatus, isPaus
 const formatGoals = (goals: any[]) => {
     const grouped: Record<string, string[]> = {};
     goals.forEach(g => {
-        let cleanName = (g.player || 'Unknown Player').split('(')[0].trim(); 
-        if (cleanName === 'Goal Confirmed') cleanName = 'Unknown Player';
+        let cleanName = (typeof g.player==='string'&&g.player.trim()?g.player:'Scorer unconfirmed').split('(')[0].trim();
+        if (/^(goal confirmed|goal|unknown player)$/i.test(cleanName)) cleanName = 'Scorer unconfirmed';
 
         let cleanTime = String(g.time ?? '').replace(/['’′]/g, ''); 
         if (g.text === 'Own Goal') cleanTime += ' (OG)';

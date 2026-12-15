@@ -80,6 +80,8 @@ export interface UnifiedMatchData {
   home: { name: string; logo: string; score: number | string | null; id: string };
   away: { name: string; logo: string; score: number | string | null; id: string };
   goals: any[];
+  events?: any[];
+  match_events?: any[];
   commentary: any[];
   stats: any;
   lineups: { home: any[]; away: any[]; formations?: { home: string, away: string } };
