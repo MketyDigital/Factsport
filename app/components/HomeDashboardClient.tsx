@@ -254,13 +254,15 @@ export default function HomeDashboardClient({
         <>
             {!selectedLeague && localData.heroMatches.length > 0 && <HeroMatchCards heroMatches={localData.heroMatches} />}
 
-            {headlinesNode}
+            <div className="fs-newsroom-grid mx-auto max-w-7xl px-3 sm:px-5 py-5">
+                <div className="min-w-0">{headlinesNode}</div>
+                <div className="min-w-0 fs-newsroom-rail">{latestNewsNode}</div>
+            </div>
             {installBannerNode}
-            {latestNewsNode}
 
             <section className="mt-6 max-w-6xl mx-auto" aria-labelledby={matchCenterHeadingId}>
                 <div className="px-4 flex justify-between items-center mb-3">
-                    <h3 id={matchCenterHeadingId} className="text-xs font-black uppercase text-slate-700 tracking-wider flex items-center gap-2"><TrendingUp aria-hidden="true" className="text-red-600" size={14}/> Match Center</h3>
+                    <h3 id={matchCenterHeadingId} className="text-lg font-black uppercase text-slate-900 tracking-tight flex items-center gap-2"><TrendingUp aria-hidden="true" className="text-red-600" size={14}/> Match Center</h3>
                     <Link href="/matches" className="text-[10px] font-black bg-[#0a1428] text-white px-4 py-2 rounded-lg flex items-center gap-1 shadow-md active:scale-95 transition hover:bg-slate-900">
                         All Fixtures <ArrowRight size={10} />
                     </Link>
@@ -268,7 +270,7 @@ export default function HomeDashboardClient({
                 
                 <nav aria-label="Match center leagues" className="bg-white border-y border-slate-200 sticky top-0 z-30 overflow-x-auto scrollbar-hide py-2 shadow-sm mb-3">
                     <div className="flex px-3 space-x-2 min-w-max">
-                        <Link href="/" scroll={false} aria-current={!selectedLeague ? 'page' : undefined} className={`px-4 py-1.5 rounded-full text-[10px] font-bold uppercase tracking-wide transition-all motion-reduce:transition-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 ${!selectedLeague ? 'bg-[#0a1428] text-white shadow-md' : 'bg-slate-50 text-slate-500 border border-slate-200 hover:bg-slate-100'}`}>For You</Link>
+                        <Link href="/" scroll={false} aria-current={!selectedLeague ? 'page' : undefined} className={`px-4 py-1.5 rounded-full text-[10px] font-bold uppercase tracking-wide transition-all motion-reduce:transition-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 ${!selectedLeague ? 'bg-[#0a1428] text-white shadow-md' : 'bg-slate-50 text-slate-500 border border-slate-200 hover:bg-slate-100'}`}>All Football</Link>
                         {['Premier League', 'La Liga', 'Bundesliga', 'Serie A', 'Champions League'].map((league) => (
                             <Link key={league} href={`/?league=${league}`} scroll={false} aria-current={selectedLeague === league ? 'page' : undefined} className={`px-4 py-1.5 rounded-full text-[10px] font-bold uppercase tracking-wide transition-all motion-reduce:transition-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 ${selectedLeague === league ? 'bg-[#0a1428] text-white shadow-md' : 'bg-slate-50 text-slate-500 border border-slate-200 hover:bg-slate-100'}`}>{league === 'Premier League' ? 'EPL' : league}</Link>
                         ))}
@@ -301,7 +303,7 @@ export default function HomeDashboardClient({
                                                 <Calendar size={10} className="text-slate-400"/>
                                                 <span className="text-[9px] font-black text-slate-600 uppercase tracking-wider">{dateKey}</span>
                                             </div>
-                                            <div className="grid grid-cols-2 gap-1 p-1 bg-[#f8fafc]">
+                                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 p-2 bg-[#f8fafc]">
                                                 {localData.groupedMatches[dateKey].map((match: any) => (
                                                     <div key={match.id}>
                                                         <CompactMatchRow match={match} disablePolling={false} showLeague={!selectedLeague} />
