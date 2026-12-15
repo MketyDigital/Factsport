@@ -14,7 +14,7 @@ test('player rating widget never uses legacy D1 endpoints, Supabase or localStor
   assert.match(ui, /verify|Turnstile/);
   assert.match(ui, /if \(!response\.ok\)/);
   assert.match(ui, /turnstile\.current\?\.reset\(\)/);
-  assert.match(ui, /Account-free fan ratings will be available/);
+  assert.match(ui, /Fan ratings are temporarily unavailable/);
   assert.match(ui, /canRate && ready && TURNSTILE_SITE_KEY/);
   assert.match(ui, /isFinished && Number\.isFinite\(hoursSinceKickoff\)/);
   assert.match(tabs, /matchDate=\{dbData\?\.match_date\}/);
