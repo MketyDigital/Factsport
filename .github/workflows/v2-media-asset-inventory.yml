@@ -19,7 +19,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 15cfc2b65c9d18ce74d913181d4cf2f1a9203a53
+          ref: a19495d93b87743064374f7afff370378aedf044
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -101,6 +101,7 @@ jobs:
             done
             [[ "$batch_ready" == true ]]
             jq -e '.ok and .providerMessagesSent==0 and (.attempted|type)=="number" and (.stored|type)=="number" and (.raster|type)=="number"' <<< "$response" >/dev/null
+            jq -c '{attempted,stored,raster,reasons}' <<< "$response" | tee -a "$RUNNER_TEMP/crest-batch-receipts.jsonl"
             attempted=$((attempted+$(jq -r .attempted <<< "$response")))
             stored=$((stored+$(jq -r .stored <<< "$response")))
             raster=$((raster+$(jq -r .raster <<< "$response")))
@@ -111,8 +112,12 @@ jobs:
           done
           [[ "$complete" == true ]]
           jq -n --argjson attempted "$attempted" --argjson stored "$stored" --argjson raster "$raster" '{sourcesAttempted:$attempted,r2ObjectsConfirmed:$stored,rasterObjectsConfirmed:$raster,unconfirmed:($attempted-$stored),providerMessagesSent:0}' | tee -a "$GITHUB_STEP_SUMMARY"
+          if [[ -s "$RUNNER_TEMP/crest-batch-receipts.jsonl" ]]; then
+            jq -s '[.[].reasons|to_entries[]]|group_by(.key)|map({key:.[0].key,value:(map(.value)|add)})|from_entries' "$RUNNER_TEMP/crest-batch-receipts.jsonl" | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
           if [[ "$attempted" != "$expected" || "$stored" != "$attempted" ]]; then
-            echo "::warning::Some sources changed during the run or could not be stored. Review the coverage receipt; do not claim complete logo coverage."
+            echo "::error::Logo cache incomplete. Read per-provider failure reasons above."
+            exit 1
           fi
       - name: Retain sports coverage inventory
         if: always()
