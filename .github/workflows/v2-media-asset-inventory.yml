@@ -24,6 +24,34 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Inspect live editorial scheduler receipts (read only)
+        env:
+          SCHEDULER_TOKEN: ${{ secrets.FACTSPORT_EDITORIAL_SCHEDULER_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          BASE=https://factsport-v2-staging.dry-glitter-7e16.workers.dev/api/internal/editorial-ai/generate
+          [[ -n "$SCHEDULER_TOKEN" ]] || { echo "::warning::Scheduler credential missing in GitHub."; exit 0; }
+          for task in editorial-preview match-analysis results-roundup; do
+            body="$(jq -cn --arg task "$task" '{task:$task,dryRun:true,receiptOnly:true}')"
+            code="$(printf 'Authorization: Bearer %s\n' "$SCHEDULER_TOKEN" | curl -q -sS --max-time 45 --proto '=https' -H @- -H 'Content-Type: application/json' --data "$body" -o "$RUNNER_TEMP/editorial-receipt.json" -w '%{http_code}' "$BASE" || true)"
+            echo "$task receipt HTTP: $code"
+            if [[ "$code" == 200 ]] && jq -e '.ok and .receiptOnly and .schedulerCredential' "$RUNNER_TEMP/editorial-receipt.json" >/dev/null; then
+              jq '{task,schedulerExecutionEnabled,receipts:[.receipts[]|{status,errorCode,createdAt,updatedAt,hasArticle}]}' "$RUNNER_TEMP/editorial-receipt.json" | tee -a "$GITHUB_STEP_SUMMARY"
+            else
+              echo "::warning::Editorial receipt unavailable for $task."
+            fi
+            for digest in true false; do
+              if [[ "$task" == match-analysis && "$digest" == true || "$task" == results-roundup && "$digest" == false ]]; then continue; fi
+              body="$(jq -cn --arg task "$task" --argjson digest "$digest" '{task:$task,dryRun:true,digest:$digest}')"
+              code="$(printf 'Authorization: Bearer %s\n' "$SCHEDULER_TOKEN" | curl -q -sS --max-time 60 --proto '=https' -H @- -H 'Content-Type: application/json' --data "$body" -o "$RUNNER_TEMP/editorial-candidate.json" -w '%{http_code}' "$BASE" || true)"
+              echo "$task digest=$digest candidate HTTP: $code"
+              if jq -e 'type=="object"' "$RUNNER_TEMP/editorial-candidate.json" >/dev/null 2>&1; then
+                jq --arg task "$task" --argjson digest "$digest" '{task:$task,digest:$digest,ok,status,error,phase,sourceCount,coverageCount,contextCoverage}' "$RUNNER_TEMP/editorial-candidate.json" | tee -a "$GITHUB_STEP_SUMMARY"
+              fi
+            done
+          done
       - name: Verify restricted PostgreSQL reader and existing Media bucket
         shell: bash
         run: |
@@ -65,7 +93,13 @@ jobs:
           cursor=''; attempted=0; stored=0; raster=0; complete=false
           for batch in $(seq 1 170); do
             input="$(jq -cn --arg cursor "$cursor" '{cursor:$cursor}')"
-            response="$(request warm "$input")"
+            batch_ready=false
+            for attempt in {1..5}; do
+              if response="$(request warm "$input")" && jq -e '.ok and .providerMessagesSent==0' <<< "$response" >/dev/null; then batch_ready=true; break; fi
+              echo "Cache batch $batch attempt $attempt unconfirmed; retrying idempotent R2 refresh."
+              sleep 5
+            done
+            [[ "$batch_ready" == true ]]
             jq -e '.ok and .providerMessagesSent==0 and (.attempted|type)=="number" and (.stored|type)=="number" and (.raster|type)=="number"' <<< "$response" >/dev/null
             attempted=$((attempted+$(jq -r .attempted <<< "$response")))
             stored=$((stored+$(jq -r .stored <<< "$response")))
