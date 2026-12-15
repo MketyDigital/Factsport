@@ -17,7 +17,7 @@ export async function GET(request: Request) {
     });
   }
   if ((env.FACTSPORT_MATCHES_BACKEND ?? process.env.FACTSPORT_MATCHES_BACKEND) !== 'postgres') {
-    return NextResponse.json({ error: 'V2 PostgreSQL competition reader is not provisioned.' }, {
+    return NextResponse.json({ error: 'Competition matches temporarily unavailable' }, {
       status: 503, headers: { 'Cache-Control': 'no-store' },
     });
   }
