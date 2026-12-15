@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildAiEvidenceCatalog, fingerprintAiFacts, validateAiEditorialBody } from '../lib/media/ai-editorial-jobs.mjs';
+import {validateNewsroomStory} from '../lib/media/editorial-newsroom-story.mjs';
 
 const sources = [
   {
@@ -158,4 +159,27 @@ test('one highlighted roundup result permits one concise paragraph but still req
  const repeated=JSON.stringify({paragraphs:[{text,refs:[...refs,refs[0]]}]});
  assert.throws(()=>validateAiEditorialBody(repeated,[fact],'results-roundup',true),/claim_duplicate/);
  assert.throws(()=>validateAiEditorialBody(JSON.stringify({paragraphs:[{text:'Too short',refs}]}),[fact],'results-roundup',true),/output_content_invalid/);
+});
+
+test('newsroom story follows the headline lead, uses canonical inline links and local kickoff, and rejects internal prose',()=>{
+ const facts=sources.map((f,i)=>({...f,id:'00000000-0000-4000-8000-00000000000'+(i+1)}));
+ const catalog=buildAiEvidenceCatalog(facts);
+ const refs=(f,paths)=>paths.map(path=>catalog.find(r=>r.sourceId===f.id&&r.path===path).ref);
+ const story={headline:'East FC face West FC as National Cup takes centre stage',
+ headlineRefs:refs(facts[1],['home_team','away_team','league']),
+ paragraphs:[
+ {text:'East FC will face West FC in the National Cup, with the two clubs set to meet in the competition.',refs:refs(facts[1],['home_team','away_team','league','status'])},
+ {text:'North FC host South FC in a separate Premier Division fixture, with both sides scheduled to play.',refs:refs(facts[0],['home_team','away_team','league','status'])}
+ ]};
+ const result=validateNewsroomStory(JSON.stringify(story),facts,'editorial-preview');
+ assert.equal(result.leadMatchId,facts[1].id);
+ assert.match(result.bodyMarkdown,new RegExp('/match/'+facts[1].id));
+ assert.match(result.bodyMarkdown,new RegExp('/match/'+facts[0].id));
+ assert.match(result.bodyMarkdown,/\/__factsport-time\/2026-12-13T18:00:00\.000Z/);
+ assert.ok(result.bodyMarkdown.indexOf(facts[1].id)<result.bodyMarkdown.indexOf(facts[0].id));
+ assert.doesNotMatch(result.excerpt,/Match centre/);
+ const bad=structuredClone(story);bad.paragraphs[0].text+=' Editorial review required.';
+ assert.throws(()=>validateNewsroomStory(JSON.stringify(bad),facts,'editorial-preview'),/content_invalid/);
+ const interleaved=structuredClone(story);interleaved.paragraphs.push(story.paragraphs[0]);
+ assert.throws(()=>validateNewsroomStory(JSON.stringify(interleaved),facts,'editorial-preview'),/claim_coverage_invalid/);
 });
