@@ -135,6 +135,7 @@ jobs:
           fi
           new="$(latest)"
           [[ "$new" =~ ^[0-9a-f-]{36}$ && "$new" != "$old" ]]
+          grep -Fq -- "$new" "$tmp/upload.log" || { echo "::error::Could not tie the inactive version ID to the CLI upload receipt."; exit 1; }
           [[ "$(active)" == "$old" ]] || { echo "::error::Active deployment changed unexpectedly; inspect Cloudflare immediately."; exit 1; }
           get "versions/$new" "$tmp/new.json"
           # Bindings must retain exact names, types and non-secret configuration.
