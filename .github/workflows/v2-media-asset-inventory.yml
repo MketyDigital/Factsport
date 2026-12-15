@@ -1,0 +1,97 @@
+name: Factsport Media - logo backfill and sports coverage
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: factsport-media-asset-inventory
+  cancel-in-progress: false
+jobs:
+  inventory:
+    if: github.repository == 'MketyDigital/Factsport' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_2 || secrets.CLOUDFLARE_KEY }}
+      HD: 895cca4c06104b8ab9f7c1b72a8ba18f
+      NAME: factsport-media-asset-inventory-${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 300a330306b1b99d554a695f6ea173883aa5d97f
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify restricted PostgreSQL reader and existing Media bucket
+        shell: bash
+        run: |
+          set -euo pipefail
+          API="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID"
+          curl -fsS --max-time 30 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$API/hyperdrive/configs/$HD" | jq -e '.success and .result.origin.database=="factsport_v2" and .result.origin.user=="factsport_v2_reader"' >/dev/null
+          curl -fsS --max-time 30 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$API/r2/buckets/factsport-v2-media-staging" | jq -e '.success and .result.name=="factsport-v2-media-staging"' >/dev/null
+          npm ci --ignore-scripts --no-audit --no-fund
+          jq -n --arg name "$NAME" --arg hd "$HD" '{name:$name,main:"workers/factsport-media-asset-inventory.ts",compatibility_date:"2026-11-18",compatibility_flags:["nodejs_compat"],workers_dev:true,preview_urls:false,observability:{enabled:false},hyperdrive:[{binding:"FACTSPORT_HYPERDRIVE",id:$hd}],r2_buckets:[{binding:"FACTSPORT_MEDIA_BUCKET",bucket_name:"factsport-v2-media-staging"}]}' > wrangler.media-asset-inventory.jsonc
+      - name: Deploy short-lived inventory helper
+        id: deploy
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo 'attempted=true' >> "$GITHUB_OUTPUT"
+          npx --yes wrangler@4.171.0 deploy --config wrangler.media-asset-inventory.jsonc
+          TOKEN="$(openssl rand -hex 32)"
+          echo "::add-mask::$TOKEN"
+          printf '%s' "$TOKEN" | npx --yes wrangler@4.171.0 secret put INVENTORY_TOKEN --config wrangler.media-asset-inventory.jsonc
+          echo "INVENTORY_TOKEN=$TOKEN" >> "$GITHUB_ENV"
+      - name: Inventory coverage and refresh available provider logos into R2
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          BASE="https://$NAME.dry-glitter-7e16.workers.dev"
+          request(){
+            printf 'Authorization: Bearer %s\n' "$INVENTORY_TOKEN" | curl -q -fsS --max-time 60 --proto '=https' -H @- -H 'Content-Type: application/json' --data "$2" "$BASE/$1"
+          }
+          ready=false
+          for attempt in {1..12}; do
+            if request inventory '{}' > "$RUNNER_TEMP/factsport-coverage.json" && jq -e '.ok and .providerMessagesSent==0' "$RUNNER_TEMP/factsport-coverage.json" >/dev/null; then ready=true; break; fi
+            sleep 5
+          done
+          [[ "$ready" == true ]]
+          jq '{teams,teamsWithoutApprovedSource,approvedSources,editions,standings}' "$RUNNER_TEMP/factsport-coverage.json" | tee -a "$GITHUB_STEP_SUMMARY"
+          expected="$(jq -r .approvedSources "$RUNNER_TEMP/factsport-coverage.json")"
+          [[ "$expected" =~ ^[0-9]+$ && "$expected" -le 2000 ]]
+          cursor=''; attempted=0; stored=0; raster=0; complete=false
+          for batch in $(seq 1 170); do
+            input="$(jq -cn --arg cursor "$cursor" '{cursor:$cursor}')"
+            response="$(request warm "$input")"
+            jq -e '.ok and .providerMessagesSent==0 and (.attempted|type)=="number" and (.stored|type)=="number" and (.raster|type)=="number"' <<< "$response" >/dev/null
+            attempted=$((attempted+$(jq -r .attempted <<< "$response")))
+            stored=$((stored+$(jq -r .stored <<< "$response")))
+            raster=$((raster+$(jq -r .raster <<< "$response")))
+            if [[ "$(jq -r .done <<< "$response")" == true ]]; then complete=true; break; fi
+            next="$(jq -r .nextCursor <<< "$response")"
+            [[ -n "$next" && "$next" != "$cursor" ]]
+            cursor="$next"
+          done
+          [[ "$complete" == true ]]
+          jq -n --argjson attempted "$attempted" --argjson stored "$stored" --argjson raster "$raster" '{sourcesAttempted:$attempted,r2ObjectsConfirmed:$stored,rasterObjectsConfirmed:$raster,unconfirmed:($attempted-$stored),providerMessagesSent:0}' | tee -a "$GITHUB_STEP_SUMMARY"
+          if [[ "$attempted" != "$expected" || "$stored" != "$attempted" ]]; then
+            echo "::warning::Some sources changed during the run or could not be stored. Review the coverage receipt; do not claim complete logo coverage."
+          fi
+      - name: Retain sports coverage inventory
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: factsport-sports-coverage
+          path: ${{ runner.temp }}/factsport-coverage.json
+          retention-days: 7
+          if-no-files-found: ignore
+      - name: Remove temporary inventory helper
+        if: always() && steps.deploy.outputs.attempted == 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$NAME" == "factsport-media-asset-inventory-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" ]]
+          curl -fsS --max-time 30 -X DELETE -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/$NAME" | jq -e '.success' >/dev/null
