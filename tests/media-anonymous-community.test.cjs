@@ -93,11 +93,11 @@ test('Media chat and MOTM allow visitors without an account and never trust loca
   const chat = read('app/components/FanZoneChat.tsx');
   const motm = read('app/components/MOTMVoteWidget.tsx');
   assert.doesNotMatch(chat, /useAuth\(|supabase\/client|createClient\(|Login to chat|user\.id|chat-api\.factsport\.com/);
-  assert.match(chat, /NEXT_PUBLIC_FACTSPORT_MEDIA_COMMUNITY_WRITES === 'enabled'/);
+  assert.match(chat, /communityWrites && Boolean\(turnstileSiteKey\)/);
   assert.match(chat, /Join the chat without an account/);
   assert.match(chat, /reply_to_id: replyTo\?\.id/);
   assert.match(chat, /msg\.reply_to_id/);
-  assert.match(motm, /NEXT_PUBLIC_FACTSPORT_MEDIA_COMMUNITY_WRITES === 'enabled'/);
+  assert.match(motm, /communityWrites && Boolean\(turnstileSiteKey\)/);
   assert.match(motm, /\/api\/media\/motm\/state\?matchId=/);
   assert.match(motm, /voteStateReady/);
   assert.match(motm, /Voting opens at kickoff/);
