@@ -23,7 +23,7 @@ export default {async fetch(req:Request,env:Env){
    UNION ALL SELECT league_name AS league,team_name AS team,team_crest AS logo FROM public.public_competition_standings
  ) inventory WHERE team IS NOT NULL ORDER BY league,team,logo LIMIT 20001`;
  if(teams.length>20000)throw Error('inventory_bound_exceeded');
- const sources=[...new Set(teams.map(row=>approvedCrestSource(row.logo)).filter((s):s is string=>Boolean(s)))].sort();
+ const sources=Array.from(new Set(teams.map(row=>approvedCrestSource(row.logo)).filter((s):s is string=>Boolean(s)))).sort();
  const identities=new Map<string,boolean>();
  for(const row of teams){const key=JSON.stringify([row.league,row.team]);identities.set(key,Boolean(identities.get(key)||approvedCrestSource(row.logo)));}
  if(path==='/inventory'){
@@ -33,7 +33,7 @@ export default {async fetch(req:Request,env:Env){
   FROM public.matches GROUP BY league,season ORDER BY league,season DESC LIMIT 300`;
   const standings=await sql`SELECT league_name,season,count(*)::int AS rows,max(source_updated_at) AS updated_at
   FROM public.public_competition_standings GROUP BY league_name,season ORDER BY league_name,season DESC`;
-  return respond({ok:true,teams:identities.size,teamsWithoutApprovedSource:[...identities.values()].filter(v=>!v).length,approvedSources:sources.length,editions,standings,providerMessagesSent:0});
+  return respond({ok:true,teams:identities.size,teamsWithoutApprovedSource:Array.from(identities.values()).filter(v=>!v).length,approvedSources:sources.length,editions,standings,providerMessagesSent:0});
  }
  const raw=await req.text();if(raw.length>512)return respond({ok:false,error:'invalid_request'},400);
  const input=JSON.parse(raw),cursor=input.cursor??'';
