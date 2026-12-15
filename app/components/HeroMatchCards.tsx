@@ -105,8 +105,8 @@ export default function HeroMatchCards({ heroMatches }: { heroMatches: any[] }) 
                     const hasMedia = match.livestream_url || match.audio_url || match.video_url;
 
                     return (
-                        <Link key={match.id} href={`/match/${match.id}`} className="block relative z-10 w-[205px] md:w-[256px] shrink-0 snap-center fs-visual-card-interactive focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400">
-                            <div className="fs-visual-card p-3 relative group min-h-[90px]">
+                        <Link key={match.id} href={`/match/${match.id}`} className="block relative z-10 w-[252px] md:w-[310px] shrink-0 snap-center fs-visual-card-interactive focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400">
+                            <div className="fs-visual-card fs-stadium-fixture p-4 relative group min-h-[154px]">
                                 {match.home_fanart || match.home_stadium ? (
                                     <>
                                         <img src={match.home_fanart || match.home_stadium} alt="" aria-hidden="true" className="absolute inset-0 w-full h-full object-cover opacity-20" />
@@ -121,16 +121,16 @@ export default function HeroMatchCards({ heroMatches }: { heroMatches: any[] }) 
                                         <div className="flex items-center gap-1">
                                             {isLive ? (
                                                 isCalmLiveStatus ? (
-                                                    <div className="bg-amber-700 text-white text-[7px] font-black px-1.5 py-0.5 rounded flex items-center gap-1 shadow-sm">
+                                                    <div className="bg-amber-700 text-white text-[11px] font-black px-1.5 py-0.5 rounded flex items-center gap-1 shadow-sm">
                                                         {isPaused ? currentStatus : 'HALF TIME'}
                                                     </div>
                                                 ) : (
-                                                <div className="bg-red-600 text-white text-[7px] font-black px-1.5 py-0.5 rounded motion-safe:animate-pulse flex items-center gap-1 shadow-sm">
+                                                <div className="bg-red-600 text-white text-[11px] font-black px-1.5 py-0.5 rounded motion-safe:animate-pulse flex items-center gap-1 shadow-sm">
                                                     <span className="w-1 h-1 bg-white rounded-full"></span> LIVE
                                                 </div>
                                                 )
                                             ) : (
-                                                <span className="text-[7px] font-bold text-slate-300 uppercase bg-black/30 px-1.5 py-0.5 rounded">{isFinished ? 'FT' : isScheduled ? <MatchTime date={match.match_date} /> : match.status || 'STATUS UNCONFIRMED'}</span>
+                                                <span className="text-[11px] font-bold text-slate-300 uppercase bg-black/30 px-1.5 py-0.5 rounded">{isFinished ? 'FT' : isScheduled ? <MatchTime date={match.match_date} /> : match.status || 'STATUS UNCONFIRMED'}</span>
                                             )}
                                             {hasMedia && (
                                                 <div className="bg-blue-600 border border-blue-500 text-white text-[6px] font-bold px-1 py-0.5 rounded flex items-center gap-1 shadow-sm">
@@ -138,22 +138,22 @@ export default function HeroMatchCards({ heroMatches }: { heroMatches: any[] }) 
                                                 </div>
                                             )}
                                         </div>
-                                        {isLive && !isCalmLiveStatus && match.displayClock !== null && match.displayClock !== undefined && match.displayClock !== '' && <span className="text-[8px] font-black text-red-400">{match.displayClock}</span>}
+                                        {isLive && !isCalmLiveStatus && match.displayClock !== null && match.displayClock !== undefined && match.displayClock !== '' && <span className="text-xs font-black text-red-400">{match.displayClock}</span>}
                                     </div>
                                     
                                     <div className="flex justify-between items-center mt-auto gap-0.5">
                                         <div className="flex flex-col items-center w-[35%]">
-                                            {match.home_logo ? <img src={teamCrestUrl(match.home_logo)} alt={`${match.home_team} crest`} className="w-4 h-4 object-contain mb-0.5"/> : <div aria-hidden="true" className="w-4 h-4 bg-white/10 rounded-full mb-0.5 flex items-center justify-center text-[7px] font-bold text-white">H</div>}
-                                            <span className="text-[7px] font-bold text-center text-white truncate w-full">{match.home_team}</span>
+                                            {match.home_logo ? <img src={teamCrestUrl(match.home_logo)} alt={`${match.home_team} crest`} className="w-10 h-10 object-contain mb-0.5"/> : <div aria-hidden="true" className="w-10 h-10 bg-white/10 rounded-full mb-0.5 flex items-center justify-center text-[11px] font-bold text-white">H</div>}
+                                            <span className="text-[11px] font-bold text-center text-white truncate w-full mt-2">{match.home_team}</span>
                                         </div>
                                         <div className="flex flex-col items-center justify-center w-[30%]">
-                                            <div className="text-[9px] font-black tabular-nums bg-black/50 px-1 py-0.5 rounded backdrop-blur-md text-white">
-                                                {isScheduled ? <span className="opacity-60 text-[7px]">VS</span> : isLive || isFinished ? `${match.home_score ?? '–'}-${match.away_score ?? '–'}` : match.status || '–'}
+                                            <div className="text-2xl font-black tabular-nums bg-black/50 px-1 py-0.5 rounded backdrop-blur-md text-white">
+                                                {isScheduled ? <span className="opacity-60 text-[11px]">VS</span> : isLive || isFinished ? `${match.home_score ?? '–'}-${match.away_score ?? '–'}` : match.status || '–'}
                                             </div>
                                         </div>
                                         <div className="flex flex-col items-center w-[35%]">
-                                            {match.away_logo ? <img src={teamCrestUrl(match.away_logo)} alt={`${match.away_team} crest`} className="w-4 h-4 object-contain mb-0.5"/> : <div aria-hidden="true" className="w-4 h-4 bg-white/10 rounded-full mb-0.5 flex items-center justify-center text-[7px] font-bold text-white">A</div>}
-                                            <span className="text-[7px] font-bold text-center text-white truncate w-full">{match.away_team}</span>
+                                            {match.away_logo ? <img src={teamCrestUrl(match.away_logo)} alt={`${match.away_team} crest`} className="w-10 h-10 object-contain mb-0.5"/> : <div aria-hidden="true" className="w-10 h-10 bg-white/10 rounded-full mb-0.5 flex items-center justify-center text-[11px] font-bold text-white">A</div>}
+                                            <span className="text-[11px] font-bold text-center text-white truncate w-full">{match.away_team}</span>
                                         </div>
                                     </div>
                                 </div>
