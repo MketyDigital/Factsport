@@ -1,5 +1,6 @@
 // @ts-nocheck
 'use client';
+import { teamCrestUrl } from '@/lib/media/team-crest-source.mjs';
 import ViewerDateTime from '@/app/components/ViewerDateTime';
 import { useEffect, useState, useRef } from 'react';
 import Link from 'next/link';
@@ -108,7 +109,7 @@ export default function MatchHeaderClient({ dbData }: any) {
                   <div className="flex min-w-0 flex-col items-center">
                       <Link href={`/matches?team=${encodeURIComponent(homeTeamName.replace(/['"]/g, ''))}`} className="group flex w-full flex-col items-center rounded-2xl p-2 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 active:scale-[.98]">
                           <div className="mb-2 flex h-14 w-14 items-center justify-center rounded-2xl border border-white/15 bg-white/10 p-2 shadow-lg backdrop-blur-sm md:h-20 md:w-20 md:p-3">
-                              {dbData?.home_logo && <img src={dbData.home_logo} className="h-full w-full object-contain drop-shadow-md" alt={`${homeTeamName} crest`} />}
+                              {dbData?.home_logo && <img src={teamCrestUrl(dbData.home_logo)} className="h-full w-full object-contain drop-shadow-md" alt={`${homeTeamName} crest`} />}
                           </div>
                           <h2 className="line-clamp-2 min-h-10 text-center text-sm font-extrabold leading-tight text-white drop-shadow-md md:min-h-12 md:text-lg">{homeTeamName}</h2>
                           {homeForm.length > 0 && (
@@ -183,7 +184,7 @@ export default function MatchHeaderClient({ dbData }: any) {
                   <div className="flex min-w-0 flex-col items-center">
                       <Link href={`/matches?team=${encodeURIComponent(awayTeamName.replace(/['"]/g, ''))}`} className="group flex w-full flex-col items-center rounded-2xl p-2 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 active:scale-[.98]">
                           <div className="mb-2 flex h-14 w-14 items-center justify-center rounded-2xl border border-white/15 bg-white/10 p-2 shadow-lg backdrop-blur-sm md:h-20 md:w-20 md:p-3">
-                              {dbData?.away_logo && <img src={dbData.away_logo} className="h-full w-full object-contain drop-shadow-md" alt={`${awayTeamName} crest`} />}
+                              {dbData?.away_logo && <img src={teamCrestUrl(dbData.away_logo)} className="h-full w-full object-contain drop-shadow-md" alt={`${awayTeamName} crest`} />}
                           </div>
                           <h2 className="line-clamp-2 min-h-10 text-center text-sm font-extrabold leading-tight text-white drop-shadow-md md:min-h-12 md:text-lg">{awayTeamName}</h2>
                           {awayForm.length > 0 && (
