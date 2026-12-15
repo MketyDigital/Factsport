@@ -74,7 +74,13 @@ async function main() {
         let response;
         for (let attempt = 1; attempt <= 3; attempt++) {
           response = await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 30000 });
-          if (response?.status() === 200) break;
+          if (response?.status() === 200) {
+            if (route !== '/' && !route.startsWith('/match/')) break;
+            // SSR streaming or a transient edge challenge may delay the heading.
+            // Never treat HTTP 200 alone as proof the real Media page loaded.
+            const ready=await page.locator('h1').first().waitFor({state:'attached',timeout:10000}).then(()=>true,()=>false);
+            if(ready)break;
+          }
           if (attempt < 3) await page.waitForTimeout(1000 * attempt);
         }
         if (!response || response.status() !== 200) {
@@ -106,6 +112,11 @@ async function main() {
           throw new Error(`${route} is missing its accessible search input.`);
         }
         if ((route === '/' || route.startsWith('/match/')) && !layout.heading) {
+          const diagnostic={route,...viewport,status:response.status(),...layout,runtimeErrors:[...runtimeErrors],edgeChallenge:!!await page.locator('#challenge-form, #cf-challenge-running').count()};
+          report.pages.push(diagnostic);
+          await page.screenshot({path:path.join(outputDir,`${safeName(route)}-${viewport.width}-heading-error.png`),animations:'disabled'}).catch(()=>{});
+          await fs.writeFile(path.join(outputDir,'visual-audit.json'),JSON.stringify(report,null,2));
+          console.log('Missing Media heading: '+JSON.stringify(diagnostic));
           throw new Error(`${route} has no primary page heading at ${viewport.width}px.`);
         }
         if (route === '/about') {

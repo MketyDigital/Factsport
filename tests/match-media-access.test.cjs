@@ -144,9 +144,9 @@ test('unlinked Football-data match pages poll PostgreSQL slowly while linked mat
   assert.match(read('lib/adapters/postgres-matches.ts'), /m\.predictor, m\.source, m\.source_updated_at/);
   assert.match(page, /MatchLiveProvider matchId=\{dbData\.id\} espnId=\{dbData\.espn_id\} source=\{dbData\.source\}/);
   assert.match(liveProvider, /const isUnlinkedFootballData = !espnId && source === 'football-data'/);
-  assert.match(liveProvider, /const acceptedDatabaseFallback = data\?\.source === 'postgres_snapshot' && \(isUnlinkedFootballData \|\| !isLive\)/);
+  assert.match(liveProvider, /const acceptedDatabaseFallback = data\?\.source === 'postgres_snapshot'/);
   assert.match(liveProvider, /pollInterval = 300000/);
-  assert.match(liveProvider, /pollInterval = isLive \|\| finalResultVerified \|\| finalResultCheckWindowComplete \? null/);
+  assert.match(liveProvider, /pollInterval = finalResultVerified \|\| finalResultCheckWindowComplete \? null : \(isFinished \? 300000 : isLive \? 30000 : 60000\)/);
   assert.match(liveProvider, /subscribeLiveMatch\(matchId, espnId/);
   assert.match(matchHeader, /Delayed updates/);
   assert.doesNotMatch(matchHeader, /Football-data · delayed updates/);
@@ -263,4 +263,10 @@ test('About page includes the required visible football-data attribution', () =>
 test('live broadcast empty-state date uses accessible emphasis contrast', () => {
   assert.match(liveMedia, /Come back on <span className="text-red-400">\{nextDateText\}<\/span> for the next broadcast\./);
   assert.doesNotMatch(liveMedia, /Come back on <span className="text-red-500">/);
+});
+
+test('live match detail watchdog remains dormant while room frames are fresh',()=>{
+ const source=fs.readFileSync('app/providers/MatchLiveProvider.tsx','utf8');
+ assert.match(source,/Date\.now\(\)-lastFreshRoomAt\.current<65_000/);
+ assert.match(source,/isLive \? 30000 : 60000/);
 });
