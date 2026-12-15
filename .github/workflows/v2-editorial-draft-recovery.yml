@@ -1,0 +1,71 @@
+name: Factsport Media - recover scheduled editorial draft
+on:
+  workflow_dispatch:
+    inputs:
+      task:
+        description: Recover one current eligible editorial draft using the real scheduler
+        type: choice
+        required: true
+        options:
+          - morning-preview
+          - individual-preview
+          - match-analysis
+          - evening-roundup
+      confirmation:
+        description: Type RECOVER-EDITORIAL-DRAFT
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: factsport-editorial-draft-recovery
+  cancel-in-progress: false
+jobs:
+  recover:
+    if: github.repository == 'MketyDigital/Factsport' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      SCHEDULER_TOKEN: ${{ secrets.FACTSPORT_EDITORIAL_SCHEDULER_TOKEN }}
+      TASK: ${{ inputs.task }}
+      CONFIRMATION: ${{ inputs.confirmation }}
+    steps:
+      - name: Recover one eligible real draft, never publish
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          [[ "$CONFIRMATION" == RECOVER-EDITORIAL-DRAFT && -n "$SCHEDULER_TOKEN" ]]
+          case "$TASK" in
+            morning-preview) task=editorial-preview; digest=true ;;
+            individual-preview) task=editorial-preview; digest=false ;;
+            match-analysis) task=match-analysis; digest=false ;;
+            evening-roundup) task=results-roundup; digest=true ;;
+            *) exit 1 ;;
+          esac
+          URL=https://factsport-v2-staging.dry-glitter-7e16.workers.dev/api/internal/editorial-ai/generate
+          request() {
+            printf 'Authorization: Bearer %s\n' "$SCHEDULER_TOKEN" | curl -q -sS --max-time "$2" --proto '=https' -H @- -H 'Content-Type: application/json' --data "$1" -o "$RUNNER_TEMP/editorial-response.json" -w '%{http_code}' "$URL"
+          }
+          receipt="$(jq -cn --arg task "$task" '{task:$task,dryRun:true,receiptOnly:true}')"
+          code="$(request "$receipt" 45)"
+          [[ "$code" == 200 ]]
+          jq -e '.ok and .schedulerCredential and .schedulerExecutionEnabled and ([.receipts[]|select(.status=="generating" or .status=="needs_reconciliation")]|length)==0' "$RUNNER_TEMP/editorial-response.json" >/dev/null
+          body="$(jq -cn --arg task "$task" --argjson digest "$digest" '{task:$task,digest:$digest,dryRun:true}')"
+          code="$(request "$body" 60)"
+          [[ "$code" == 200 ]]
+          jq '{task,ok,status,sourceCount,coverageCount}' "$RUNNER_TEMP/editorial-response.json"
+          if jq -e '.ok and .status=="no_candidate"' "$RUNNER_TEMP/editorial-response.json" >/dev/null; then
+            echo "::warning::No eligible current editorial candidate; no draft generated."
+            exit 0
+          fi
+          jq -e '.ok and .dryRun and .sourceCount>0' "$RUNNER_TEMP/editorial-response.json" >/dev/null
+          # One request only. Existing server-side subject claim, budget and
+          # reconciliation safeguards remain authoritative. No automatic retry.
+          body="$(jq -cn --arg task "$task" --argjson digest "$digest" '{task:$task,digest:$digest,dryRun:false}')"
+          code="$(request "$body" 240)"
+          echo "Generation HTTP: $code"
+          jq '{task,ok,status,error,phase,coverStatus,hasArticle:(.articleId!=null)}' "$RUNNER_TEMP/editorial-response.json" | tee -a "$GITHUB_STEP_SUMMARY"
+          [[ "$code" == 200 ]]
+          jq -e '.ok and .status=="draft_created" and (.articleId|type)=="string"' "$RUNNER_TEMP/editorial-response.json" >/dev/null
+          echo 'Real editorial draft confirmed. No approval or publication requested.' | tee -a "$GITHUB_STEP_SUMMARY"
