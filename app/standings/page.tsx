@@ -55,11 +55,11 @@ export async function generateMetadata({ searchParams }: { searchParams: Promise
 async function getStandings(leagueName: string) {
     const leagueCode = LEAGUE_MAP[leagueName];
     if (!leagueCode || process.env.FACTSPORT_COMPETITIONS_BACKEND !== 'postgres') {
-        return { error: 'V2 competition standings are not provisioned.', data: [] };
+        return { error: 'League tables are temporarily unavailable.', data: [] };
     }
     try {
         const dbStandings = await listCurrentCompetitionStandings(leagueCode);
-        if (dbStandings.length === 0) return { error: 'No standings data available yet.', data: [] };
+        if (dbStandings.length === 0) return { error: 'No league table has been published for this competition yet.', data: [] };
         const data = dbStandings.map((entry: any) => {
             const form = String(entry.form || '').split(',').filter((result: string) =>
                 ['W', 'D', 'L'].includes(result));
