@@ -11,6 +11,7 @@ import {sameArtworkSpec} from '@/lib/media/lineup-artwork.mjs';
 import {dailySocialArtworkSpec} from '@/lib/media/daily-social.mjs';
 import { matchArtworkSpec } from '@/lib/media/visual-artwork.mjs';
 import { renderFactsportArtwork } from '@/lib/media/render-factsport-artwork';
+import {loadMatchPosterAssets} from '@/lib/media/match-poster-assets';
 import { renderArtworkMotion } from '@/lib/media/render-artwork-motion';
 import { imageDimensions,validImageSignature } from '@/lib/media/image-inspection';
 import { isSocialDispatcherRequestAuthorized,isSocialDispatcherProbeAuthorized } from '../../_auth';
@@ -66,7 +67,9 @@ export async function POST(request:Request){
             ?dailySocialArtworkSpec(job.eventType,job.eventPayload?.daily)
             :matchArtworkSpec(job.eventType,job.eventPayload?.match);
           if(!spec||!sameArtworkSpec(spec,job.artworkSpec))return respond(await recordMatchDeliveryResult(sql,job,providerError('permanent_failure','artwork_snapshot_mismatch','Artwork snapshot validation failed.'),{beforeHandoff:true}));
-          const png=new Uint8Array(await renderFactsportArtwork(spec!).arrayBuffer());
+          const fixture=job.eventPayload?.match;
+           const assets=fixture?await loadMatchPosterAssets(fixture):undefined;
+           const png=new Uint8Array(await renderFactsportArtwork(spec!,assets,fixture).arrayBuffer());
           const dimensions=imageDimensions('image/png',png);
           if(!validImageSignature('image/png',png)||png.byteLength>2_500_000||dimensions?.width!==1200||dimensions.height!==630)throw Error('invalid_original_artwork');
           const motion=job.provider==='telegram'&&bindings.FACTSPORT_MATCH_SOCIAL_TELEGRAM_MOTION_READY==='true';
