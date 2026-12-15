@@ -30,7 +30,7 @@ export default function LeagueLeaders({ leagueName }: { leagueName: string }) {
 
     useEffect(() => {
         let isMounted = true;
-        
+
         const fetchLeaders = async () => {
             setIsLoading(true);
             const leagueCode = LEAGUE_MAP[leagueName];
@@ -78,7 +78,7 @@ export default function LeagueLeaders({ leagueName }: { leagueName: string }) {
                     <button
                         onClick={() => setLeadersType('goals')}
                         className={`px-3 py-1 rounded-md text-[9px] md:text-[10px] font-black uppercase tracking-wider transition ${
-                            leadersType === 'goals' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-900'
+                            leadersType === 'goals' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-700 hover:text-slate-900'
                         }`}
                     >
                         Goals
@@ -86,7 +86,7 @@ export default function LeagueLeaders({ leagueName }: { leagueName: string }) {
                     <button
                         onClick={() => setLeadersType('assists')}
                         className={`px-3 py-1 rounded-md text-[9px] md:text-[10px] font-black uppercase tracking-wider transition ${
-                            leadersType === 'assists' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-900'
+                            leadersType === 'assists' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-700 hover:text-slate-900'
                         }`}
                     >
                         Assists
@@ -97,13 +97,13 @@ export default function LeagueLeaders({ leagueName }: { leagueName: string }) {
             <div className="divide-y divide-slate-100 min-h-[150px] relative">
                 {isLoading ? (
                     <div className="absolute inset-0 flex items-center justify-center">
-                        <div className="text-slate-400 text-[10px] font-bold uppercase tracking-widest motion-safe:animate-pulse flex items-center gap-2">
+                        <div className="text-slate-600 text-[10px] font-bold uppercase tracking-widest motion-safe:animate-pulse flex items-center gap-2">
                             <Activity size={12} /> Loading Stats...
                         </div>
                     </div>
                 ) : activeList.length === 0 ? (
                     <div className="absolute inset-0 flex items-center justify-center p-6 text-center">
-                        <span className="text-slate-400 text-[10px] font-bold uppercase tracking-widest">
+                        <span className="text-slate-600 text-[10px] font-bold uppercase tracking-widest">
                             {LEAGUE_MAP[leagueName]
                                 ? 'No Stats Data Available Yet'
                                 : 'Player Stats Are Not Available For This Competition'}
