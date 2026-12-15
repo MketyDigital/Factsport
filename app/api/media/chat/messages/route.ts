@@ -3,6 +3,7 @@ import { anonymousCommunityVisitor, ensureAnonymousMediaSession } from '@/lib/me
 import { withFactsportCommunityPostgres } from '@/lib/adapters/postgres-client';
 import { verifyMediaCommunityTurnstile } from '@/lib/media/community-turnstile';
 import { env } from 'cloudflare:workers';
+import { mediaChatConfigured } from '@/lib/media/community-chat-readiness';
 import { listPostgresPublicChatMessages, validCommunityMatchId } from '@/lib/adapters/postgres-community';
 
 export const runtime = 'edge';
@@ -25,7 +26,7 @@ export async function GET(request: Request) {
   try {
     const rows = await listPostgresPublicChatMessages(matchId);
     const response = NextResponse.json({ messages: rows }, { headers });
-    if (env.FACTSPORT_MEDIA_COMMUNITY_WRITES === 'enabled') {
+    if (mediaChatConfigured() && (env.FACTSPORT_MEDIA_CHAT_WRITES === 'enabled' || env.FACTSPORT_MEDIA_COMMUNITY_WRITES === 'enabled')) {
       // Mint the first signed visitor cookie on the initial read, before chat
       // posting; no personal data or account is created by this operation.
       const visitor = await ensureAnonymousMediaSession(request);
@@ -42,7 +43,7 @@ export async function GET(request: Request) {
 // functions with per-visitor uniqueness and network rate limits.
 export async function POST(request: Request) {
   if ((env.FACTSPORT_MEDIA_COMMUNITY_BACKEND ?? process.env.FACTSPORT_MEDIA_COMMUNITY_BACKEND) !== 'postgres' ||
-      env.FACTSPORT_MEDIA_COMMUNITY_WRITES !== 'enabled') {
+      !mediaChatConfigured() || (env.FACTSPORT_MEDIA_COMMUNITY_WRITES !== 'enabled' && env.FACTSPORT_MEDIA_CHAT_WRITES !== 'enabled')) {
     return NextResponse.json({ error: 'Media participation is not yet enabled.' }, { status: 503, headers });
   }
   const declared = Number(request.headers.get('content-length') || 0);

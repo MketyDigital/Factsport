@@ -8,7 +8,7 @@ import MOTMVoteWidget from '@/app/components/MOTMVoteWidget';
 import { useMatchLive } from '@/app/providers/MatchLiveProvider';
 import { isFinishedMatchStatus } from '@/lib/media/match-phase';
 
-export default function MatchMobileHub({ matchId, espnId, dbData, chatEnabled = false, communityWrites = false, turnstileSiteKey = '' }: any) {
+export default function MatchMobileHub({ matchId, espnId, dbData, chatEnabled = false, chatWrites = false, communityWrites = false, turnstileSiteKey = '' }: any) {
     const [activeTab, setActiveTab] = useState<'chat' | 'stats' | 'table'>('stats');
     const liveData = useMatchLive();
     const tablistId = useId();
@@ -99,7 +99,7 @@ export default function MatchMobileHub({ matchId, espnId, dbData, chatEnabled = 
                             {tab === 'chat' && chatEnabled && (
                                 <div className="p-2 md:p-4 bg-white flex flex-col h-full">
                                     <MOTMVoteWidget communityWrites={communityWrites} turnstileSiteKey={turnstileSiteKey} matchId={matchId} lineups={liveData?.lineups} />
-                                    <FanZoneChat communityWrites={communityWrites} turnstileSiteKey={turnstileSiteKey} matchId={matchId} espnId={espnId} />
+                                    <FanZoneChat communityWrites={chatWrites} turnstileSiteKey={turnstileSiteKey} matchId={matchId} espnId={espnId} />
                                 </div>
                             )}
 

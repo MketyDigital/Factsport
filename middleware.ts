@@ -44,7 +44,7 @@ export async function middleware(request: NextRequest) {
     // link; admin pages/actions re-decrypt the session and re-check DB membership.
     // Reviewed public Media reads are accessible; all other staging paths remain gated.
     const isCommunityWrite = /^(www\.)?factsport\.com$/i.test(hostname) &&
-      env.FACTSPORT_MEDIA_COMMUNITY_BACKEND === 'postgres' && env.FACTSPORT_MEDIA_COMMUNITY_WRITES === 'enabled' &&
+      env.FACTSPORT_MEDIA_COMMUNITY_BACKEND === 'postgres' && (env.FACTSPORT_MEDIA_COMMUNITY_WRITES === 'enabled' || (pathname === '/api/media/chat/messages' && env.FACTSPORT_MEDIA_CHAT_WRITES === 'enabled')) &&
       isMediaCommunityWritePath(pathname, request.method);
     const isPublicBrowserRead = isPublicMediaReadPath(pathname, request.method);
     const isAdminSignInEntry = (pathname === '/admin' || pathname.startsWith('/admin/')) &&
