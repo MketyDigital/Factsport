@@ -1,0 +1,182 @@
+name: Factsport Media - prepare production version (no traffic change)
+on:
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: Type PREPARE-FACTSPORT-VERSION (no activation)
+        required: true
+        type: string
+        default: PREPARE-FACTSPORT-VERSION
+permissions:
+  contents: read
+  actions: read
+  pull-requests: read
+concurrency:
+  group: factsport-production-worker-version
+  cancel-in-progress: false
+jobs:
+  prepare:
+    if: github.repository == 'MketyDigital/Factsport' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+      EXPECTED_SHA: 708e7f8f9f174e3f43b89422f5dd1a804dec7983
+      EXPECTED_BASE: 4e8938a5c216f307ac7e8e054a2a0be61c96cd16
+      CONFIRMATION: ${{ inputs.confirmation }}
+      WORKER: factsport-v2-staging
+      NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: placeholder_for_build_only
+    steps:
+      - name: Require exact reviewed candidate and completed checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$CONFIRMATION" == PREPARE-FACTSPORT-VERSION ]]
+          gh api repos/MketyDigital/Factsport/pulls/352 |
+            jq -e --arg sha "$EXPECTED_SHA" --arg base "$EXPECTED_BASE" '.state=="open" and .head.sha==$sha and .base.sha==$base and .head.repo.full_name=="MketyDigital/Factsport"' >/dev/null
+          for pair in '49616571772|Factsport v2 source review (no deployment)' '49616571607|Factsport v2 disposable PostgreSQL migration verification'; do
+            id="${pair%%|*}"; name="${pair#*|}"
+            gh api "repos/MketyDigital/Factsport/actions/runs/$id" |
+              jq -e --arg sha "$EXPECTED_SHA" --arg name "$name" '.head_sha==$sha and .name==$name and .status=="completed" and .conclusion=="success"' >/dev/null
+          done
+          for file in allInOne.yml schedule.yml matchmaker.yml monthly-audit.yml; do
+            gh api "repos/MketyDigital/Factsport/actions/workflows/$file" | jq -e '.state=="disabled_manually"' >/dev/null
+          done
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.EXPECTED_SHA }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install locked dependencies and verify CLI supports version-only upload
+        run: |
+          set -euo pipefail
+          [[ "$(git rev-parse HEAD)" == "$EXPECTED_SHA" ]]
+          npm ci --ignore-scripts --no-audit --no-fund
+          npx --no-install cf workers versions create --help > "$RUNNER_TEMP/version-create-help.txt"
+          grep -q -- '--tag' "$RUNNER_TEMP/version-create-help.txt"
+          grep -q -- '--mode' "$RUNNER_TEMP/version-create-help.txt"
+      - name: Snapshot current production version and upload candidate without deploying
+        shell: bash
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_2 || secrets.CLOUDFLARE_KEY }}
+          PROCESS_TOKEN: ${{ secrets.FACTSPORT_MEDIA_AUTOMATION_TOKEN }}
+          DISPATCH_TOKEN: ${{ secrets.FACTSPORT_SOCIAL_DISPATCH_TOKEN }}
+          EDITORIAL_TOKEN: ${{ secrets.FACTSPORT_EDITORIAL_SCHEDULER_TOKEN }}
+        run: |
+          set -euo pipefail
+          umask 077
+          [[ "$CLOUDFLARE_ACCOUNT_ID" =~ ^[a-f0-9]{32}$ && -n "$CLOUDFLARE_API_TOKEN" && -n "$PROCESS_TOKEN" && -n "$DISPATCH_TOKEN" && -n "$EDITORIAL_TOKEN" ]]
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          api="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/$WORKER"
+          get() {
+            printf 'Authorization: Bearer %s\n' "$CLOUDFLARE_API_TOKEN" | curl -q -fsS --max-time 40 --proto '=https' -H @- "$api/$1" > "$2"
+            jq -e '.success==true' "$2" >/dev/null
+          }
+          active() {
+            get deployments "$tmp/deployments.json"
+            jq -er '.result.deployments[0].versions | select(length==1 and .[0].percentage==100) | .[0].version_id' "$tmp/deployments.json"
+          }
+          latest() {
+            get 'versions?per_page=10' "$tmp/versions.json"
+            jq -er '.result.items | max_by(.number) | .id' "$tmp/versions.json"
+          }
+          probe() {
+            local route="$1" token="$2" gate="$3" body="$4"
+            printf 'Authorization: Bearer %s\n' "$token" | curl -q -fsS --max-time 40 --proto '=https' -H @- -H 'Content-Type: application/json' --data "$body" "https://factsport-v2-staging.dry-glitter-7e16.workers.dev/$route" > "$tmp/probe.json"
+            if [[ "$gate" == schedulerExecutionEnabled ]]; then
+              jq -e '.ok and .receiptOnly and .schedulerCredential and .schedulerExecutionEnabled' "$tmp/probe.json" >/dev/null
+            else
+              jq -e --arg gate "$gate" '.status=="probe" and .identityOk and .runtimeEnabled and .[$gate]==true' "$tmp/probe.json" >/dev/null
+            fi
+          }
+          verify_live() {
+            probe api/internal/social/events/process "$PROCESS_TOKEN" captureEnabled '{"probe":true}'
+            probe api/internal/social/events/dispatch "$DISPATCH_TOKEN" dispatchEnabled '{"probe":true}'
+            probe api/internal/editorial-ai/generate "$EDITORIAL_TOKEN" schedulerExecutionEnabled '{"task":"editorial-preview","dryRun":true,"receiptOnly":true}'
+          }
+          old="$(active)"
+          [[ "$old" =~ ^[0-9a-f-]{36}$ ]]
+          [[ "$(latest)" == "$old" ]] || { echo "::error::Latest uploaded version is not serving production. Refuse ambiguous secret inheritance."; exit 1; }
+          get "versions/$old" "$tmp/old.json"
+          jq -e '.result.resources.bindings | type=="array" and length>0' "$tmp/old.json" >/dev/null
+          # Never print binding values or secret material. The active version is
+          # the authority for the dynamic Azure and Hyperdrive configuration.
+          binding() { jq -r --arg n "$1" '.result.resources.bindings[] | select(.name==$n) | '"$2" "$tmp/old.json"; }
+          for name in FACTSPORT_SOCIAL_DISPATCHER_HYPERDRIVE FACTSPORT_MEDIA_AUTOMATION_HYPERDRIVE FACTSPORT_COMMUNITY_HYPERDRIVE; do
+            id="$(binding "$name" '.id // empty')"
+            if [[ -n "$id" ]]; then
+              [[ "$id" =~ ^[a-f0-9]{32}$ ]]
+              export "${name}_ID=$id"
+            elif [[ "$name" != FACTSPORT_COMMUNITY_HYPERDRIVE ]]; then
+              echo "::error::Required active Hyperdrive binding missing: $name"; exit 1
+            fi
+          done
+          export FACTSPORT_LIVE_AZURE_PRIMARY="$(binding FACTSPORT_LIVE_AZURE_PRIMARY '.text // empty')"
+          export FACTSPORT_LIVE_POLL_ROOM_URL="$(binding FACTSPORT_LIVE_POLL_ROOM_URL '.text // empty')"
+          [[ "$FACTSPORT_LIVE_AZURE_PRIMARY" == true || "$FACTSPORT_LIVE_AZURE_PRIMARY" == false ]]
+          [[ "$FACTSPORT_LIVE_POLL_ROOM_URL" =~ ^https://factsportv2stg[a-z0-9]+\.azurewebsites\.net/api/media/live-room$ ]]
+          for name in ENTRA_EXTERNAL_REDIRECT_URI FACTSPORT_INDEXING_ENABLED FACTSPORT_SITEMAP_BACKEND FACTSPORT_LIVE_SYNC_TOKEN FACTSPORT_EDITORIAL_SCHEDULER_TOKEN FACTSPORT_MEDIA_AUTOMATION_TOKEN FACTSPORT_SOCIAL_DISPATCH_TOKEN; do
+            jq -e --arg n "$name" 'any(.result.resources.bindings[];.name==$n and .type=="secret_text")' "$tmp/old.json" >/dev/null || { echo "::error::Required active secret binding missing: $name"; exit 1; }
+          done
+          verify_live
+          [[ "$(active)" == "$old" && "$(latest)" == "$old" ]]
+          echo "Active rollback version: $old" >> "$GITHUB_STEP_SUMMARY"
+          # This command uploads an inactive version only. In particular do
+          # not call cf deploy, triggers deploy, or secret put. The locked CLI
+          # inherits existing secret bindings on version creation.
+          if ! npx --no-install cf workers versions create --mode production --tag "media-$EXPECTED_SHA" --message "Factsport Media $EXPECTED_SHA" > "$tmp/upload.log" 2>&1; then
+            echo "::error::Version-only upload failed; inspect Cloudflare versions. No activation requested."
+            exit 1
+          fi
+          new="$(latest)"
+          [[ "$new" =~ ^[0-9a-f-]{36}$ && "$new" != "$old" ]]
+          [[ "$(active)" == "$old" ]] || { echo "::error::Active deployment changed unexpectedly; inspect Cloudflare immediately."; exit 1; }
+          get "versions/$new" "$tmp/new.json"
+          # Bindings must retain exact names, types and non-secret configuration.
+          # Only the reviewed competition/community read-model additions or
+          # disabled-to-postgres transitions may differ. Unknown changes block.
+          node --input-type=module - "$tmp/old.json" "$tmp/new.json" <<'NODE'
+          import fs from 'node:fs';
+          import assert from 'node:assert/strict';
+          const read=p=>JSON.parse(fs.readFileSync(p,'utf8')).result.resources.bindings;
+          const normalize=x=>{
+            if(x.type==='secret_text'||x.type==='assets')return {name:x.name,type:x.type};
+            return x;
+          };
+          const stable=x=>Array.isArray(x)?x.map(stable):x&&typeof x==='object'?Object.fromEntries(Object.keys(x).sort().map(k=>[k,stable(x[k])])):x;
+          const a=read(process.argv[2]),b=read(process.argv[3]);
+          assert.ok(Array.isArray(a)&&Array.isArray(b)&&a.length&&b.length);
+          const byName=new Map(b.map(x=>[x.name,x]));
+          const allowed=new Set(['FACTSPORT_COMPETITIONS_BACKEND','FACTSPORT_MEDIA_COMMUNITY_BACKEND']);
+          const problems=[];
+          for(const x of a){
+            const y=byName.get(x.name);
+            if(!y){problems.push('missing: '+x.name);continue;}
+            byName.delete(x.name);
+            if(JSON.stringify(stable(normalize(x)))===JSON.stringify(stable(normalize(y))))continue;
+            if(allowed.has(x.name)&&x.type==='plain_text'&&y.type==='plain_text'&&x.text==='disabled'&&y.text==='postgres')continue;
+            problems.push('changed: '+x.name);
+          }
+          for(const [name,y] of byName){
+            if(allowed.has(name)&&y.type==='plain_text'&&y.text==='postgres')continue;
+            problems.push('unexpected: '+name);
+          }
+          if(problems.length){console.error(problems.join('\n'));process.exit(1);}
+          console.log('Binding identities and readable configuration verified; secret names preserved.');
+          NODE
+          verify_live
+          [[ "$(active)" == "$old" && "$(latest)" == "$new" ]]
+          printf '\nCandidate commit: %s\n\nInactive version: %s\n\nActive rollback version: %s\n\nProduction traffic unchanged. No provider messages, drafts, DNS changes, or database writes requested.\n' "$EXPECTED_SHA" "$new" "$old" >> "$GITHUB_STEP_SUMMARY"
+          mkdir -p "$RUNNER_TEMP/media-version-receipt"
+          jq -n --arg sha "$EXPECTED_SHA" --arg previous "$old" --arg candidate "$new" '{sha:$sha,previousVersion:$previous,candidateVersion:$candidate,bindingsVerified:true,trafficUnchanged:true}' > "$RUNNER_TEMP/media-version-receipt/receipt.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: factsport-production-version-receipt
+          path: ${{ runner.temp }}/media-version-receipt/receipt.json
+          if-no-files-found: error
+          retention-days: 7
