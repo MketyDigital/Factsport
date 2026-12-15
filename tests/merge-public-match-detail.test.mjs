@@ -29,3 +29,12 @@ test('own goal credited to benefiting side, not scorer team',()=>{
  assert.deepEqual(result.events,[own]);
  assert.deepEqual(mergePublicMatchDetail(result,{status:'LIVE',home_score:0,away_score:0}).events,[]);
 });
+
+test('clock-only frames advance the visible minute without losing scorers, and clockless frames do not refresh its anchor',()=>{
+ const initial={...base,displayClock:"12'",observedAt:'2026-12-15T12:00:00Z'};
+ const next=mergePublicMatchDetail(initial,{status:'LIVE',home_score:1,away_score:0,displayClock:"13'",observedAt:'2026-12-15T12:01:00Z'});
+ assert.equal(next.displayClock,"13'");assert.deepEqual(next.events,[goal]);
+ const pulse=mergePublicMatchDetail(next,{status:'LIVE',home_score:1,away_score:0,observedAt:'2026-12-15T12:02:00Z'});
+ assert.equal(pulse.clockObservedAt,'2026-12-15T12:01:00Z');
+ assert.equal(pulse.displayClock,"13'");
+});

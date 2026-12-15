@@ -34,6 +34,7 @@ export const fetchLiveMatchDeduplicated = async (_espnId: string | null, matchId
     return row ? {
         ...row,
         displayClock: row.display_clock || '',
+        observedAt: row.source_updated_at || null,
         // The batch endpoint intentionally has no commentary. Omit, not [].
         ...(Array.isArray(row.match_events)?{events:row.match_events}:{}),
         source: 'postgres_snapshot',

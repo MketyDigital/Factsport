@@ -51,7 +51,7 @@ export default function MatchHeaderClient({ dbData }: any) {
   }, [liveData?.home_score, liveData?.away_score]);
 
   const currentStatus = String(liveData?.status || dbData?.status || '').trim().toUpperCase();
-  const liveClock = usePublicMatchClock(liveData?.displayClock ?? dbData?.displayClock,currentStatus,liveData?.observedAt,liveData?.stale===true);
+  const liveClock = usePublicMatchClock(liveData?.displayClock ?? dbData?.displayClock,currentStatus,liveData?.clockObservedAt??liveData?.observedAt,liveData?.stale===true);
   if (hasPremiumWidget) return <><h1 className="sr-only">{matchHeading}</h1><ScoreAxisWidget matchId={dbData.widget_id} /></>;
 
   const isHT = isHalfTimeMatchStatus(currentStatus);

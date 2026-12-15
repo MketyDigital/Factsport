@@ -90,8 +90,8 @@ test('database score snapshots are not the 3-second ESPN frontend or background 
   assert.doesNotMatch(fetcher, /live-api\.factsport\.com/);
   assert.match(fetcher, /new WebSocket\(/);
   assert.match(fetcher, /SCORE_SNAPSHOT_CACHE_MS = 8_000/);
-  assert.match(provider, /pollInterval = isLive \|\| finalResultVerified \|\| finalResultCheckWindowComplete \? null : \(isFinished \? 300000 : 60000\)/);
-  assert.match(provider, /if \(isUnlinkedFootballData \|\| \(espnId && !isLive\)\)/);
+  assert.match(provider, /pollInterval = finalResultVerified \|\| finalResultCheckWindowComplete \? null : \(isFinished \? 300000 : isLive \? 30000 : 60000\)/);
+  assert.match(provider, /if \(isUnlinkedFootballData \|\| espnId\)/);
   assert.match(provider, /pollInterval = 300000/);
   assert.match(legacyLiveRoute, /legacyRouteDisabled/);
 });

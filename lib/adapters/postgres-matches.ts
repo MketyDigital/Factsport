@@ -258,7 +258,7 @@ export async function listPostgresLiveScoreSnapshot(now = new Date()) {
   const to = new Date(now.getTime() + 48 * 60 * 60 * 1000).toISOString();
   return withFactsportPostgres(sql => sql`
     SELECT id, league, home_team, away_team, home_score, away_score,
-           match_date, status, home_logo, away_logo, source_updated_at,
+           match_date, status, home_logo, away_logo, display_clock, source_updated_at,
            final_result_provider, final_result_verified_at,
            version, updated_at
     FROM public.matches
