@@ -182,7 +182,7 @@ export async function listPostgresLeagueEditions(league: string) {
 export async function listPostgresLeagueMatches(league: string, limit = 500, edition?: string) {
   if (!league || league.length > 100) throw new Error('Invalid league');
   if (!Number.isInteger(limit) || limit < 1 || limit > 1000) throw new Error('Invalid league match limit');
-  if (edition !== undefined && edition !== 'unknown' && !/^(19|20|21)\\d{2}$/.test(edition)) throw new Error('Invalid edition');
+  if (edition !== undefined && edition !== 'unknown' && !/^(19|20|21)[0-9]{2}$/.test(edition)) throw new Error('Invalid edition');
   return withFactsportPostgres(sql => sql`
     SELECT id, api_id, espn_id, home_team, away_team, home_score, away_score,
            match_date, status, home_logo, away_logo, stage, match_group, venue,
