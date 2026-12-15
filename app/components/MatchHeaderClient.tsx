@@ -67,10 +67,9 @@ export default function MatchHeaderClient({ dbData }: any) {
   const awayScore = liveData?.away_score ?? dbData?.away_score ?? null;
   const formattedDate = dbData?.match_date ? <ViewerDateTime date={dbData.match_date} format="date" /> : null;
   
-  let refName = null;
-  if (liveData?.referees && liveData.referees.length > 0) {
-      refName = typeof liveData.referees[0] === 'string' ? liveData.referees[0] : liveData.referees[0].name;
-  }
+  const officials = Array.isArray(liveData?.referees) && liveData.referees.length ? liveData.referees : Array.isArray(dbData?.referees) ? dbData.referees : [];
+  const officialNames = officials.map((official: any) => typeof official === 'string' ? official : official?.name || official?.displayName || official?.fullName).filter((name: unknown): name is string => typeof name === 'string' && !!name.trim());
+  const refName = officialNames[0] || null;
 
   const homeForm = liveData?.home_form || [];
   const awayForm = liveData?.away_form || [];
