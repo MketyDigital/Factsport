@@ -2,7 +2,7 @@
 
 import { createContext, useContext, useState, useRef, useEffect } from 'react';
 import { useSmartInterval } from '@/app/hooks/useSmartInterval';
-import { fetchLiveMatchDeduplicated, subscribeLiveMatch } from '@/app/utils/liveFetcher';
+import { fetchLiveMatchDeduplicated, fetchStoredMatchDetailDeduplicated, subscribeLiveMatch } from '@/app/utils/liveFetcher';
 import {mergePublicMatchDetail} from '@/lib/live/merge-public-match-detail.mjs';
 import { isFinishedMatchStatus, isLiveMatchStatus } from '@/lib/media/match-phase';
 
@@ -34,7 +34,7 @@ export function MatchLiveProvider({ matchId, espnId, source, initialData, childr
         isFetching.current = true;
         try {
             // 🟢 USES THE GLOBAL DEDUPLICATOR
-            const data = await fetchLiveMatchDeduplicated(espnId, matchId);
+            const data = isLive ? (await fetchStoredMatchDetailDeduplicated(matchId) || await fetchLiveMatchDeduplicated(espnId, matchId)) : await fetchLiveMatchDeduplicated(espnId, matchId);
             
             if(activeIdentity.current!==requestIdentity)return;
             const acceptedDatabaseFallback = data?.source === 'postgres_snapshot';

@@ -28,8 +28,9 @@ function summary({ clock = "37'", score = '1', state = 'in', description = 'In P
   };
 }
 
-test('ESPN poll signature ignores clock-only movement and changes on match facts', () => {
-  assert.equal(summarySignature(summary(), 'fixture-1'), summarySignature(summary({ clock: "38'" }), 'fixture-1'));
+test('ESPN poll signature broadcasts minute changes but suppresses second-only movement', () => {
+  assert.notEqual(summarySignature(summary(), 'fixture-1'), summarySignature(summary({ clock: "38'" }), 'fixture-1'));
+  assert.equal(summarySignature(summary({clock:'37:01'}),'fixture-1'),summarySignature(summary({clock:'37:25'}),'fixture-1'));
   assert.notEqual(summarySignature(summary(), 'fixture-1'), summarySignature(summary({ score: '2' }), 'fixture-1'));
   assert.notEqual(summarySignature(summary(), 'fixture-1'), summarySignature(summary({ description: 'Halftime' }), 'fixture-1'));
 });

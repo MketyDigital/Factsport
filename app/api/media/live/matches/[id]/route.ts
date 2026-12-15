@@ -34,6 +34,9 @@ function lastStoredSnapshot(match: Record<string, any>, servedAt: string) {
     referees: match.referees || [],
     source: 'postgres_snapshot',
     observedAt: match.source_updated_at || null,
+    source_updated_at: match.source_updated_at || null,
+    final_result_provider: match.final_result_provider || null,
+    final_result_verified_at: match.final_result_verified_at || null,
     servedAt,
     stale: true,
   };
@@ -69,7 +72,9 @@ export async function GET(request: Request, { params }: { params: { id: string }
   }
 
   const isStaging = env.FACTSPORT_ENVIRONMENT === 'staging';
-  const cacheStore = !isStaging
+  const storedOnly = new URL(request.url).searchParams.get('stored') === '1';
+  const publicHost = /^(www\.)?factsport\.com$/i.test(new URL(request.url).hostname);
+  const cacheStore = (!isStaging || (storedOnly && publicHost))
     ? (globalThis as typeof globalThis & { caches?: WorkerCache }).caches?.default
     : undefined;
   const projectionUrl = new URL(request.url);
@@ -127,6 +132,10 @@ export async function GET(request: Request, { params }: { params: { id: string }
     return NextResponse.json(verifiedFinalSnapshot(match, servedAt), {
       headers: { 'Cache-Control': 'public, max-age=0, s-maxage=3600' },
     });
+  }
+  // Recovery is database-only; never start a provider request per viewer.
+  if (storedOnly) {
+    return NextResponse.json(lastStoredSnapshot(match, servedAt), { headers: NO_STORE });
   }
   if (!ESPN_ID.test(espnId)) {
     return NextResponse.json(lastStoredSnapshot(match, servedAt), {

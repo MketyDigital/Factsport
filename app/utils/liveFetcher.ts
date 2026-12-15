@@ -207,3 +207,18 @@ export function subscribeLiveMatch(
         liveChannels.delete(channelKey);
     };
 }
+
+// Full-detail recovery only when the shared room is unavailable. One in-flight
+// read per match per tab, with the canonical projection cached at the edge.
+const pendingDetails = new Map<string, Promise<any>>();
+export function fetchStoredMatchDetailDeduplicated(matchId?:string|null) {
+    if(!matchId || !MATCH_UUID.test(matchId))return Promise.resolve(null);
+    const pending=pendingDetails.get(matchId);
+    if(pending)return pending;
+    const request=fetch('/api/media/live/matches/'+encodeURIComponent(matchId)+'?stored=1',{
+        cache:'no-store',credentials:'same-origin',signal:AbortSignal.timeout(8000)
+    }).then(async response=>response.ok?await response.json():null)
+      .catch(()=>null).finally(()=>pendingDetails.delete(matchId));
+    pendingDetails.set(matchId,request);
+    return request;
+}

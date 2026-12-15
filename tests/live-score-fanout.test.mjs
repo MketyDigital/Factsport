@@ -349,3 +349,13 @@ test('Cloudflare deploy config creates one SQLite room class and the browser doe
   assert.match(read('workers/factsport-live-match-fanout.mjs'), /at most every 30s/);
   assert.match(provider, /pollInterval = finalResultVerified \|\| finalResultCheckWindowComplete \? null/);
 });
+
+test('native upgrade path returns the room response without Vinext serialization',()=>{
+ const worker=read('worker/index.ts');
+ assert.match(worker,/return liveStream\(request,\{params:\{id:match\[1\]\}\}\)/);
+ assert.match(worker,/publicHost&&request\.method==='GET'/);
+ const provider=read('app/providers/MatchLiveProvider.tsx');
+ assert.match(provider,/isLive \? \(await fetchStoredMatchDetailDeduplicated/);
+ const route=read('app/api/media/live/matches/[id]/route.ts');
+ assert.ok(route.indexOf('if (storedOnly)')<route.indexOf('const upstreamUrl'));
+});
