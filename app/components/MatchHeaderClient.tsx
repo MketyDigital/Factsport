@@ -9,7 +9,8 @@ import { getLeagueAssets } from '@/app/lib/league-assets';
 import {usePublicMatchClock} from '@/app/hooks/usePublicMatchClock';
 import MatchTime from '@/app/components/MatchTime';
 import { MapPin, Trophy, Calendar, Flag, Zap } from 'lucide-react';
-import { useMatchLive } from '@/app/providers/MatchLiveProvider'; 
+import { useMatchLive } from '@/app/providers/MatchLiveProvider';
+import goalPolicy from '@/lib/social-match-event-policy.cjs'; 
 import { isFinishedMatchStatus, isHalfTimeMatchStatus, isLiveMatchStatus, isPausedMatchStatus, isScheduledMatchStatus, isStaleScheduledMatch } from '@/lib/media/match-phase';
 
 const formatGoals = (goals: any[]) => {
@@ -18,7 +19,7 @@ const formatGoals = (goals: any[]) => {
         let cleanName = (g.player || 'Unknown Player').split('(')[0].trim(); 
         if (cleanName === 'Goal Confirmed') cleanName = 'Unknown Player';
 
-        let cleanTime = g.time?.replace("'", "") || ""; 
+        let cleanTime = String(g.time ?? '').replace(/['’′]/g, ''); 
         if (g.text === 'Own Goal') cleanTime += ' (OG)';
         if (g.text === 'Penalty Goal') cleanTime += ' (PEN)';
 
@@ -75,9 +76,10 @@ export default function MatchHeaderClient({ dbData }: any) {
   const homeForm = liveData?.home_form || [];
   const awayForm = liveData?.away_form || [];
   
-  const events = liveData?.match_events || liveData?.events || [];
-  const homeGoals = events.filter((e: any) => e.type === 'goal' && (e.team === 'home' || (e.player && e.player.toLowerCase().includes(homeTeamName.toLowerCase()))));
-  const awayGoals = events.filter((e: any) => e.type === 'goal' && (e.team === 'away' || (e.player && e.player.toLowerCase().includes(awayTeamName.toLowerCase()))));
+  const events = liveData?.match_events ?? liveData?.events ?? dbData?.match_events ?? [];
+  const goals = goalPolicy.goalsOf(events);
+  const homeGoals = goals.filter((e: any) => goalPolicy.creditedGoalSide(e) === 'home');
+  const awayGoals = goals.filter((e: any) => goalPolicy.creditedGoalSide(e) === 'away');
 
   const stats = liveData?.stats || { home: {}, away: {} };
   const homePens = stats?.home_penalties;

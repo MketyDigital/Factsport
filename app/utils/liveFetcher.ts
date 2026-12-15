@@ -34,7 +34,8 @@ export const fetchLiveMatchDeduplicated = async (_espnId: string | null, matchId
     return row ? {
         ...row,
         displayClock: row.display_clock || '',
-        events: row.match_events || [],
+        // The batch endpoint intentionally has no commentary. Omit, not [].
+        ...(Array.isArray(row.match_events)?{events:row.match_events}:{}),
         source: 'postgres_snapshot',
         stale: true,
     } : { error: 'Match is not in the current public score snapshot.' };

@@ -3,7 +3,7 @@
 import { createContext, useContext, useState, useRef, useEffect } from 'react';
 import { useSmartInterval } from '@/app/hooks/useSmartInterval';
 import { fetchLiveMatchDeduplicated, subscribeLiveMatch } from '@/app/utils/liveFetcher';
-import {normalizeMatchClock} from '@/lib/live/public-match-clock.mjs';
+import {mergePublicMatchDetail} from '@/lib/live/merge-public-match-detail.mjs';
 import { isFinishedMatchStatus, isLiveMatchStatus } from '@/lib/media/match-phase';
 
 const MatchLiveContext = createContext<any>(null);
@@ -35,38 +35,7 @@ export function MatchLiveProvider({ matchId, espnId, source, initialData, childr
                 if (isFinished && data.source === 'postgres_snapshot') {
                     setFinalResultChecks(count => Math.min(3, count + 1));
                 }
-                setLiveData((prev: any) => {
-                    const eventsChanged = (prev.events?.length || 0) !== (data.events?.length || 0);
-                    if (
-                        prev.status === data.status && 
-                        prev.home_score === data.home_score && 
-                        prev.away_score === data.away_score && 
-                        prev.displayClock === data.displayClock &&
-                        prev.observedAt === data.observedAt &&
-                        prev.final_result_provider === data.final_result_provider &&
-                        prev.final_result_verified_at === data.final_result_verified_at &&
-                        !eventsChanged
-                    ) {
-                        return prev;
-                    }
-                    
-                    return {
-                        ...prev,
-                        status: data.status,
-                        home_score: data.home_score,
-                        away_score: data.away_score,
-                        displayClock: normalizeMatchClock(data.displayClock),
-                        source: data.source,
-                        stale: data.stale === true,
-                        observedAt: data.observedAt || null,
-                        final_result_provider: data.final_result_provider ?? prev.final_result_provider ?? null,
-                        final_result_verified_at: data.final_result_verified_at ?? prev.final_result_verified_at ?? null,
-                        stats: data.stats || prev.stats,
-                        lineups: data.lineups?.home?.length > 0 ? data.lineups : prev.lineups,
-                        events: data.events || data.match_events || prev.events,
-                        match_events: data.events || data.match_events || prev.match_events
-                    };
-                });
+                setLiveData((prev: any) => mergePublicMatchDetail(prev,data));
             }
         } catch (e) {
             console.error("Live sync error", e);
@@ -79,27 +48,14 @@ export function MatchLiveProvider({ matchId, espnId, source, initialData, childr
         if (!espnId || !matchId || !isLive) return;
         return subscribeLiveMatch(matchId, espnId, data => {
             if (!data || data.stale === true) return;
-            setLiveData((prev: any) => ({
-                ...prev,
-                status: data.status,
-                home_score: data.home_score,
-                away_score: data.away_score,
-                displayClock: normalizeMatchClock(data.displayClock),
-                source: data.source,
-                stale: false,
-                observedAt: data.observedAt || null,
-                stats: data.stats || prev.stats,
-                lineups: data.lineups?.home?.length > 0 ? data.lineups : prev.lineups,
-                events: data.events || data.match_events || prev.events,
-                match_events: data.events || data.match_events || prev.match_events,
-            }));
+            setLiveData((prev: any) => mergePublicMatchDetail(prev,data));
         }, 'full');
     }, [espnId, matchId, isLive]);
 
     // 🟢 FIX 1: Sync if Next.js Router soft-navigates and provides newer server data
     useEffect(() => {
         setFinalResultChecks(0);
-        setLiveData(initialData);
+        setLiveData((prev: any) => prev?.id && initialData?.id && prev.id===initialData.id ? mergePublicMatchDetail(prev,initialData) : initialData);
     }, [matchId, initialData]);
 
     // 🟢 FIX 2: Force an immediate fetch on mount to overwrite stale Next.js cache
