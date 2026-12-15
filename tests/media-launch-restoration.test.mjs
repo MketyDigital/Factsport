@@ -12,7 +12,8 @@ test('crest cache allows exact provider origins, not arbitrary remote content',(
  for(const bad of ['http://crests.football-data.org/57.svg','https://crests.football-data.org.example.com/57.svg','https://user@crests.football-data.org/57.svg','https://crests.football-data.org/57.svg?url=evil','https://a.espncdn.com/other/359.png','https://127.0.0.1/a.png'])assert.equal(approvedCrestSource(bad),null);
  assert.equal(teamCrestUrl('https://example.supabase.co/storage/v1/object/public/a.png'),undefined);
  const cache=read('lib/media/team-crest-store.ts');
- assert.match(cache,/redirect:'error'/);
+ assert.match(cache,/redirect:'manual'/);
+ assert.match(cache,/response\.status>=300&&response\.status<400/);
  assert.match(cache,/await authorizeMiss\(source\)/);
  assert.match(cache,/bucket\.put\(key/);
 });
