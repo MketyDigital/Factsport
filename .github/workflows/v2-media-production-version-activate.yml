@@ -1,9 +1,9 @@
-name: Factsport Media - activate verified production version
+name: Factsport Media - reconcile and activate verified production version
 on:
   workflow_dispatch:
     inputs:
       confirmation:
-        description: Type ACTIVATE-FACTSPORT-VERSION to switch the reviewed application to production
+        description: Type ACTIVATE-FACTSPORT-VERSION to reconcile or switch the reviewed application
         required: true
         type: string
         default: ACTIVATE-FACTSPORT-VERSION
@@ -69,6 +69,7 @@ jobs:
           attempted=0
           committed=0
           created=""
+          already_active=0
           get() {
             printf 'Authorization: Bearer %s\n' "$CLOUDFLARE_API_TOKEN" | curl -q -fsS --max-time 40 --proto '=https' -H @- "$api/$1" > "$2" || return 1
             jq -e '.success==true' "$2" >/dev/null
@@ -134,13 +135,16 @@ jobs:
             exit "$rc"
           }
           trap cleanup EXIT
-          [[ "$(active)" == "$old" && "$(latest)" == "$new" ]] || { echo "::error::A version or deployment changed since preparation. Do not activate stale receipt."; exit 1; }
+          current="$(active)"
+          [[ "$(latest)" == "$new" && ( "$current" == "$old" || "$current" == "$new" ) ]] || { echo "::error::Unrelated version or deployment changed since preparation. No action taken."; exit 1; }
+          echo "Active version: $current; prepared version: $new; previous version: $old" | tee -a "$GITHUB_STEP_SUMMARY"
+          if [[ "$current" == "$new" ]]; then already_active=1; fi
           get "versions/$new" "$tmp/new.json"
           get "versions/$old" "$tmp/old.json"
-          # Capture and compare binding metadata again; a new upload or config change blocks above.
+          # Version identities are immutable; the exact prepared receipt remains authoritative.
           jq -e --arg id "$new" '.result.id==$id and (.result.resources.bindings|type=="array")' "$tmp/new.json" >/dev/null
           jq -e --arg id "$old" '.result.id==$id and (.result.resources.bindings|type=="array")' "$tmp/old.json" >/dev/null
-          verify_live
+          if ! verify_live; then echo "::error::Current production baseline did not pass; no new activation requested."; exit 1; fi
           # Public edge may challenge CI. If reachable, compare canonical login callback before/after without completing login.
           public_auth() {
             local code
@@ -159,18 +163,39 @@ jobs:
           }
           auth_before=0
           if public_auth; then auth_before=1; else echo "::warning::Canonical login initiation is not verifiable from CI; owner browser confirmation is still required."; fi
-          [[ "$(active)" == "$old" && "$(latest)" == "$new" ]]
-          attempted=1
-          created="$(deploy "$new")"
-          [[ -n "$created" ]]
-          [[ "$(active)" == "$new" ]]
+          if [[ "$already_active" == 1 ]]; then
+            [[ "$(active)" == "$new" && "$(latest)" == "$new" ]]
+            created="$(jq -er '.result.deployments[0].id' "$tmp/deployments.json")"
+            echo 'Prepared version is already serving traffic; no second deployment requested.'
+          else
+            [[ "$(active)" == "$old" && "$(latest)" == "$new" ]]
+            attempted=1
+            # Cloudflare may return a partial response; reconcile against GET rather than repeating POST.
+            jq -n --arg id "$new" --arg message "Factsport M309 run $GITHUB_RUN_ID" '{strategy:"percentage",versions:[{version_id:$id,percentage:100}],annotations:{"workers/message":$message}}' > "$tmp/deploy-body.json"
+            code="$(printf 'Authorization: Bearer %s\n' "$CLOUDFLARE_API_TOKEN" | curl -q -sS --max-time 60 --proto '=https' -H @- -H 'Content-Type: application/json' -X POST --data-binary @"$tmp/deploy-body.json" -o "$tmp/deployed.json" -w '%{http_code}' "$api/deployments")" || code=000
+            echo "Deployment POST HTTP: $code"
+            if [[ -s "$tmp/deployed.json" ]]; then jq '{success,errors:[.errors[]?|{code,message}],resultKeys:(.result|if type=="object" then keys else [] end)}' "$tmp/deployed.json"; fi
+            [[ "$code" =~ ^2[0-9][0-9]$ ]] && jq -e '.success==true' "$tmp/deployed.json" >/dev/null
+            response_id="$(jq -r '.result.id // empty' "$tmp/deployed.json")"
+            for i in 1 2 3; do
+              if [[ "$(active)" == "$new" ]]; then break; fi
+              sleep 5
+            done
+            [[ "$(active)" == "$new" ]]
+            current_id="$(jq -er '.result.deployments[0].id' "$tmp/deployments.json")"
+            if [[ -n "$response_id" && "$response_id" == "$current_id" ]]; then created="$current_id"; else
+              get "deployments/$current_id" "$tmp/current-deployment.json"
+              jq -e --arg message "Factsport M309 run $GITHUB_RUN_ID" '.result.annotations["workers/message"]==$message' "$tmp/current-deployment.json" >/dev/null
+              created="$current_id"
+            fi
+          fi
           # Allow bounded propagation and check only dry-run/receipt and public reads.
           verified=0
           for i in 1 2 3; do
             if verify_live; then verified=1; break; fi
             sleep 10
           done
-          [[ "$verified" == 1 ]] || { echo "::error::Essential production checks failed."; exit 1; }
+          [[ "$verified" == 1 ]] || { echo "::error::Essential production checks failed. If already active, no unowned deployment will be overwritten."; exit 1; }
           if [[ "$auth_before" == 1 ]]; then public_auth; fi
           [[ "$(active)" == "$new" ]]
           [[ "$(jq -r '.result.deployments[0].id' "$tmp/deployments.json")" == "$created" ]]
