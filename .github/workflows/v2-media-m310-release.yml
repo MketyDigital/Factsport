@@ -1,12 +1,12 @@
-name: Factsport Media - M310 accessibility release
+name: Factsport Media - M312 accessibility and stadium artwork release
 on:
   workflow_dispatch:
     inputs:
       confirmation:
-        description: Type RELEASE-FACTSPORT-M310 to upload, verify and activate the contrast-only patch
+        description: Type RELEASE-FACTSPORT-M312 to upload and activate contrast and stadium artwork fixes
         required: true
         type: string
-        default: RELEASE-FACTSPORT-M310
+        default: RELEASE-FACTSPORT-M312
 permissions:
   contents: read
   actions: read
@@ -18,10 +18,10 @@ jobs:
   release:
     if: github.repository == 'MketyDigital/Factsport' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 65
     env:
       GH_TOKEN: ${{ github.token }}
-      EXPECTED_SHA: 66b0098fecfcab77a4dc00e998f05b4400479ad2
+      EXPECTED_SHA: c022b1946346a1120907a6eb2d8cc926e7b2c205
       EXPECTED_BASE: 4e8938a5c216f307ac7e8e054a2a0be61c96cd16
       CONFIRMATION: ${{ inputs.confirmation }}
       WORKER: factsport-v2-staging
@@ -32,18 +32,27 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          [[ "$CONFIRMATION" == RELEASE-FACTSPORT-M310 ]]
+          [[ "$CONFIRMATION" == RELEASE-FACTSPORT-M312 ]]
           gh api repos/MketyDigital/Factsport/pulls/352 |
             jq -e --arg sha "$EXPECTED_SHA" --arg base "$EXPECTED_BASE" '.state=="open" and .head.sha==$sha and .base.sha==$base and .head.repo.full_name=="MketyDigital/Factsport"' >/dev/null
-          for pair in '49620520139|Factsport v2 source review (no deployment)' '49620520228|Factsport v2 disposable PostgreSQL migration verification'; do
-            id="${pair%%|*}"; name="${pair#*|}"
-            gh api "repos/MketyDigital/Factsport/actions/runs/$id" |
-              jq -e --arg sha "$EXPECTED_SHA" --arg name "$name" '.head_sha==$sha and .name==$name and .status=="completed" and .conclusion=="success"' >/dev/null
+          # Both candidate-specific checks must pass before upload.
+          # Permit the owner to dispatch while checks are finishing; no release
+          # occurs if either check fails or is missing.
+          for file in v2-source-review.yml v2-db-migration-verify.yml; do
+            verified=0
+            for i in $(seq 1 40); do
+              state="$(gh api "repos/MketyDigital/Factsport/actions/workflows/$file/runs?head_sha=$EXPECTED_SHA&per_page=20" |
+                jq -r --arg sha "$EXPECTED_SHA" '[.workflow_runs[]|select(.head_sha==$sha and .head_branch=="fix/m283-media-completion")]|sort_by(.created_at)|last|if .==null then "missing" elif .status!="completed" then "pending" else .conclusion end')"
+              if [[ "$state" == success ]]; then verified=1; break; fi
+              if [[ "$state" != pending && "$state" != missing ]]; then echo "::error::$file verification $state; no deployment."; exit 1; fi
+              sleep 15
+            done
+            [[ "$verified" == 1 ]] || { echo "::error::Exact candidate verification not complete: $file"; exit 1; }
           done
           gh api "repos/MketyDigital/Factsport/actions/runs/49619524850/jobs" |
             jq -e 'any(.jobs[];.name=="activate" and .conclusion=="success")' >/dev/null
-          gh api "repos/MketyDigital/Factsport/compare/708e7f8f9f174e3f43b89422f5dd1a804dec7983...66b0098fecfcab77a4dc00e998f05b4400479ad2" |
-            jq -e '.ahead_by==1 and .behind_by==0 and (.files|length)==1 and .files[0].filename=="app/components/LeagueLeaders.tsx"' >/dev/null
+          gh api "repos/MketyDigital/Factsport/compare/708e7f8f9f174e3f43b89422f5dd1a804dec7983...c022b1946346a1120907a6eb2d8cc926e7b2c205" |
+            jq -e '.ahead_by==2 and .behind_by==0 and ([.files[].filename]|sort)==["app/components/LeagueLeaders.tsx","lib/media/match-poster-assets.ts","tests/factsport-visual-artwork.test.mjs"]' >/dev/null
           for file in allInOne.yml schedule.yml matchmaker.yml monthly-audit.yml; do
             gh api "repos/MketyDigital/Factsport/actions/workflows/$file" | jq -e '.state=="disabled_manually"' >/dev/null
           done
@@ -157,7 +166,7 @@ jobs:
           const a=read(process.argv[2]),b=read(process.argv[3]);
           assert.ok(Array.isArray(a)&&Array.isArray(b)&&a.length&&b.length);
           const byName=new Map(b.map(x=>[x.name,x]));
-          const allowed=new Set(); // M310 is CSS classes only: no binding changes allowed.
+          const allowed=new Set(); // Accessibility and photo styling only: no binding changes allowed.
           const problems=[];
           for(const x of a){
             const y=byName.get(x.name);
@@ -181,7 +190,7 @@ jobs:
           jq -n --arg sha "$EXPECTED_SHA" --arg previous "$old" --arg candidate "$new" '{sha:$sha,previousVersion:$previous,candidateVersion:$candidate,bindingsVerified:true,trafficUnchanged:true}' > "$RUNNER_TEMP/media-version-receipt/receipt.json"
       - uses: actions/upload-artifact@v4
         with:
-          name: factsport-m310-version-receipt
+          name: factsport-m312-version-receipt
           path: ${{ runner.temp }}/media-version-receipt/receipt.json
           if-no-files-found: error
           retention-days: 7
@@ -318,7 +327,7 @@ jobs:
             [[ "$(active)" == "$old" && "$(latest)" == "$new" ]]
             attempted=1
             # Cloudflare may return a partial response; reconcile against GET rather than repeating POST.
-            jq -n --arg id "$new" --arg message "Factsport M310 run $GITHUB_RUN_ID" '{strategy:"percentage",versions:[{version_id:$id,percentage:100}],annotations:{"workers/message":$message}}' > "$tmp/deploy-body.json"
+            jq -n --arg id "$new" --arg message "Factsport M312 run $GITHUB_RUN_ID" '{strategy:"percentage",versions:[{version_id:$id,percentage:100}],annotations:{"workers/message":$message}}' > "$tmp/deploy-body.json"
             code="$(printf 'Authorization: Bearer %s\n' "$CLOUDFLARE_API_TOKEN" | curl -q -sS --max-time 60 --proto '=https' -H @- -H 'Content-Type: application/json' -X POST --data-binary @"$tmp/deploy-body.json" -o "$tmp/deployed.json" -w '%{http_code}' "$api/deployments")" || code=000
             echo "Deployment POST HTTP: $code"
             if [[ -s "$tmp/deployed.json" ]]; then jq '{success,errors:[.errors[]?|{code,message}],resultKeys:(.result|if type=="object" then keys else [] end)}' "$tmp/deployed.json"; fi
@@ -335,7 +344,7 @@ jobs:
               # and the exact prepared version serving is sufficient for read-only
               # verification, but rollback is allowed only with proven ownership.
               if get "deployments/$current_id" "$tmp/current-deployment.json" &&
-                jq -e --arg message "Factsport M310 run $GITHUB_RUN_ID" '.result.annotations["workers/message"]==$message' "$tmp/current-deployment.json" >/dev/null; then
+                jq -e --arg message "Factsport M312 run $GITHUB_RUN_ID" '.result.annotations["workers/message"]==$message' "$tmp/current-deployment.json" >/dev/null; then
                 created="$current_id"
               else
                 echo "::warning::Candidate is active; deployment ownership not confirmed. No automatic overwrite on failure."
@@ -360,7 +369,7 @@ jobs:
           jq -n --arg sha "$EXPECTED_SHA" --arg old "$old" --arg new "$new" --arg deployment "$created" --argjson auth "$auth_before" '{sha:$sha,previousVersion:$old,activeVersion:$new,deploymentId:$deployment,essentialChecksPassed:true,canonicalAuthVerified:($auth==1)}' > "$RUNNER_TEMP/activation/receipt.json"
       - uses: actions/upload-artifact@v4
         with:
-          name: factsport-m310-activation-receipt
+          name: factsport-m312-activation-receipt
           path: ${{ runner.temp }}/activation/receipt.json
           if-no-files-found: error
           retention-days: 14
@@ -371,11 +380,11 @@ jobs:
     env:
       FACTSPORT_STAGING_BASE: https://factsport.com
       FACTSPORT_PUBLIC_BROWSER_AUDIT: '1'
-      FACTSPORT_VISUAL_OUTPUT: artifacts/factsport-m310-browser
+      FACTSPORT_VISUAL_OUTPUT: artifacts/factsport-m312-browser
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 66b0098fecfcab77a4dc00e998f05b4400479ad2
+          ref: c022b1946346a1120907a6eb2d8cc926e7b2c205
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -396,6 +405,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: factsport-m310-browser
-          path: artifacts/factsport-m310-browser
+          name: factsport-m312-browser
+          path: artifacts/factsport-m312-browser
           retention-days: 7
