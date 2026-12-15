@@ -209,3 +209,13 @@ test('provider limits reject oversized custom templates without rewriting them',
  assert.deepEqual(text.deliveries.map(d=>d.channelId),[tg.id]);
  assert.equal(text.deliveries[0].contentSnapshot.artworkSpec,null);
 });
+
+test('goal poster snapshot reconstructs with the scoring side and verified player, including custom captions',async()=>{
+ const {matchArtworkSpec}=await import('../lib/media/visual-artwork.mjs');
+ const p=planMatchSocialDeliveries({...input,templates:[{channel_id:meta,event_key:'goals',template_text:'[HOME] [H_SCORE] – [A_SCORE] [AWAY] [LINK]'}]});
+ const d=p.deliveries[0].contentSnapshot;
+ assert.deepEqual(d.artworkSpec.goal,{side:'home',player:'Player A',time:'12',ownGoal:false});
+ assert.deepEqual(d.artworkSpec,matchArtworkSpec('goals',p.event.eventPayload.match));
+ assert.match(d.contentText,/GOAL — Man City — Player A/);
+ assert.equal(matchArtworkSpec('goals',oldMatch).goal,undefined);
+});
