@@ -37,7 +37,9 @@ export async function getStoredTeamCrest(bucket:Bucket|undefined,value:unknown, 
  }catch{report('cache_read_failed');}
  try{
   if(!await authorizeMiss(source)){report('source_not_authorized');return previous;}
-  const response=await fetch(source,{redirect:'error',signal:AbortSignal.timeout(5000),headers:{Accept:'image/png,image/jpeg,image/webp,image/svg+xml'}});
+  const response=await fetch(source,{redirect:'manual',signal:AbortSignal.timeout(5000),headers:{Accept:'image/png,image/jpeg,image/webp,image/svg+xml'}});
+  // Manual mode is supported on our pinned Worker date. Reject all redirects.
+  if(response.status>=300&&response.status<400){report('upstream_redirect_'+response.status);return previous;}
   if(!response.ok){report('upstream_http_'+response.status);return previous;}
   const type=response.headers.get('content-type')?.split(';')[0]?.trim().toLowerCase()||'';
   const bytes=await limitedBody(response);
