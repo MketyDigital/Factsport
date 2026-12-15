@@ -1,70 +1,13 @@
-'use client'; // Error components must be Client Components
- 
-export const runtime = 'edge';
+'use client';
 
-import { useEffect, useState } from 'react';
-import { MonitorPlay, RefreshCw } from 'lucide-react';
- 
-export default function GlobalError({
-  error,
-  reset,
-}: {
-  error: Error & { digest?: string };
-  reset: () => void;
-}) {
-  const [blame, setBlame] = useState("Checking VAR...");
+import {useEffect} from 'react';
+import {RefreshCw} from 'lucide-react';
 
-  useEffect(() => {
-    console.error("Global Error:", error);
-  }, [error]);
-
-  const excuses = [
-    "The referee lost his whistle.",
-    "Pitch invasion in the server room.",
-    "The developer missed a penalty.",
-    "VAR check is taking too long.",
-    "Floodlights failure."
-  ];
-
-  const generateExcuse = () => {
-      const random = excuses[Math.floor(Math.random() * excuses.length)];
-      setBlame(random);
-  };
-
-  return (
-    <div className="min-h-screen flex flex-col items-center justify-center p-6 text-center bg-[#F0F2F5]">
-      
-      {/* VAR Screen Graphic */}
-      <div className="bg-black p-1 rounded-2xl shadow-2xl mb-8 rotate-1">
-          <div className="bg-slate-900 border-4 border-slate-800 rounded-xl p-8 w-64 md:w-80">
-                <MonitorPlay size={48} className="text-red-500 mx-auto mb-4 motion-safe:animate-pulse" />
-                <h2 className="text-red-500 font-black text-2xl uppercase tracking-widest mb-1">VAR CHECK</h2>
-                <p className="text-white text-[10px] font-mono uppercase motion-safe:animate-pulse">Reviewing Server Error...</p>
-          </div>
-      </div>
-
-      <h2 className="text-2xl font-black text-slate-900 mb-2">Technical Foul!</h2>
-      
-      <p className="text-slate-500 mb-4 max-w-xs mx-auto font-medium">
-         {blame}
-      </p>
-
-      <button onClick={generateExcuse} className="text-xs text-blue-600 font-bold hover:underline mb-8">
-         (Click for new excuse)
-      </button>
-      
-      <button
-        onClick={() => reset()}
-        className="bg-red-600 hover:bg-red-700 text-white font-black py-4 px-8 rounded-2xl shadow-lg shadow-red-200 active:scale-95 transition flex items-center gap-2"
-      >
-        <RefreshCw size={18} /> REPLAY MATCH
-      </button>
-
-      {error.digest && (
-        <p className="mt-8 text-[10px] font-mono text-slate-400 bg-slate-200 px-2 py-1 rounded">
-          Ref ID: {error.digest}
-        </p>
-      )}
-    </div>
-  );
+export default function GlobalError({error,reset}:{error:Error&{digest?:string};reset:()=>void}){
+ useEffect(()=>{console.error('Factsport page temporarily unavailable',error.digest||'page_error');},[error.digest]);
+ return <div data-factsport-page-error role="alert" className="min-h-[55vh] flex flex-col items-center justify-center gap-4 p-6 text-center bg-[#F0F2F5]">
+  <h2 className="text-2xl font-black text-slate-900">This page is temporarily unavailable</h2>
+  <p className="max-w-sm text-sm font-medium text-slate-700">We could not load this coverage. Please try again.</p>
+  <button type="button" onClick={reset} className="flex items-center gap-2 rounded-xl bg-blue-700 px-5 py-3 text-white font-bold focus-visible:ring-2 focus-visible:ring-blue-700 focus-visible:ring-offset-2"><RefreshCw size={16} aria-hidden="true"/>Try again</button>
+ </div>;
 }
