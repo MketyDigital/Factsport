@@ -1,0 +1,56 @@
+name: Factsport Pro Analysis - runtime compatibility repair
+on:
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: Type REPAIR-PRO-RUNTIME to enable the supported fetch mode on the existing Worker
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: factsport-pro-analysis-cutover
+  cancel-in-progress: false
+jobs:
+  repair:
+    if: github.repository == 'MketyDigital/Factsport' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_2 || secrets.CLOUDFLARE_KEY }}
+      CONFIRMATION: ${{ inputs.confirmation }}
+    steps:
+      - name: Verify existing Worker and append only required compatibility flag
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          [[ "$CONFIRMATION" == REPAIR-PRO-RUNTIME ]]
+          [[ -n "$CLOUDFLARE_ACCOUNT_ID" && -n "$CLOUDFLARE_API_TOKEN" ]]
+          API="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID"
+          WORKER="$API/workers/scripts/factsport-v2-pro-analysis"
+          DIR="$(mktemp -d)"
+          trap 'rm -rf "$DIR"' EXIT
+          get() { curl -fsS --max-time 30 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$1"; }
+          get "$WORKER/settings" > "$DIR/before.json"
+          jq -e '.success and .result.compatibility_date=="2026-11-18" and (.result.compatibility_flags|type)=="array" and (.result.bindings|type)=="array" and ([.result.bindings[]|select(.name=="PRO_ANALYSIS_DB" and .type=="hyperdrive")]|length)==1 and ([.result.bindings[]|select(.type=="secret_text")|.name]|sort)==["GEMINI_API_KEY","PRO_ANALYSIS_CONFIG","TELEGRAM_BOT_TOKEN"] and ([.result.bindings[]|select(.name=="START_DAY" and .type=="plain_text")]|length)==1' "$DIR/before.json" >/dev/null
+          ID="$(jq -er '.result.bindings[]|select(.name=="PRO_ANALYSIS_DB")|.id' "$DIR/before.json")"
+          [[ "$ID" =~ ^[a-f0-9]{32}$ ]]
+          get "$API/hyperdrive/configs/$ID" | jq -e '.success and .result.name=="factsport-v2-pro-analysis-postgres" and .result.origin.database=="factsport_v2" and .result.origin.user=="factsport_v2_pro_analysis_app"' >/dev/null
+          get "$WORKER/schedules" | jq -e '.success and ([.result.schedules[]?.cron]==["0 2-12 * * *"])' >/dev/null
+          get "$WORKER/subdomain" | jq -e '.success and .result.enabled==false' >/dev/null
+          jq -c '{compatibility_flags:(.result.compatibility_flags+["fetch_redirect_error"]|unique)}' "$DIR/before.json" > "$DIR/patch.json"
+          if jq -e '.result.compatibility_flags|index("fetch_redirect_error")!=null' "$DIR/before.json" >/dev/null; then
+            echo 'Required flag already present.'
+          else
+            # Omit all bindings, date, code, routes and other settings from PATCH.
+            curl -fsS --max-time 60 -X PATCH -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -F "settings=<$DIR/patch.json;type=application/json" "$WORKER/settings" > "$DIR/receipt.json"
+            jq -e '.success' "$DIR/receipt.json" >/dev/null
+          fi
+          get "$WORKER/settings" > "$DIR/after.json"
+          jq -e --slurpfile before "$DIR/before.json" --slurpfile patch "$DIR/patch.json" '.success and .result.compatibility_date==$before[0].result.compatibility_date and ((.result.compatibility_flags|sort)==($patch[0].compatibility_flags|sort)) and ((.result.bindings|sort_by(.name))==($before[0].result.bindings|sort_by(.name)))' "$DIR/after.json" >/dev/null
+          get "$WORKER/schedules" | jq -e '.success and ([.result.schedules[]?.cron]==["0 2-12 * * *"])' >/dev/null
+          get "$WORKER/subdomain" | jq -e '.success and .result.enabled==false' >/dev/null
+          echo 'Pro Analysis compatibility flag confirmed; original bindings, private Worker and hourly cron preserved.' | tee -a "$GITHUB_STEP_SUMMARY"
+          echo 'No database provisioning, code upload, manual generation or Telegram send. Natural scheduled execution remains unverified.' | tee -a "$GITHUB_STEP_SUMMARY"
