@@ -7,10 +7,20 @@
       "Editorial_slots": {
         "type": "Recurrence",
         "recurrence": {
-          "frequency": "Hour",
+          "frequency": "Day",
           "interval": 1,
           "timeZone": "UTC",
           "schedule": {
+            "hours": [
+              5,
+              6,
+              10,
+              12,
+              14,
+              18,
+              21,
+              22
+            ],
             "minutes": [
               0,
               40
