@@ -61,8 +61,8 @@ test('legacy chat and MOTM clients do not silently acknowledge failed posts or a
   const end = chat.indexOf('if (!response.ok)', start);
   const send = chat.slice(start, end);
   assert.doesNotMatch(send, /user_id:|username:|avatar_url:/);
-  assert.match(chat, /NEXT_PUBLIC_FACTSPORT_MEDIA_COMMUNITY_WRITES === 'enabled'/);
+  assert.match(chat, /communityWrites && Boolean\(turnstileSiteKey\)/);
   assert.match(motm, /if \(!response\.ok\) throw new Error\('MOTM vote was not accepted\.'/);
   assert.match(motm, /setVoteError\('Your vote was not recorded/);
-  assert.match(motm, /NEXT_PUBLIC_FACTSPORT_MEDIA_COMMUNITY_WRITES === 'enabled'/);
+  assert.match(motm, /communityWrites && Boolean\(turnstileSiteKey\)/);
 });
