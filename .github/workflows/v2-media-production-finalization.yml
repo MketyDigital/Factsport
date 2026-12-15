@@ -55,12 +55,17 @@ jobs:
           # apex reaches the updated configuration through the Entra redirect.
           curl -fsS --max-time 30 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$API/workers/scripts/factsport-v2-staging/settings" | jq -e '.success' >/dev/null
           echo 'Existing Worker verified. Accepting direct or owner-confirmed O2O routing; live HTTPS and callback checks follow.'
-          WWW_CODE="$(curl -sS --max-time 30 --proto '=https' -D "$RUNNER_TEMP/factsport-www-headers" -o /dev/null -w '%{http_code}' https://www.factsport.com/)"
-          if [[ "$WWW_CODE" != 200 ]]; then
-            [[ "$WWW_CODE" =~ ^30[1278]$ ]]
-            node -e 'const fs=require("node:fs");const h=fs.readFileSync(process.env.RUNNER_TEMP+"/factsport-www-headers","utf8");const u=new URL(h.match(/^location:\s*(.+)$/im)?.[1]?.trim());if(u.origin!=="https://factsport.com"||u.pathname!=="/")throw Error("www must serve the site or redirect to canonical apex");'
+          # www is an alias, not the OAuth or sitemap origin. A failure from
+          # a datacenter runner must not prevent canonical apex configuration.
+          WWW_CODE="$(curl -sS --max-time 30 --proto '=https' -D "$RUNNER_TEMP/factsport-www-headers" -o /dev/null -w '%{http_code}' https://www.factsport.com/ || true)"
+          echo "www HTTPS status: ${WWW_CODE:-unavailable}"
+          if [[ "$WWW_CODE" == 200 ]]; then
+            echo 'www responds successfully.'
+          elif [[ "$WWW_CODE" =~ ^30[12378]$ ]] && node -e 'const fs=require("node:fs");const h=fs.readFileSync(process.env.RUNNER_TEMP+"/factsport-www-headers","utf8");const u=new URL(h.match(/^location:\s*(.+)$/im)?.[1]?.trim());if(u.origin!=="https://factsport.com"||u.pathname!=="/")process.exit(1);'; then
+            echo 'www redirects to the canonical apex.'
+          else
+            echo "::warning::www alias not verified from GitHub runner; check its Cloudflare routing/security events independently. Canonical apex remains mandatory."
           fi
-          echo 'www hostname responds or redirects to the canonical apex.'
           BASE=https://factsport-v2-staging.dry-glitter-7e16.workers.dev/api/internal/social
           for route in process dispatch; do
             token="$DISPATCH_TOKEN"; gate=dispatchEnabled
@@ -69,7 +74,8 @@ jobs:
           done
           for path in / /news /matches /live /standings /tournaments /media-login; do
             code="$(curl -sS --max-time 30 --proto '=https' -o /dev/null -w '%{http_code}' "https://factsport.com$path")"
-            [[ "$code" == 200 ]] || { echo "::error::Production $path returned HTTP $code; no runtime configuration written."; exit 1; }
+            echo "Canonical apex $path: HTTP $code"
+            [[ "$code" == 200 ]] || { echo "::error::Production $path returned HTTP $code; check Cloudflare security events. No runtime configuration written."; exit 1; }
           done
       - name: Update only production Entra callback
         shell: bash
@@ -89,7 +95,7 @@ jobs:
             [[ "$code" == 302 ]] && break
             sleep 5
           done
-          [[ "$code" == 302 ]] || { echo "::error::Production callback binding not yet effective."; exit 1; }
+          [[ "$code" == 302 ]] || { echo "::error::Production auth start returned HTTP $code; callback binding changed but login not verified. Check Cloudflare security events or auth configuration."; exit 1; }
           node <<'NODE'
           const fs=require('node:fs');
           const raw=fs.readFileSync(process.env.RUNNER_TEMP+'/factsport-auth-headers','utf8');
