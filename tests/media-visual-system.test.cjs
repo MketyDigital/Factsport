@@ -44,7 +44,7 @@ test('homepage and match listings use light depth, canonical fast source and sta
   const match = read('app/components/CompactMatchRow.tsx');
   const css = read('app/globals.css');
   assert.match(hero, /fs-visual-card-interactive/);
-  assert.match(hero, /fs-visual-card p-3/);
+  assert.match(hero, /fs-visual-card fs-stadium-fixture p-4/);
   assert.match(match, /fs-visual-panel fs-visual-card-interactive/);
   for (const source of [hero, match]) {
     assert.match(source, /data\.stale === true/);
