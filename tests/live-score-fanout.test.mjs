@@ -359,3 +359,15 @@ test('native upgrade path returns the room response without Vinext serialization
  const route=read('app/api/media/live/matches/[id]/route.ts');
  assert.ok(route.indexOf('if (storedOnly)')<route.indexOf('const upstreamUrl'));
 });
+
+test('HTTP-only live viewers share one bounded room recovery poll and receive complete match detail',async()=>{
+ const values=new Map();let reads=0;
+ const storage={get:async k=>values.get(k),put:async(k,v)=>values.set(k,v)};
+ const room=new LiveMatchFanout({storage,getWebSockets:()=>[]});
+ room.fetchEspnSummary=async()=>{reads++;return {header:{competitions:[{id:'espn-1',competitors:[{homeAway:'home',score:'1',team:{id:'h'}},{homeAway:'away',score:'0',team:{id:'a'}}],status:{type:{state:'in',description:'In Progress'},displayClock:"38'"}}]}};};
+ const url='https://room.internal/snapshot?matchId=11111111-1111-4111-8111-111111111111&espnId=espn-1';
+ const responses=await Promise.all(Array.from({length:50},()=>room.fetch(new Request(url))));
+ assert.equal(reads,1);
+ for(const response of responses){assert.equal(response.status,200);const data=await response.json();assert.equal(data.displayClock,"38'");assert.equal(data.home_score,1);assert.ok(Array.isArray(data.events));}
+ await room.fetch(new Request(url));assert.equal(reads,1);
+});

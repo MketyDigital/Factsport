@@ -215,7 +215,7 @@ export function fetchStoredMatchDetailDeduplicated(matchId?:string|null) {
     if(!matchId || !MATCH_UUID.test(matchId))return Promise.resolve(null);
     const pending=pendingDetails.get(matchId);
     if(pending)return pending;
-    const request=fetch('/api/media/live/matches/'+encodeURIComponent(matchId)+'?stored=1',{
+    const request=fetch('/api/media/live/matches/'+encodeURIComponent(matchId)+ '?recovery=1',{
         cache:'no-store',credentials:'same-origin',signal:AbortSignal.timeout(8000)
     }).then(async response=>response.ok?await response.json():null)
       .catch(()=>null).finally(()=>pendingDetails.delete(matchId));

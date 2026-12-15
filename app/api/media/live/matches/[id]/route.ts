@@ -72,7 +72,9 @@ export async function GET(request: Request, { params }: { params: { id: string }
   }
 
   const isStaging = env.FACTSPORT_ENVIRONMENT === 'staging';
-  const storedOnly = new URL(request.url).searchParams.get('stored') === '1';
+  const query = new URL(request.url).searchParams;
+  const recover = query.get('recovery') === '1';
+  const storedOnly = query.get('stored') === '1' || recover;
   const publicHost = /^(www\.)?factsport\.com$/i.test(new URL(request.url).hostname);
   const cacheStore = (!isStaging || (storedOnly && publicHost))
     ? (globalThis as typeof globalThis & { caches?: WorkerCache }).caches?.default
@@ -135,6 +137,20 @@ export async function GET(request: Request, { params }: { params: { id: string }
   }
   // Recovery is database-only; never start a provider request per viewer.
   if (storedOnly) {
+    if(recover&&isLiveMatchStatus(String(match.status||''))&&ESPN_ID.test(espnId)&&env.FACTSPORT_LIVE_MATCH_ROOMS){
+      try{
+        const room=env.FACTSPORT_LIVE_MATCH_ROOMS;
+        const target=new URL('https://room.internal/snapshot');
+        target.searchParams.set('matchId',String(match.id));
+        target.searchParams.set('espnId',espnId);
+        const result=await room.get(room.idFromName('match:'+match.id)).fetch(new Request(target));
+        if(result.ok){
+          const data=await result.json() as Record<string,any>;
+          if(data.id===match.id&&data.espn_id===espnId&&data.source==='espn_fast'&&data.stale===false)
+            return NextResponse.json(data,{headers:NO_STORE});
+        }
+      }catch{/* fall back to the last canonical detail, without direct provider fetch */}
+    }
     return NextResponse.json(lastStoredSnapshot(match, servedAt), { headers: NO_STORE });
   }
   if (!ESPN_ID.test(espnId)) {
