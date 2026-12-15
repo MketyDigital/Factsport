@@ -1,7 +1,7 @@
 import { createServerClient, type CookieOptions } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
 import { env } from 'cloudflare:workers'
-import { isMediaAutomationPath, isMediaAdminApiPath, isPublicMediaReadPath, isPredictionAccountPath } from '@/lib/media/staging-access.mjs'
+import { isMediaAutomationPath, isMediaAdminApiPath, isPublicMediaReadPath, isPredictionAccountPath, isMediaCommunityWritePath } from '@/lib/media/staging-access.mjs'
 
 export async function middleware(request: NextRequest) {
   const hostname = request.headers.get('host') || '';
@@ -43,13 +43,16 @@ export async function middleware(request: NextRequest) {
     // out-of-band header. The callback still requires an existing issuer/subject
     // link; admin pages/actions re-decrypt the session and re-check DB membership.
     // Reviewed public Media reads are accessible; all other staging paths remain gated.
+    const isCommunityWrite = /^(www\.)?factsport\.com$/i.test(hostname) &&
+      env.FACTSPORT_MEDIA_COMMUNITY_BACKEND === 'postgres' && env.FACTSPORT_MEDIA_COMMUNITY_WRITES === 'enabled' &&
+      isMediaCommunityWritePath(pathname, request.method);
     const isPublicBrowserRead = isPublicMediaReadPath(pathname, request.method);
     const isAdminSignInEntry = (pathname === '/admin' || pathname.startsWith('/admin/')) &&
       (request.method === 'GET' || request.method === 'HEAD');
     const isPredictionAccountRedirect = isPredictionAccountPath(pathname) &&
       (request.method === 'GET' || request.method === 'HEAD');
     if (!isMediaSignInBrowserPath && !isMediaAdminBrowserPath && !isMediaAutomationRequest &&
-        !isPublicBrowserRead && !isAdminSignInEntry && !isPredictionAccountRedirect) {
+        !isCommunityWrite && !isPublicBrowserRead && !isAdminSignInEntry && !isPredictionAccountRedirect) {
       const secret = env.FACTSPORT_STAGING_TOKEN;
       const provided = request.headers.get('x-factsport-staging-token') || '';
       if (typeof secret !== 'string' || !secret || !provided ||
