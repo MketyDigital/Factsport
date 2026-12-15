@@ -519,7 +519,7 @@ export default async function MatchDetailsPage({ params, searchParams }: Props) 
                   <ShareButton title={`${dbData.home_team} vs ${dbData.away_team} | FactSport Match Centre`} url={`https://factsport.com/match/${dbData.id}`} label="Share match" />
               </div>
               {!hasWidget ? (
-                  <MatchMobileHub communityWrites={env.FACTSPORT_MEDIA_COMMUNITY_WRITES === 'enabled' && Boolean(env.FACTSPORT_COMMUNITY_HYPERDRIVE?.connectionString)} turnstileSiteKey={env.FACTSPORT_MEDIA_TURNSTILE_SITE_KEY || ''} matchId={dbData.id} espnId={dbData.espn_id} dbData={clientMatchData} chatEnabled={(env.FACTSPORT_MEDIA_COMMUNITY_BACKEND ?? process.env.FACTSPORT_MEDIA_COMMUNITY_BACKEND) === 'postgres'} />
+                  <MatchMobileHub matchId={dbData.id} espnId={dbData.espn_id} dbData={clientMatchData} communityWrites={env.FACTSPORT_MEDIA_COMMUNITY_WRITES === 'enabled' && Boolean(env.FACTSPORT_COMMUNITY_HYPERDRIVE?.connectionString)} turnstileSiteKey={env.FACTSPORT_MEDIA_TURNSTILE_SITE_KEY || ''} chatEnabled={(env.FACTSPORT_MEDIA_COMMUNITY_BACKEND ?? process.env.FACTSPORT_MEDIA_COMMUNITY_BACKEND) === 'postgres'} />
               ) : (
                   <ScoreAxisWidget matchId={dbData.widget_id} />
               )}
