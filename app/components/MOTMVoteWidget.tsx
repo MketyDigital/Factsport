@@ -7,10 +7,10 @@ import { useMatchLive } from '@/app/providers/MatchLiveProvider';
 
 // No D1 writes on V2. Enable only after authenticated PostgreSQL voter
 // identity, match window and candidate validation are ready.
-const COMMUNITY_VOTING_ENABLED = process.env.NEXT_PUBLIC_FACTSPORT_MEDIA_COMMUNITY_WRITES === 'enabled';
-const COMMUNITY_TURNSTILE_SITE_KEY = process.env.NEXT_PUBLIC_FACTSPORT_MEDIA_TURNSTILE_SITE_KEY || '';
 
-export default function MOTMVoteWidget({ matchId, lineups }: { matchId: string, lineups: any }) {
+export default function MOTMVoteWidget({ matchId, lineups, communityWrites = false, turnstileSiteKey = '' }: { matchId: string, lineups: any, communityWrites?: boolean, turnstileSiteKey?: string }) {
+    const COMMUNITY_VOTING_ENABLED = communityWrites && Boolean(turnstileSiteKey);
+    const COMMUNITY_TURNSTILE_SITE_KEY = turnstileSiteKey;
     const [hasVoted, setHasVoted] = useState(false);
     const [voteData, setVoteData] = useState<any[]>([]);
     const [selectedPlayer, setSelectedPlayer] = useState('');
