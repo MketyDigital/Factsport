@@ -4,13 +4,13 @@ import { Star, Lock } from 'lucide-react';
 import { Turnstile } from '@marsidev/react-turnstile';
 import type { TurnstileInstance } from '@marsidev/react-turnstile';
 
-const RATINGS_ENABLED = process.env.NEXT_PUBLIC_FACTSPORT_MEDIA_COMMUNITY_WRITES === 'enabled';
-const TURNSTILE_SITE_KEY = process.env.NEXT_PUBLIC_FACTSPORT_MEDIA_TURNSTILE_SITE_KEY || '';
 type RatingTotal = { player_name: string; total_score: number; vote_count: number };
 
 export default function PlayerRatingsWidget({
-  matchId, lineups, status, matchDate,
-}: { matchId: string; lineups: any; status: string; matchDate?: string | null }) {
+  matchId, lineups, status, matchDate, communityWrites = false, turnstileSiteKey = '',
+}: { matchId: string; lineups: any; status: string; matchDate?: string | null; communityWrites?: boolean; turnstileSiteKey?: string }) {
+  const RATINGS_ENABLED = communityWrites && Boolean(turnstileSiteKey);
+  const TURNSTILE_SITE_KEY = turnstileSiteKey;
   const [totals, setTotals] = useState<RatingTotal[]>([]);
   const [ownRatings, setOwnRatings] = useState<Record<string, number>>({});
   const [ready, setReady] = useState(false);
@@ -90,7 +90,7 @@ export default function PlayerRatingsWidget({
       <div className="flex items-center gap-2 text-xs font-bold text-slate-700">
         <Star size={15} /> Fan player ratings
       </div>
-      <p className="mt-2 text-xs text-slate-500">Account-free fan ratings will be available after secure Media community activation.</p>
+      <p className="mt-2 text-xs text-slate-500">Fan ratings are temporarily unavailable.</p>
     </section>
   );
 
