@@ -27,8 +27,8 @@ test('chat and MOTM clients do not call the legacy D1-backed hostnames', () => {
   assert.doesNotMatch(motm, /live-api\.factsport\.com\/api\/motm|env\.DB/);
   assert.match(chat, /const CHAT_WORKER_URL = '\/api\/media\/chat'/);
   assert.match(motm, /const WORKER_URL = '\/api\/media\/motm'/);
-  assert.match(chat, /NEXT_PUBLIC_FACTSPORT_MEDIA_COMMUNITY_WRITES === 'enabled'/);
-  assert.match(motm, /NEXT_PUBLIC_FACTSPORT_MEDIA_COMMUNITY_WRITES === 'enabled'/);
+  assert.match(chat, /communityWrites && Boolean\(turnstileSiteKey\)/);
+  assert.match(motm, /communityWrites && Boolean\(turnstileSiteKey\)/);
   assert.match(chat, /Guest chat is temporarily unavailable/);
   assert.match(motm, /Voting is temporarily unavailable/);
 });
