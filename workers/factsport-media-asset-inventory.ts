@@ -40,12 +40,15 @@ export default {async fetch(req:Request,env:Env){
  if(typeof cursor!=='string'||cursor.length>300||cursor&&!approvedCrestSource(cursor))return respond({ok:false,error:'invalid_cursor'},400);
  const batch=sources.filter(s=>s>cursor).slice(0,12);
  const receipts=await Promise.all(batch.map(async source=>{
-   const crest=await getStoredTeamCrest(env.FACTSPORT_MEDIA_BUCKET,source,async known=>known===source,true);
+   let reason='unconfirmed';
+   const crest=await getStoredTeamCrest(env.FACTSPORT_MEDIA_BUCKET,source,async known=>known===source,true,code=>{reason=code;});
    const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(source))),b=>b.toString(16).padStart(2,'0')).join('');
    const stored=await env.FACTSPORT_MEDIA_BUCKET.get('team-crests/v1/'+hash);
-   return {stored:Boolean(crest&&stored),raster:Boolean(crest&&stored&&['image/png','image/jpeg'].includes(crest.type))};
+   return {stored:Boolean(crest&&stored),raster:Boolean(crest&&stored&&['image/png','image/jpeg'].includes(crest.type)),reason:crest&&stored?'confirmed':reason,provider:new URL(source).hostname};
  }));
+ const reasons:Record<string,number>={};
+ for(const item of receipts){const key=item.provider+':'+item.reason;reasons[key]=(reasons[key]||0)+1;}
  const next=batch.at(-1)||cursor;
- return respond({ok:true,attempted:batch.length,stored:receipts.filter(r=>r.stored).length,raster:receipts.filter(r=>r.raster).length,nextCursor:next,done:batch.length<12,providerMessagesSent:0});
+ return respond({ok:true,attempted:batch.length,stored:receipts.filter(r=>r.stored).length,raster:receipts.filter(r=>r.raster).length,reasons,nextCursor:next,done:batch.length<12,providerMessagesSent:0});
  }catch{return respond({ok:false,error:'inventory_or_cache_unconfirmed'},503);}finally{await sql.end().catch(()=>{});}
 }};
