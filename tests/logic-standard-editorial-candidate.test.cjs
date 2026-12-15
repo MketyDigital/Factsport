@@ -6,6 +6,8 @@ test('candidate editorial workflow is not bundled into active Standard sports pa
  assert.equal(m.workflows.length,2);
  const wf=JSON.parse(fs.readFileSync('infra/azure/logic-standard-editorial-candidate/editorial-ai/workflow.json','utf8'));
  assert.equal(wf.kind,'Stateful');
+ assert.equal(wf.definition.triggers.Editorial_slots.recurrence.frequency,'Day');
+ assert.deepEqual(wf.definition.triggers.Editorial_slots.recurrence.schedule.hours,[5,6,10,12,14,18,21,22]);
  assert.deepEqual(wf.definition.triggers.Editorial_slots.recurrence.schedule.minutes,[0,40]);
  assert.equal(wf.definition.triggers.Editorial_slots.runtimeConfiguration.concurrency.runs,1);
  const actions=Object.values(wf.definition.actions).filter(x=>x.type==='If');
