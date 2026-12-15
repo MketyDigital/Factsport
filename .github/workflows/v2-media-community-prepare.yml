@@ -1,0 +1,116 @@
+name: Factsport Media - prepare secure guest chat
+on:
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: Type PREPARE-FACTSPORT-CHAT to prepare the dedicated role and Hyperdrive (no public writes)
+        default: PREPARE-FACTSPORT-CHAT
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: factsport-community-provision
+  cancel-in-progress: false
+jobs:
+  prepare:
+    if: github.repository == 'MketyDigital/Factsport' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      CONFIRM: ${{ inputs.confirmation }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_2 || secrets.CLOUDFLARE_KEY }}
+      TURNSTILE_SITE: ${{ secrets.FACTSPORT_MEDIA_TURNSTILE_SITE_KEY || vars.FACTSPORT_MEDIA_TURNSTILE_SITE_KEY }}
+      TURNSTILE_SECRET: ${{ secrets.FACTSPORT_MEDIA_TURNSTILE_SECRET }}
+      VISITOR_SECRET: ${{ secrets.FACTSPORT_MEDIA_VISITOR_SECRET }}
+      NETWORK_PEPPER: ${{ secrets.FACTSPORT_MEDIA_NETWORK_PEPPER }}
+      HD_ADMIN: 08cee41a81be4c3980450be9563af5e2
+      HD_NAME: factsport-v2-community-postgres
+      LOGIN: factsport_v2_community_app
+      TEMP_WORKER: factsport-community-prepare-${{ github.run_id }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify production identity and provision isolated community credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          [[ "$CONFIRM" == PREPARE-FACTSPORT-CHAT && "$CLOUDFLARE_ACCOUNT_ID" =~ ^[a-f0-9]{32}$ && -n "$CLOUDFLARE_API_TOKEN" ]]
+          tmp="$(mktemp -d)"
+          api="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID"
+          created_worker=0
+          cf() {
+            printf 'Authorization: Bearer %s\n' "$CLOUDFLARE_API_TOKEN" | curl -q -fsS --max-time 60 --proto '=https' -H @- "$@"
+          }
+          cleanup(){
+            rc=$?
+            trap - EXIT
+            if [[ "$created_worker" == 1 ]]; then
+              if ! cf -X DELETE "$api/workers/scripts/$TEMP_WORKER" > "$tmp/delete.json" || ! jq -e '.success==true' "$tmp/delete.json" >/dev/null; then
+                echo "::error::Remove temporary provisioning Worker $TEMP_WORKER immediately."
+                rc=1
+              fi
+            fi
+            rm -rf "$tmp"
+            exit "$rc"
+          }
+          trap cleanup EXIT
+          cf "$api/hyperdrive/configs/$HD_ADMIN" > "$tmp/admin.json"
+          jq -e '.success and .result.origin.database=="factsport_v2" and .result.origin.user=="mketydbadmin" and .result.origin.host=="mketypostgres.postgres.database.azure.com" and .result.mtls.sslmode=="require"' "$tmp/admin.json" >/dev/null
+          cf "$api/hyperdrive/configs" > "$tmp/list.json"
+          jq -e '.success and (.result|type=="array")' "$tmp/list.json" >/dev/null
+          count="$(jq --arg name "$HD_NAME" '[.result[]|select(.name==$name)]|length' "$tmp/list.json")"
+          [[ "$count" == 0 || "$count" == 1 ]]
+          if [[ "$count" == 1 ]]; then
+            jq --arg name "$HD_NAME" '.result[]|select(.name==$name)' "$tmp/list.json" > "$tmp/hd.json"
+            echo 'Existing community Hyperdrive found; no credential rotation requested.'
+          else
+            # Temporary Worker has only the verified admin binding and random one-run auth.
+            # Never reuse admin, reader, editorial or sports credentials for public writes.
+            mkdir "$tmp/helper"
+            cp ops/factsport-community-provisioner.mjs "$tmp/helper/index.mjs"
+            printf '{"type":"module","dependencies":{"postgres":"3.4.7"}}\n' > "$tmp/helper/package.json"
+            (cd "$tmp/helper" && npm install --ignore-scripts --no-audit --no-fund)
+            jq -n --arg name "$TEMP_WORKER" --arg id "$HD_ADMIN" '{name:$name,main:"index.mjs",compatibility_date:"2026-11-03",compatibility_flags:["nodejs_compat"],workers_dev:true,hyperdrive:[{binding:"ADMIN",id:$id}]}' > "$tmp/helper/wrangler.json"
+            (cd "$tmp/helper" && npx --yes wrangler@4.158.0 deploy --config wrangler.json)
+            created_worker=1
+            password="$(openssl rand -hex 32)"
+            token="$(openssl rand -hex 32)"
+            echo "::add-mask::$password"
+            echo "::add-mask::$token"
+            printf '%s' "$password" | (cd "$tmp/helper" && npx --yes wrangler@4.158.0 secret put LOGIN_PASSWORD --config wrangler.json)
+            printf '%s' "$token" | (cd "$tmp/helper" && npx --yes wrangler@4.158.0 secret put PROVISION_TOKEN --config wrangler.json)
+            domain="$(cf "$api/workers/subdomain" | jq -er '.result.subdomain')"
+            [[ "$domain" =~ ^[a-z0-9-]+$ ]]
+            sleep 8
+            printf 'Authorization: Bearer %s\n' "$token" | curl -q -fsS --max-time 45 --proto '=https' -H @- -X POST "https://$TEMP_WORKER.$domain.workers.dev/provision" > "$tmp/role.json"
+            jq -e '.ok==true and .leastPrivilege==true' "$tmp/role.json" >/dev/null
+            jq -n --arg name "$HD_NAME" --arg login "$LOGIN" --arg password "$password" '{name:$name,origin:{scheme:"postgresql",host:"mketypostgres.postgres.database.azure.com",port:5432,database:"factsport_v2",user:$login,password:$password},mtls:{sslmode:"require"},caching:{disabled:true},origin_connection_limit:5}' > "$tmp/create.json"
+            if ! cf -X POST -H 'Content-Type: application/json' --data-binary @"$tmp/create.json" "$api/hyperdrive/configs" > "$tmp/result.json"; then
+              echo "::error::Dedicated login may exist but Hyperdrive creation is unconfirmed. Do not rotate or rerun blindly."
+              exit 1
+            fi
+            jq -e '.success' "$tmp/result.json" >/dev/null
+            jq '.result' "$tmp/result.json" > "$tmp/hd.json"
+          fi
+          jq -e --arg name "$HD_NAME" --arg login "$LOGIN" '.name==$name and .origin.database=="factsport_v2" and .origin.user==$login and .origin.host=="mketypostgres.postgres.database.azure.com" and .mtls.sslmode=="require" and .caching.disabled==true and .origin_connection_limit==5 and (.id|test("^[a-f0-9]{32}$"))' "$tmp/hd.json" >/dev/null
+          id="$(jq -r .id "$tmp/hd.json")"
+          echo "Dedicated community Hyperdrive: $id" | tee -a "$GITHUB_STEP_SUMMARY"
+          # Secret values are never printed. Report only which owner settings are missing.
+          for name in TURNSTILE_SITE TURNSTILE_SECRET VISITOR_SECRET NETWORK_PEPPER; do
+            value="${!name}"
+            min=48; [[ "$name" == TURNSTILE_SITE ]] && min=10; [[ "$name" == TURNSTILE_SECRET ]] && min=20
+            if [[ "${#value}" -ge "$min" ]]; then
+              echo "$name: configured" >> "$GITHUB_STEP_SUMMARY"
+            else
+              echo "$name: missing; owner setup required" >> "$GITHUB_STEP_SUMMARY"
+            fi
+          done
+          echo "Public chat write gate unchanged. Production Worker untouched. No public test messages or votes." >> "$GITHUB_STEP_SUMMARY"
