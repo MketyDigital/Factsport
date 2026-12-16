@@ -20,10 +20,13 @@ tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
 mkdir -p "$tmp/package/lib/live"
 cp "$dir/host.json" "$dir/package.json" "$dir/package-lock.json" "$tmp/package/"
 cp -R "$dir/src" "$tmp/package/src"
-cp lib/live/legacy-espn-summary.mjs "$tmp/package/lib/live/"
+cp lib/live/legacy-espn-summary.mjs lib/live/public-match-clock.mjs "$tmp/package/lib/live/"
 sed -i 's#../../../../../lib/live/legacy-espn-summary.mjs#../lib/live/legacy-espn-summary.mjs#' "$tmp/package/src/live-poller.js"
 grep -Fq "minute: String(normalized.displayClock" "$tmp/package/src/live-poller.js"
 npm ci --omit=dev --prefix "$tmp/package" --no-audit --no-fund
+# Validate the exact packaged dependency graph before touching Azure.
+(cd "$tmp/package" && node --input-type=module -e "await import('./lib/live/legacy-espn-summary.mjs'); await import('./src/live-poller.js'); console.log('Packaged live poller imports verified.')")
+find "$tmp/package/src" -name '*.js' -exec node --check {} \\;
 chmod -R a+rX "$tmp/package"
 (cd "$tmp/package" && zip -q -r "$tmp/live-poller.zip" host.json package.json package-lock.json src lib node_modules)
 az functionapp deployment source config-zip -g "$rg" -n "$app" --src "$tmp/live-poller.zip" --output none
