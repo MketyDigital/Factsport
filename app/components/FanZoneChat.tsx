@@ -359,7 +359,7 @@ export default function FanZoneChat({ matchId, espnId, communityWrites = false, 
                         ) : (
                             <div>
                             {submissionError && <p role="alert" className="mb-2 text-xs text-red-700">{submissionError}</p>}
-                            <p className="mb-1 text-[10px] text-slate-500">No account needed. Your email is private; chat messages are public. A secure visitor cookie and bot verification help prevent abuse.</p>
+                            <p className="mb-1 text-[10px] text-slate-500">No account needed. Your email is private; messages appear under a generated fan name. A secure visitor cookie and bot verification help prevent abuse.</p>
                             {COMMUNITY_TURNSTILE_SITE_KEY ? (
                                 <Turnstile ref={turnstileRef} siteKey={COMMUNITY_TURNSTILE_SITE_KEY}
                                     options={{ action: 'media-chat' }}

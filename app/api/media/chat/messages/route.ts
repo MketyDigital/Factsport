@@ -102,7 +102,7 @@ export async function POST(request: Request) {
       error: status === 409 ? 'This message could not be accepted.' :
         status === 429 ? 'Too many submissions. Please try again later.' :
         status === 422 ? 'This submission is not permitted for this match.' :
-        status === 403 ? 'Submission blocked by security policy.' :
+        status === 403 ? 'This submission is not permitted. Please contact Factsport if you believe this is an error.' :
         status === 400 ? 'Malformed submission.' :
         'Community participation is temporarily unavailable.',
     }, { status, headers });

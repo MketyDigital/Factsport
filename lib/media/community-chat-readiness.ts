@@ -24,6 +24,9 @@ export async function verifyMediaChatDatabase(){
       AND NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname=current_user AND (rolsuper OR rolcreaterole OR rolcreatedb OR rolreplication OR rolbypassrls))
       AND has_function_privilege(current_user,'public.submit_media_chat_with_email(text,text,uuid,text,uuid,text,boolean)','EXECUTE')
       AND NOT has_function_privilege(current_user,'public.submit_anonymous_media_chat(text,text,uuid,text,uuid)','EXECUTE')
+      AND to_regclass('public.media_chat_message_contacts') IS NOT NULL
+      AND NOT has_table_privilege(current_user,'public.media_chat_message_contacts','SELECT,INSERT,UPDATE,DELETE')
+      AND NOT has_function_privilege(current_user,'public.moderate_media_chat_message(uuid,text,text)','EXECUTE')
       AND NOT has_table_privilege(current_user,'public.media_chat_email_contacts','SELECT,INSERT,UPDATE,DELETE')
       AND NOT has_table_privilege(current_user,'public.media_chat_email_consent_events','SELECT,INSERT,UPDATE,DELETE')
       AND NOT has_table_privilege(current_user,'public.media_match_chat_messages','SELECT,INSERT,UPDATE,DELETE')
