@@ -28,6 +28,8 @@ type Article = {
   id: string;
   title: string;
   slug: string;
+  published_slug?: string | null;
+  published_at?: string | null;
   excerpt: string | null;
   body_markdown: string;
   category: string;
@@ -91,11 +93,14 @@ function approvedExternalVideo(value: string): { embedUrl: string; sourceUrl: st
   } catch { return null; }
 }
 
-export default function NewsroomClient({ initialArticles, canRelease }: { initialArticles: Article[]; canRelease: boolean }) {
+export default function NewsroomClient({ initialArticles, canRelease, canArchive }: { initialArticles: Article[]; canRelease: boolean; canArchive: boolean }) {
   const [articles, setArticles] = useState(initialArticles);
   const [form, setForm] = useState(blank);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
+  const [listMessage,setListMessage]=useState('');
+  const [listError,setListError]=useState(false);
+  const [removeTarget,setRemoveTarget]=useState<Article|null>(null);
   const [collection,setCollection]=useState<'current'|'legacy'>('current');
   const [message, setMessage] = useState('');
   const [saveReceipt, setSaveReceipt] = useState(false);
@@ -179,7 +184,7 @@ export default function NewsroomClient({ initialArticles, canRelease }: { initia
   const filtered = useMemo(() => articles.filter(article => {
     const matchesSearch = !search || article.title.toLowerCase().includes(search.toLowerCase()) ||
       article.slug.includes(search.toLowerCase());
-    return (collection==='legacy'?article.origin==='imported':article.origin!=='imported') && matchesSearch && (statusFilter === 'all' || article.status === statusFilter);
+    return (collection==='legacy'?article.origin==='imported':article.origin!=='imported') && matchesSearch && (statusFilter === 'all' ? article.status!=='archived' : statusFilter==='approved' ? article.status!=='archived'&&article.revision_status==='approved' : statusFilter==='in_review' ? article.status!=='archived'&&article.revision_status==='in_review' : statusFilter==='draft' ? article.status!=='archived'&&['draft','rejected'].includes(article.revision_status||'') : article.status === statusFilter);
   }), [articles, search, statusFilter,collection]);
 
   async function openRevisionHistory(articleId: string) {
@@ -277,11 +282,29 @@ export default function NewsroomClient({ initialArticles, canRelease }: { initia
     });
   }
 
-  function runAction(action: (id: string) => Promise<{ success: boolean; error?: string }>, id: string, successMessage: string) {
+  // Re-read committed state from the private API. Never reset the selected
+  // collection, and never imply that an approved revision is already public.
+  function runAction(action: (id: string) => Promise<{ success: boolean; error?: string }>, id: string, successMessage: string, next?: 'approved'|'published'|'archived') {
+    setListError(false);setListMessage('');
     startTransition(async () => {
-      const result = await action(id);
-      setMessage(result.success ? successMessage + ' Refreshing list…' : result.error || 'Action failed.');
-      if (result.success) window.location.reload();
+      try{
+        const result=await action(id);
+        if(!result.success){setListError(true);setListMessage(result.error||'Action failed.');return;}
+        setPublicPolicyConfirmed(current=>({...current,[id]:false}));
+        setRemoveTarget(null);
+        setListMessage(successMessage+' Reloading saved state…');
+        try{
+          const response=await fetch('/api/admin/news',{cache:'no-store',credentials:'same-origin',signal:AbortSignal.timeout(30000)});
+          const payload=await response.json();
+          if(!response.ok||payload.ok!==true||!Array.isArray(payload.articles))throw Error('Newsroom readback failed');
+          setArticles(payload.articles);
+          const refreshed:Article|undefined=payload.articles.find((a:Article)=>a.id===id);
+          if(!refreshed||(next==='approved'&&refreshed.revision_status!=='approved')||(next==='published'&&refreshed.status!=='published')||(next==='archived'&&refreshed.status!=='archived'))throw Error('Saved state not confirmed');
+          if(next){setCollection(refreshed.origin==='imported'?'legacy':'current');setStatusFilter(next);setSearch('');}
+          if(next==='archived'&&form.id===id){setForm(blank);setPreviewOpen(false);}
+          setListMessage(successMessage);
+        }catch{setListError(true);setListMessage('Action committed, but the refreshed state could not be confirmed. Reload the newsroom before retrying.');}
+      }catch{setListError(true);setListMessage('Action response unavailable. Check the saved state before retrying.');}
     });
   }
 
@@ -782,16 +805,17 @@ export default function NewsroomClient({ initialArticles, canRelease }: { initia
 
       <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
         <div className="flex flex-wrap gap-2 border-b border-slate-100 p-4">
-          <button type="button" aria-pressed={collection==='current'} onClick={()=>setCollection('current')} className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-bold aria-pressed:bg-slate-900 aria-pressed:text-white">Current newsroom</button>
-          <button type="button" aria-pressed={collection==='legacy'} onClick={()=>setCollection('legacy')} className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-bold aria-pressed:bg-slate-900 aria-pressed:text-white">Legacy archive ({articles.filter(a=>a.origin==='imported'&&a.status!=='archived').length})</button>
+          <button type="button" aria-pressed={collection==='current'} onClick={()=>{setCollection('current');setStatusFilter('all');setSearch('');}} className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-bold aria-pressed:bg-slate-900 aria-pressed:text-white">Current newsroom</button>
+          <button type="button" aria-pressed={collection==='legacy'} onClick={()=>{setCollection('legacy');setStatusFilter('all');setSearch('');}} className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-bold aria-pressed:bg-slate-900 aria-pressed:text-white">Legacy archive ({articles.filter(a=>a.origin==='imported'&&a.status!=='archived').length})</button>
         </div>
         {collection==='legacy'&&<p className="border-b border-slate-100 bg-slate-50 p-4 text-sm text-slate-700">Imported articles are preserved for review. Publishing restores the original article date, not today’s date. No breaking or headline promotion.</p>}
         <div className="flex flex-col gap-3 border-b border-slate-100 p-4 md:flex-row">
           <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search headline or slug…" className="min-w-0 flex-1 rounded-xl border border-slate-200 px-3 py-2 text-sm" />
           <select value={statusFilter} onChange={e => setStatusFilter(e.target.value)} className="rounded-xl border border-slate-200 px-3 py-2 text-sm">
-            <option value="all">All statuses</option><option value="draft">Drafts</option><option value="in_review">In review</option><option value="published">Published</option><option value="archived">Archived</option>
+            <option value="all">All active posts</option><option value="draft">Drafts / changes requested</option><option value="in_review">In review</option><option value="approved">Approved · ready to publish</option><option value="published">Published</option><option value="archived">Removed / archived</option>
           </select>
         </div>
+        {listMessage&&<p role={listError?'alert':'status'} className={listError?'border-b border-red-200 bg-red-50 p-4 text-sm text-red-900':'border-b border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900'}>{listMessage}</p>}
         <div className="divide-y divide-slate-100">
           {filtered.map(article => (
             <article key={article.id} className="flex flex-col gap-3 p-4 md:flex-row md:items-center md:justify-between">
@@ -806,7 +830,8 @@ export default function NewsroomClient({ initialArticles, canRelease }: { initia
                 <p className="mt-1 truncate text-xs text-slate-500">/{article.slug} · {article.origin==='imported'?<>Original date {article.original_created_at?<ViewerDateTime date={article.original_created_at} format="full" />:'unavailable'}</>:<>Updated <ViewerDateTime date={article.updated_at} format="full" /></>}</p>
               </div>
               <div className="flex shrink-0 flex-wrap gap-2">
-                <button onClick={() => edit(article)} className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-bold">Edit</button>
+                {article.status==='published'&&article.published_slug&&<a href={'/news/'+encodeURIComponent(article.published_slug)} target="_blank" rel="noopener noreferrer" className="rounded-lg border border-emerald-200 px-3 py-2 text-xs font-bold text-emerald-800">View public post</a>}
+                {article.status!=='archived'&&<button onClick={() => edit(article)} className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-bold">Edit</button>}
                 <button onClick={() => void openRevisionHistory(article.id)} className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-bold">History</button>
                 {canRelease && article.current_revision_id && article.status !== 'archived' &&
                   ['draft','in_review','approved'].includes(article.revision_status || '') && <div className="min-w-[230px] space-y-2">
@@ -816,11 +841,12 @@ export default function NewsroomClient({ initialArticles, canRelease }: { initia
                     <span>I have reviewed the saved revision, checked facts and source/media rights, and confirm it is suitable for public Media (no bookmaker/affiliate links, betting promotions, bonus codes, wagering CTAs or private Prediction offers).</span>
                   </label>
                   {!isHumanManagedEditorial(article.origin) && article.revision_status !== 'approved' ?
-                    <button disabled={isPending || !publicPolicyConfirmed[article.id] || (form.id === article.id && hasUnsavedEditorialChanges)} onClick={() => runAction(id => approveEditorialRevision(id, article.current_revision_id!, true, reviewComment), article.id, 'Human review approved. You can now publish.')} className="w-full rounded-lg bg-blue-700 px-3 py-2 text-xs font-bold text-white disabled:opacity-50">{article.origin==='imported'?'Review & approve legacy draft':'Review & approve AI draft'}</button> :
-                    <button disabled={isPending || !publicPolicyConfirmed[article.id] || (form.id === article.id && hasUnsavedEditorialChanges)} onClick={() => runAction(id => publishApprovedEditorial(id, true, article.current_revision_id!), article.id, 'Article published.')} className="w-full rounded-lg bg-emerald-700 px-3 py-2 text-xs font-bold text-white disabled:opacity-50">{article.origin==='imported'?'Publish to archive':'Publish article'}</button>}
+                    <button disabled={isPending || !publicPolicyConfirmed[article.id] || (form.id === article.id && hasUnsavedEditorialChanges)} onClick={() => runAction(id => approveEditorialRevision(id, article.current_revision_id!, true, reviewComment), article.id, 'Human review approved. This is not public yet. Confirm the policy and publish the saved revision.', 'approved')} className="w-full rounded-lg bg-blue-700 px-3 py-2 text-xs font-bold text-white disabled:opacity-50">{article.origin==='imported'?'Review & approve legacy draft':'Review & approve AI draft'}</button> :
+                    <button disabled={isPending || !publicPolicyConfirmed[article.id] || (form.id === article.id && hasUnsavedEditorialChanges)} onClick={() => runAction(id => publishApprovedEditorial(id, true, article.current_revision_id!), article.id, article.origin==='imported'?'Legacy article published at its original date.':'Article published.', 'published')} className="w-full rounded-lg bg-emerald-700 px-3 py-2 text-xs font-bold text-white disabled:opacity-50">{article.origin==='imported'?'Publish to archive':'Publish article'}</button>}
                 </div>}
                 {canRelease && article.current_revision_id && ['draft','in_review'].includes(article.revision_status || '') && !isHumanManagedEditorial(article.origin) && <button disabled={isPending || reviewComment.trim().length < 5} onClick={() => runAction(id => rejectEditorialRevision(id, reviewComment, article.current_revision_id!),article.id,'Changes requested. Edit and save a new revision.')} className="rounded-lg border border-amber-300 px-3 py-2 text-xs font-bold text-amber-900">Request changes</button>}
-                {article.status !== 'archived' && <button disabled={isPending} onClick={() => runAction(archiveEditorialArticle, article.id, 'Article archived.')} className="rounded-lg border border-red-200 px-3 py-2 text-xs font-bold text-red-700">Archive</button>}
+                {canArchive && article.status !== 'archived' && <button type="button" disabled={isPending} onClick={()=>setRemoveTarget(article)} className="rounded-lg border border-red-200 px-3 py-2 text-xs font-bold text-red-700">Remove post</button>}
+                {canArchive&&removeTarget?.id===article.id&&<div role="group" aria-label="Confirm removal" className="w-full rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-900"><p>Remove this post from the public website and active newsroom? Its private revision history will be preserved.</p><div className="mt-2 flex gap-2"><button type="button" disabled={isPending} onClick={()=>runAction(archiveEditorialArticle,article.id,'Post removed from public view and archived.','archived')} className="rounded bg-red-700 px-3 py-2 font-bold text-white">Confirm removal</button><button type="button" disabled={isPending} onClick={()=>setRemoveTarget(null)} className="rounded border border-red-200 bg-white px-3 py-2 font-bold">Cancel</button></div></div>}
               </div>
             </article>
           ))}

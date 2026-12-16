@@ -62,8 +62,8 @@ function assertExternalVideoSourceRights(
   }
 }
 
-function revalidateEditorial() {
-  for (const path of ['/admin/news','/','/news','/sitemap.xml']) {
+function revalidateEditorial(slugs: string[] = []) {
+  for (const path of ['/admin/news','/','/news','/sitemap.xml',...slugs.filter(validSlug).map(slug=>'/news/'+slug)]) {
     try { revalidatePath(path); } catch { console.warn('Editorial cache refresh unavailable'); }
   }
 }
@@ -386,9 +386,9 @@ export async function publishApprovedEditorial(articleId: string, publicContentC
   if (!/^[0-9a-f-]{36}$/i.test(expectedRevisionId)) return {success:false,error:'Select the exact saved revision before publishing.'};
   if (publicContentConfirmed !== true) return { success: false, error: 'Confirm the public Media content policy before publishing.' };
   try {
-    await withFactsportEditorialPostgres(async sql => sql.begin(async tx => {
+    const slugs=await withFactsportEditorialPostgres(async sql => sql.begin(async tx => {
       const actorId = authorization.user.domainUserId;
-      const articles = await tx`SELECT id, status, origin, original_created_at::text AS original_created_at FROM public.editorial_articles WHERE id=${articleId}::uuid FOR UPDATE`;
+      const articles = await tx`SELECT id, status, origin, slug, original_created_at::text AS original_created_at FROM public.editorial_articles WHERE id=${articleId}::uuid FOR UPDATE`;
       if (!articles.length || articles[0].status === 'archived') throw new Error('Article is unavailable.');
       if (articles[0].origin==='imported' && (!articles[0].original_created_at || !Number.isFinite(Date.parse(articles[0].original_created_at)) || Date.parse(articles[0].original_created_at)>Date.now())) throw new Error('Legacy article needs a valid original date before archive publication.');
       const revisions = await tx`
@@ -621,8 +621,9 @@ export async function publishApprovedEditorial(articleId: string, publicContentC
         VALUES (${actorId}::uuid, 'published', ${articleId}::uuid, ${revision.id}::uuid,
           ${JSON.stringify({ publicMediaPolicyVersion: PUBLIC_MEDIA_POLICY_VERSION, publicContentConfirmed: true, directHumanRelease })}::text::jsonb)
       `;
+      return [String(articles[0].slug),String(snapshot.slug)];
     }));
-    revalidateEditorial(); return { success: true };
+    revalidateEditorial(slugs); return { success: true };
   } catch (error) {
     console.error('Editorial publish failed (sanitized)');
     return { success: false, error: safeEditorialError(error, 'Unable to publish article.') };
@@ -734,19 +735,20 @@ export async function archiveEditorialArticle(articleId: string): Promise<Action
   if (!authorization.ok) return { success: false, error: authorization.error };
   if (!/^[0-9a-f-]{36}$/i.test(articleId)) return { success: false, error: 'Invalid article identifier.' };
   try {
-    await withFactsportEditorialPostgres(async sql => sql.begin(async tx => {
+    const slug=await withFactsportEditorialPostgres(async sql => sql.begin(async tx => {
       const actorId = authorization.user.domainUserId;
       const changed = await tx`
         UPDATE public.editorial_articles SET status='archived', updated_by=${actorId}::uuid, updated_at=now()
-        WHERE id=${articleId}::uuid AND status <> 'archived' RETURNING id
+        WHERE id=${articleId}::uuid AND status <> 'archived' RETURNING id, slug
       `;
       if (!changed.length) throw new Error('Article was not found or is already archived.');
       await tx`
         INSERT INTO public.media_editorial_audit_events (actor_user_id, action, article_id)
         VALUES (${actorId}::uuid, 'archived', ${articleId}::uuid)
       `;
+      return String(changed[0].slug);
     }));
-    revalidateEditorial(); return { success: true };
+    revalidateEditorial([slug]); return { success: true };
   } catch (error) {
     return { success: false, error: safeEditorialError(error, 'Unable to archive article.') };
   }

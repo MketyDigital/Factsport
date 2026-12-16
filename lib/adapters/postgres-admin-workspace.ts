@@ -16,7 +16,7 @@ export function adminReadErrorCode(error: unknown, phase='workspace_read'): stri
 
 export function buildAdminNewsroomPayload(articles: Awaited<ReturnType<typeof loadAdminNewsroom>>,roles: string[]) {
   if (!Array.isArray(roles) || !Array.isArray(articles)) throw new TypeError('Invalid workspace data');
-  return {ok:true,articles,canRelease:canReleaseEditorial(roles)};
+  return {ok:true,articles,canRelease:canReleaseEditorial(roles),canArchive:roles.some(role=>['publisher','media_admin'].includes(role))};
 }
 
 /** Staging diagnostic: fixed synthetic roles only, no user identities or grants. */
@@ -38,6 +38,8 @@ export async function loadAdminNewsroom() {
   return await withFactsportEditorialPostgres(async sql => {
       const rows = await sql`
       SELECT a.id, a.origin, a.original_created_at::text AS original_created_at,
+        CASE WHEN a.status='published' THEN a.slug ELSE NULL END AS published_slug,
+        a.published_at::text AS published_at,
         COALESCE(r.snapshot->>'title', a.title) AS title,
         COALESCE(r.snapshot->>'slug', a.slug) AS slug,
         CASE WHEN r.snapshot IS NULL THEN a.excerpt ELSE r.snapshot->>'excerpt' END AS excerpt,

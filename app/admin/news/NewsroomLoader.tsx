@@ -18,12 +18,12 @@ export default function NewsroomLoader() {
         const response=await fetch('/api/admin/news',{method:'GET',credentials:'same-origin',cache:'no-store',signal:controller.signal,redirect:'error'});
         const data=await response.json().catch(()=>null);
         if(!active)return;
-        if(!response.ok||data?.ok!==true||!Array.isArray(data.articles)||typeof data.canRelease!=='boolean'){
+        if(!response.ok||data?.ok!==true||!Array.isArray(data.articles)||typeof data.canRelease!=='boolean'||typeof data.canArchive!=='boolean'){
           const code=typeof data?.code==='string'&&/^(?:[A-Z0-9]{5}|[a-z_]{1,64})$/.test(data.code)?data.code:'newsroom_request_failed';
           setState({status:'error',code,httpStatus:response.status});
           return;
         }
-        setState({status:'ready',data:{initialArticles:data.articles,canRelease:data.canRelease}});
+        setState({status:'ready',data:{initialArticles:data.articles,canRelease:data.canRelease,canArchive:data.canArchive}});
       }catch(error){
         if(active)setState({status:'error',code:controller.signal.aborted?'newsroom_request_timeout':'newsroom_transport_failed'});
       }finally{clearTimeout(timer);}
