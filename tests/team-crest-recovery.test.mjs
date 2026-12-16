@@ -63,3 +63,12 @@ test('public match and standing readers share scalar-parameter crest hydration',
  assert.ok(read.includes('hydrateStandingCrests'));
  assert.ok(tables.includes('hydrateStandingCrests(sql, await sql'));
 });
+
+test('system-wide crest repair inventory is read-only and bounded by actual scheduled competition days',()=>{
+ const source=fs.readFileSync('workers/factsport-espn-crest-repair.mjs','utf8');
+ assert.ok(source.includes("phase='coverage_inventory'"));
+ assert.ok(source.includes("inventory_read_only"));
+ assert.ok(source.includes("interval '35 days'"));
+ assert.ok(source.includes("day_window"));
+ assert.ok(source.includes("groups.length>1200"));
+});

@@ -17,7 +17,8 @@ export default {async fetch(request,env){
  const url=new URL(request.url);
  if(request.method!=='POST'||url.pathname!=='/repair'||!(await authorized(request,env)))return new Response('Not found',{status:404});
  const league=url.searchParams.get('league')||'';
- if(!Object.hasOwn(FACTSPORT_ESPN_SOCCER_COMPETITIONS,league))return json({ok:false,error:'league'},400);
+ const inventory=url.searchParams.get('inventory')==='1';
+ if(!inventory&&!Object.hasOwn(FACTSPORT_ESPN_SOCCER_COMPETITIONS,league))return json({ok:false,error:'league'},400);
  const dryRun=url.searchParams.get('apply')!=='1';
  let sql,phase='database_identity';
  try{
@@ -32,9 +33,28 @@ export default {async fetch(request,env){
    AND NOT has_table_privilege(current_user,'public.matches','DELETE') AS ok`;
   if(!identity?.ok)return json({ok:false,error:'role_identity'},409);
   if(url.searchParams.get('probe')==='1')return json({ok:true,readinessOnly:true,writes:0});
+  if(inventory){
+   phase='coverage_inventory';
+   if(!dryRun)return json({ok:false,error:'inventory_read_only'},400);
+   const groups=await sql`SELECT league,to_char(match_date AT TIME ZONE 'UTC','YYYY-MM-DD') AS day,count(*)::int AS fixtures
+   FROM public.matches WHERE match_date>=now()-interval '2 days' AND match_date<now()+interval '35 days'
+   AND (home_logo IS NULL OR btrim(home_logo)='' OR away_logo IS NULL OR btrim(away_logo)='')
+   GROUP BY 1,2 ORDER BY 2,1 LIMIT 1201`;
+   if(groups.length>1200)return json({ok:false,error:'inventory_bound'},409);
+   return json({ok:true,dryRun:true,groups,unsupported:groups.filter(g=>!Object.hasOwn(FACTSPORT_ESPN_SOCCER_COMPETITIONS,g.league)),writes:0});
+  }
+  const day=url.searchParams.get('day');
+  let start=null,end=null;
+  if(day!==null){
+   if(!/^\d{4}-\d{2}-\d{2}$/.test(day))return json({ok:false,error:'day'},400);
+   const value=Date.parse(day+'T00:00:00Z');
+   if(!Number.isFinite(value)||new Date(value).toISOString().slice(0,10)!==day||value<Date.now()-3*86400000||value>Date.now()+35*86400000)return json({ok:false,error:'day_window'},400);
+   start=new Date(value).toISOString();end=new Date(value+86400000).toISOString();
+  }
   phase='fixture_read';
   const fixtures=await sql`SELECT id::text,espn_id,league,home_team,away_team,match_date,status,home_logo,away_logo FROM public.matches
-    WHERE league=${league} AND match_date>=now()-interval '2 days' AND match_date<now()+interval '7 days'
+    WHERE league=${league} AND match_date>=GREATEST(now()-interval '2 days',COALESCE(${start}::timestamptz,now()-interval '2 days'))
+    AND match_date<LEAST(now()+interval '35 days',COALESCE(${end}::timestamptz,now()+interval '7 days'))
     AND (home_logo IS NULL OR btrim(home_logo)='' OR away_logo IS NULL OR btrim(away_logo)='')
     ORDER BY match_date,id LIMIT 61`;
   if(fixtures.length>60)return json({ok:false,error:'fixture_bound'},409);
