@@ -3,6 +3,7 @@ import { anonymousCommunityVisitor, ensureAnonymousMediaSession } from '@/lib/me
 import { withFactsportCommunityPostgres } from '@/lib/adapters/postgres-client';
 import { verifyMediaCommunityTurnstile } from '@/lib/media/community-turnstile';
 import { env } from 'cloudflare:workers';
+import { normalizeChatEmail } from '@/lib/media/chat-email.mjs';
 import { mediaChatConfigured } from '@/lib/media/community-chat-readiness';
 import { listPostgresPublicChatMessages, validCommunityMatchId } from '@/lib/adapters/postgres-community';
 
@@ -38,7 +39,7 @@ export async function GET(request: Request) {
   }
 }
 
-// No account, email or Prediction entitlement. A visitor receives an opaque,
+// No account or Prediction entitlement. Chat collects a private, unverified email. A visitor receives an opaque,
 // signed HttpOnly cookie; writes use a dedicated PostgreSQL role and stored
 // functions with per-visitor uniqueness and network rate limits.
 export async function POST(request: Request) {
@@ -58,9 +59,11 @@ export async function POST(request: Request) {
     }
     const body = JSON.parse(bodyText);
     if (!body || typeof body !== 'object' || Array.isArray(body) ||
-        Object.keys(body).some(key => !['match_id', 'message', 'reply_to_id', 'turnstileToken'].includes(key))) {
+        Object.keys(body).some(key => !['match_id', 'message', 'reply_to_id', 'turnstileToken', 'email', 'marketingConsent'].includes(key))) {
       return NextResponse.json({ error: 'Unexpected submission fields.' }, { status: 400, headers });
     }
+    const email=normalizeChatEmail(body.email);
+    if(!email||typeof body.marketingConsent!=='boolean')return NextResponse.json({error:'Enter a valid email address and marketing preference.'},{status:400,headers});
     const matchId = body.match_id;
     const value = body.message;
     const replyId = body.reply_to_id ?? null;
@@ -78,9 +81,9 @@ export async function POST(request: Request) {
       );
     }
     const rows = await withFactsportCommunityPostgres(sql => sql`
-      SELECT public.submit_anonymous_media_chat(
+      SELECT public.submit_media_chat_with_email(
         ${visitor.tokenHash}, ${visitor.networkHash},
-        ${matchId}::uuid, ${value.trim()}, ${replyId}::uuid
+        ${matchId}::uuid, ${value.trim()}, ${replyId}::uuid, ${email}, ${body.marketingConsent}
       ) AS result
     `);
     const response = NextResponse.json({ messageId: rows[0]?.result }, {

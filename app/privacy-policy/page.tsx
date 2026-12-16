@@ -18,7 +18,7 @@ export default function PrivacyPage() {
           <h1 className="text-3xl font-black uppercase mb-3 flex items-center gap-3 text-slate-900">
             <Lock className="text-blue-600" size={32} /> Privacy Policy
           </h1>
-          <p className="text-slate-500 text-sm">Last updated: 7 November 2026</p>
+          <p className="text-slate-500 text-sm">Last updated: 16 December 2026</p>
         </header>
 
         <div className="prose prose-slate prose-sm max-w-none space-y-8">
@@ -48,6 +48,7 @@ export default function PrivacyPage() {
 
           <section>
             <h2 className="font-bold text-xl text-slate-900 mb-3">4. Public display and user-generated information</h2>
+            <p>Fan Chat requires an email address to participate, without creating an account. We validate its format but do not verify mailbox ownership. We keep it separate from public messages and use it for participation and abuse prevention. Marketing emails are optional and require a separate affirmative choice; declining does not prevent chatting. We record the consent choice and time. You may withdraw marketing consent via the contact channel or unsubscribe instructions in any marketing email.</p>
             <p>Please do not share sensitive personal information in public comments or other public features.</p>
           </section>
 

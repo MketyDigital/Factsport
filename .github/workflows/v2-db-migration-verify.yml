@@ -124,6 +124,9 @@ jobs:
           }
           echo "Applied and checksummed $count ordered migrations in PostgreSQL 18 disposable CI."
 
+      - name: Verify private chat email and separate marketing consent (disposable only)
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/sql/media-chat-email-acceptance.sql
+
       - name: Verify committed Media social transition capture (disposable only)
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f scripts/verify-media-social-capture.sql
 
@@ -565,7 +568,7 @@ jobs:
               RAISE EXCEPTION 'VOD signed-playback default is missing';
             END IF;
 
- 
+
             IF NOT has_table_privilege(
               'factsport_v2_editorial_writer',
               'public.media_social_operator_reconciliation',
