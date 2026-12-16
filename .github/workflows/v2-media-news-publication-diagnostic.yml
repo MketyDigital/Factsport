@@ -1,0 +1,131 @@
+name: Factsport Media - public news publication diagnosis (read only)
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/v2-media-news-publication-diagnostic.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: factsport-news-publication-diagnostic
+  cancel-in-progress: false
+jobs:
+  diagnose:
+    if: github.repository == 'MketyDigital/Factsport' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      EXPECTED_SHA: 39b7e6aa8eb5bb5a38e347e843bbc0eb3979bb4d
+      ACTIVE: 973e20de-333b-460a-9190-1fb72ae83cba
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_2 || secrets.CLOUDFLARE_KEY }}
+      TEMP_WORKER: factsport-news-diagnostic-${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.EXPECTED_SHA }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify exact diagnostic code
+        run: |
+          set -euo pipefail
+          [[ "$(git rev-parse HEAD)" == "$EXPECTED_SHA" ]]
+          node --check workers/factsport-news-publication-diagnostic.mjs
+          npm ci --ignore-scripts --no-audit --no-fund
+      - name: Inspect production publication and reader state without changing articles
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          [[ "$CLOUDFLARE_ACCOUNT_ID" =~ ^[a-f0-9]{32}$ && -n "$CLOUDFLARE_API_TOKEN" ]]
+          [[ "$TEMP_WORKER" == "factsport-news-diagnostic-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" ]]
+          tmp="$(mktemp -d)"
+          mkdir -p "$RUNNER_TEMP/news-diagnostic"
+          out="$RUNNER_TEMP/news-diagnostic"
+          account="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID"
+          prod="$account/workers/scripts/factsport-v2-staging"
+          api="$account/workers/scripts/$TEMP_WORKER"
+          cf(){ printf 'Authorization: Bearer %s\n' "$CLOUDFLARE_API_TOKEN" | curl -q -fsS --max-time 40 --proto '=https' -H @- "$@"; }
+          active(){ cf "$prod/deployments" | jq -er '.result.deployments[0].versions|select(length==1 and .[0].percentage==100)|.[0].version_id'; }
+          [[ "$(active)" == "$ACTIVE" ]] || { echo "::error::Unexpected active production version"; exit 1; }
+          cf "$prod/versions/$ACTIVE" > "$tmp/live.json"
+          reader="$(jq -er '.result.resources.bindings[]|select(.name=="FACTSPORT_HYPERDRIVE" and .type=="hyperdrive")|.id' "$tmp/live.json")"
+          editorial="$(jq -er '.result.resources.bindings[]|select(.name=="FACTSPORT_EDITORIAL_HYPERDRIVE" and .type=="hyperdrive")|.id' "$tmp/live.json")"
+          [[ "$reader" == 895cca4c06104b8ab9f7c1b72a8ba18f && "$editorial" == 57ee2a1f84744e74b2a51cee07f830a4 ]]
+          for hd in "$reader" "$editorial"; do
+            cf "$account/hyperdrive/configs/$hd" | jq -e '.success and .result.origin.database=="factsport_v2" and .result.mtls.sslmode=="require"' >/dev/null
+          done
+          cf "$account/hyperdrive/configs/$editorial" | jq -e '.result.origin.user=="factsport_v2_editorial_app"' >/dev/null
+          attempted=0
+          cleanup(){
+            rc=$?
+            trap - EXIT
+            if [[ "$attempted" == 1 ]]; then
+              if ! cf -X DELETE "$api" > "$tmp/delete.json" || ! jq -e '.success' "$tmp/delete.json" >/dev/null; then
+                echo "::error::Check temporary Worker $TEMP_WORKER"
+                rc=1
+              fi
+            fi
+            rm -rf "$tmp"
+            exit "$rc"
+          }
+          trap cleanup EXIT
+          jq -n --arg name "$TEMP_WORKER" --arg main "$GITHUB_WORKSPACE/workers/factsport-news-publication-diagnostic.mjs" --arg reader "$reader" --arg editorial "$editorial" '{name:$name,main:$main,compatibility_date:"2026-11-03",compatibility_flags:["nodejs_compat"],workers_dev:true,preview_urls:false,hyperdrive:[{binding:"READER",id:$reader},{binding:"EDITORIAL",id:$editorial}]}' > "$tmp/wrangler.json"
+          token="$(openssl rand -hex 32)"
+          echo "::add-mask::$token"
+          attempted=1
+          npx --yes wrangler@4.171.0 deploy --config "$tmp/wrangler.json"
+          printf '%s' "$token" | npx --yes wrangler@4.171.0 secret put PROBE_TOKEN --config "$tmp/wrangler.json"
+          if ! cf "$api/subdomain" | jq -e '.success and .result.enabled==true' >/dev/null; then
+            cf -X POST -H 'Content-Type: application/json' --data '{"enabled":true,"previews_enabled":false}' "$api/subdomain" >/dev/null
+          fi
+          domain="$(cf "$account/workers/subdomain" | jq -er '.result.subdomain')"
+          [[ "$domain" == dry-glitter-7e16 ]]
+          url="https://$TEMP_WORKER.$domain.workers.dev/diagnose"
+          ok=0
+          for i in $(seq 1 10); do
+            status="$(printf 'Authorization: Bearer %s\n' "$token" | curl -q -sS --max-time 60 --proto '=https' -H @- -X POST -o "$tmp/receipt.json" -w '%{http_code}' "$url")" || status=000
+            echo "Read-only diagnosis attempt $i: HTTP $status"
+            if jq -e '.readOnly==true and .writes==0 and (.errors|type=="array")' "$tmp/receipt.json" >/dev/null 2>&1; then
+              cp "$tmp/receipt.json" "$out/database.json"
+              jq -c '{ok,errors,writer:{states:.writer.states,expected:.writer.expected,recent:.writer.recent},reader:{states:.reader.states,counts:.reader.counts}}' "$out/database.json"
+              if [[ "$status" == 200 ]] && jq -e '.ok==true' "$out/database.json" >/dev/null; then ok=1; break; fi
+            fi
+            sleep 6
+          done
+          [[ "$(active)" == "$ACTIVE" ]]
+          [[ "$ok" == 1 ]]
+      - name: Compare public list and actual published slugs
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const root=process.env.RUNNER_TEMP+'/news-diagnostic';
+          fs.mkdirSync(root,{recursive:true});
+          const db=fs.existsSync(root+'/database.json')?JSON.parse(fs.readFileSync(root+'/database.json','utf8')):null;
+          const paths=['/news',...(db?.reader?.publicSamples||[]).filter(r=>/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(r.slug)).map(r=>'/news/'+encodeURIComponent(r.slug))];
+          const report=[];
+          for(const base of ['https://factsport.com','https://factsport-v2-staging.dry-glitter-7e16.workers.dev']){
+            for(const path of paths){
+              try{
+                const r=await fetch(base+path,{redirect:'manual',signal:AbortSignal.timeout(25000),cache:'no-store'});
+                const html=await r.text();
+                report.push({host:new URL(base).hostname,path,status:r.status,unavailable:/News is temporarily unavailable|This story is temporarily unavailable/.test(html),empty:/No stories found/.test(html),articleLinks:new Set([...html.matchAll(/href=["']\/news\/([a-z0-9-]+)["']/g)].map(m=>m[1])).size,articleMarkup:html.includes('NewsArticle')});
+              }catch{report.push({host:new URL(base).hostname,path,status:'transport_error'});}
+              await new Promise(r=>setTimeout(r,3000));
+            }
+          }
+          fs.writeFileSync(root+'/routes.json',JSON.stringify(report,null,2));
+          console.log(JSON.stringify(report));
+          NODE
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: factsport-news-publication-diagnostic
+          path: ${{ runner.temp }}/news-diagnostic
+          retention-days: 7
