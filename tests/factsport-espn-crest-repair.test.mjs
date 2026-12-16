@@ -21,3 +21,19 @@ test('exact summary fallback handles missing scoreboard data and fails closed on
  assert.equal((await readCrestProvider('https://site.api.espn.com',async()=>{throw new TypeError('network')})).error,'network');
  assert.equal((await readCrestProvider('https://site.api.espn.com',async()=>new Response('bad',{status:503}))).error,'http_503');
 });
+
+test('provider and image helpers retain the Workers global fetch receiver',async()=>{
+ const {readCrestProvider}=await import('../lib/ingestion/factsport-espn-crest-repair.mjs');
+ const original=globalThis.fetch;
+ let calls=0;
+ try{
+  globalThis.fetch=function(url){
+   assert.equal(this,globalThis,'Worker fetch requires its global receiver');
+   calls++;
+   return Promise.resolve(String(url).includes('espncdn.com')?new Response('bytes',{headers:{'Content-Type':'image/png'}}):Response.json({events:[]}));
+  };
+  assert.deepEqual(await readCrestProvider('https://site.api.espn.com'),{data:{events:[]}});
+  assert.equal(await verifiedCrest(['https://a.espncdn.com/i/teamlogos/soccer/500/364.png'],new Map()),'https://a.espncdn.com/i/teamlogos/soccer/500/364.png');
+  assert.equal(calls,2);
+ }finally{globalThis.fetch=original;}
+});
