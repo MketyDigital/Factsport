@@ -103,13 +103,13 @@ jobs:
             if [[ "$status" == 200 ]] && jq -e '.ok and .readinessOnly and .destinationVerified and .adminVerified and .writes==0' "$tmp/probe.json" >/dev/null; then
               ready=$((ready+1)); [[ "$ready" != 3 ]] || break
             elif [[ "$status" == 409 ]]; then
-              jq -c '{phase,error,sqlState}' "$tmp/probe.json"; exit 1
+              jq -c '{phase,error,sqlState,constraint}' "$tmp/probe.json"; exit 1
             else ready=0; fi
             sleep 5
           done
           [[ "$ready" == 3 && "$(active)" == "$version" ]]
           status="$(printf 'Authorization: Bearer %s\n' "$token" | curl -q -sS --max-time 180 --proto '=https' -H @- -H 'Content-Type: application/json' --data-binary @"$tmp/payload.json" -o "$tmp/result.json" -w '%{http_code}' "$url")"
-          [[ "$status" == 200 ]] || { jq -c '{phase,error,sqlState}' "$tmp/result.json" 2>/dev/null || true; exit 1; }
+          [[ "$status" == 200 ]] || { jq -c '{phase,error,sqlState,constraint}' "$tmp/result.json" 2>/dev/null || true; exit 1; }
           jq -e '.ok and .total==42 and (.inserted+.existing)==42 and .published==0 and .socialMessages==0' "$tmp/result.json" >/dev/null
           jq -c '{inserted,existing,total,published,socialMessages}' "$tmp/result.json" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Remove private payload
