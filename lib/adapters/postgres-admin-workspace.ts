@@ -86,6 +86,10 @@ export async function loadAdminNewsroom() {
           'width', m.width,
           'height', m.height,
           'rights_status', m.rights_status,
+          'rights_reference', m.rights_reference,
+          'usage_expires_at', m.usage_expires_at,
+          'source_url', m.source_url,
+          'rights_ready', COALESCE(m.rights_status IN ('owned','licensed','editorial_exception') AND m.rights_reviewed_by IS NOT NULL AND m.rights_reviewed_at IS NOT NULL AND (m.usage_expires_at IS NULL OR m.usage_expires_at>now()) AND (rm.placement NOT IN ('hero','inline') OR NULLIF(btrim(m.alt_text),'') IS NOT NULL),false),
           'alt_text', m.alt_text,
           'attribution_text', m.attribution_text
         ) ORDER BY rm.placement, rm.position) AS items

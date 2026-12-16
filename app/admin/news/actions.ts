@@ -462,7 +462,7 @@ export async function publishApprovedEditorial(articleId: string, publicContentC
               AND (usage_expires_at IS NULL OR usage_expires_at > now())
             FOR SHARE
           `;
-          if (!approvedAsset.length) throw new Error('A revision image no longer has valid rights approval. Publishing is blocked.');
+          if (!approvedAsset.length) throw new Error('An attached image is pending rights review or no longer has valid rights approval. Review the exact saved image before publishing.');
           if ((attachment.placement === 'hero' || attachment.placement === 'inline') &&
               !String(approvedAsset[0].alt_text || '').trim()) {
             throw new Error('Hero and inline images require descriptive alt text before publication.');

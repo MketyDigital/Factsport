@@ -9,6 +9,7 @@ type MediaReviewInput = {
   articleId: string; assetId: string; placement: 'hero' | 'team_1' | 'team_2' | 'inline'; position?: number;
   rightsStatus: 'owned' | 'licensed' | 'editorial_exception';
   rightsReference?: string; attributionText?: string; altText?: string; usageExpiresAt?: string;
+  existingRevisionId?: string; confirmRights?: boolean;
 };
 
 export async function reviewRightsAndAttachMedia(input: MediaReviewInput) {
@@ -49,11 +50,16 @@ export async function reviewRightsAndAttachMedia(input: MediaReviewInput) {
       if (!articles.length || articles[0].status === 'archived') throw new Error('Article was not found or has been archived.');
 
       const revisions = await tx`
-        SELECT id FROM public.editorial_article_revisions
-        WHERE article_id=${input.articleId}::uuid AND workflow_status='draft'
+        SELECT id,workflow_status FROM public.editorial_article_revisions
+        WHERE article_id=${input.articleId}::uuid
         ORDER BY revision_number DESC LIMIT 1 FOR UPDATE
       `;
       if (!revisions.length) throw new Error('Save a draft revision before attaching or replacing media.');
+      if (input.existingRevisionId) {
+        if(input.confirmRights!==true||String(revisions[0].id)!==input.existingRevisionId||!['draft','in_review','approved'].includes(revisions[0].workflow_status))throw new Error('Confirm rights for the exact current saved revision.');
+        const attached=await tx`SELECT media_id FROM public.editorial_article_revision_media WHERE revision_id=${input.existingRevisionId}::uuid AND placement=${input.placement} AND position=${position} AND NOT remove_media FOR UPDATE`;
+        if(attached.length!==1||String(attached[0].media_id)!==input.assetId)throw new Error('The attached image changed. Reopen the saved article.');
+      } else if(revisions[0].workflow_status!=='draft')throw new Error('Save a draft revision before attaching or replacing media.');
 
       const assets = await tx`
         SELECT id, media_kind, rights_status FROM public.media_assets
@@ -77,7 +83,7 @@ export async function reviewRightsAndAttachMedia(input: MediaReviewInput) {
         WHERE id=${input.assetId}::uuid
       `;
 
-      await tx`
+      if(!input.existingRevisionId) await tx`
         INSERT INTO public.editorial_article_revision_media
           (revision_id, placement, position, media_id, remove_media, updated_at)
         VALUES (${revisions[0].id}::uuid, ${input.placement}, ${position}, ${input.assetId}::uuid, false, now())
