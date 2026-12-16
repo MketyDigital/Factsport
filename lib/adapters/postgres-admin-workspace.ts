@@ -54,6 +54,7 @@ export async function loadAdminNewsroom() {
         COALESCE(r.id, published_revision.id) AS current_revision_id,
         CASE WHEN r.workflow_status='draft' THEN md5(r.snapshot::text) ELSE NULL END AS current_revision_snapshot_etag,
         COALESCE(revision_media.items, '[]'::jsonb) AS revision_media,
+        COALESCE(recovered_artwork.items,'[]'::jsonb) AS recovered_artwork,
         COALESCE(article_sources.items, '[]'::jsonb) AS sources,
         r.review_comment,
         COALESCE((r.snapshot->>'is_headline')::boolean, a.is_headline) AS is_headline,
@@ -97,6 +98,10 @@ export async function loadAdminNewsroom() {
         LEFT JOIN public.media_assets m ON m.id = rm.media_id
         WHERE rm.revision_id = COALESCE(r.id, published_revision.id)
       ) revision_media ON true
+      LEFT JOIN LATERAL (
+        SELECT jsonb_agg(jsonb_build_object('id',m.id,'object_key',m.object_key,'source_url',m.source_url,'rights_status',m.rights_status,'slot',split_part(m.object_key,'/',4)) ORDER BY m.object_key) AS items
+        FROM public.media_assets m WHERE a.origin='imported' AND m.object_key LIKE 'editorial/legacy/'||replace(a.id::text,'-','')||'/%'
+      ) recovered_artwork ON true
       LEFT JOIN LATERAL (
         SELECT jsonb_agg(jsonb_build_object(
           'id', s.id,
