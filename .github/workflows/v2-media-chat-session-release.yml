@@ -331,9 +331,12 @@ jobs:
           }
           old="$(active)" || { echo "::error::Unable to read active production version."; exit 1; }
           echo "Active version: $old"
-          echo "Latest uploaded version: $(latest)"
+          initial_latest="$(latest)"
+          echo "Latest uploaded version: $initial_latest"
           [[ "$old" == 7323512a-440a-4a3b-b49b-0db57515f7a2 ]] || { echo "::error::The known M333 production version is not active; stop for reconciliation."; exit 1; }
-          [[ "$(latest)" == "$old" ]] || { echo "::error::Latest uploaded version is not serving production. Refuse ambiguous secret inheritance."; exit 1; }
+          # Only reconcile the exact inactive version observed in failed run 49732463135.
+          # Do not delete, modify or activate that version.
+          [[ "$initial_latest" == "$old" || "$initial_latest" == 3154f225-eea3-40bb-a114-ab167d74884a ]] || { echo "::error::Unrecognized inactive version; stop for reconciliation."; exit 1; }
           get "versions/$old" "$tmp/old.json"
           jq -e '.result.resources.bindings | type=="array" and length>0' "$tmp/old.json" >/dev/null
           # Never print binding values or secret material. The active version is
@@ -356,11 +359,12 @@ jobs:
             jq -e --arg n "$name" 'any(.result.resources.bindings[];.name==$n and .type=="secret_text")' "$tmp/old.json" >/dev/null || { echo "::error::Required active secret binding missing: $name"; exit 1; }
           done
           verify_live || { echo "::error::Existing production baseline failed. No upload requested."; exit 1; }
-          [[ "$(active)" == "$old" && "$(latest)" == "$old" ]] || { echo "::error::Production version changed during preflight."; exit 1; }
+          [[ "$(active)" == "$old" && "$(latest)" == "$initial_latest" ]] || { echo "::error::Production version changed during preflight."; exit 1; }
           echo "Active rollback version: $old" >> "$GITHUB_STEP_SUMMARY"
-          # This command uploads an inactive version only. In particular do
-          # not call cf deploy, triggers deploy, or secret put. The locked CLI
-          # inherits existing secret bindings on version creation.
+          # Upload only the exact tested source. If latest differs from active,
+          # its inherited secrets are NOT trusted. Rebind the new inactive
+          # candidate explicitly from the active version via the version API
+          # before allowing any production activation.
           if ! npx --no-install cf workers versions create --mode production --tag "media-$EXPECTED_SHA" --message "Factsport Media $EXPECTED_SHA" > "$tmp/upload.log" 2>&1; then
             echo "::error::Version-only upload failed; inspect Cloudflare versions. No activation requested."
             exit 1
@@ -370,6 +374,48 @@ jobs:
           grep -Fq -- "$new" "$tmp/upload.log" || { echo "::error::Could not tie the inactive version ID to the CLI upload receipt."; exit 1; }
           [[ "$(active)" == "$old" ]] || { echo "::error::Active deployment changed unexpectedly; inspect Cloudflare immediately."; exit 1; }
           get "versions/$new" "$tmp/new.json"
+          echo "Inactive source upload: $new"
+          if [[ "$initial_latest" != "$old" ]]; then
+            # The beta version API supports explicit version_id inheritance.
+            # PATCH latest creates another INACTIVE version (deploy=false).
+            # Only secret bindings of the newly uploaded candidate are changed.
+            # Never expose, retrieve or rotate their values.
+            beta="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/workers/$WORKER/versions/latest"
+            [[ "$(active)" == "$old" && "$(latest)" == "$new" ]]
+            jq -e --arg tag "media-$EXPECTED_SHA" '.result.annotations["workers/tag"]==$tag' "$tmp/new.json" >/dev/null
+            jq -n --slurpfile active "$tmp/old.json" --slurpfile candidate "$tmp/new.json" --arg version "$old" --arg tag "media-$EXPECTED_SHA" --arg message "Factsport verified source $EXPECTED_SHA; secrets inherited from active $old" '
+              ($active[0].result.resources.bindings) as $a |
+              ($candidate[0].result.resources.bindings) as $b |
+              if (($a|type)!="array" or ($b|type)!="array" or ($a|length)==0 or ($b|length)==0) then error("invalid binding metadata") else . end |
+              ($a|map(select(.type=="secret_text")|.name)) as $names |
+              if ($names|length)==0 then error("no active secrets") else . end |
+              if any($b[]; .type!="secret_text" and (.name as $n|$names|index($n)!=null)) then error("secret binding type conflict") else . end |
+              {annotations:{"workers/tag":$tag,"workers/message":$message},env:(
+                (reduce ($b[]|select(.type=="secret_text")|.name) as $n ({}; if ($names|index($n))==null then .[$n]=null else . end))
+                + (reduce $names[] as $n ({}; .[$n]={type:"inherit",version_id:$version}))
+              )}
+            ' > "$tmp/secret-inherit.json"
+            [[ "$(active)" == "$old" && "$(latest)" == "$new" ]]
+            code="$(printf 'Authorization: Bearer %s\n' "$CLOUDFLARE_API_TOKEN" | curl -q -sS --max-time 120 --proto '=https' -H @- -H 'Content-Type: application/json' -X PATCH --data-binary @"$tmp/secret-inherit.json" -o "$tmp/secret-inherit-result.json" -w '%{http_code}' "$beta?deploy=false")" || code=000
+            echo "Explicit active-version inheritance HTTP: $code"
+            if [[ "$code" != 200 ]] || ! jq -e '.success==true and (.result.id|type=="string")' "$tmp/secret-inherit-result.json" >/dev/null 2>&1; then
+              jq -c '{success,errorCodes:[.errors[]?.code]}' "$tmp/secret-inherit-result.json" 2>/dev/null || true
+              echo "::error::Explicit secret inheritance not confirmed. No activation requested."
+              exit 1
+            fi
+            rebound="$(jq -er '.result.id' "$tmp/secret-inherit-result.json")"
+            [[ "$rebound" =~ ^[0-9a-f-]{36}$ && "$rebound" != "$old" && "$rebound" != "$new" ]]
+            for attempt in 1 2 3 4 5; do
+              [[ "$(active)" == "$old" ]] || { echo "::error::Production changed unexpectedly."; exit 1; }
+              [[ "$(latest)" != "$rebound" ]] || break
+              sleep 3
+            done
+            [[ "$(latest)" == "$rebound" && "$(active)" == "$old" ]]
+            new="$rebound"
+            get "versions/$new" "$tmp/new.json"
+            jq -e --arg tag "media-$EXPECTED_SHA" '.result.annotations["workers/tag"]==$tag' "$tmp/new.json" >/dev/null
+            echo "Inactive candidate with explicit active-version secret inheritance: $new"
+          fi
           # Bindings must retain exact names, types and non-secret configuration.
           # Only the reviewed competition/community read-model additions or
           # disabled-to-postgres transitions may differ. Unknown changes block.
@@ -402,7 +448,7 @@ jobs:
           if(problems.length){console.error(problems.join('\n'));process.exit(1);}
           console.log('Binding identities and readable configuration verified; secret names preserved.');
           NODE
-          verify_live
+          verify_live || { echo "::error::Production baseline failed after inactive upload. No activation requested."; exit 1; }
           [[ "$(active)" == "$old" && "$(latest)" == "$new" ]]
           printf '\nCandidate commit: %s\n\nInactive version: %s\n\nActive rollback version: %s\n\nProduction traffic unchanged. No provider messages, drafts, DNS changes, or database writes requested.\n' "$EXPECTED_SHA" "$new" "$old" >> "$GITHUB_STEP_SUMMARY"
           mkdir -p "$RUNNER_TEMP/media-version-receipt"
