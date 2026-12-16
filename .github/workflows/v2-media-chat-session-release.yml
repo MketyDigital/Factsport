@@ -23,7 +23,7 @@ jobs:
     timeout-minutes: 40
     env:
       GH_TOKEN: ${{ github.token }}
-      EXPECTED_SHA: b33543c195822d9e57aae53310f194f5c1b6a7e3
+      EXPECTED_SHA: 3e1d6eda77506d5052e7402fa44d67817687f26b
       CONFIRM: ${{ inputs.confirmation }}
       MIGRATOR: factsport-chat-migrate-${{ github.run_id }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ID }}
@@ -51,7 +51,7 @@ jobs:
           }
       - uses: actions/checkout@v4
         with:
-          ref: b33543c195822d9e57aae53310f194f5c1b6a7e3
+          ref: 3e1d6eda77506d5052e7402fa44d67817687f26b
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -67,8 +67,8 @@ jobs:
           let source=fs.readFileSync(path,'utf8');
           const marker='      if (ledgerRows.length === 0) {';
           if(!source.includes(marker))throw Error('Missing migration guard insertion point');
-          source=source.replace(marker,`      if (![73, 74].includes(ledgerRows.length)) {
-            return Response.json({ok:false,error:'expected_production_ledger_0072_or_0073',ledgerCount:ledgerRows.length},{status:409});
+          source=source.replace(marker,`      if (![74].includes(ledgerRows.length)) {
+            return Response.json({ok:false,error:'expected_production_ledger_0073',ledgerCount:ledgerRows.length},{status:409});
           }
           `+marker);
           fs.writeFileSync(path,source);
@@ -195,7 +195,7 @@ jobs:
           jq -e \
             --argjson total "$TOTAL_MIGRATIONS" --argjson last "$LAST_MIGRATION_VERSION" \
             '.ok == true and .database == "factsport_v2" and .connectedAs == "mketydbadmin" and
-             .totalMigrations == $total and .firstVersion == 0 and .lastVersion == $last and (.appliedCount>=0 and .appliedCount<=1)' \
+             .totalMigrations == $total and .firstVersion == 0 and .lastVersion == $last and (.appliedCount==0)' \
             /tmp/factsport-v2-migrate-result.json >/dev/null || {
               echo "::error::Migration Worker returned an incomplete or unexpected ledger."
               jq -c '{ok,error,appliedCount,totalMigrations,firstVersion,lastVersion}' /tmp/factsport-v2-migrate-result.json
@@ -227,7 +227,7 @@ jobs:
     timeout-minutes: 65
     env:
       GH_TOKEN: ${{ github.token }}
-      EXPECTED_SHA: b33543c195822d9e57aae53310f194f5c1b6a7e3
+      EXPECTED_SHA: 3e1d6eda77506d5052e7402fa44d67817687f26b
       EXPECTED_BASE: 4e8938a5c216f307ac7e8e054a2a0be61c96cd16
       CONFIRMATION: ${{ inputs.confirmation }}
       WORKER: factsport-v2-staging
@@ -257,8 +257,8 @@ jobs:
           done
           gh api "repos/MketyDigital/Factsport/actions/runs/49718718419/jobs" |
             jq -e 'any(.jobs[];.name=="release" and .conclusion=="success")' >/dev/null
-          gh api "repos/MketyDigital/Factsport/compare/10ace284a02be6661f6d2295abed08a0eb6616a9...b33543c195822d9e57aae53310f194f5c1b6a7e3" |
-            jq -e '.ahead_by==10 and .behind_by==0 and ([.files[].filename]|sort)==[".github/workflows/v2-db-migration-verify.yml","app/api/media/chat/messages/route.ts","app/components/FanZoneChat.tsx","app/components/HomeDashboardClient.tsx","app/components/LiveMediaClient.tsx","app/components/MatchMobileHub.tsx","app/globals.css","app/privacy-policy/page.tsx","db/migrations/0073_factsport_returning_chat_session.sql","infra/azure/functions/live-poller/deploy-staging-cloudshell.sh","infra/azure/functions/live-poller/update-production-code-cloudshell.sh","lib/adapters/postgres-homepage.ts","lib/adapters/postgres-match-crests.ts","lib/adapters/postgres-matches.ts","lib/media/community-chat-readiness.ts","lib/media/match-poster-assets.ts","lib/media/team-crest-recovery.mjs","scripts/staging-media-visual-audit.cjs","tests/media-anonymous-community.test.cjs","tests/media-chat-mobile-layout.test.mjs","tests/media-chat-one-click.test.mjs","tests/media-community-integrity.test.cjs","tests/media-live-score-refresh.test.cjs","tests/sql/media-chat-session-acceptance.sql","tests/team-crest-recovery.test.mjs","workers/factsport-schedule-sync.mjs"]' >/dev/null
+          gh api "repos/MketyDigital/Factsport/compare/10ace284a02be6661f6d2295abed08a0eb6616a9...3e1d6eda77506d5052e7402fa44d67817687f26b" |
+            jq -e '.ahead_by==12 and .behind_by==0 and ([.files[].filename]|sort)==[".github/workflows/v2-db-migration-verify.yml","app/api/media/chat/messages/route.ts","app/components/FanZoneChat.tsx","app/components/HomeDashboardClient.tsx","app/components/LiveMediaClient.tsx","app/components/MatchMobileHub.tsx","app/globals.css","app/page.tsx","app/privacy-policy/page.tsx","db/migrations/0073_factsport_returning_chat_session.sql","docs/implementation/LEGACY-HUMAN-NEWS-PRESERVATION.md","infra/azure/functions/live-poller/deploy-staging-cloudshell.sh","infra/azure/functions/live-poller/update-production-code-cloudshell.sh","lib/adapters/postgres-homepage.ts","lib/adapters/postgres-match-crests.ts","lib/adapters/postgres-matches.ts","lib/media/community-chat-readiness.ts","lib/media/home-league-matches.mjs","lib/media/match-poster-assets.ts","lib/media/team-crest-recovery.mjs","scripts/legacy-news-preservation.mjs","scripts/staging-media-visual-audit.cjs","tests/home-league-matches.test.mjs","tests/legacy-news-preservation.test.mjs","tests/media-anonymous-community.test.cjs","tests/media-chat-mobile-layout.test.mjs","tests/media-chat-one-click.test.mjs","tests/media-community-integrity.test.cjs","tests/media-live-score-refresh.test.cjs","tests/sql/media-chat-session-acceptance.sql","tests/team-crest-recovery.test.mjs","workers/factsport-schedule-sync.mjs"]' >/dev/null
           for file in allInOne.yml schedule.yml matchmaker.yml monthly-audit.yml; do
             gh api "repos/MketyDigital/Factsport/actions/workflows/$file" | jq -e '.state=="disabled_manually"' >/dev/null
           done
@@ -306,19 +306,32 @@ jobs:
           }
           probe() {
             local route="$1" token="$2" gate="$3" body="$4"
-            printf 'Authorization: Bearer %s\n' "$token" | curl -q -fsS --max-time 40 --proto '=https' -H @- -H 'Content-Type: application/json' --data "$body" "https://factsport-v2-staging.dry-glitter-7e16.workers.dev/$route" > "$tmp/probe.json"
-            if [[ "$gate" == schedulerExecutionEnabled ]]; then
-              jq -e '.ok and .receiptOnly and .schedulerCredential and .schedulerExecutionEnabled' "$tmp/probe.json" >/dev/null
-            else
-              jq -e --arg gate "$gate" '.status=="probe" and .identityOk and .runtimeEnabled and .[$gate]==true' "$tmp/probe.json" >/dev/null
-            fi
+            local attempt http
+            for attempt in 1 2 3; do
+              http="$(printf 'Authorization: Bearer %s\n' "$token" | curl -q -sS --max-time 40 --proto '=https' -H @- -H 'Content-Type: application/json' --data "$body" -o "$tmp/probe.json" -w '%{http_code}' "https://factsport-v2-staging.dry-glitter-7e16.workers.dev/$route")" || http=000
+              echo "Read-only baseline probe $route attempt $attempt: HTTP $http"
+              if [[ "$http" == 200 ]]; then
+                if [[ "$gate" == schedulerExecutionEnabled ]]; then
+                  if jq -e '.ok and .receiptOnly and .schedulerCredential and .schedulerExecutionEnabled' "$tmp/probe.json" >/dev/null; then return 0; fi
+                  jq -c '{ok,receiptOnly,schedulerCredential,schedulerExecutionEnabled}' "$tmp/probe.json" || true
+                else
+                  if jq -e --arg gate "$gate" '.status=="probe" and .identityOk and .runtimeEnabled and .[$gate]==true' "$tmp/probe.json" >/dev/null; then return 0; fi
+                  jq -c --arg gate "$gate" '{status,identityOk,runtimeEnabled,gate:.[$gate]}' "$tmp/probe.json" || true
+                fi
+              fi
+              sleep 5
+            done
+            echo "::error::Read-only baseline gate failed: $route ($gate)"
+            return 1
           }
           verify_live() {
-            probe api/internal/social/events/process "$PROCESS_TOKEN" captureEnabled '{"probe":true}'
-            probe api/internal/social/events/dispatch "$DISPATCH_TOKEN" dispatchEnabled '{"probe":true}'
-            probe api/internal/editorial-ai/generate "$EDITORIAL_TOKEN" schedulerExecutionEnabled '{"task":"editorial-preview","dryRun":true,"receiptOnly":true}'
+            probe api/internal/social/events/process "$PROCESS_TOKEN" captureEnabled '{"probe":true}' || return 1
+            probe api/internal/social/events/dispatch "$DISPATCH_TOKEN" dispatchEnabled '{"probe":true}' || return 1
+            probe api/internal/editorial-ai/generate "$EDITORIAL_TOKEN" schedulerExecutionEnabled '{"task":"editorial-preview","dryRun":true,"receiptOnly":true}' || return 1
           }
-          old="$(active)"
+          old="$(active)" || { echo "::error::Unable to read active production version."; exit 1; }
+          echo "Active version: $old"
+          echo "Latest uploaded version: $(latest)"
           [[ "$old" == 7323512a-440a-4a3b-b49b-0db57515f7a2 ]] || { echo "::error::The known M333 production version is not active; stop for reconciliation."; exit 1; }
           [[ "$(latest)" == "$old" ]] || { echo "::error::Latest uploaded version is not serving production. Refuse ambiguous secret inheritance."; exit 1; }
           get "versions/$old" "$tmp/old.json"
@@ -337,13 +350,13 @@ jobs:
           done
           export FACTSPORT_LIVE_AZURE_PRIMARY="$(binding FACTSPORT_LIVE_AZURE_PRIMARY '.text // empty')"
           export FACTSPORT_LIVE_POLL_ROOM_URL="$(binding FACTSPORT_LIVE_POLL_ROOM_URL '.text // empty')"
-          [[ "$FACTSPORT_LIVE_AZURE_PRIMARY" == true || "$FACTSPORT_LIVE_AZURE_PRIMARY" == false ]]
-          [[ "$FACTSPORT_LIVE_POLL_ROOM_URL" =~ ^https://factsportv2stg[a-z0-9]+\.azurewebsites\.net/api/media/live-room$ ]]
+          [[ "$FACTSPORT_LIVE_AZURE_PRIMARY" == true || "$FACTSPORT_LIVE_AZURE_PRIMARY" == false ]] || { echo "::error::Active Azure primary binding is not a readable boolean."; exit 1; }
+          [[ "$FACTSPORT_LIVE_POLL_ROOM_URL" =~ ^https://factsportv2stg[a-z0-9]+\.azurewebsites\.net/api/media/live-room$ ]] || { echo "::error::Active live room URL did not match the expected Azure route."; exit 1; }
           for name in ENTRA_EXTERNAL_REDIRECT_URI FACTSPORT_INDEXING_ENABLED FACTSPORT_SITEMAP_BACKEND FACTSPORT_LIVE_SYNC_TOKEN FACTSPORT_EDITORIAL_SCHEDULER_TOKEN FACTSPORT_MEDIA_AUTOMATION_TOKEN FACTSPORT_SOCIAL_DISPATCH_TOKEN; do
             jq -e --arg n "$name" 'any(.result.resources.bindings[];.name==$n and .type=="secret_text")' "$tmp/old.json" >/dev/null || { echo "::error::Required active secret binding missing: $name"; exit 1; }
           done
-          verify_live
-          [[ "$(active)" == "$old" && "$(latest)" == "$old" ]]
+          verify_live || { echo "::error::Existing production baseline failed. No upload requested."; exit 1; }
+          [[ "$(active)" == "$old" && "$(latest)" == "$old" ]] || { echo "::error::Production version changed during preflight."; exit 1; }
           echo "Active rollback version: $old" >> "$GITHUB_STEP_SUMMARY"
           # This command uploads an inactive version only. In particular do
           # not call cf deploy, triggers deploy, or secret put. The locked CLI
@@ -593,7 +606,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: b33543c195822d9e57aae53310f194f5c1b6a7e3
+          ref: 3e1d6eda77506d5052e7402fa44d67817687f26b
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -677,7 +690,7 @@ jobs:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_2 || secrets.CLOUDFLARE_KEY }}
       WORKER: factsport-v2-schedule-sync
       HD: eb634fef8bb443839fd0847c6c370f85
-      EXPECTED_SHA: b33543c195822d9e57aae53310f194f5c1b6a7e3
+      EXPECTED_SHA: 3e1d6eda77506d5052e7402fa44d67817687f26b
     steps:
       - uses: actions/checkout@v4
         with:
