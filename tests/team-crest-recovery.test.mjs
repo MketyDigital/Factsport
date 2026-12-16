@@ -20,3 +20,11 @@ test('schedule retains the known crest only when the ordered team has not change
  const source=fs.readFileSync('workers/factsport-schedule-sync.mjs','utf8');
  for(const side of ['home','away'])assert.ok(source.includes(side+'_logo = CASE WHEN public.matches.'+side+'_team=excluded.'+side+'_team THEN COALESCE'));
 });
+
+test('domestic cup recovery may use exact same-country league identities, never unrelated competitions',()=>{
+ assert.equal(recoverTeamCrest('Man City','FA Cup',[evidence]),crest);
+ assert.equal(recoverTeamCrest('Man City','Carabao Cup',[evidence]),crest);
+ assert.equal(recoverTeamCrest('Man City','Copa del Rey',[evidence]),null);
+ assert.equal(recoverTeamCrest('Man City Women','FA Cup',[evidence]),null);
+ assert.equal(recoverTeamCrest('Man City','FA Cup',[evidence,{...evidence,league:'Championship',team_id:'66',crest:other}]),null);
+});

@@ -2,18 +2,35 @@ import 'server-only';
 import {withFactsportPostgres} from './postgres-client';
 import {historicalTeamNameVariants} from '../ingestion/factsport-team-identity.mjs';
 import {teamCrestUrl} from '../media/team-crest-source.mjs';
-import {fillMissingMatchCrests} from '../media/team-crest-recovery.mjs';
+import {fillMissingMatchCrests,crestEvidenceLeagues} from '../media/team-crest-recovery.mjs';
 
 type Sql=Parameters<Parameters<typeof withFactsportPostgres>[0]>[0];
 /** Bounded read-only batch lookup; no provider requests or fixture writes. */
 export async function hydrateMatchCrests<T extends Record<string,any>>(sql:Sql,rows:T[]):Promise<T[]>{
+ // Resolve smaller independent competition groups instead of abandoning an
+ // entire snapshot when the global alias expansion exceeds its safety bound.
+ const groups=new Map<string,T[]>();
+ for(const row of rows){
+  if(typeof row.league!=='string')continue;
+  const bucket=groups.get(row.league)||[];bucket.push(row);groups.set(row.league,bucket);
+ }
+ if(groups.size>40)return rows;
+ const filled=new Map<T,T>();
+ for(const bucket of groups.values())for(let i=0;i<bucket.length;i+=20){
+  const part=bucket.slice(i,i+20);
+  const result=await hydrateCrestBatch(sql,part);
+  part.forEach((row,index)=>filled.set(row,result[index]));
+ }
+ return rows.map(row=>filled.get(row)||row);
+}
+async function hydrateCrestBatch<T extends Record<string,any>>(sql:Sql,rows:T[]):Promise<T[]>{
  const leagues=new Set<string>(),names=new Set<string>();
  for(const row of rows){
   if(typeof row.league!=='string')continue;
   for(const side of ['home','away'] as const){
    const name=row[side+'_team'];
    if(teamCrestUrl(row[side+'_logo'])||typeof name!=='string'||!name.trim())continue;
-   leagues.add(row.league);
+   for(const league of crestEvidenceLeagues(row.league))leagues.add(league);
    for(const variant of historicalTeamNameVariants(name))names.add(variant);
   }
  }
@@ -37,5 +54,8 @@ export async function hydrateMatchCrests<T extends Record<string,any>>(sql:Sql,r
   `;
   if(candidates.length>6000)return rows;
   return fillMissingMatchCrests(rows,candidates) as T[];
- }catch{return rows;}
+ }catch(error){
+  console.warn('Factsport crest evidence lookup failed', /^[0-9A-Z]{5}$/.test(String((error as any)?.code||'')) ? (error as any).code : 'query');
+  return rows;
+ }
 }
