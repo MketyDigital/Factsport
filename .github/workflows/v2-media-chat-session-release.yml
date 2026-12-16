@@ -1,0 +1,600 @@
+name: Factsport Media - persistent guest chat and mobile layout
+on:
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: Type RELEASE-FACTSPORT-CHAT-SESSION to apply the persistent guest session and mobile layout update
+        required: true
+        type: string
+        default: RELEASE-FACTSPORT-CHAT-SESSION
+permissions:
+  contents: read
+  actions: read
+  pull-requests: read
+
+concurrency:
+  group: factsport-production-worker-version
+  cancel-in-progress: false
+
+jobs:
+  migrate:
+    if: github.repository == 'MketyDigital/Factsport' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      GH_TOKEN: ${{ github.token }}
+      EXPECTED_SHA: a3c7b0796ea5d094387454e34b34837b35edc9f7
+      CONFIRM: ${{ inputs.confirmation }}
+      MIGRATOR: factsport-chat-migrate-${{ github.run_id }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_2 || secrets.CLOUDFLARE_KEY }}
+    steps:
+      - name: Validate Cloudflare credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$CONFIRM" == RELEASE-FACTSPORT-CHAT-SESSION ]]
+          gh api repos/MketyDigital/Factsport/pulls/352 | jq -e --arg sha "$EXPECTED_SHA" '.state=="open" and .head.sha==$sha' >/dev/null
+          for file in v2-source-review.yml v2-db-migration-verify.yml; do
+            verified=0
+            for i in $(seq 1 40); do
+              state="$(gh api "repos/MketyDigital/Factsport/actions/workflows/$file/runs?head_sha=$EXPECTED_SHA&per_page=20" | jq -r --arg sha "$EXPECTED_SHA" '[.workflow_runs[]|select(.head_sha==$sha)]|sort_by(.created_at)|last|if .==null then "missing" elif .status!="completed" then "pending" else .conclusion end')"
+              if [[ "$state" == success ]]; then verified=1; break; fi
+              if [[ "$state" != pending && "$state" != missing ]]; then echo "::error::$file verification $state"; exit 1; fi
+              sleep 15
+            done
+            [[ "$verified" == 1 ]]
+          done
+          [ -n "$CLOUDFLARE_ACCOUNT_ID" ] && [ -n "$CLOUDFLARE_API_TOKEN" ] || {
+            echo "::error::Cloudflare repository credentials are unavailable."
+            exit 1
+          }
+      - uses: actions/checkout@v4
+        with:
+          ref: a3c7b0796ea5d094387454e34b34837b35edc9f7
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install dependencies and generate the checked-in migration bundle
+        run: |
+          set -euo pipefail
+          npm ci --ignore-scripts --no-audit --no-fund
+          node scripts/generate-factsport-migration-chain.cjs
+          node <<'NODE'
+          const fs=require('node:fs');
+          const path='workers/factsport-db-migrate.ts';
+          let source=fs.readFileSync(path,'utf8');
+          const marker='      if (ledgerRows.length === 0) {';
+          if(!source.includes(marker))throw Error('Missing migration guard insertion point');
+          source=source.replace(marker,`      if (![73, 74].includes(ledgerRows.length)) {
+            return Response.json({ok:false,error:'expected_production_ledger_0072_or_0073',ledgerCount:ledgerRows.length},{status:409});
+          }
+          `+marker);
+          fs.writeFileSync(path,source);
+          const configPath='wrangler.factsport-db-migrate.jsonc';
+          const config=JSON.parse(fs.readFileSync(configPath,'utf8'));
+          config.name=process.env.MIGRATOR;
+          fs.writeFileSync(configPath,JSON.stringify(config,null,2));
+          NODE
+          npm run typecheck
+      - name: Verify exact Azure PostgreSQL admin Hyperdrive
+        shell: bash
+        run: |
+          set -euo pipefail
+          HTTP="$(curl -sS -o /tmp/factsport-migrate-admin-hd.json -w '%{http_code}' \
+            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/hyperdrive/configs/08cee41a81be4c3980450be9563af5e2")"
+          [ "$HTTP" = "200" ] && jq -e \
+            '.success == true and .result.name == "factsport-v2-postgres" and
+             .result.origin.database == "factsport_v2" and
+             .result.origin.user == "mketydbadmin" and
+             .result.mtls.sslmode == "require"' \
+            /tmp/factsport-migrate-admin-hd.json >/dev/null || {
+              echo "::error::Refusing migration: admin Hyperdrive identity/TLS did not match factsport_v2."
+              exit 1
+            }
+      - name: Deploy temporary guarded migration Worker
+        id: deploy
+        shell: bash
+        run: |
+          set -euo pipefail
+          # 4.171.0 includes Cloudflare's fix for the first-deploy 404/10007
+          # after a successful upload of a newly named Worker.
+          npx --yes wrangler@4.171.0 deploy --config wrangler.factsport-db-migrate.jsonc
+          printf 'name=%s\n' "$MIGRATOR" >> "$GITHUB_OUTPUT"
+      - name: Install one-run migration token
+        shell: bash
+        run: |
+          set -euo pipefail
+          TOKEN="$(openssl rand -hex 32)"
+          echo "::add-mask::$TOKEN"
+          printf '%s' "$TOKEN" | npx --yes wrangler@4.171.0 secret put FACTSPORT_MIGRATE_TOKEN \
+            --name "${{ steps.deploy.outputs.name }}" --config wrangler.factsport-db-migrate.jsonc
+          printf 'FACTSPORT_MIGRATE_TOKEN=%s\n' "$TOKEN" >> "$GITHUB_ENV"
+      - name: Confirm temporary migration route and handler readiness
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          [[ "$MIGRATOR" == "factsport-chat-migrate-$GITHUB_RUN_ID" ]]
+          account="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID"
+          route="$account/workers/scripts/$MIGRATOR/subdomain"
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          cf() { printf 'Authorization: Bearer %s\n' "$CLOUDFLARE_API_TOKEN" | curl -q -fsS --max-time 30 --proto '=https' -H @- "$@"; }
+          cf "$route" > "$tmp/route.json"
+          jq -e '.success==true and (.result.enabled|type=="boolean")' "$tmp/route.json" >/dev/null
+          if ! jq -e '.result.enabled==true' "$tmp/route.json" >/dev/null; then
+            # Only this run's temporary, token-protected migration Worker.
+            # Never alter the account-wide subdomain or production Worker.
+            cf -X POST -H 'Content-Type: application/json' --data '{"enabled":true,"previews_enabled":false}' "$route" > "$tmp/enable.json"
+            jq -e '.success==true and .result.enabled==true' "$tmp/enable.json" >/dev/null
+          fi
+          cf "$route" | jq -e '.success==true and .result.enabled==true' >/dev/null
+          domain="$(cf "$account/workers/subdomain" | jq -er '.result.subdomain')"
+          [[ "$domain" =~ ^[a-z0-9-]+$ ]]
+          url="https://$MIGRATOR.$domain.workers.dev/__internal/factsport-migrate"
+          ready=0
+          for attempt in $(seq 1 18); do
+            # GET cannot run migrations. The handler returns its own 404 "Not found".
+            code="$(curl -q -sS --max-time 15 --proto '=https' -o "$tmp/body" -w '%{http_code}' "$url")" || code=000
+            if [[ "$code" == 404 && "$(cat "$tmp/body")" == "Not found" ]]; then
+              ready=1
+              break
+            fi
+            echo "Temporary handler readiness attempt $attempt: HTTP $code"
+            sleep 5
+          done
+          [[ "$ready" == 1 ]] || { echo "::error::Temporary Worker route did not reach the application handler. No migration request sent."; exit 1; }
+          echo 'Temporary migration handler reachable; no database writes requested by readiness check.'
+      - name: Apply forward migrations and record checksums
+        shell: bash
+        run: |
+          set -euo pipefail
+          DOMAIN="$(curl -sS --fail-with-body \
+            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain" | jq -r '.result.subdomain // empty')"
+          [ -n "$DOMAIN" ] || { echo "::error::Missing Cloudflare Workers subdomain"; exit 1; }
+          URL="https://${{ steps.deploy.outputs.name }}.$DOMAIN.workers.dev/__internal/factsport-migrate"
+          HTTP="$(curl -sS --max-time 180 -o /tmp/factsport-v2-migrate-result.json -w '%{http_code}' \
+            -X POST -H "Authorization: Bearer $FACTSPORT_MIGRATE_TOKEN" "$URL")"
+          if [ "$HTTP" != "200" ]; then
+            echo "::error::V2 migration apply failed with HTTP $HTTP."
+            jq -c '{ok,error,ledgerCount,failedVersion,phase,sqlState}' /tmp/factsport-v2-migrate-result.json 2>/dev/null || true
+            if ! jq -e . /tmp/factsport-v2-migrate-result.json >/dev/null 2>&1; then
+              head -c 200 /tmp/factsport-v2-migrate-result.json | tr -cd '[:print:]' || true
+            fi
+            exit 1
+          fi
+          TOTAL_MIGRATIONS="$(grep -c '^    "version":' workers/generated-factsport-migration-chain.ts)"
+          [[ "$TOTAL_MIGRATIONS" == 74 ]]
+          [ "$TOTAL_MIGRATIONS" -gt 0 ] || { echo "::error::Generated migration bundle is empty."; exit 1; }
+          LAST_MIGRATION_VERSION=$((TOTAL_MIGRATIONS - 1))
+          jq -e \
+            --argjson total "$TOTAL_MIGRATIONS" --argjson last "$LAST_MIGRATION_VERSION" \
+            '.ok == true and .database == "factsport_v2" and .connectedAs == "mketydbadmin" and
+             .totalMigrations == $total and .firstVersion == 0 and .lastVersion == $last and (.appliedCount>=0 and .appliedCount<=1)' \
+            /tmp/factsport-v2-migrate-result.json >/dev/null || {
+              echo "::error::Migration Worker returned an incomplete or unexpected ledger."
+              jq -c '{ok,error,appliedCount,totalMigrations,firstVersion,lastVersion}' /tmp/factsport-v2-migrate-result.json
+              exit 1
+            }
+          {
+            echo "## Factsport returning guest chat migration 0073"
+            echo "Database: factsport_v2 via verified admin Hyperdrive; no legacy data imported."
+            jq -S '{database,connectedAs,appliedCount,totalMigrations,firstVersion,lastVersion}' \
+              /tmp/factsport-v2-migrate-result.json
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Delete temporary migration Worker
+        if: always() && steps.deploy.outcome == 'success'
+        shell: bash
+        run: |
+          set -euo pipefail
+          HTTP="$(curl -sS -o /tmp/factsport-migrate-delete.json -w '%{http_code}' -X DELETE \
+            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/${{ steps.deploy.outputs.name }}")"
+          [ "$HTTP" = "200" ] && jq -e '.success == true' /tmp/factsport-migrate-delete.json >/dev/null || {
+            echo "::error::Temporary migration Worker cleanup failed; delete only the run-scoped temporary migrator named in the job output."
+            exit 1
+          }
+          echo "Temporary migration Worker deleted."
+  release:
+    needs: migrate
+    if: github.repository == 'MketyDigital/Factsport' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 65
+    env:
+      GH_TOKEN: ${{ github.token }}
+      EXPECTED_SHA: a3c7b0796ea5d094387454e34b34837b35edc9f7
+      EXPECTED_BASE: 4e8938a5c216f307ac7e8e054a2a0be61c96cd16
+      CONFIRMATION: ${{ inputs.confirmation }}
+      WORKER: factsport-v2-staging
+      NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: placeholder_for_build_only
+    steps:
+      - name: Require exact reviewed candidate and completed checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$CONFIRMATION" == RELEASE-FACTSPORT-CHAT-SESSION ]]
+          gh api repos/MketyDigital/Factsport/pulls/352 |
+            jq -e --arg sha "$EXPECTED_SHA" --arg base "$EXPECTED_BASE" '.state=="open" and .head.sha==$sha and .base.sha==$base and .head.repo.full_name=="MketyDigital/Factsport"' >/dev/null
+          # Both candidate-specific checks must pass before upload.
+          # Permit the owner to dispatch while checks are finishing; no release
+          # occurs if either check fails or is missing.
+          for file in v2-source-review.yml v2-db-migration-verify.yml; do
+            verified=0
+            for i in $(seq 1 40); do
+              state="$(gh api "repos/MketyDigital/Factsport/actions/workflows/$file/runs?head_sha=$EXPECTED_SHA&per_page=20" |
+                jq -r --arg sha "$EXPECTED_SHA" '[.workflow_runs[]|select(.head_sha==$sha and .head_branch=="fix/m283-media-completion")]|sort_by(.created_at)|last|if .==null then "missing" elif .status!="completed" then "pending" else .conclusion end')"
+              if [[ "$state" == success ]]; then verified=1; break; fi
+              if [[ "$state" != pending && "$state" != missing ]]; then echo "::error::$file verification $state; no deployment."; exit 1; fi
+              sleep 15
+            done
+            [[ "$verified" == 1 ]] || { echo "::error::Exact candidate verification not complete: $file"; exit 1; }
+          done
+          gh api "repos/MketyDigital/Factsport/actions/runs/49718718419/jobs" |
+            jq -e 'any(.jobs[];.name=="release" and .conclusion=="success")' >/dev/null
+          gh api "repos/MketyDigital/Factsport/compare/10ace284a02be6661f6d2295abed08a0eb6616a9...a3c7b0796ea5d094387454e34b34837b35edc9f7" |
+            jq -e '.ahead_by==5 and .behind_by==0 and ([.files[].filename]|sort)==[".github/workflows/v2-db-migration-verify.yml","app/api/media/chat/messages/route.ts","app/components/FanZoneChat.tsx","app/components/MatchMobileHub.tsx","app/globals.css","app/privacy-policy/page.tsx","db/migrations/0073_factsport_returning_chat_session.sql","infra/azure/functions/live-poller/deploy-staging-cloudshell.sh","infra/azure/functions/live-poller/update-production-code-cloudshell.sh","lib/media/community-chat-readiness.ts","scripts/staging-media-visual-audit.cjs","tests/media-anonymous-community.test.cjs","tests/media-chat-mobile-layout.test.mjs","tests/media-chat-one-click.test.mjs","tests/media-community-integrity.test.cjs","tests/sql/media-chat-session-acceptance.sql"]' >/dev/null
+          for file in allInOne.yml schedule.yml matchmaker.yml monthly-audit.yml; do
+            gh api "repos/MketyDigital/Factsport/actions/workflows/$file" | jq -e '.state=="disabled_manually"' >/dev/null
+          done
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.EXPECTED_SHA }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install locked dependencies and verify CLI supports version-only upload
+        run: |
+          set -euo pipefail
+          [[ "$(git rev-parse HEAD)" == "$EXPECTED_SHA" ]]
+          npm ci --ignore-scripts --no-audit --no-fund
+          npx --no-install cf workers versions create --help > "$RUNNER_TEMP/version-create-help.txt"
+          grep -q -- '--tag' "$RUNNER_TEMP/version-create-help.txt"
+          grep -q -- '--mode' "$RUNNER_TEMP/version-create-help.txt"
+      - name: Snapshot current production version and upload candidate without deploying
+        shell: bash
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_2 || secrets.CLOUDFLARE_KEY }}
+          PROCESS_TOKEN: ${{ secrets.FACTSPORT_MEDIA_AUTOMATION_TOKEN }}
+          DISPATCH_TOKEN: ${{ secrets.FACTSPORT_SOCIAL_DISPATCH_TOKEN }}
+          EDITORIAL_TOKEN: ${{ secrets.FACTSPORT_EDITORIAL_SCHEDULER_TOKEN }}
+        run: |
+          set -euo pipefail
+          umask 077
+          [[ "$CLOUDFLARE_ACCOUNT_ID" =~ ^[a-f0-9]{32}$ && -n "$CLOUDFLARE_API_TOKEN" && -n "$PROCESS_TOKEN" && -n "$DISPATCH_TOKEN" && -n "$EDITORIAL_TOKEN" ]]
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          api="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/$WORKER"
+          get() {
+            printf 'Authorization: Bearer %s\n' "$CLOUDFLARE_API_TOKEN" | curl -q -fsS --max-time 40 --proto '=https' -H @- "$api/$1" > "$2"
+            jq -e '.success==true' "$2" >/dev/null
+          }
+          active() {
+            get deployments "$tmp/deployments.json"
+            jq -er '.result.deployments[0].versions | select(length==1 and .[0].percentage==100) | .[0].version_id' "$tmp/deployments.json"
+          }
+          latest() {
+            get 'versions?per_page=10' "$tmp/versions.json"
+            jq -er '.result.items | max_by(.number) | .id' "$tmp/versions.json"
+          }
+          probe() {
+            local route="$1" token="$2" gate="$3" body="$4"
+            printf 'Authorization: Bearer %s\n' "$token" | curl -q -fsS --max-time 40 --proto '=https' -H @- -H 'Content-Type: application/json' --data "$body" "https://factsport-v2-staging.dry-glitter-7e16.workers.dev/$route" > "$tmp/probe.json"
+            if [[ "$gate" == schedulerExecutionEnabled ]]; then
+              jq -e '.ok and .receiptOnly and .schedulerCredential and .schedulerExecutionEnabled' "$tmp/probe.json" >/dev/null
+            else
+              jq -e --arg gate "$gate" '.status=="probe" and .identityOk and .runtimeEnabled and .[$gate]==true' "$tmp/probe.json" >/dev/null
+            fi
+          }
+          verify_live() {
+            probe api/internal/social/events/process "$PROCESS_TOKEN" captureEnabled '{"probe":true}'
+            probe api/internal/social/events/dispatch "$DISPATCH_TOKEN" dispatchEnabled '{"probe":true}'
+            probe api/internal/editorial-ai/generate "$EDITORIAL_TOKEN" schedulerExecutionEnabled '{"task":"editorial-preview","dryRun":true,"receiptOnly":true}'
+          }
+          old="$(active)"
+          [[ "$old" == 7323512a-440a-4a3b-b49b-0db57515f7a2 ]] || { echo "::error::The known M333 production version is not active; stop for reconciliation."; exit 1; }
+          [[ "$(latest)" == "$old" ]] || { echo "::error::Latest uploaded version is not serving production. Refuse ambiguous secret inheritance."; exit 1; }
+          get "versions/$old" "$tmp/old.json"
+          jq -e '.result.resources.bindings | type=="array" and length>0' "$tmp/old.json" >/dev/null
+          # Never print binding values or secret material. The active version is
+          # the authority for the dynamic Azure and Hyperdrive configuration.
+          binding() { jq -r --arg n "$1" '.result.resources.bindings[] | select(.name==$n) | '"$2" "$tmp/old.json"; }
+          for name in FACTSPORT_SOCIAL_DISPATCHER_HYPERDRIVE FACTSPORT_MEDIA_AUTOMATION_HYPERDRIVE FACTSPORT_COMMUNITY_HYPERDRIVE; do
+            id="$(binding "$name" '.id // empty')"
+            if [[ -n "$id" ]]; then
+              [[ "$id" =~ ^[a-f0-9]{32}$ ]]
+              export "${name}_ID=$id"
+            elif [[ "$name" != FACTSPORT_COMMUNITY_HYPERDRIVE ]]; then
+              echo "::error::Required active Hyperdrive binding missing: $name"; exit 1
+            fi
+          done
+          export FACTSPORT_LIVE_AZURE_PRIMARY="$(binding FACTSPORT_LIVE_AZURE_PRIMARY '.text // empty')"
+          export FACTSPORT_LIVE_POLL_ROOM_URL="$(binding FACTSPORT_LIVE_POLL_ROOM_URL '.text // empty')"
+          [[ "$FACTSPORT_LIVE_AZURE_PRIMARY" == true || "$FACTSPORT_LIVE_AZURE_PRIMARY" == false ]]
+          [[ "$FACTSPORT_LIVE_POLL_ROOM_URL" =~ ^https://factsportv2stg[a-z0-9]+\.azurewebsites\.net/api/media/live-room$ ]]
+          for name in ENTRA_EXTERNAL_REDIRECT_URI FACTSPORT_INDEXING_ENABLED FACTSPORT_SITEMAP_BACKEND FACTSPORT_LIVE_SYNC_TOKEN FACTSPORT_EDITORIAL_SCHEDULER_TOKEN FACTSPORT_MEDIA_AUTOMATION_TOKEN FACTSPORT_SOCIAL_DISPATCH_TOKEN; do
+            jq -e --arg n "$name" 'any(.result.resources.bindings[];.name==$n and .type=="secret_text")' "$tmp/old.json" >/dev/null || { echo "::error::Required active secret binding missing: $name"; exit 1; }
+          done
+          verify_live
+          [[ "$(active)" == "$old" && "$(latest)" == "$old" ]]
+          echo "Active rollback version: $old" >> "$GITHUB_STEP_SUMMARY"
+          # This command uploads an inactive version only. In particular do
+          # not call cf deploy, triggers deploy, or secret put. The locked CLI
+          # inherits existing secret bindings on version creation.
+          if ! npx --no-install cf workers versions create --mode production --tag "media-$EXPECTED_SHA" --message "Factsport Media $EXPECTED_SHA" > "$tmp/upload.log" 2>&1; then
+            echo "::error::Version-only upload failed; inspect Cloudflare versions. No activation requested."
+            exit 1
+          fi
+          new="$(latest)"
+          [[ "$new" =~ ^[0-9a-f-]{36}$ && "$new" != "$old" ]]
+          grep -Fq -- "$new" "$tmp/upload.log" || { echo "::error::Could not tie the inactive version ID to the CLI upload receipt."; exit 1; }
+          [[ "$(active)" == "$old" ]] || { echo "::error::Active deployment changed unexpectedly; inspect Cloudflare immediately."; exit 1; }
+          get "versions/$new" "$tmp/new.json"
+          # Bindings must retain exact names, types and non-secret configuration.
+          # Only the reviewed competition/community read-model additions or
+          # disabled-to-postgres transitions may differ. Unknown changes block.
+          node --input-type=module - "$tmp/old.json" "$tmp/new.json" <<'NODE'
+          import fs from 'node:fs';
+          import assert from 'node:assert/strict';
+          const read=p=>JSON.parse(fs.readFileSync(p,'utf8')).result.resources.bindings;
+          const normalize=x=>{
+            if(x.type==='secret_text'||x.type==='assets')return {name:x.name,type:x.type};
+            return x;
+          };
+          const stable=x=>Array.isArray(x)?x.map(stable):x&&typeof x==='object'?Object.fromEntries(Object.keys(x).sort().map(k=>[k,stable(x[k])])):x;
+          const a=read(process.argv[2]),b=read(process.argv[3]);
+          assert.ok(Array.isArray(a)&&Array.isArray(b)&&a.length&&b.length);
+          const byName=new Map(b.map(x=>[x.name,x]));
+          const allowed=new Set(); // No binding changes allowed. Existing secure community runtime remains intact.
+          const problems=[];
+          for(const x of a){
+            const y=byName.get(x.name);
+            if(!y){problems.push('missing: '+x.name);continue;}
+            byName.delete(x.name);
+            if(JSON.stringify(stable(normalize(x)))===JSON.stringify(stable(normalize(y))))continue;
+            if(allowed.has(x.name)&&x.type==='plain_text'&&y.type==='plain_text'&&x.text==='disabled'&&y.text==='postgres')continue;
+            problems.push('changed: '+x.name);
+          }
+          for(const [name,y] of byName){
+            if(allowed.has(name)&&y.type==='plain_text'&&y.text==='postgres')continue;
+            problems.push('unexpected: '+name);
+          }
+          if(problems.length){console.error(problems.join('\n'));process.exit(1);}
+          console.log('Binding identities and readable configuration verified; secret names preserved.');
+          NODE
+          verify_live
+          [[ "$(active)" == "$old" && "$(latest)" == "$new" ]]
+          printf '\nCandidate commit: %s\n\nInactive version: %s\n\nActive rollback version: %s\n\nProduction traffic unchanged. No provider messages, drafts, DNS changes, or database writes requested.\n' "$EXPECTED_SHA" "$new" "$old" >> "$GITHUB_STEP_SUMMARY"
+          mkdir -p "$RUNNER_TEMP/media-version-receipt"
+          jq -n --arg sha "$EXPECTED_SHA" --arg previous "$old" --arg candidate "$new" '{sha:$sha,previousVersion:$previous,candidateVersion:$candidate,bindingsVerified:true,trafficUnchanged:true}' > "$RUNNER_TEMP/media-version-receipt/receipt.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: factsport-chat-session-version-receipt
+          path: ${{ runner.temp }}/media-version-receipt/receipt.json
+          if-no-files-found: error
+          retention-days: 7
+      - name: Activate only the prepared version and verify essential live services
+        shell: bash
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_2 || secrets.CLOUDFLARE_KEY }}
+          PROCESS_TOKEN: ${{ secrets.FACTSPORT_MEDIA_AUTOMATION_TOKEN }}
+          DISPATCH_TOKEN: ${{ secrets.FACTSPORT_SOCIAL_DISPATCH_TOKEN }}
+          EDITORIAL_TOKEN: ${{ secrets.FACTSPORT_EDITORIAL_SCHEDULER_TOKEN }}
+        run: |
+          set -euo pipefail
+          umask 077
+          [[ "$CLOUDFLARE_ACCOUNT_ID" =~ ^[a-f0-9]{32}$ && -n "$CLOUDFLARE_API_TOKEN" && -n "$PROCESS_TOKEN" && -n "$DISPATCH_TOKEN" && -n "$EDITORIAL_TOKEN" ]]
+          tmp="$(mktemp -d)"
+          receipt="$RUNNER_TEMP/media-version-receipt/receipt.json"
+          jq -e --arg sha "$EXPECTED_SHA" '.sha==$sha and .bindingsVerified==true and .trafficUnchanged==true' "$receipt" >/dev/null
+          old="$(jq -r .previousVersion "$receipt")"
+          new="$(jq -r .candidateVersion "$receipt")"
+          [[ "$old" == 7323512a-440a-4a3b-b49b-0db57515f7a2 && "$new" =~ ^[0-9a-f-]{36}$ && "$old" != "$new" ]]
+          api="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/$WORKER"
+          base=https://factsport-v2-staging.dry-glitter-7e16.workers.dev
+          attempted=0
+          committed=0
+          created=""
+          already_active=0
+          get() {
+            printf 'Authorization: Bearer %s\n' "$CLOUDFLARE_API_TOKEN" | curl -q -fsS --max-time 40 --proto '=https' -H @- "$api/$1" > "$2" || return 1
+            jq -e '.success==true' "$2" >/dev/null
+          }
+          active() {
+            get deployments "$tmp/deployments.json" || return 1
+            jq -er '.result.deployments[0].versions | select(length==1 and .[0].percentage==100) | .[0].version_id' "$tmp/deployments.json"
+          }
+          latest() {
+            get 'versions?per_page=10' "$tmp/versions.json" || return 1
+            jq -er '.result.items | max_by(.number) | .id' "$tmp/versions.json"
+          }
+          deploy() {
+            local id="$1"
+            jq -n --arg id "$id" '{strategy:"percentage",versions:[{version_id:$id,percentage:100}]}' > "$tmp/deploy-body.json" || return 1
+            printf 'Authorization: Bearer %s\n' "$CLOUDFLARE_API_TOKEN" | curl -q -fsS --max-time 60 --proto '=https' -H @- -H 'Content-Type: application/json' -X POST --data-binary @"$tmp/deploy-body.json" "$api/deployments" > "$tmp/deployed.json" || return 1
+            jq -e '.success==true' "$tmp/deployed.json" >/dev/null || return 1
+            for i in 1 2 3; do
+              if [[ "$(active)" == "$id" ]]; then
+                jq -er '.result.deployments[0].id' "$tmp/deployments.json"
+                return
+              fi
+              sleep 5
+            done
+            return 1
+          }
+          probe() {
+            local route="$1" token="$2" gate="$3" body="$4"
+            printf 'Authorization: Bearer %s\n' "$token" | curl -q -fsS --max-time 40 --proto '=https' -H @- -H 'Content-Type: application/json' --data "$body" "$base/$route" > "$tmp/probe.json" || return 1
+            if [[ "$gate" == schedulerExecutionEnabled ]]; then
+              jq -e '.ok and .receiptOnly and .schedulerCredential and .schedulerExecutionEnabled' "$tmp/probe.json" >/dev/null
+            else
+              jq -e --arg gate "$gate" '.status=="probe" and .identityOk and .runtimeEnabled and .[$gate]==true' "$tmp/probe.json" >/dev/null
+            fi
+          }
+          verify_live() {
+            probe api/internal/social/events/process "$PROCESS_TOKEN" captureEnabled '{"probe":true}' || return 1
+            probe api/internal/social/events/dispatch "$DISPATCH_TOKEN" dispatchEnabled '{"probe":true}' || return 1
+            probe api/internal/editorial-ai/generate "$EDITORIAL_TOKEN" schedulerExecutionEnabled '{"task":"editorial-preview","dryRun":true,"receiptOnly":true}' || return 1
+            curl -q -fsS --max-time 30 --proto '=https' --get --data-urlencode 'league=Premier League' --data-urlencode type=results --data-urlencode cursor=2026-12-15 "$base/api/matches" > "$tmp/results.json" || return 1
+            jq -e 'type=="array" and length>0 and (.[0].id|type=="string")' "$tmp/results.json" >/dev/null || return 1
+            local match
+            match="$(jq -er '.[0].id' "$tmp/results.json")" || return 1
+            [[ "$match" =~ ^[0-9a-f-]{36}$ ]] || return 1
+            curl -q -fsS --max-time 30 --proto '=https' "$base/match/$match" -o "$tmp/match.html" || return 1
+            grep -qi '<html' "$tmp/match.html" || return 1
+            curl -q -fsS --max-time 30 --proto '=https' "$base/news" -o "$tmp/news.html" || return 1
+            grep -qi '<html' "$tmp/news.html" || return 1
+          }
+          # An unknown deployment must never be overwritten, even on failure.
+          cleanup() {
+            rc=$?
+            trap - EXIT
+            if [[ "$attempted" == 1 && "$committed" == 0 ]]; then
+              current="$(active 2>/dev/null || true)"
+              deployment="$(jq -r '.result.deployments[0].id // empty' "$tmp/deployments.json" 2>/dev/null || true)"
+              if [[ "$current" == "$new" && -n "$created" && "$deployment" == "$created" ]]; then
+                if rollback="$(deploy "$old")" && [[ "$(active)" == "$old" ]]; then
+                  echo "::error::Activation checks failed; previous production version restored."
+                  echo "Rollback deployment: $rollback" >> "$GITHUB_STEP_SUMMARY"
+                else
+                  echo "::error::Automatic rollback could not be confirmed. Inspect Cloudflare immediately."
+                fi
+              elif [[ "$current" == "$old" ]]; then
+                echo "Original production version remains active."
+              else
+                echo "::error::Deployment outcome or ownership uncertain; no automatic overwrite. Inspect Cloudflare immediately."
+              fi
+            fi
+            rm -rf "$tmp"
+            exit "$rc"
+          }
+          trap cleanup EXIT
+          current="$(active)"
+          [[ "$(latest)" == "$new" && ( "$current" == "$old" || "$current" == "$new" ) ]] || { echo "::error::Unrelated version or deployment changed since preparation. No action taken."; exit 1; }
+          echo "Active version: $current; prepared version: $new; previous version: $old" | tee -a "$GITHUB_STEP_SUMMARY"
+          if [[ "$current" == "$new" ]]; then already_active=1; fi
+          get "versions/$new" "$tmp/new.json"
+          get "versions/$old" "$tmp/old.json"
+          # Version identities are immutable; the exact prepared receipt remains authoritative.
+          jq -e --arg id "$new" '.result.id==$id and (.result.resources.bindings|type=="array")' "$tmp/new.json" >/dev/null
+          jq -e --arg id "$old" '.result.id==$id and (.result.resources.bindings|type=="array")' "$tmp/old.json" >/dev/null
+          if ! verify_live; then echo "::error::Current production baseline did not pass; no new activation requested."; exit 1; fi
+          # Public edge may challenge CI. If reachable, compare canonical login callback before/after without completing login.
+          public_auth() {
+            local code
+            code="$(curl -q -sS --max-time 25 --proto '=https' -D "$tmp/auth.headers" -o /dev/null -w '%{http_code}' 'https://factsport.com/api/auth/entra/start?returnTo=%2Fadmin')" || return 1
+            [[ "$code" == 302 ]] || return 1
+            python3 - "$tmp/auth.headers" <<'PY'
+          import sys
+          from urllib.parse import urlsplit,parse_qs
+          with open(sys.argv[1]) as f:
+              headers=f.readlines()
+          loc=next((x.split(':',1)[1].strip() for x in headers if x.lower().startswith('location:')), '')
+          u=urlsplit(loc)
+          p=parse_qs(u.query)
+          assert u.scheme=='https' and p.get('redirect_uri')==['https://factsport.com/api/auth/entra/callback'] and p.get('code_challenge_method')==['S256']
+          PY
+          }
+          auth_before=0
+          if public_auth; then auth_before=1; else echo "::warning::Canonical login initiation is not verifiable from CI; owner browser confirmation is still required."; fi
+          if [[ "$already_active" == 1 ]]; then
+            [[ "$(active)" == "$new" && "$(latest)" == "$new" ]]
+            created="$(jq -er '.result.deployments[0].id' "$tmp/deployments.json")"
+            echo 'Prepared version is already serving traffic; no second deployment requested.'
+          else
+            [[ "$(active)" == "$old" && "$(latest)" == "$new" ]]
+            attempted=1
+            # Cloudflare may return a partial response; reconcile against GET rather than repeating POST.
+            jq -n --arg id "$new" --arg message "Factsport chat session run $GITHUB_RUN_ID" '{strategy:"percentage",versions:[{version_id:$id,percentage:100}],annotations:{"workers/message":$message}}' > "$tmp/deploy-body.json"
+            code="$(printf 'Authorization: Bearer %s\n' "$CLOUDFLARE_API_TOKEN" | curl -q -sS --max-time 60 --proto '=https' -H @- -H 'Content-Type: application/json' -X POST --data-binary @"$tmp/deploy-body.json" -o "$tmp/deployed.json" -w '%{http_code}' "$api/deployments")" || code=000
+            echo "Deployment POST HTTP: $code"
+            if [[ -s "$tmp/deployed.json" ]]; then jq '{success,errors:[.errors[]?|{code,message}],resultKeys:(.result|if type=="object" then keys else [] end)}' "$tmp/deployed.json"; fi
+            [[ "$code" =~ ^2[0-9][0-9]$ ]] && jq -e '.success==true' "$tmp/deployed.json" >/dev/null
+            response_id="$(jq -r '.result.id // empty' "$tmp/deployed.json")"
+            for i in 1 2 3; do
+              if [[ "$(active)" == "$new" ]]; then break; fi
+              sleep 5
+            done
+            [[ "$(active)" == "$new" ]]
+            current_id="$(jq -er '.result.deployments[0].id' "$tmp/deployments.json")"
+            if [[ -n "$response_id" && "$response_id" == "$current_id" ]]; then created="$current_id"; else
+              # The API may omit response id or annotations. A successful POST
+              # and the exact prepared version serving is sufficient for read-only
+              # verification, but rollback is allowed only with proven ownership.
+              if get "deployments/$current_id" "$tmp/current-deployment.json" &&
+                jq -e --arg message "Factsport chat session run $GITHUB_RUN_ID" '.result.annotations["workers/message"]==$message' "$tmp/current-deployment.json" >/dev/null; then
+                created="$current_id"
+              else
+                echo "::warning::Candidate is active; deployment ownership not confirmed. No automatic overwrite on failure."
+              fi
+            fi
+          fi
+          # Allow bounded propagation and check only dry-run/receipt and public reads.
+          verified=0
+          for i in 1 2 3; do
+            if verify_live; then verified=1; break; fi
+            sleep 10
+          done
+          [[ "$verified" == 1 ]] || { echo "::error::Essential production checks failed. If already active, no unowned deployment will be overwritten."; exit 1; }
+          if [[ "$auth_before" == 1 ]]; then public_auth; fi
+          [[ "$(active)" == "$new" ]]
+          verified_deployment="$(jq -er '.result.deployments[0].id' "$tmp/deployments.json")"
+          [[ -z "$created" || "$verified_deployment" == "$created" ]]
+          created="$verified_deployment"
+          printf 'Authorization: Bearer %s\n' "$PROCESS_TOKEN" | curl -q -fsS --max-time 30 --proto '=https' -H @- -X POST "$base/api/internal/community/chat-readiness" > "$tmp/community.json"
+          jq -e '.readinessOnly==true and .configured==true and .databaseVerified==true and .writesEnabled==true' "$tmp/community.json" >/dev/null
+          jq -c '{configured,databaseVerified,writesEnabled}' "$tmp/community.json" | tee -a "$GITHUB_STEP_SUMMARY"
+          committed=1
+          printf '## Production activation confirmed\n\nCommit: %s\n\nActive version: %s\n\nPrevious version: %s\n\nDeployment: %s\n\nSocial capture, dispatcher, editorial scheduler and match/news reads verified. No new social posts or editorial drafts requested.\n' "$EXPECTED_SHA" "$new" "$old" "$created" >> "$GITHUB_STEP_SUMMARY"
+          mkdir -p "$RUNNER_TEMP/activation"
+          jq -n --arg sha "$EXPECTED_SHA" --arg old "$old" --arg new "$new" --arg deployment "$created" --argjson auth "$auth_before" '{sha:$sha,previousVersion:$old,activeVersion:$new,deploymentId:$deployment,essentialChecksPassed:true,canonicalAuthVerified:($auth==1)}' > "$RUNNER_TEMP/activation/receipt.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: factsport-chat-session-activation-receipt
+          path: ${{ runner.temp }}/activation/receipt.json
+          if-no-files-found: error
+          retention-days: 14
+  browser:
+    needs: release
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      FACTSPORT_STAGING_BASE: https://factsport.com
+      FACTSPORT_PUBLIC_BROWSER_AUDIT: '1'
+      FACTSPORT_VISUAL_OUTPUT: artifacts/factsport-chat-session-browser
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: a3c7b0796ea5d094387454e34b34837b35edc9f7
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Discover a genuine match and install browser verification
+        shell: bash
+        run: |
+          set -euo pipefail
+          # A scheduled match is required to exercise the actual guest composer,
+          # not merely the closed chat notice of a completed match.
+          curl -q -fsS --max-time 30 --get --data-urlencode 'league=Premier League' --data-urlencode type=fixtures --data-urlencode "cursor=$(date -u +%FT%TZ)" 'https://factsport-v2-staging.dry-glitter-7e16.workers.dev/api/matches' > "$RUNNER_TEMP/fixtures.json"
+          id="$(jq -er '.[0].id' "$RUNNER_TEMP/fixtures.json")"
+          [[ "$id" =~ ^[0-9a-f-]{36}$ ]]
+          echo "FACTSPORT_STAGING_MATCH_ID=$id" >> "$GITHUB_ENV"
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm install --no-save --package-lock=false playwright axe-core
+          npx playwright install --with-deps chromium
+      - name: Verify public Media pages and artwork without a bypass header
+        run: node scripts/staging-media-visual-audit.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: factsport-chat-session-browser
+          path: artifacts/factsport-chat-session-browser
+          retention-days: 7
