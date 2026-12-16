@@ -157,10 +157,8 @@ jobs:
           verify_live || { echo "::error::Existing production baseline failed. No upload requested."; exit 1; }
           [[ "$(active)" == "$old" && "$(latest)" == "$initial_latest" ]] || { echo "::error::Production version changed during preflight."; exit 1; }
           echo "Active rollback version: $old" >> "$GITHUB_STEP_SUMMARY"
-          # Upload only the exact tested source. If latest differs from active,
-          # its inherited secrets are NOT trusted. Rebind the new inactive
-          # candidate explicitly from the active version via the version API
-          # before allowing any production activation.
+          # Upload only the exact tested source and inherit every non-asset
+          # binding explicitly from the reviewed active version.
           # Match the successful credential-free packaging diagnostic, but
           # retain the real, read-only active configuration for this build.
           # Do not pass production auth tokens to the framework subprocess.
@@ -306,53 +304,19 @@ jobs:
           sed -n '/^{"source":/p; /^{"operation":/p; /^Inactive version API receipt:/p; /^Version API binding,/p; /^Error: /p' "$tmp/upload.log" | sed -E 's/[A-Za-z0-9_+=\/-]{40,}/[redacted]/g'
           [[ "$upload_rc" == 0 ]] || { echo "::error::Version API preparation failed; no activation requested."; exit 1; }
           jq -e --arg sha "$EXPECTED_SHA" --arg old "$old" '.sha==$sha and .previous==$old and (.id|test("^[a-f0-9-]{36}$"))' "$tmp/direct-version.json" >/dev/null
-          new="$(latest)"
+          new="$(jq -er .id "$tmp/direct-version.json")"
           [[ "$new" =~ ^[0-9a-f-]{36}$ && "$new" != "$old" ]]
-          [[ "$new" == "$(jq -er .id "$tmp/direct-version.json")" ]] || { echo "::error::Could not tie latest version to the API receipt."; exit 1; }
+          for attempt in 1 2 3 4 5; do
+            [[ "$(active)" == "$old" ]] || { echo "::error::Active deployment changed unexpectedly."; exit 1; }
+            observed="$(latest)"
+            [[ "$observed" == "$new" ]] && break
+            [[ "$observed" == "$old" ]] || { echo "::error::Unrecognized version appeared during preparation."; exit 1; }
+            sleep 3
+          done
+          [[ "$(latest)" == "$new" ]] || { echo "::error::Could not tie latest version to the API receipt."; exit 1; }
           [[ "$(active)" == "$old" ]] || { echo "::error::Active deployment changed unexpectedly; inspect Cloudflare immediately."; exit 1; }
           get "versions/$new" "$tmp/new.json"
           echo "Inactive source upload: $new"
-          if [[ "$initial_latest" != "$old" ]]; then
-            # The beta version API supports explicit version_id inheritance.
-            # PATCH latest creates another INACTIVE version (deploy=false).
-            # Only secret bindings of the newly uploaded candidate are changed.
-            # Never expose, retrieve or rotate their values.
-            beta="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/workers/$WORKER/versions/latest"
-            [[ "$(active)" == "$old" && "$(latest)" == "$new" ]]
-            jq -e --arg tag "media-$EXPECTED_SHA" '.result.annotations["workers/tag"]==$tag' "$tmp/new.json" >/dev/null
-            jq -n --slurpfile active "$tmp/old.json" --slurpfile candidate "$tmp/new.json" --arg version "$old" --arg tag "media-$EXPECTED_SHA" --arg message "Factsport verified source $EXPECTED_SHA; secrets inherited from active $old" '
-              ($active[0].result.resources.bindings) as $a |
-              ($candidate[0].result.resources.bindings) as $b |
-              if (($a|type)!="array" or ($b|type)!="array" or ($a|length)==0 or ($b|length)==0) then error("invalid binding metadata") else . end |
-              ($a|map(select(.type=="secret_text")|.name)) as $names |
-              if ($names|length)==0 then error("no active secrets") else . end |
-              if any($b[]; .type!="secret_text" and (.name as $n|$names|index($n)!=null)) then error("secret binding type conflict") else . end |
-              {annotations:{"workers/tag":$tag,"workers/message":$message},env:(
-                (reduce ($b[]|select(.type=="secret_text")|.name) as $n ({}; if ($names|index($n))==null then .[$n]=null else . end))
-                + (reduce $names[] as $n ({}; .[$n]={type:"inherit",version_id:$version}))
-              )}
-            ' > "$tmp/secret-inherit.json"
-            [[ "$(active)" == "$old" && "$(latest)" == "$new" ]]
-            code="$(printf 'Authorization: Bearer %s\n' "$CLOUDFLARE_API_TOKEN" | curl -q -sS --max-time 120 --proto '=https' -H @- -H 'Content-Type: application/json' -X PATCH --data-binary @"$tmp/secret-inherit.json" -o "$tmp/secret-inherit-result.json" -w '%{http_code}' "$beta?deploy=false")" || code=000
-            echo "Explicit active-version inheritance HTTP: $code"
-            if [[ "$code" != 200 ]] || ! jq -e '.success==true and (.result.id|type=="string")' "$tmp/secret-inherit-result.json" >/dev/null 2>&1; then
-              jq -c '{success,errorCodes:[.errors[]?.code]}' "$tmp/secret-inherit-result.json" 2>/dev/null || true
-              echo "::error::Explicit secret inheritance not confirmed. No activation requested."
-              exit 1
-            fi
-            rebound="$(jq -er '.result.id' "$tmp/secret-inherit-result.json")"
-            [[ "$rebound" =~ ^[0-9a-f-]{36}$ && "$rebound" != "$old" && "$rebound" != "$new" ]]
-            for attempt in 1 2 3 4 5; do
-              [[ "$(active)" == "$old" ]] || { echo "::error::Production changed unexpectedly."; exit 1; }
-              [[ "$(latest)" != "$rebound" ]] || break
-              sleep 3
-            done
-            [[ "$(latest)" == "$rebound" && "$(active)" == "$old" ]]
-            new="$rebound"
-            get "versions/$new" "$tmp/new.json"
-            jq -e --arg tag "media-$EXPECTED_SHA" '.result.annotations["workers/tag"]==$tag' "$tmp/new.json" >/dev/null
-            echo "Inactive candidate with explicit active-version secret inheritance: $new"
-          fi
           # Bindings must retain exact names, types and non-secret configuration.
           # Only the reviewed competition/community read-model additions or
           # disabled-to-postgres transitions may differ. Unknown changes block.
