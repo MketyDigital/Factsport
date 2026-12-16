@@ -35,6 +35,15 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$CONFIRMATION" == RELEASE-FACTSPORT-SPORTS-DATA ]]
+          # Require the exact release workflow's automatic, read-only package rehearsal.
+          preflight=0
+          for i in $(seq 1 60); do
+            state="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/v2-media-version-rehearsal.yml/runs?head_sha=$GITHUB_SHA&per_page=20" | jq -r --arg sha "$GITHUB_SHA" '[.workflow_runs[]|select(.head_sha==$sha and .head_branch=="main")]|sort_by(.created_at)|last|if .==null then "missing" elif .status!="completed" then "pending" else .conclusion end')"
+            if [[ "$state" == success ]]; then preflight=1; break; fi
+            if [[ "$state" != pending && "$state" != missing ]]; then echo "::error::Exact package rehearsal $state; no upload or activation."; exit 1; fi
+            sleep 15
+          done
+          [[ "$preflight" == 1 ]] || { echo "::error::Exact main revision has no successful package rehearsal. Run the read-only rehearsal workflow first."; exit 1; }
           gh api repos/MketyDigital/Factsport/pulls/352 |
             jq -e --arg sha "$EXPECTED_SHA" --arg base "$EXPECTED_BASE" '.state=="open" and .head.sha==$sha and .base.sha==$base and .head.repo.full_name=="MketyDigital/Factsport"' >/dev/null
           # Both candidate-specific checks must pass before upload.
@@ -225,6 +234,10 @@ jobs:
              gate(body.modules.some(m=>m.name===body.main_module&&m.content_type==='application/javascript+module'),'rehearsal main module');
              gate(new Set(body.modules.map(m=>m.name)).size===body.modules.length,'rehearsal duplicate modules');
              for(const m of body.modules)gate(typeof m.content_base64==='string'&&Buffer.from(m.content_base64,'base64').toString('base64')===m.content_base64,'rehearsal module bytes');
+             gate(body.deploy===false&&eq(body.compatibility_flags,mockLive.compatibility_flags||[])&&body.compatibility_date===mockLive.compatibility_date,'rehearsal runtime flags');
+             gate(eq(body.assets.config,mockLive.assets.config),'rehearsal asset routing');
+             for(const k of ['cache_options','limits','usage_model','placement','exports'])gate(eq(body[k]??null,mockLive[k]??null),'rehearsal runtime metadata: '+k);
+             for(const name of ['_headers','_redirects'])if(assetNames.includes(name))gate(body.modules.some(m=>m.name===name&&m.content_type==='text/plain'&&Buffer.from(m.content_base64,'base64').equals(safeFile(assetRoot,name)))&&!Object.hasOwn(mockManifest,'/'+name),'rehearsal control module');
              mockCreated={...mockLive,id:mockId,annotations:body.annotations};mockWrites++;
              return {...mockCreated,exports_reconciliation:{created:[],deleted:[],renamed:[],transferred:[],transfer_pending:[],updated:[]}};
             }
