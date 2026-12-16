@@ -4,6 +4,7 @@ import Link from "next/link";
 import { ArrowRight, TrendingUp, Calendar, Info, BarChart2 } from "lucide-react";
 import HeroMatchCards from '@/app/components/HeroMatchCards'; 
 import CompactMatchRow from '@/app/components/CompactMatchRow';
+import { selectLeagueHomeMatches } from '@/lib/media/home-league-matches.mjs';
 import { fetchLiveScoreSnapshotDeduplicated } from '@/app/utils/liveFetcher';
 import { isFinishedMatchStatus, isLiveMatchStatus } from '@/lib/media/match-phase';
 
@@ -49,20 +50,12 @@ export default function HomeDashboardClient({
         const endOfLocalDay = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999).getTime();
 
         let displayPool = [];
-        let fallbackTriggered = false;
+        let fallbackMode = 'today';
 
         if (selectedLeague) {
-            const todayLeagueMatches = globalMatches.filter(m => {
-                const matchTime = new Date(m.match_date).getTime();
-                const isLive = isLiveMatchStatus(m.status);
-                return isLive || (matchTime >= startOfLocalDay && matchTime <= endOfLocalDay);
-            });
-            if (todayLeagueMatches.length > 0) {
-                displayPool = todayLeagueMatches.slice(0, 5); 
-            } else {
-                displayPool = globalMatches.slice(0, 5);
-                fallbackTriggered = true;
-            }
+            const selection=selectLeagueHomeMatches(globalMatches,selectedLeague,now);
+            displayPool=selection.rows;
+            fallbackMode=selection.mode;
         } else {
             let localTodayMatches = globalMatches.filter(m => {
                 const matchTime = new Date(m.match_date).getTime();
@@ -106,7 +99,7 @@ export default function HomeDashboardClient({
 
         let computedHero: any[] = [...featuredMatches.filter(m => {
             const t = new Date(m.match_date).getTime();
-            return m.is_admin_featured === true || (t >= startOfLocalDay && t <= endOfLocalDay);
+            return (!selectedLeague || m.league===selectedLeague) && (m.is_admin_featured === true || (t >= startOfLocalDay && t <= endOfLocalDay));
         })];
         
         const todayMedia = globalMatches.filter(m => {
@@ -130,7 +123,7 @@ export default function HomeDashboardClient({
         if (computedHero.length === 0) computedHero = todayMedia.slice(0, 5); 
         computedHero = computedHero.slice(0, 5);
 
-        let remainingMatches = displayPool.filter(m => !computedHero.some(h => h.id === m.id));
+        let remainingMatches = selectedLeague ? displayPool : displayPool.filter(m => !computedHero.some(h => h.id === m.id));
         
         if (remainingMatches.length === 0 && displayPool.length > 0) {
             remainingMatches = displayPool;
@@ -138,12 +131,13 @@ export default function HomeDashboardClient({
 
         const grouped: Record<string, any[]> = {};
         remainingMatches.forEach(m => {
-            const dateKey = new Date(m.match_date).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+            const dateLabel = new Date(m.match_date).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', ...(selectedLeague&&fallbackMode!=='today'?{year:'numeric'}:{}) });
+            const dateKey=selectedLeague&&fallbackMode!=='today'?(isFinishedMatchStatus(m.status)?'Recent results · ':'Upcoming fixtures · ')+dateLabel:dateLabel;
             if (!grouped[dateKey]) grouped[dateKey] = [];
             grouped[dateKey].push(m);
         });
 
-        setLocalData({ heroMatches: computedHero, groupedMatches: grouped, fallbackTriggered });
+        setLocalData({ heroMatches: computedHero, groupedMatches: grouped, fallbackMode });
     }, [globalMatches, featuredMatches, selectedLeague]);
 
     // One slow canonical-row check for the home page. It detects a kickoff
@@ -289,9 +283,9 @@ export default function HomeDashboardClient({
                         <div id={selectedLeague ? matchesPanelId : undefined} role={selectedLeague ? 'tabpanel' : undefined} aria-labelledby={selectedLeague ? matchesTabId : undefined} tabIndex={selectedLeague ? 0 : undefined} hidden={Boolean(selectedLeague && leagueTab !== 'matches')}>
                             {(!selectedLeague || leagueTab === 'matches') && (
                             <>
-                                {selectedLeague && localData.fallbackTriggered && (
+                                {selectedLeague && ['both','upcoming','results'].includes(localData.fallbackMode) && (
                                     <div className="mb-3 bg-amber-50 border border-amber-200 rounded-lg p-2.5 shadow-sm">
-                                        <p className="text-[10px] text-amber-800 font-bold flex items-center gap-1.5"><Info size={14} className="text-amber-600" /> No upcoming fixtures. Showing nearest results.</p>
+                                        <p className="text-[10px] text-amber-800 font-bold flex items-center gap-1.5"><Info size={14} className="text-amber-600" /> {localData.fallbackMode==='both'?'No matches today. Upcoming fixtures and recent results.':localData.fallbackMode==='upcoming'?'No matches today. Upcoming fixtures.':'No matches today. Recent results.'}</p>
                                     </div>
                                 )}
 

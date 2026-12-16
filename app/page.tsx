@@ -3,7 +3,7 @@ export const revalidate = 3;
 
 import { createClient } from '@supabase/supabase-js';
 import { listPublicEditorialArticles } from '@/lib/adapters/postgres-editorial';
-import { listPostgresMatchesWindow } from '@/lib/adapters/postgres-matches';
+import { listPostgresMatchesWindow, listPostgresHomepageLeagueMatches } from '@/lib/adapters/postgres-matches';
 import { listPublicFeaturedMatches, listPublicMatchHighlights } from '@/lib/adapters/postgres-homepage';
 import Link from "next/link";
 import { Metadata } from 'next';
@@ -132,13 +132,10 @@ async function getHomepageData(leagueFilter: string | undefined) {
   let matchDataUnavailable = false;
   if (usePostgresMatches) {
     try {
-      const rows = await listPostgresMatchesWindow({
-        from: wideWindowStart,
-        to: wideWindowEnd,
-      });
-      matches = sortMatches(leagueFilter
-        ? rows.filter((match: any) => String(match.league || '').toLowerCase().includes(leagueFilter.toLowerCase()))
-        : rows);
+      const rows = leagueFilter
+        ? await listPostgresHomepageLeagueMatches(leagueFilter, now)
+        : await listPostgresMatchesWindow({from:wideWindowStart,to:wideWindowEnd});
+      matches = sortMatches(rows);
     } catch {
       matchDataUnavailable = true;
     }
@@ -176,7 +173,8 @@ async function getHomepageData(leagueFilter: string | undefined) {
 export default async function Home({ searchParams }: { searchParams: { league?: string } }) {
   const resolvedParams = (await searchParams) || {};
   if (await isPrivateProductRequest()) return <PredictionEntryPage />;
-  const selectedLeague = resolvedParams.league;
+  const supportedLeagues = ['Premier League','La Liga','Bundesliga','Serie A','Champions League'];
+  const selectedLeague = typeof resolvedParams.league==='string'&&supportedLeagues.includes(resolvedParams.league)?resolvedParams.league:undefined;
 
   const { matches, news, highlights, featuredMatches, matchDataUnavailable } = await getHomepageData(selectedLeague);
 

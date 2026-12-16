@@ -322,3 +322,36 @@ export async function getPostgresVerifiedHeadToHead(fixture: {id:string; home_te
     })), historicalRows), fixture);
   });
 }
+
+/** Homepage league tabs must not depend on the global 72-hour window.
+ * Three bounded, indexed read-only slices, independently ordered.
+ */
+export async function listPostgresHomepageLeagueMatches(league:string,now=new Date()){
+ if(!league||league.length>100||!Number.isFinite(now.valueOf()))throw Error('Invalid league home query');
+ const start=new Date(now.getTime()-24*60*60*1000).toISOString();
+ const end=new Date(now.getTime()+48*60*60*1000).toISOString();
+ const cursor=now.toISOString();
+ return withFactsportPostgres(async sql=>{
+  const rows=await sql`
+   WITH nearby AS (
+     SELECT id FROM public.matches WHERE league=${league} AND match_date>=${start}::timestamptz AND match_date<=${end}::timestamptz
+     ORDER BY match_date,id LIMIT 100
+   ), upcoming AS (
+     SELECT id FROM public.matches WHERE league=${league} AND match_date>=${cursor}::timestamptz
+     AND status IN ('PRE_MATCH','SCHEDULED','PRE','NS','UPCOMING','TBD','TIMED','DELAYED')
+     ORDER BY match_date,id LIMIT 15
+   ), results AS (
+     SELECT id FROM public.matches WHERE league=${league} AND match_date<${cursor}::timestamptz
+     AND status IN ('FT','FINISHED','POST','ENDED','FULL TIME','AET','PEN','AWARDED','ABD')
+     AND home_score IS NOT NULL AND away_score IS NOT NULL
+     ORDER BY match_date DESC,id DESC LIMIT 15
+   ), candidates AS (SELECT id FROM nearby UNION SELECT id FROM upcoming UNION SELECT id FROM results)
+   SELECT m.id,m.api_id,m.espn_id,m.league,m.home_team,m.away_team,m.home_score,m.away_score,
+          m.match_date,m.status,m.home_logo,m.away_logo,m.venue,m.stage,m.match_group,m.source,
+          m.source_updated_at,m.version,m.display_clock,m.final_result_provider,m.final_result_verified_at
+   FROM candidates c JOIN public.matches m ON m.id=c.id
+   ORDER BY m.match_date,m.id
+  `;
+  return hydrateMatchCrests(sql,rows);
+ });
+}
