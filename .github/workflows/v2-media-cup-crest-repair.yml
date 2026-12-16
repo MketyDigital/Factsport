@@ -1,0 +1,139 @@
+name: Factsport Media - repair missing cup crests
+on:
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: Verify linked provider identity and repair only missing cup logo columns
+        required: true
+        default: REPAIR-FACTSPORT-CUP-CRESTS
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: factsport-production-worker-version
+  cancel-in-progress: false
+jobs:
+  repair:
+    if: github.repository == 'MketyDigital/Factsport' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      CONFIRM: ${{ inputs.confirmation }}
+      EXPECTED_SHA: cf1f5e5e20c20d74233ee163c35b49ea76282f27
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_2 || secrets.CLOUDFLARE_KEY }}
+      TEMP_WORKER: factsport-crest-repair-${{ github.run_id }}-${{ github.run_attempt }}
+      HD: eb634fef8bb443839fd0847c6c370f85
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.EXPECTED_SHA }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify exact repair code and its identity rules
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$CONFIRM" == REPAIR-FACTSPORT-CUP-CRESTS && "$(git rev-parse HEAD)" == "$EXPECTED_SHA" ]]
+          node --check workers/factsport-espn-crest-repair.mjs
+          node --check workers/factsport-espn-cup-fixture-sync.mjs
+          node --test tests/factsport-espn-crest-repair.test.mjs tests/team-crest-recovery.test.mjs tests/factsport-espn-cup-fixtures.test.mjs tests/factsport-espn-reconciliation.test.mjs
+          npm ci --ignore-scripts --no-audit --no-fund
+      - name: Repair crest metadata using existing restricted schedule database role
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          [[ "$CONFIRM" == REPAIR-FACTSPORT-CUP-CRESTS && "$CLOUDFLARE_ACCOUNT_ID" =~ ^[a-f0-9]{32}$ && -n "$CLOUDFLARE_API_TOKEN" ]]
+          [[ "$TEMP_WORKER" == "factsport-crest-repair-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" ]]
+          tmp="$(mktemp -d)"
+          account="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID"
+          api="$account/workers/scripts/$TEMP_WORKER"
+          prod="$account/workers/scripts/factsport-v2-staging"
+          cf(){ printf 'Authorization: Bearer %s\n' "$CLOUDFLARE_API_TOKEN" | curl -q -fsS --max-time 40 --proto '=https' -H @- "$@"; }
+          active(){ cf "$prod/deployments" | jq -er '.result.deployments[0].versions|select(length==1 and .[0].percentage==100)|.[0].version_id'; }
+          active_before="$(active)"
+          cf "$account/hyperdrive/configs/$HD" | jq -e '.success and .result.origin.database=="factsport_v2" and .result.origin.user=="factsport_v2_schedule_writer" and .result.origin.host=="mketypostgres.postgres.database.azure.com" and .result.mtls.sslmode=="require"' >/dev/null
+          attempted=0
+          cleanup(){
+            rc=$?
+            trap - EXIT
+            if [[ "$attempted" == 1 ]]; then
+              if ! cf -X DELETE "$api" > "$tmp/delete.json" || ! jq -e '.success' "$tmp/delete.json" >/dev/null; then
+                echo "::error::Check and remove temporary Worker $TEMP_WORKER."
+                rc=1
+              fi
+            fi
+            rm -rf "$tmp"
+            exit "$rc"
+          }
+          trap cleanup EXIT
+          # Only this transient script receives the one-run token. No changes
+          # to existing Workers, secret values, cron schedules or DB grants.
+          jq -n --arg name "$TEMP_WORKER" --arg hd "$HD" --arg main "$GITHUB_WORKSPACE/workers/factsport-espn-crest-repair.mjs" '{name:$name,main:$main,compatibility_date:"2026-11-03",compatibility_flags:["nodejs_compat"],workers_dev:true,preview_urls:false,hyperdrive:[{binding:"FACTSPORT_HYPERDRIVE",id:$hd}]}' > "$tmp/wrangler.json"
+          token="$(openssl rand -hex 32)"
+          echo "::add-mask::$token"
+          attempted=1
+          npx --yes wrangler@4.171.0 deploy --config "$tmp/wrangler.json"
+          printf '%s' "$token" | npx --yes wrangler@4.171.0 secret put REPAIR_TOKEN --config "$tmp/wrangler.json"
+          cf -X POST -H 'Content-Type: application/json' --data '{"enabled":true,"previews_enabled":false}' "$api/subdomain" | jq -e '.success and .result.enabled' >/dev/null
+          domain="$(cf "$account/workers/subdomain" | jq -er '.result.subdomain')"
+          [[ "$domain" == dry-glitter-7e16 ]]
+          url="https://$TEMP_WORKER.$domain.workers.dev/repair"
+          ready=0
+          for attempt in $(seq 1 24); do
+            http="$(printf 'Authorization: Bearer %s\n' "$token" | curl -q -sS --max-time 20 --proto '=https' -H @- -X POST -o "$tmp/probe.json" -w '%{http_code}' "$url?league=Carabao%20Cup&probe=1")" || http=000
+            if [[ "$http" == 200 ]] && jq -e '.ok and .readinessOnly and .writes==0' "$tmp/probe.json" >/dev/null; then
+              ready=$((ready+1)); [[ "$ready" != 3 ]] || break
+            elif [[ "$http" == 409 ]]; then
+              jq -c '{error,sqlState}' "$tmp/probe.json"; exit 1
+            else ready=0; fi
+            sleep 5
+          done
+          [[ "$ready" == 3 && "$(active)" == "$active_before" ]]
+          call(){
+            local league="$1" mode="$2" outfile="$3" http
+            http="$(printf 'Authorization: Bearer %s\n' "$token" | curl -q -sS --max-time 180 --proto '=https' -H @- -X POST -G --data-urlencode "league=$league" --data-urlencode "apply=$mode" -o "$outfile" -w '%{http_code}' "$url")"
+            [[ "$http" == 200 ]] && jq -e '.ok==true' "$outfile" >/dev/null || { jq -c '{error,sqlState,status}' "$outfile" 2>/dev/null || true; return 1; }
+          }
+          mkdir -p "$RUNNER_TEMP/crest-repair"
+          for league in 'Copa del Rey' 'Carabao Cup' 'Coppa Italia'; do
+            [[ "$(active)" == "$active_before" ]]
+            key="${league// /-}"
+            call "$league" 0 "$RUNNER_TEMP/crest-repair/$key-preview.json"
+            jq -e '.dryRun==true and .applied==0' "$RUNNER_TEMP/crest-repair/$key-preview.json" >/dev/null
+            cat "$RUNNER_TEMP/crest-repair/$key-preview.json" | tee -a "$GITHUB_STEP_SUMMARY"
+            if jq -e '.plannedSlots>0' "$RUNNER_TEMP/crest-repair/$key-preview.json" >/dev/null; then
+              call "$league" 1 "$RUNNER_TEMP/crest-repair/$key-applied.json"
+              jq -e '.dryRun==false and .applied>=0 and .applied<=.plannedRows' "$RUNNER_TEMP/crest-repair/$key-applied.json" >/dev/null
+              cat "$RUNNER_TEMP/crest-repair/$key-applied.json" | tee -a "$GITHUB_STEP_SUMMARY"
+            fi
+          done
+          [[ "$(active)" == "$active_before" ]]
+      - name: Recheck today's actual public cup fixtures
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          import {teamCrestUrl} from './lib/media/team-crest-source.mjs';
+          const response=await fetch('https://factsport.com/api/media/live-scores',{cache:'no-store',signal:AbortSignal.timeout(30000)});
+          if(!response.ok)throw Error('Public fixture read failed');
+          const snapshot=await response.json();
+          if(!Array.isArray(snapshot.matches))throw Error('Unexpected fixture response');
+          const date=t=>new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Lagos',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(t));
+          const rows=snapshot.matches.filter(m=>['Copa del Rey','Carabao Cup','Coppa Italia'].includes(m.league)&&date(m.match_date)===date(Date.now()));
+          const slots=rows.flatMap(m=>['home','away'].map(side=>({league:m.league,team:m[side+'_team'],logo:m[side+'_logo']||null,available:!!teamCrestUrl(m[side+'_logo'])})));
+          const report={date:date(Date.now()),matches:rows.length,teamSlots:slots.length,missing:slots.filter(s=>!s.available).length,slots};
+          fs.writeFileSync(process.env.RUNNER_TEMP+'/crest-repair/public-coverage.json',JSON.stringify(report,null,2));
+          console.log(JSON.stringify({date:report.date,matches:report.matches,teamSlots:report.teamSlots,missing:report.missing}));
+          if(!rows.length||report.missing)console.log('::warning::Crest acceptance remains incomplete; inspect provider repair and public coverage receipts.');
+          NODE
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: factsport-cup-crest-repair
+          path: ${{ runner.temp }}/crest-repair
+          retention-days: 7
