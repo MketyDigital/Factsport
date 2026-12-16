@@ -19,7 +19,7 @@ jobs:
     timeout-minutes: 30
     env:
       CONFIRM: ${{ inputs.confirmation }}
-      EXPECTED_SHA: 7aa6a96ddb654821d1a29beb2563e1c657c97faf
+      EXPECTED_SHA: a73022217069a8a84b4c2bcd2ccbfd9ce54e8d77
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ID }}
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_2 || secrets.CLOUDFLARE_KEY }}
       TEMP_WORKER: factsport-crest-repair-${{ github.run_id }}-${{ github.run_attempt }}
@@ -129,7 +129,7 @@ jobs:
           const report={date:date(Date.now()),matches:rows.length,teamSlots:slots.length,missing:slots.filter(s=>!s.available).length,slots};
           fs.writeFileSync(process.env.RUNNER_TEMP+'/crest-repair/public-coverage.json',JSON.stringify(report,null,2));
           console.log(JSON.stringify({date:report.date,matches:report.matches,teamSlots:report.teamSlots,missing:report.missing}));
-          if(!rows.length||report.missing)console.log('::warning::Crest acceptance remains incomplete; inspect provider repair and public coverage receipts.');
+          if(!rows.length||report.missing){console.error('::error::Crest acceptance remains incomplete; inspect provider repair and public coverage receipts.');process.exitCode=1;}
           NODE
       - uses: actions/upload-artifact@v4
         if: always()
