@@ -19,7 +19,7 @@ export async function hydrateMatchCrests<T extends Record<string,any>>(sql:Sql,r
  }
  if(!names.size||names.size>6000||leagues.size>40)return rows;
  try{
-  const leagueList=[...leagues],nameList=[...names];
+  const leagueList=Array.from(leagues),nameList=Array.from(names);
   const candidates=await sql`
    SELECT league_name AS league, team_name AS team, team_short_name AS short_name, team_crest AS crest, team_id::text AS team_id, 'standings' AS origin
    FROM public.public_competition_standings
