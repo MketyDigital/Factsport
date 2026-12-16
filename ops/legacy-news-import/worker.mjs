@@ -1,5 +1,5 @@
 import postgres from 'postgres';
-import {uuid,digest,body,selectAuditedCandidates} from './cohort.mjs';
+import {uuid,digest,body,selectAuditedCandidates,archiveFields,archiveCounts} from './cohort.mjs';
 const headers={'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'};
 const json=(body,status=200)=>Response.json(body,{status,headers});
 async function authorized(request,env){
@@ -38,16 +38,17 @@ export default {async fetch(request,env){
    if(!admin?.ok)throw Error('Media administrator not authorized');
    let inserted=0,existing=0;
    for(const {row:r,evidence} of verified){
-    const snapshot={title:r.title,slug:r.slug,excerpt:null,body_markdown:body(r),category:String(r.category||'Football').slice(0,80),team_1_name:null,team_2_name:null,tags:[],seo_title:null,seo_description:null,canonical_url:null,author_display_name:String(r.author||'FactSport Desk').slice(0,120),is_headline:false,is_breaking:false};
-    const prior=await tx`SELECT id,origin,legacy_media_references::text AS provenance FROM public.editorial_articles WHERE id=${r.id}::uuid OR slug=${r.slug} FOR UPDATE`;
+    const fields=archiveFields(r);
+    const snapshot={title:fields.title,slug:fields.slug,excerpt:null,body_markdown:fields.body,category:String(r.category||'Football').slice(0,80),team_1_name:null,team_2_name:null,tags:[],seo_title:null,seo_description:null,canonical_url:null,author_display_name:fields.author,is_headline:false,is_breaking:false};
+    const prior=await tx`SELECT id,origin,legacy_media_references::text AS provenance FROM public.editorial_articles WHERE id=${r.id}::uuid OR slug=${fields.slug} OR slug=${r.slug} FOR UPDATE`;
     if(prior.length){
      if(prior.length===1&&prior[0].id===r.id&&prior[0].origin==='imported'&&JSON.parse(prior[0].provenance||'{}').sourceHash===digest(r)){existing++;continue;}
      throw Error('Conflicting existing article; no overwrite allowed');
     }
-    const provenance={legacyNewsId:r.id,sourceHash:digest(r),image_url:r.image_url??null,team_1_logo:r.team_1_logo??null,team_2_logo:r.team_2_logo??null,original_source_id:r.original_source_id??null,legacyHeadline:!!r.is_headline,legacyBreaking:!!r.is_breaking,provenanceStatus:'unverified_candidate',cohort:'MEDIA-001-2026-10-30'};
+    const provenance={legacyNewsId:r.id,sourceHash:digest(r),legacySlug:r.slug,legacyTitle:r.title,legacyAuthor:r.author??null,legacyCategory:r.category??null,archiveReview:{slugAdjusted:fields.slugAdjusted,titleAdjusted:fields.titleAdjusted,authorAdjusted:fields.authorAdjusted,needsBodyReview:fields.needsBodyReview},image_url:r.image_url??null,team_1_logo:r.team_1_logo??null,team_2_logo:r.team_2_logo??null,original_source_id:r.original_source_id??null,legacyHeadline:!!r.is_headline,legacyBreaking:!!r.is_breaking,provenanceStatus:'unverified_candidate',cohort:'MEDIA-001-2026-10-30'};
     const created=await tx`
      INSERT INTO public.editorial_articles(id,slug,title,body_markdown,category,author_display_name,is_headline,is_breaking,status,review_status,origin,created_by,updated_by,original_created_at,created_at,legacy_body,legacy_content,legacy_media_references)
-     VALUES(${r.id}::uuid,${r.slug},${r.title},${snapshot.body_markdown},${snapshot.category},${snapshot.author_display_name},${snapshot.is_headline},${snapshot.is_breaking},'draft','pending','imported',${actor}::uuid,${actor}::uuid,${r.created_at}::timestamptz,${r.created_at}::timestamptz,${r.body??null},${r.content??null},${JSON.stringify(provenance)}::jsonb) RETURNING id`;
+     VALUES(${r.id}::uuid,${fields.slug},${fields.title},${snapshot.body_markdown},${snapshot.category},${snapshot.author_display_name},${snapshot.is_headline},${snapshot.is_breaking},'draft','pending','imported',${actor}::uuid,${actor}::uuid,${r.created_at}::timestamptz,${r.created_at}::timestamptz,${r.body??null},${r.content??null},${JSON.stringify(provenance)}::jsonb) RETURNING id`;
     const revision=await tx`INSERT INTO public.editorial_article_revisions(article_id,revision_number,snapshot,changed_by,change_note,workflow_status)
       VALUES(${created[0].id}::uuid,1,${JSON.stringify(snapshot)}::jsonb,${actor}::uuid,'Legacy editorial candidate preserved privately; provenance unverified','draft') RETURNING id`;
     await tx`INSERT INTO public.media_editorial_audit_events(actor_user_id,action,article_id,revision_id,details)
@@ -55,10 +56,10 @@ export default {async fetch(request,env){
     inserted++;
    }
    if(inserted+existing!==42)throw Error('cohort_reconciliation');
-   return {ok:true,inserted,existing,total:42,published:0,socialMessages:0};
+   return {ok:true,inserted,existing,total:42,published:0,socialMessages:0,...archiveCounts(rows)};
   });
 
   return json(report);
- }catch(e){return json({ok:false,phase,error:['destination_identity','specify_active_media_admin_uuid','admin_not_active','audit_cohort_mismatch','candidate_validation','payload_hash','payload_bound','cohort_reconciliation'].includes(e?.message)?e.message:'private_import_failed',sqlState:/^[0-9A-Z]{5}$/.test(e?.code||'')?e.code:null},409);}
+ }catch(e){return json({ok:false,phase,error:['destination_identity','specify_active_media_admin_uuid','admin_not_active','audit_cohort_mismatch','candidate_validation','archive_slug_conflict','payload_hash','payload_bound','cohort_reconciliation'].includes(e?.message)?e.message:'private_import_failed',sqlState:/^[0-9A-Z]{5}$/.test(e?.code||'')?e.code:null},409);}
  finally{await sql.end({timeout:1}).catch(()=>{});}
 }};

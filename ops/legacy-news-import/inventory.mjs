@@ -1,5 +1,5 @@
 import fs from 'node:fs/promises';
-import {uuid,columns,digest,selectAuditedCandidates} from './cohort.mjs';
+import {uuid,columns,digest,selectAuditedCandidates,archiveCounts} from './cohort.mjs';
 async function readLegacy(env){
  const u=new URL(env.NEXT_PUBLIC_SUPABASE_URL||'');
  if(u.protocol!=='https:'||!/^[a-z0-9-]+\.supabase\.co$/.test(u.hostname)||u.username||u.password||u.port||u.search||u.hash||u.pathname!=='/')throw Error('Unexpected legacy origin');
@@ -26,5 +26,5 @@ try{
  const payload=JSON.stringify({rows:first,hashes});
  if(Buffer.byteLength(payload)>8000000)throw Error('payload_bound');
  await fs.writeFile(process.argv[2],payload,{mode:0o600,flag:'wx'});
- console.log(JSON.stringify({auditedCandidates:42,sourceStable:true,provenance:'unverified',sourceWrites:0}));
-}catch(e){console.error('STOP: '+(['audit_cohort_mismatch','candidate_validation','source_changed','payload_bound'].includes(e?.message)?e.message:'private_inventory_failed'));process.exitCode=1;}
+ console.log(JSON.stringify({auditedCandidates:42,sourceStable:true,provenance:'unverified',sourceWrites:0,...archiveCounts(first)}));
+}catch(e){console.error('STOP: '+(['audit_cohort_mismatch','candidate_validation','archive_slug_conflict','source_changed','payload_bound'].includes(e?.message)?e.message:'private_inventory_failed'));process.exitCode=1;}
