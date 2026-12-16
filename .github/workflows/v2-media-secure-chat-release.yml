@@ -67,7 +67,7 @@ jobs:
           let source=fs.readFileSync(path,'utf8');
           const marker='      if (ledgerRows.length === 0) {';
           if(!source.includes(marker))throw Error('Missing migration guard insertion point');
-          source=source.replace(marker,`      if (ledgerRows.length !== 71 && ledgerRows.length !== 72 && ledgerRows.length !== 73) {
+          source=source.replace(marker,`      if (![71, 72, 73].includes(ledgerRows.length)) {
             return Response.json({ok:false,error:'expected_production_ledger_0070_through_0072',ledgerCount:ledgerRows.length},{status:409});
           }
           `+marker);
