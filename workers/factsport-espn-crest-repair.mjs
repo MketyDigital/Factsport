@@ -1,7 +1,9 @@
 import postgres from 'postgres';
 import {FACTSPORT_ESPN_SOCCER_COMPETITIONS} from '../lib/ingestion/factsport-espn-reconciliation.mjs';
-import {linkedCrestEvidence,verifiedCrest,summaryCrestEvidence,readCrestProvider} from '../lib/ingestion/factsport-espn-crest-repair.mjs';
-import {teamCrestUrl} from '../lib/media/team-crest-source.mjs';
+import {linkedCrestEvidence,summaryCrestEvidence} from '../lib/ingestion/factsport-espn-crest-repair.mjs';
+import {approvedCrestSource,teamCrestUrl} from '../lib/media/team-crest-source.mjs';
+import {crestEvidenceLeagues,recoverTeamCrest} from '../lib/media/team-crest-recovery.mjs';
+import {historicalTeamNameVariants} from '../lib/ingestion/factsport-team-identity.mjs';
 const json=(x,status=200)=>Response.json(x,{status,headers:{'Cache-Control':'no-store'}});
 async function authorized(request,env){
  const token=String(env.REPAIR_TOKEN||''),supplied=request.headers.get('authorization')||'';
@@ -31,52 +33,62 @@ export default {async fetch(request,env){
   if(url.searchParams.get('probe')==='1')return json({ok:true,readinessOnly:true,writes:0});
   phase='fixture_read';
   const fixtures=await sql`SELECT id::text,espn_id,league,home_team,away_team,match_date,status,home_logo,away_logo FROM public.matches
-    WHERE league=${league} AND espn_id IS NOT NULL AND match_date>=now()-interval '2 days' AND match_date<now()+interval '7 days'
+    WHERE league=${league} AND match_date>=now()-interval '2 days' AND match_date<now()+interval '7 days'
     AND (home_logo IS NULL OR btrim(home_logo)='' OR away_logo IS NULL OR btrim(away_logo)='')
     ORDER BY match_date,id LIMIT 61`;
   if(fixtures.length>60)return json({ok:false,error:'fixture_bound'},409);
-  phase='fixture_grouping';
-  const groups=new Map(),proposals=[],cache=new Map(),providerErrors={};
-  const record=key=>{providerErrors[key]=(providerErrors[key]||0)+1;};
-  let unresolved=0,identityMismatch=0,summaryFallbacks=0;
-  for(const row of fixtures){
-   const date=new Date(row.match_date);
-   if(!Number.isFinite(date.getTime())){record('invalid_kickoff');unresolved+=Number(!teamCrestUrl(row.home_logo))+Number(!teamCrestUrl(row.away_logo));continue;}
-   const day=date.toISOString().slice(0,10).replaceAll('-','');
-   const bucket=groups.get(day)||[];bucket.push(row);groups.set(day,bucket);
+  phase='local_crest_evidence';
+  const leagues=crestEvidenceLeagues(league),names=[...new Set(fixtures.flatMap(f=>[f.home_team,f.away_team].flatMap(historicalTeamNameVariants)))];
+  if(names.length>12000)return json({ok:false,error:'alias_bound'},409);
+  const candidates=names.length?await sql`
+   SELECT DISTINCT league,home_team AS team,NULL::text AS short_name,home_logo AS crest,NULL::text AS team_id,'history' AS origin
+   FROM public.matches WHERE league=ANY(${sql.array(leagues)}::text[]) AND match_date>=now()-interval '2 years'
+   AND home_logo IS NOT NULL AND lower(home_team)=ANY(${sql.array(names)}::text[])
+   UNION
+   SELECT DISTINCT league,away_team,NULL::text,away_logo,NULL::text,'history'
+   FROM public.matches WHERE league=ANY(${sql.array(leagues)}::text[]) AND match_date>=now()-interval '2 years'
+   AND away_logo IS NOT NULL AND lower(away_team)=ANY(${sql.array(names)}::text[]) LIMIT 6001`:[]; 
+  const [permissions]=await sql`SELECT has_table_privilege(current_user,'public.public_competition_standings','SELECT') AS standings`;
+  if(permissions?.standings&&names.length){
+   const rows=await sql`SELECT DISTINCT league_name AS league,team_name AS team,team_short_name AS short_name,team_crest AS crest,team_id::text AS team_id,'standings' AS origin
+   FROM public.public_competition_standings WHERE league_name=ANY(${sql.array(leagues)}::text[]) AND team_crest IS NOT NULL
+   AND (lower(team_name)=ANY(${sql.array(names)}::text[]) OR lower(team_short_name)=ANY(${sql.array(names)}::text[])) LIMIT 6001`;
+   candidates.push(...rows);
   }
-  phase='provider_evidence';
-  for(const [day,bucket] of groups){
-   const source=new URL('https://site.api.espn.com/apis/site/v2/sports/soccer/'+FACTSPORT_ESPN_SOCCER_COMPETITIONS[league]+'/scoreboard');
-   source.searchParams.set('dates',day);source.searchParams.set('limit','100');
-   const result=await readCrestProvider(source);
-   const events=Array.isArray(result.data?.events)&&result.data.events.length<100?result.data.events:[];
-   if(result.error)record('scoreboard_'+result.error);
-   else if(!events.length)record('scoreboard_empty_or_truncated');
-   for(const fixture of bucket){
-    const matches=events.filter(x=>String(x.id)===String(fixture.espn_id));
-    let evidence=matches.length===1?linkedCrestEvidence(fixture,matches[0]):null;
-    let home=teamCrestUrl(fixture.home_logo)?null:await verifiedCrest(evidence?.home||[],cache);
-    let away=teamCrestUrl(fixture.away_logo)?null:await verifiedCrest(evidence?.away||[],cache);
-    if((!teamCrestUrl(fixture.home_logo)&&!home)||(!teamCrestUrl(fixture.away_logo)&&!away)){
-     if(/^\d{1,24}$/.test(String(fixture.espn_id))&&summaryFallbacks<30){
-      summaryFallbacks++;
-      const summary=new URL('https://site.api.espn.com/apis/site/v2/sports/soccer/all/summary');
-      summary.searchParams.set('event',String(fixture.espn_id));
-      const extra=await readCrestProvider(summary);
-      if(extra.error)record('summary_'+extra.error);
-      const fallback=summaryCrestEvidence(fixture,extra.data);
-      if(fallback){
-       evidence=fallback;
-       if(!teamCrestUrl(fixture.home_logo)&&!home)home=await verifiedCrest(fallback.home,cache);
-       if(!teamCrestUrl(fixture.away_logo)&&!away)away=await verifiedCrest(fallback.away,cache);
-      }
-     }
+  if(candidates.length>6000)return json({ok:false,error:'evidence_bound'},409);
+  phase='runner_evidence';
+  const raw=await request.text();
+  if(raw.length>2000000)return json({ok:false,error:'evidence_size'},400);
+  const payload=raw?JSON.parse(raw):{};
+  const entries=payload.entries||[], verified=payload.verified||[];
+  if(!Array.isArray(entries)||entries.length>60||!Array.isArray(verified)||verified.length>240)return json({ok:false,error:'evidence_shape'},400);
+  const verifiedUrls=new Set(verified.map(approvedCrestSource).filter(Boolean));
+  const external=new Map();
+  for(const entry of entries){
+   const id=String(entry?.id||'');
+   if(!/^\d{1,24}$/.test(id)||external.has(id))return json({ok:false,error:'evidence_identity'},400);
+   external.set(id,entry);
+  }
+  const proposals=[],remaining=[];
+  let unresolved=0,localSlots=0,providerSlots=0,identityMismatch=0;
+  for(const fixture of fixtures){
+   let home=teamCrestUrl(fixture.home_logo)?null:recoverTeamCrest(fixture.home_team,league,candidates);
+   let away=teamCrestUrl(fixture.away_logo)?null:recoverTeamCrest(fixture.away_team,league,candidates);
+   localSlots+=Number(!!home)+Number(!!away);
+   const needHome=!teamCrestUrl(fixture.home_logo)&&!home,needAway=!teamCrestUrl(fixture.away_logo)&&!away;
+   if(needHome||needAway){
+    const item=external.get(String(fixture.espn_id));
+    const evidence=item&&(linkedCrestEvidence(fixture,item.event)||summaryCrestEvidence(fixture,item.summary));
+    if(item&&!evidence)identityMismatch++;
+    if(evidence){
+     if(needHome){home=evidence.home.find(u=>verifiedUrls.has(u))||null;providerSlots+=Number(!!home);}
+     if(needAway){away=evidence.away.find(u=>verifiedUrls.has(u))||null;providerSlots+=Number(!!away);}
     }
-    if(!evidence)identityMismatch++;
-    unresolved+=Number(!teamCrestUrl(fixture.home_logo)&&!home)+Number(!teamCrestUrl(fixture.away_logo)&&!away);
-    if(home||away)proposals.push({fixture,home,away});
    }
+   const missingHome=!teamCrestUrl(fixture.home_logo)&&!home,missingAway=!teamCrestUrl(fixture.away_logo)&&!away;
+   unresolved+=Number(missingHome)+Number(missingAway);
+   if(missingHome||missingAway)remaining.push({espn_id:fixture.espn_id,league,home_team:fixture.home_team,away_team:fixture.away_team,match_date:fixture.match_date,missingHome,missingAway});
+   if(home||away)proposals.push({fixture,home,away});
   }
   phase='apply';
   let applied=0;
@@ -85,14 +97,14 @@ export default {async fetch(request,env){
     const saved=await tx`UPDATE public.matches SET
      home_logo=CASE WHEN nullif(btrim(home_logo),'') IS NULL THEN coalesce(${home},home_logo) ELSE home_logo END,
      away_logo=CASE WHEN nullif(btrim(away_logo),'') IS NULL THEN coalesce(${away},away_logo) ELSE away_logo END
-     WHERE id=${f.id}::uuid AND espn_id=${f.espn_id} AND league=${f.league}
+     WHERE id=${f.id}::uuid AND espn_id IS NOT DISTINCT FROM ${f.espn_id} AND league=${f.league}
      AND home_team=${f.home_team} AND away_team=${f.away_team} AND match_date=${f.match_date}::timestamptz
      AND ((nullif(btrim(home_logo),'') IS NULL AND ${home}::text IS NOT NULL) OR (nullif(btrim(away_logo),'') IS NULL AND ${away}::text IS NOT NULL))
      RETURNING id`;
     applied+=saved.length;
    }
   });
-  return json({ok:true,league,dryRun,fixtures:fixtures.length,plannedRows:proposals.length,plannedSlots:proposals.reduce((n,p)=>n+Number(!!p.home)+Number(!!p.away),0),unresolved,identityMismatch,summaryFallbacks,providerErrors,applied,verifiedImages:[...cache.values()].filter(Boolean).length});
+  return json({ok:true,league,dryRun,fixtures:fixtures.length,plannedRows:proposals.length,plannedSlots:proposals.reduce((n,p)=>n+Number(!!p.home)+Number(!!p.away),0),unresolved,identityMismatch,localSlots,providerSlots,remaining,applied,verifiedImages:verifiedUrls.size,standingsReadable:!!permissions?.standings});
  }catch(e){return json({ok:false,error:'crest_repair_failed',phase,kind:['TypeError','RangeError','SyntaxError','AbortError','TimeoutError'].includes(e?.name)?e.name:'other',sqlState:/^[A-Z0-9]{5}$/.test(e?.code||'')?e.code:null},409);}
  finally{if(sql)await sql.end({timeout:1}).catch(()=>{});}
 }};

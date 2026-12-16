@@ -28,3 +28,11 @@ test('domestic cup recovery may use exact same-country league identities, never 
  assert.equal(recoverTeamCrest('Man City Women','FA Cup',[evidence]),null);
  assert.equal(recoverTeamCrest('Man City','FA Cup',[evidence,{...evidence,league:'Championship',team_id:'66',crest:other}]),null);
 });
+
+test('Liverpool crest is reused across English league and cup provider records without guessing',()=>{
+ const existing={league:'Premier League',team:'Liverpool FC',crest:'https://crests.football-data.org/64.png',team_id:'64',origin:'standings'};
+ const row={league:'Carabao Cup',home_team:'Liverpool',away_team:'Liverpool Women',home_logo:null,away_logo:null};
+ assert.equal(fillMissingMatchCrests([row],[existing])[0].home_logo,existing.crest);
+ assert.equal(fillMissingMatchCrests([row],[existing])[0].away_logo,null);
+ assert.equal(recoverTeamCrest('Liverpool','Copa del Rey',[existing]),null);
+});
