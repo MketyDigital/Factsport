@@ -388,8 +388,9 @@ export async function publishApprovedEditorial(articleId: string, publicContentC
   try {
     await withFactsportEditorialPostgres(async sql => sql.begin(async tx => {
       const actorId = authorization.user.domainUserId;
-      const articles = await tx`SELECT id, status, origin FROM public.editorial_articles WHERE id=${articleId}::uuid FOR UPDATE`;
+      const articles = await tx`SELECT id, status, origin, original_created_at::text AS original_created_at FROM public.editorial_articles WHERE id=${articleId}::uuid FOR UPDATE`;
       if (!articles.length || articles[0].status === 'archived') throw new Error('Article is unavailable.');
+      if (articles[0].origin==='imported' && (!articles[0].original_created_at || !Number.isFinite(Date.parse(articles[0].original_created_at)) || Date.parse(articles[0].original_created_at)>Date.now())) throw new Error('Legacy article needs a valid original date before archive publication.');
       const revisions = await tx`
         SELECT id, workflow_status, changed_by, submitted_by, reviewed_by, snapshot::text AS snapshot_text
         FROM public.editorial_article_revisions
@@ -491,9 +492,9 @@ export async function publishApprovedEditorial(articleId: string, publicContentC
           team_1_name=${snapshot.team_1_name}, team_2_name=${snapshot.team_2_name}, tags=ARRAY(SELECT jsonb_array_elements_text(${JSON.stringify(snapshot.tags || [])}::text::jsonb)),
           seo_title=${snapshot.seo_title}, seo_description=${snapshot.seo_description},
           canonical_url=${snapshot.canonical_url}, author_display_name=${snapshot.author_display_name},
-          is_headline=${snapshot.is_headline}, is_breaking=${snapshot.is_breaking},
+          is_headline=CASE WHEN origin='imported' THEN false ELSE ${Boolean(snapshot.is_headline)} END, is_breaking=CASE WHEN origin='imported' THEN false ELSE ${Boolean(snapshot.is_breaking)} END,
           status='published', review_status='approved', reviewed_by=${reviewerId}::uuid,
-          reviewed_at=now(), published_at=COALESCE(published_at, now()),
+          reviewed_at=now(), published_at=CASE WHEN origin='imported' THEN original_created_at ELSE COALESCE(published_at, now()) END,
           updated_by=${actorId}::uuid, updated_at=now()
         WHERE id=${articleId}::uuid
       `;

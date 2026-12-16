@@ -36,6 +36,7 @@ type Article = {
   tags: string[];
   status: string;
   origin: string;
+  original_created_at?: string | null;
   review_status: string;
   revision_status: string | null;
   current_revision_id: string | null;
@@ -95,6 +96,7 @@ export default function NewsroomClient({ initialArticles, canRelease }: { initia
   const [form, setForm] = useState(blank);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
+  const [collection,setCollection]=useState<'current'|'legacy'>('current');
   const [message, setMessage] = useState('');
   const [saveReceipt, setSaveReceipt] = useState(false);
   const [saveFailed, setSaveFailed] = useState(false);
@@ -177,8 +179,8 @@ export default function NewsroomClient({ initialArticles, canRelease }: { initia
   const filtered = useMemo(() => articles.filter(article => {
     const matchesSearch = !search || article.title.toLowerCase().includes(search.toLowerCase()) ||
       article.slug.includes(search.toLowerCase());
-    return matchesSearch && (statusFilter === 'all' || article.status === statusFilter);
-  }), [articles, search, statusFilter]);
+    return (collection==='legacy'?article.origin==='imported':article.origin!=='imported') && matchesSearch && (statusFilter === 'all' || article.status === statusFilter);
+  }), [articles, search, statusFilter,collection]);
 
   async function openRevisionHistory(articleId: string) {
     setHistoryArticleId(articleId); setHistoryRecords([]); setHistorySelectedId(null); setHistoryPending(true);
@@ -657,8 +659,8 @@ export default function NewsroomClient({ initialArticles, canRelease }: { initia
             </label>
           </div>
           <div className="my-4 flex flex-wrap gap-5 text-sm">
-            <label className="flex items-center gap-2"><input type="checkbox" checked={form.isHeadline} onChange={e => setForm({ ...form, isHeadline: e.target.checked })} /> Homepage headline</label>
-            <label className="flex items-center gap-2"><input type="checkbox" checked={form.isBreaking} onChange={e => setForm({ ...form, isBreaking: e.target.checked })} /> Breaking news</label>
+            <label className="flex items-center gap-2"><input type="checkbox" checked={currentSavedArticle?.origin==='imported'?false:form.isHeadline} disabled={currentSavedArticle?.origin==='imported'} onChange={e => setForm({ ...form, isHeadline: e.target.checked })} /> Homepage headline</label>
+            <label className="flex items-center gap-2"><input type="checkbox" checked={currentSavedArticle?.origin==='imported'?false:form.isBreaking} disabled={currentSavedArticle?.origin==='imported'} onChange={e => setForm({ ...form, isBreaking: e.target.checked })} /> Breaking news</label>
           </div>
           <div className="flex flex-wrap gap-2">
             <button disabled={isPending} onClick={save} className="rounded-xl bg-slate-950 px-5 py-3 text-sm font-bold text-white disabled:opacity-50">{isPending ? 'Saving…' : 'Save draft'}</button>
@@ -779,6 +781,11 @@ export default function NewsroomClient({ initialArticles, canRelease }: { initia
       </section>}
 
       <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+        <div className="flex flex-wrap gap-2 border-b border-slate-100 p-4">
+          <button type="button" aria-pressed={collection==='current'} onClick={()=>setCollection('current')} className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-bold aria-pressed:bg-slate-900 aria-pressed:text-white">Current newsroom</button>
+          <button type="button" aria-pressed={collection==='legacy'} onClick={()=>setCollection('legacy')} className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-bold aria-pressed:bg-slate-900 aria-pressed:text-white">Legacy archive ({articles.filter(a=>a.origin==='imported'&&a.status!=='archived').length})</button>
+        </div>
+        {collection==='legacy'&&<p className="border-b border-slate-100 bg-slate-50 p-4 text-sm text-slate-700">Imported articles are preserved for review. Publishing restores the original article date, not today’s date. No breaking or headline promotion.</p>}
         <div className="flex flex-col gap-3 border-b border-slate-100 p-4 md:flex-row">
           <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search headline or slug…" className="min-w-0 flex-1 rounded-xl border border-slate-200 px-3 py-2 text-sm" />
           <select value={statusFilter} onChange={e => setStatusFilter(e.target.value)} className="rounded-xl border border-slate-200 px-3 py-2 text-sm">
@@ -796,7 +803,7 @@ export default function NewsroomClient({ initialArticles, canRelease }: { initia
                   {article.is_headline && <span className="text-blue-700">Headline</span>}
                 </div>
                 <h3 className="truncate font-bold text-slate-900">{article.title}</h3>{article.revision_status === 'rejected' && article.review_comment && <p className="mt-1 text-xs text-amber-800">Review feedback: {article.review_comment}</p>}
-                <p className="mt-1 truncate text-xs text-slate-500">/{article.slug} · Updated <ViewerDateTime date={article.updated_at} format="full" /></p>
+                <p className="mt-1 truncate text-xs text-slate-500">/{article.slug} · {article.origin==='imported'?<>Original date {article.original_created_at?<ViewerDateTime date={article.original_created_at} format="full" />:'unavailable'}</>:<>Updated <ViewerDateTime date={article.updated_at} format="full" /></>}</p>
               </div>
               <div className="flex shrink-0 flex-wrap gap-2">
                 <button onClick={() => edit(article)} className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-bold">Edit</button>
@@ -809,8 +816,8 @@ export default function NewsroomClient({ initialArticles, canRelease }: { initia
                     <span>I have reviewed the saved revision, checked facts and source/media rights, and confirm it is suitable for public Media (no bookmaker/affiliate links, betting promotions, bonus codes, wagering CTAs or private Prediction offers).</span>
                   </label>
                   {!isHumanManagedEditorial(article.origin) && article.revision_status !== 'approved' ?
-                    <button disabled={isPending || !publicPolicyConfirmed[article.id] || (form.id === article.id && hasUnsavedEditorialChanges)} onClick={() => runAction(id => approveEditorialRevision(id, article.current_revision_id!, true, reviewComment), article.id, 'Human review approved. You can now publish.')} className="w-full rounded-lg bg-blue-700 px-3 py-2 text-xs font-bold text-white disabled:opacity-50">Review &amp; approve AI draft</button> :
-                    <button disabled={isPending || !publicPolicyConfirmed[article.id] || (form.id === article.id && hasUnsavedEditorialChanges)} onClick={() => runAction(id => publishApprovedEditorial(id, true, article.current_revision_id!), article.id, 'Article published.')} className="w-full rounded-lg bg-emerald-700 px-3 py-2 text-xs font-bold text-white disabled:opacity-50">Publish article</button>}
+                    <button disabled={isPending || !publicPolicyConfirmed[article.id] || (form.id === article.id && hasUnsavedEditorialChanges)} onClick={() => runAction(id => approveEditorialRevision(id, article.current_revision_id!, true, reviewComment), article.id, 'Human review approved. You can now publish.')} className="w-full rounded-lg bg-blue-700 px-3 py-2 text-xs font-bold text-white disabled:opacity-50">{article.origin==='imported'?'Review & approve legacy draft':'Review & approve AI draft'}</button> :
+                    <button disabled={isPending || !publicPolicyConfirmed[article.id] || (form.id === article.id && hasUnsavedEditorialChanges)} onClick={() => runAction(id => publishApprovedEditorial(id, true, article.current_revision_id!), article.id, 'Article published.')} className="w-full rounded-lg bg-emerald-700 px-3 py-2 text-xs font-bold text-white disabled:opacity-50">{article.origin==='imported'?'Publish to archive':'Publish article'}</button>}
                 </div>}
                 {canRelease && article.current_revision_id && ['draft','in_review'].includes(article.revision_status || '') && !isHumanManagedEditorial(article.origin) && <button disabled={isPending || reviewComment.trim().length < 5} onClick={() => runAction(id => rejectEditorialRevision(id, reviewComment, article.current_revision_id!),article.id,'Changes requested. Edit and save a new revision.')} className="rounded-lg border border-amber-300 px-3 py-2 text-xs font-bold text-amber-900">Request changes</button>}
                 {article.status !== 'archived' && <button disabled={isPending} onClick={() => runAction(archiveEditorialArticle, article.id, 'Article archived.')} className="rounded-lg border border-red-200 px-3 py-2 text-xs font-bold text-red-700">Archive</button>}

@@ -37,7 +37,7 @@ export async function verifyAdminNewsroomPayload() {
 export async function loadAdminNewsroom() {
   return await withFactsportEditorialPostgres(async sql => {
       const rows = await sql`
-      SELECT a.id, a.origin,
+      SELECT a.id, a.origin, a.original_created_at::text AS original_created_at,
         COALESCE(r.snapshot->>'title', a.title) AS title,
         COALESCE(r.snapshot->>'slug', a.slug) AS slug,
         CASE WHEN r.snapshot IS NULL THEN a.excerpt ELSE r.snapshot->>'excerpt' END AS excerpt,
@@ -104,8 +104,9 @@ export async function loadAdminNewsroom() {
         FROM public.editorial_article_sources s
         WHERE s.article_id=a.id AND s.revision_id=COALESCE(r.id, published_revision.id)
       ) article_sources ON true
-      ORDER BY GREATEST(a.updated_at, COALESCE(r.created_at, a.updated_at)) DESC
-      LIMIT 200
+      ORDER BY CASE WHEN a.origin='imported' THEN 1 ELSE 0 END,
+        CASE WHEN a.origin='imported' THEN a.original_created_at ELSE GREATEST(a.updated_at, COALESCE(r.created_at, a.updated_at)) END DESC NULLS LAST
+      LIMIT 400
       `;
       if (!isFactsportMediaVideoSchemaReady() || rows.length === 0) {
         return rows.map(article => ({ ...article, revision_videos: [] }));
