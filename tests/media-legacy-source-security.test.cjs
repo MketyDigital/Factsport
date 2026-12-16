@@ -147,7 +147,7 @@ test('newsroom approved external video helper validates provider URLs and record
 test('review and publish require revision-scoped external video attribution and rights evidence', () => {
   const actions = read('app/admin/news/actions.ts');
   const start = actions.indexOf('function externalVideoCanonicalUrls(');
-  const end = actions.indexOf('function revalidateEditorial()', start);
+  const end = actions.indexOf('function revalidateEditorial(', start);
   assert.ok(start >= 0 && end > start);
   const helper = actions.slice(start, end)
     .replace('function externalVideoCanonicalUrls(body: string): string[] {', 'function externalVideoCanonicalUrls(body) {')
