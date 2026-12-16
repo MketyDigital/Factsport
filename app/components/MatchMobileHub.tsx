@@ -55,7 +55,7 @@ export default function MatchMobileHub({ matchId, espnId, dbData, chatEnabled = 
     };
 
     return (
-        <div className="w-full flex flex-col bg-white shadow-md md:rounded-2xl overflow-hidden mb-4 border border-slate-200">
+        <div className="w-full min-w-0 max-w-full flex flex-col bg-white shadow-md md:rounded-2xl overflow-hidden mb-4 border border-slate-200">
             
             <div id={tablistId} role="tablist" aria-label="Match details" aria-orientation="horizontal" className="flex overflow-x-auto scrollbar-hide border-b border-slate-200 bg-white sticky top-0 z-40 shadow-[0_2px_10px_rgba(0,0,0,0.05)]">
                 {availableTabs.map((tab) => {
@@ -73,7 +73,7 @@ export default function MatchMobileHub({ matchId, espnId, dbData, chatEnabled = 
                             onFocus={() => { focusedTabRef.current = tab; }}
                             onClick={() => setActiveTab(tab)}
                             onKeyDown={(event) => onTabKeyDown(event, tab)}
-                            className={`flex-1 py-3 px-3 min-w-max text-[10px] md:text-xs font-black uppercase tracking-wider flex items-center justify-center gap-1.5 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-600 ${selected ? 'text-blue-600 border-b-2 border-blue-600 bg-blue-50/30' : 'text-slate-500 hover:bg-slate-50'}`}
+                            className={`flex-1 min-w-0 py-3 px-1.5 md:px-3 text-[10px] md:text-xs font-black uppercase tracking-wider flex items-center justify-center gap-1.5 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-600 ${selected ? 'text-blue-600 border-b-2 border-blue-600 bg-blue-50/30' : 'text-slate-500 hover:bg-slate-50'}`}
                         >
                             <Icon size={14} className={tab === 'chat' && selected ? 'fill-blue-100' : ''} />
                             {tabLabel[tab]}
@@ -97,7 +97,7 @@ export default function MatchMobileHub({ matchId, espnId, dbData, chatEnabled = 
                             className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-600"
                         >
                             {tab === 'chat' && chatEnabled && (
-                                <div className="p-2 md:p-4 bg-white flex flex-col h-full">
+                                <div className="p-2 md:p-4 bg-white flex flex-col h-full min-w-0 max-w-full">
                                     <MOTMVoteWidget communityWrites={communityWrites} turnstileSiteKey={turnstileSiteKey} matchId={matchId} lineups={liveData?.lineups} />
                                     <FanZoneChat communityWrites={chatWrites} turnstileSiteKey={turnstileSiteKey} matchId={matchId} espnId={espnId} />
                                 </div>

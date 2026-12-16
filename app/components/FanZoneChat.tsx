@@ -253,7 +253,7 @@ export default function FanZoneChat({ matchId, espnId, communityWrites = false, 
     };
 
     return (
-        <div className="w-full bg-white flex flex-col h-[65vh] min-h-[450px] border-t border-slate-200 relative">
+        <div className="w-full min-w-0 max-w-full overflow-hidden bg-white flex flex-col h-[65vh] min-h-[450px] border-t border-slate-200 relative">
 
             {pinnedMessage && (
                 <div className="bg-[#0a1428] px-3 py-2.5 flex flex-col sm:flex-row items-start sm:items-center justify-between border-b border-blue-900 shrink-0 shadow-lg relative z-20 gap-3">
@@ -285,7 +285,7 @@ export default function FanZoneChat({ matchId, espnId, communityWrites = false, 
             )}
 
 
-            <div ref={scrollContainerRef} onScroll={handleScroll} className="flex-1 overflow-y-auto p-3 md:p-4 space-y-4 bg-[#F0F2F5] scrollbar-hide scroll-smooth relative">
+            <div ref={scrollContainerRef} onScroll={handleScroll} className="flex-1 min-w-0 min-h-0 overflow-y-auto overflow-x-hidden overscroll-y-contain p-3 md:p-4 space-y-4 bg-[#F0F2F5] scrollbar-hide scroll-smooth relative">
                 {combinedFeed.length === 0 ? (
                     <div className="h-full flex flex-col items-center justify-center opacity-40">
                         <MessageCircle size={32} className="mb-2 text-slate-400" />
@@ -322,7 +322,7 @@ export default function FanZoneChat({ matchId, espnId, communityWrites = false, 
                                         {isAlert ? <ShieldAlert size={12} className="text-white"/> : <span className="text-white font-black text-[9px] md:text-[10px]">{msg.username.charAt(0).toUpperCase()}</span>}
                                     </div>
                                 )}
-                                <div className="max-w-full flex flex-col items-start">
+                                <div className="min-w-0 max-w-full flex flex-col items-start">
                                     <div className="flex items-center gap-2 mb-0.5">
                                         <span className={`text-[9px] md:text-[10px] font-black truncate ${isAlert ? 'text-red-600' : 'text-slate-800'}`}>
                                             {msg.username} {isAlert && '(Admin)'}
@@ -339,7 +339,7 @@ export default function FanZoneChat({ matchId, espnId, communityWrites = false, 
                                             Reply to {messages.find((item: any) => item.id === msg.reply_to_id)?.username || 'earlier message'}
                                         </div>
                                     )}
-                                    <div className={`text-[11px] md:text-xs font-medium leading-relaxed px-3 py-2 rounded-2xl rounded-tl-sm border shadow-sm break-words ${
+                                    <div className={`text-[11px] md:text-xs font-medium leading-relaxed px-3 py-2 rounded-2xl rounded-tl-sm border shadow-sm max-w-full [overflow-wrap:anywhere] ${
                                         isAlert
                                         ? 'bg-red-50 text-red-900 border-red-200 shadow-[0_4px_15px_rgba(239,68,68,0.2)] font-bold'
                                         : 'bg-white text-slate-700 border-slate-200'
@@ -372,7 +372,7 @@ export default function FanZoneChat({ matchId, espnId, communityWrites = false, 
 
                 <div className="p-2 md:p-3 flex items-center gap-2">
 
-                    <div className="flex-1">
+                    <div className="flex-1 min-w-0">
                         {isUniversallyFinished ? (
                             <div className="w-full text-center bg-slate-50 border border-slate-200 text-slate-400 text-[10px] font-black uppercase tracking-widest py-3 rounded-full shadow-inner">
                                 Match Ended. Chat is Closed.
@@ -392,13 +392,13 @@ export default function FanZoneChat({ matchId, espnId, communityWrites = false, 
                             {!joined&&<p className="mb-1 text-[10px] text-slate-600">No account needed. Your email is private; messages appear under a generated fan name.</p>}
                             {COMMUNITY_TURNSTILE_SITE_KEY ? (
                                 <Turnstile ref={turnstileRef} siteKey={COMMUNITY_TURNSTILE_SITE_KEY}
-                                    options={{ action: 'media-chat', appearance: joined?'interaction-only':'always' }}
+                                    options={{ action: 'media-chat', size: 'flexible', appearance: joined?'interaction-only':'always' }}
                                     onSuccess={setTurnstileToken} onExpire={() => setTurnstileToken('')} onError={()=>{setTurnstileToken('');setSubmissionError('Bot verification temporarily unavailable. Please try again.');}} />
                             ) : <p role="status" className="text-xs text-amber-700">Guest chat is temporarily unavailable.</p>}
                             <form onSubmit={handleSendMessage} className="space-y-2">
                                 {!joined&&<>
                                 <label className="block text-xs font-semibold text-slate-700">Email address
-                                  <input type="email" required autoComplete="email" maxLength={254} value={email} onChange={e=>{setEmail(e.target.value);setMarketingConsent(false);}} placeholder="you@example.com" className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+                                  <input type="email" required autoComplete="email" maxLength={254} value={email} onChange={e=>{setEmail(e.target.value);setMarketingConsent(false);}} placeholder="you@example.com" className="mt-1 w-full min-w-0 rounded-lg border border-slate-300 px-3 py-2 text-base md:text-sm" />
                                 </label>
                                 <label className="flex items-start gap-2 text-xs text-slate-700"><input type="checkbox" checked={marketingConsent} onChange={e=>setMarketingConsent(e.target.checked)} className="mt-0.5" /> <span>Send me Factsport news and marketing emails (optional).</span></label>
                                 <p className="text-xs text-slate-600">By posting, you agree to our <Link href="/terms" className="underline">Terms</Link> and acknowledge our <Link href="/privacy-policy" className="underline">Privacy Policy</Link>. Marketing is optional.</p>
@@ -409,7 +409,7 @@ export default function FanZoneChat({ matchId, espnId, communityWrites = false, 
                                     value={newMessage}
                                     onChange={(e) => setNewMessage(e.target.value)}
                                     placeholder={joined?"Write your message...":"Join the chat without an account..."}
-                                    className="w-full border rounded-full pl-4 pr-12 py-2 md:py-2.5 text-xs font-medium bg-[#F0F2F5] border-slate-200"
+                                    className="w-full min-w-0 border rounded-full pl-4 pr-12 py-2 md:py-2.5 text-base md:text-xs font-medium bg-[#F0F2F5] border-slate-200"
                                     maxLength={200}
                                 />
                                 <button type="submit" aria-label="Send message" disabled={!COMMUNITY_TURNSTILE_SITE_KEY || !turnstileToken || (!joined&&!normalizeChatEmail(email)) || !newMessage.trim() || isSending} className="absolute right-1 p-1.5 text-white rounded-full disabled:opacity-50 bg-blue-600">

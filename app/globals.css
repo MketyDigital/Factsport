@@ -5,7 +5,13 @@
 /* 🔥 ADDED THIS: Makes the Quick Nav buttons slide smoothly instead of teleporting */
 html {
   scroll-behavior: smooth;
+  overscroll-behavior-x: none;
+  overflow-x: clip;
 }
+
+/* Keep the page anchored horizontally, without disabling pinch zoom or local carousels. */
+body { max-width: 100%; overflow-x: clip; overscroll-behavior-x: none; }
+.fs-media-shell { min-width: 0; max-width: 100%; overflow-x: clip; }
 
 :root {
   --foreground-rgb: 0, 0, 0;

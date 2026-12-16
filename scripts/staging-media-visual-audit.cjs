@@ -199,18 +199,20 @@ async function main() {
 
         // Exercise the match center's in-page tabs in mobile and desktop layouts,
         // capturing their rendered states as part of the visual review package.
-        if (route.startsWith('/match/') && [375, 1440].includes(viewport.width)) {
+        if (route.startsWith('/match/') && [320, 375, 768, 1440].includes(viewport.width)) {
           for (const tabName of ['Stats & XI', 'Table', 'Live Chat']) {
-            const tab = page.getByRole('button', { name: new RegExp(tabName, 'i') }).first();
+            const tab = page.getByRole('tab', { name: tabName, exact:true }).first();
             if (await tab.count() && await tab.isVisible()) {
               await tab.click();
-              await page.waitForTimeout(500);
+              await page.waitForTimeout(tabName==='Live Chat'?1600:500);
               const tabLayout = await page.evaluate(() => ({
                 documentWidth: document.documentElement.scrollWidth,
+                bodyWidth: document.body.scrollWidth,
                 viewportWidth: window.innerWidth,
+                pageOffsetX: window.scrollX,
                 heading: document.querySelector('h1')?.textContent?.trim() || null,
               }));
-              if (tabLayout.documentWidth > tabLayout.viewportWidth) {
+              if (tabLayout.documentWidth > tabLayout.viewportWidth || tabLayout.bodyWidth > tabLayout.viewportWidth || tabLayout.pageOffsetX!==0) {
                 throw new Error(`${route} tab ${tabName} overflows at ${viewport.width}px (${tabLayout.documentWidth}px).`);
               }
               await page.screenshot({
