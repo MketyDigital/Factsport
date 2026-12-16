@@ -26,7 +26,7 @@ export default function FanZoneChat({ matchId, espnId, communityWrites = false, 
     const [messages, setMessages] = useState<any[]>([]);
     const [newMessage, setNewMessage] = useState("");
     const [email,setEmail]=useState("");
-    const [joined,setJoined]=useState<{email:string;marketingConsent:boolean}|null>(null);
+    const [marketingConsent,setMarketingConsent]=useState(false);
     const [isSending, setIsSending] = useState(false);
     const [submissionError, setSubmissionError] = useState<string | null>(null);
     const [turnstileToken, setTurnstileToken] = useState('');
@@ -138,8 +138,6 @@ export default function FanZoneChat({ matchId, espnId, communityWrites = false, 
         if (!COMMUNITY_WRITES_ENABLED || !turnstileToken || !messageText || isSending) return;
         const validEmail=normalizeChatEmail(email);
         if(!validEmail){setSubmissionError('Enter a valid email address to join the chat.');return;}
-        const submitter=(e.nativeEvent as SubmitEvent).submitter as HTMLButtonElement|null;
-        const marketingConsent=joined?.email===validEmail ? joined.marketingConsent : submitter?.value==='subscribe';
 
         {
             const urlRegex = /(https?:\/\/[^\s]+)|(www\.[^\s]+)/i;
@@ -185,7 +183,6 @@ export default function FanZoneChat({ matchId, espnId, communityWrites = false, 
                 body: JSON.stringify({ match_id: matchId, message: tempMsg.message, reply_to_id: replyTo?.id || null, turnstileToken, email:validEmail, marketingConsent })
             });
             if (!response.ok) throw new Error('Message was not accepted.');
-            setJoined({email:validEmail,marketingConsent});
             setLastMsgTime(Date.now());
             void fetchChat();
         } catch {
@@ -370,9 +367,10 @@ export default function FanZoneChat({ matchId, espnId, communityWrites = false, 
                             ) : <p role="status" className="text-xs text-amber-700">Guest chat is temporarily unavailable.</p>}
                             <form onSubmit={handleSendMessage} className="space-y-2">
                                 <label className="block text-xs font-semibold text-slate-700">Email address
-                                  <input type="email" required autoComplete="email" maxLength={254} value={email} onChange={e=>{setEmail(e.target.value);setJoined(null);}} disabled={isSending} placeholder="you@example.com" className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+                                  <input type="email" required autoComplete="email" maxLength={254} value={email} onChange={e=>{setEmail(e.target.value);setMarketingConsent(false);}} placeholder="you@example.com" className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
                                 </label>
-                                {!joined && <p className="text-xs text-slate-700">By joining, you agree to the <Link href="/terms" className="underline">Terms of Use</Link> and acknowledge our <Link href="/privacy-policy" className="underline">Privacy Policy</Link>. Receiving marketing emails is optional.</p>}
+                                <label className="flex items-start gap-2 text-xs text-slate-700"><input type="checkbox" checked={marketingConsent} onChange={e=>setMarketingConsent(e.target.checked)} className="mt-0.5" /> <span>Send me Factsport news and marketing emails (optional).</span></label>
+                                <p className="text-xs text-slate-600">By posting, you agree to our <Link href="/terms" className="underline">Terms</Link> and acknowledge our <Link href="/privacy-policy" className="underline">Privacy Policy</Link>. Marketing is optional.</p>
                                 <div className="relative flex items-center">
                                 <input
                                     type="text"
@@ -382,14 +380,10 @@ export default function FanZoneChat({ matchId, espnId, communityWrites = false, 
                                     className="w-full border rounded-full pl-4 pr-12 py-2 md:py-2.5 text-xs font-medium bg-[#F0F2F5] border-slate-200"
                                     maxLength={200}
                                 />
-                                {joined && <button type="submit" aria-label="Send message" disabled={!COMMUNITY_TURNSTILE_SITE_KEY || !turnstileToken || !normalizeChatEmail(email) || !newMessage.trim() || isSending} className="absolute right-1 p-1.5 text-white rounded-full disabled:opacity-50 bg-blue-600">
+                                <button type="submit" aria-label="Send message" disabled={!COMMUNITY_TURNSTILE_SITE_KEY || !turnstileToken || !normalizeChatEmail(email) || !newMessage.trim() || isSending} className="absolute right-1 p-1.5 text-white rounded-full disabled:opacity-50 bg-blue-600">
                                     <Send size={14} />
-                                </button>}
+                                </button>
                                 </div>
-                                {!joined && <div className="flex flex-col gap-2">
-                                    <button type="submit" name="joinAction" value="chat" disabled={!turnstileToken || !normalizeChatEmail(email) || !newMessage.trim() || isSending} className="rounded-lg bg-blue-700 px-3 py-2 text-xs font-bold text-white disabled:opacity-50">Join conversation</button>
-                                    <button type="submit" name="joinAction" value="subscribe" disabled={!turnstileToken || !normalizeChatEmail(email) || !newMessage.trim() || isSending} className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-bold text-slate-700 disabled:opacity-50">Join &amp; receive Factsport news and marketing emails</button>
-                                </div>}
                             </form>
                             </div>
                         )}
