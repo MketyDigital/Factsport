@@ -170,40 +170,145 @@ jobs:
           fi
           echo "Separate Cloudflare package build passed."
           [[ "$(git rev-parse HEAD)" == "$EXPECTED_SHA" && "$(active)" == "$old" && "$(latest)" == "$initial_latest" ]]
-          extra=()
-          if grep -q -- '--no-provision' "$RUNNER_TEMP/version-create-help.txt"; then extra+=(--no-provision); fi
-          # Upload the exact already-built package only; never deploy or apply triggers.
-          if ! NO_COLOR=1 npx --no-install cf workers versions create --prebuilt --mode production --tag "media-$EXPECTED_SHA" --message "Factsport Media $EXPECTED_SHA" "${extra[@]}" > "$tmp/upload.log" 2>&1; then
-            # Do not publish the build log, API request body or binding values.
-            # The CLI writes structured errors to stderr in CI. Project only
-            # bounded diagnostic fields, redacting credentials and active values.
-            node --input-type=module - "$tmp/upload.log" "$tmp/old.json" <<'NODE'
+          # cf beta.32 aborts on remote-origin conflicts, even for an inactive
+          # version. Use the official version API with explicit active binding
+          # inheritance and exact live configuration; never a force deploy.
+          set +e
+          node --input-type=module - "$tmp/old.json" "$tmp/direct-version.json" > "$tmp/upload.log" 2>&1 <<'NODE'
           import fs from 'node:fs';
-          const log=fs.readFileSync(process.argv[2],'utf8').replace(/\x1b\[[0-9;]*[A-Za-z]/g,'');
-          const lines=log.split('\n').map(s=>s.trim()).filter(Boolean);
-          const last=lines.at(-1)||'';
-          const active=JSON.parse(fs.readFileSync(process.argv[3],'utf8')).result.resources.bindings;
-          const sensitive=[...Object.entries(process.env).filter(([k,v])=>/TOKEN|SECRET|KEY|PASSWORD|ACCOUNT_ID|HYPERDRIVE_ID|POLL_ROOM_URL/i.test(k)&&v?.length>=6).map(([,v])=>v),...active.flatMap(b=>[b.text,b.id,b.namespace_id,b.bucket_name,b.service].filter(v=>typeof v==='string'&&v.length>=6))].sort((a,b)=>b.length-a.length);
-          const redact=value=>{
-            let s=String(value??'');
-            for(const v of sensitive)s=s.split(v).join('[redacted]');
-            return s.replace(/https?:\/\/[^\s"'<>]+/gi,'[url]').replace(/Bearer\s+[^\s"'<>]+/gi,'Bearer [redacted]').replace(/\b[A-Za-z0-9_+\/=-]{24,}\b/g,'[redacted]').replace(/[\r\n\x00-\x1f]/g,' ').slice(0,350);
-          };
-          let parsed=null;try{parsed=JSON.parse(last);}catch{}
-          const error=parsed?.error??parsed;
-          const items=[...(Array.isArray(error?.errors)?error.errors:[]),...(Array.isArray(parsed?.errors)?parsed.errors:[])];
-          const safeCode=c=>typeof c==='number'&&Number.isSafeInteger(c)?c:typeof c==='string'&&/^[A-Za-z0-9_-]{1,50}$/.test(c)?c:null;
-          const result={structured:!!parsed,code:safeCode(error?.code),status:safeCode(error?.status??error?.statusCode),message:redact(typeof error==='string'?error:error?.message??parsed?.message??last),errors:items.slice(0,5).map(e=>({code:safeCode(e?.code),message:redact(e?.message)}))};
-          console.log(JSON.stringify(result));
+          import path from 'node:path';
+          import crypto from 'node:crypto';
+          import assert from 'node:assert/strict';
+          const [oldPath,receiptPath]=process.argv.slice(2);
+          const old=JSON.parse(fs.readFileSync(oldPath,'utf8')).result;
+          const account=process.env.CLOUDFLARE_ACCOUNT_ID,token=process.env.CLOUDFLARE_API_TOKEN,sha=process.env.EXPECTED_SHA;
+          const worker='factsport-v2-staging';
+          const root='.cloudflare/output/v0/workers/default',bundle=path.join(root,'bundle'),assetRoot=path.join(root,'assets');
+          const cfg=JSON.parse(fs.readFileSync(path.join(root,'worker.config.json'),'utf8'));
+          const api='https://api.cloudflare.com/client/v4/accounts/'+account;
+          const legacy='/workers/scripts/'+worker,versions='/workers/workers/'+worker+'/versions';
+          const stable=x=>Array.isArray(x)?x.map(stable):x&&typeof x==='object'?Object.fromEntries(Object.keys(x).sort().map(k=>[k,stable(x[k])])):x;
+          const eq=(a,b)=>JSON.stringify(stable(a))===JSON.stringify(stable(b));
+          function gate(ok,reason){if(!ok)throw Error(reason);}
+          async function request(route,method='GET',body,auth=token){
+           const headers={Authorization:'Bearer '+auth};
+           if(body&&!(body instanceof FormData))headers['Content-Type']='application/json';
+           const r=await fetch(api+route,{method,headers,body:body instanceof FormData?body:body===undefined?undefined:JSON.stringify(body),redirect:'error',signal:AbortSignal.timeout(180000)});
+           let j;try{j=await r.json();}catch{throw Error('API response not JSON, HTTP '+r.status);}
+           if(!r.ok||j.success!==true){
+            console.error(JSON.stringify({operation:route.replace(account,'[account]'),http:r.status,codes:(j.errors||[]).map(e=>Number(e.code)).filter(Number.isFinite)}));
+            throw Error('Cloudflare API request failed');
+           }
+           return j.result;
+          }
+          async function baseline(){
+           const [d,v]=await Promise.all([request(legacy+'/deployments'),request(legacy+'/versions?per_page=10')]);
+           const current=d.deployments?.[0]?.versions;
+           gate(current?.length===1&&current[0].percentage===100&&current[0].version_id===old.id,'active version drift');
+           gate(v.items?.length&&v.items.reduce((a,b)=>a.number>b.number?a:b).id===old.id,'latest version drift');
+          }
+          function walk(dir,base=dir){
+           return fs.readdirSync(dir,{withFileTypes:true}).flatMap(e=>{
+            const p=path.join(dir,e.name);gate(!e.isSymbolicLink(),'unexpected symlink in build');
+            if(e.isDirectory())return walk(p,base);
+            gate(e.isFile(),'unexpected build file type');return [path.relative(base,p).split(path.sep).join('/')];
+           });
+          }
+          function safeFile(dir,name){
+           gate(typeof name==='string'&&name.length<512&&!name.startsWith('/')&&!name.includes('\\')&&!name.split('/').some(p=>p==='..'||p==='.'||!p),'unsafe module path');
+           const p=path.join(dir,name);gate(fs.lstatSync(p).isFile(),'missing build file');return fs.readFileSync(p);
+          }
+          gate(/^[a-f0-9]{32}$/.test(account)&&token&&/^[a-f0-9]{40}$/.test(sha),'invalid release identity');
+          gate(old.id==='6162342e-894a-4a00-9fe8-ee1fceb8d497'&&cfg.name===worker,'unexpected target');
+          await baseline();
+          const live=await request(versions+'/'+old.id);
+          gate(live.id===old.id&&Array.isArray(live.bindings)&&live.bindings.length>0,'active metadata unavailable');
+          const cleanBinding=b=>b.type==='secret_text'||b.type==='assets'?{name:b.name,type:b.type}:b;
+          const sorted=a=>a.map(cleanBinding).sort((x,y)=>x.name.localeCompare(y.name));
+          gate(eq(sorted(live.bindings),sorted(old.resources.bindings)),'active API binding views differ');
+          const bindings=live.bindings.map(b=>b.type==='assets'?{name:b.name,type:'assets'}:{name:b.name,type:'inherit',version_id:old.id});
+          gate(bindings.filter(b=>b.type==='assets').length===1&&bindings.some(b=>b.name==='ASSETS'&&b.type==='assets'),'assets binding missing');
+          const names=new Set(bindings.map(b=>b.name));
+          gate(names.size===bindings.length&&Object.keys(cfg.env||{}).every(n=>names.has(n)),'candidate adds unreviewed binding');
+          gate(live.compatibility_date===cfg.compatibilityDate&&eq([...(live.compatibility_flags||[])].sort(),[...(cfg.compatibilityFlags||[])].sort()),'runtime configuration differs');
+          gate(live.assets?.config&&typeof live.assets.config==='object','active asset routing config unavailable');
+          gate(!live.containers?.length,'unexpected container configuration');
+          const exports=live.exports||old.resources?.script_runtime?.exports;
+          if(exports){
+           gate(Object.values(exports).every(e=>!e.state||e.state==='created'),'nonlive export lifecycle');
+           gate(Object.keys(cfg.exports||{}).every(n=>Object.hasOwn(exports,n)),'candidate changes exports');
+          }
+          const manifest=cfg.manifest;
+          gate(manifest&&['complete','partial'].includes(manifest.type)&&typeof manifest.mainModule==='string','unexpected bundle manifest');
+          const inventory=new Map(Object.entries(manifest.modules||{}));
+          if(manifest.type==='partial'){
+           for(const p of walk(bundle)){
+            if(!inventory.has(p)&&/\.(js|mjs|map)$/.test(p))inventory.set(p,{type:p.endsWith('.map')?'source-map':'esm'});
+           }
+          }
+          if(!inventory.has(manifest.mainModule))inventory.set(manifest.mainModule,{type:'esm'});
+          const types={esm:'application/javascript+module',commonjs:'application/javascript',text:'text/plain',data:'application/octet-stream',wasm:'application/wasm','compiled-wasm':'application/wasm','source-map':'application/source-map',sourcemap:'application/source-map',json:'application/json'};
+          const modules=[];
+          let total=0;
+          for(const [name,m] of inventory){
+           const type=types[typeof m==='string'?m:m?.type];
+           gate(type,'unsupported module type '+String(m?.type||m));
+           const bytes=safeFile(bundle,name);total+=bytes.length;
+           modules.push({name:name===manifest.mainModule?name:'./'+name,content_type:type,content_base64:bytes.toString('base64')});
+          }
+          gate(modules.length>0&&modules.length<3000&&total<100000000,'module inventory bound');
+          const assetManifest={},files=new Map();
+          const mime={js:'application/javascript',mjs:'application/javascript',css:'text/css',html:'text/html',json:'application/json',map:'application/json',txt:'text/plain',png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',webp:'image/webp',svg:'image/svg+xml',ico:'image/x-icon',woff:'font/woff',woff2:'font/woff2',wasm:'application/wasm',gif:'image/gif',avif:'image/avif',xml:'application/xml',webmanifest:'application/manifest+json'};
+          for(const name of walk(assetRoot)){
+           gate(!['_headers','_redirects','.assetsignore'].includes(name),'unexpected special assets file');
+           const bytes=safeFile(assetRoot,name),ext=path.extname(name).slice(1);
+           const hash=crypto.createHash('sha256').update(bytes.toString('base64')+ext).digest('hex').slice(0,32);
+           assetManifest['/'+name]={hash,size:bytes.length};
+           files.set(hash,{bytes,type:mime[ext.toLowerCase()]||'application/octet-stream'});
+          }
+          gate(Object.keys(assetManifest).length>0&&Object.keys(assetManifest).length<20000,'asset inventory bound');
+          console.log(JSON.stringify({source:live.source||old.metadata?.source||'unknown',modules:modules.length,moduleBytes:total,assets:Object.keys(assetManifest).length,bindings:bindings.length,explicitInheritance:true}));
+          await baseline();
+          const session=await request(legacy+'/assets-upload-session','POST',{manifest:assetManifest});
+          gate(typeof session.jwt==='string'&&Array.isArray(session.buckets),'invalid asset session');
+          let completion=session.buckets.length?null:session.jwt;
+          for(const bucket of session.buckets){
+           gate(Array.isArray(bucket)&&bucket.length>0,'invalid asset upload bucket');
+           const form=new FormData();
+           for(const h of bucket){
+            const f=files.get(h);gate(f,'unknown requested asset hash');
+            form.append(h,new Blob([f.bytes.toString('base64')],{type:f.type}),h);
+           }
+           const result=await request('/workers/assets/upload?base64=true','POST',form,session.jwt);
+           if(result?.jwt)completion=result.jwt;
+          }
+          gate(typeof completion==='string'&&completion.length>20,'asset completion missing');
+          await baseline();
+          const payload={main_module:manifest.mainModule,modules,bindings,compatibility_date:live.compatibility_date,compatibility_flags:live.compatibility_flags||[],assets:{jwt:completion,config:live.assets.config},annotations:{'workers/tag':'media-'+sha,'workers/message':'Factsport verified source '+sha},deploy:false};
+          for(const k of ['cache_options','limits','usage_model','placement'])if(live[k]!=null)payload[k]=live[k];
+          if(exports)payload.exports=exports;
+          const created=await request(versions+'?deploy=false','POST',payload);
+          gate(/^[a-f0-9-]{36}$/.test(created.id)&&created.id!==old.id,'invalid version creation receipt');
+          console.log('Inactive version API receipt: '+created.id);
+          fs.writeFileSync(receiptPath,JSON.stringify({id:created.id,sha,previous:old.id}),{mode:0o600});
+          const recon=created.exports_reconciliation;
+          if(recon)for(const k of ['created','deleted','renamed','transferred','transfer_pending','updated'])gate(!recon[k]?.length,'unexpected durable object reconciliation');
+          const candidate=await request(versions+'/'+created.id);
+          gate(candidate.id===created.id&&candidate.annotations?.['workers/tag']==='media-'+sha,'candidate tag mismatch');
+          gate(eq(sorted(candidate.bindings||[]),sorted(live.bindings)),'candidate binding mismatch');
+          for(const k of ['compatibility_date','compatibility_flags','cache_options','limits','usage_model','placement','exports'])gate(eq(candidate[k]??null,live[k]??null),'candidate runtime mismatch: '+k);
+          gate(eq(candidate.assets?.config,live.assets.config),'candidate asset routing mismatch');
+          console.log('Version API binding, runtime and asset routing parity passed.');
           NODE
-            echo "Post-failure active version: $(active || echo unknown)"
-            echo "Post-failure latest version: $(latest || echo unknown)"
-            echo "::error::Prebuilt version-only upload failed; no activation requested."
-            exit 1
-          fi
+          upload_rc=$?
+          set -e
+          # The uploader emits only counts, safe codes and bounded gate labels.
+          sed -n '/^{"source":/p; /^{"operation":/p; /^Inactive version API receipt:/p; /^Version API binding,/p; /^Error: /p' "$tmp/upload.log" | sed -E 's/[A-Za-z0-9_+=\/-]{40,}/[redacted]/g'
+          [[ "$upload_rc" == 0 ]] || { echo "::error::Version API preparation failed; no activation requested."; exit 1; }
+          jq -e --arg sha "$EXPECTED_SHA" --arg old "$old" '.sha==$sha and .previous==$old and (.id|test("^[a-f0-9-]{36}$"))' "$tmp/direct-version.json" >/dev/null
           new="$(latest)"
           [[ "$new" =~ ^[0-9a-f-]{36}$ && "$new" != "$old" ]]
-          grep -Fq -- "$new" "$tmp/upload.log" || { echo "::error::Could not tie the inactive version ID to the CLI upload receipt."; exit 1; }
+          [[ "$new" == "$(jq -er .id "$tmp/direct-version.json")" ]] || { echo "::error::Could not tie latest version to the API receipt."; exit 1; }
           [[ "$(active)" == "$old" ]] || { echo "::error::Active deployment changed unexpectedly; inspect Cloudflare immediately."; exit 1; }
           get "versions/$new" "$tmp/new.json"
           echo "Inactive source upload: $new"
