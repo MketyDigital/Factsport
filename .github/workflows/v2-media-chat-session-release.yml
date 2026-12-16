@@ -72,6 +72,15 @@ jobs:
           }
           `+marker);
           fs.writeFileSync(path,source);
+          // Authenticated probe exits before any database connection.
+          const authMarker="    if (FACTSPORT_MIGRATIONS.length === 0 ||";
+          if(!source.includes(authMarker))throw Error('Missing authenticated probe insertion point');
+          source=source.replace(authMarker,`    if (new URL(request.url).searchParams.get('probe') === '1') {
+              return Response.json({ok:true, readinessOnly:true, databaseConnected:false}, {headers:{'Cache-Control':'no-store'}});
+            }
+
+          `+authMarker);
+          fs.writeFileSync(path,source);
           const configPath='wrangler.factsport-db-migrate.jsonc';
           const config=JSON.parse(fs.readFileSync(configPath,'utf8'));
           config.name=process.env.MIGRATOR;
@@ -136,18 +145,21 @@ jobs:
           [[ "$domain" =~ ^[a-z0-9-]+$ ]]
           url="https://$MIGRATOR.$domain.workers.dev/__internal/factsport-migrate"
           ready=0
-          for attempt in $(seq 1 18); do
-            # GET cannot run migrations. The handler returns its own 404 "Not found".
-            code="$(curl -q -sS --max-time 15 --proto '=https' -o "$tmp/body" -w '%{http_code}' "$url")" || code=000
-            if [[ "$code" == 404 && "$(cat "$tmp/body")" == "Not found" ]]; then
-              ready=1
-              break
+          for attempt in $(seq 1 24); do
+            # Exercise the same HTTP method and token as the migration request.
+            # Probe exits after authentication, before opening a database connection.
+            code="$(printf 'Authorization: Bearer %s\n' "$FACTSPORT_MIGRATE_TOKEN" | curl -q -sS --max-time 15 --proto '=https' -H @- -X POST -o "$tmp/body" -w '%{http_code}' "$url?probe=1")" || code=000
+            if [[ "$code" == 200 ]] && jq -e '.ok==true and .readinessOnly==true and .databaseConnected==false' "$tmp/body" >/dev/null 2>&1; then
+              ready=$((ready+1))
+              if [[ "$ready" == 3 ]]; then break; fi
+            else
+              ready=0
             fi
-            echo "Temporary handler readiness attempt $attempt: HTTP $code"
+            echo "Authenticated migration readiness attempt $attempt: HTTP $code, consecutive confirmations $ready"
             sleep 5
           done
-          [[ "$ready" == 1 ]] || { echo "::error::Temporary Worker route did not reach the application handler. No migration request sent."; exit 1; }
-          echo 'Temporary migration handler reachable; no database writes requested by readiness check.'
+          [[ "$ready" == 3 ]] || { echo "::error::Temporary authenticated Worker readiness not confirmed. No migration request sent."; exit 1; }
+          echo 'Temporary authenticated migration handler verified three times; no database connection opened by readiness checks.'
       - name: Apply forward migrations and record checksums
         shell: bash
         run: |
@@ -157,8 +169,17 @@ jobs:
             "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain" | jq -r '.result.subdomain // empty')"
           [ -n "$DOMAIN" ] || { echo "::error::Missing Cloudflare Workers subdomain"; exit 1; }
           URL="https://${{ steps.deploy.outputs.name }}.$DOMAIN.workers.dev/__internal/factsport-migrate"
-          HTTP="$(curl -sS --max-time 180 -o /tmp/factsport-v2-migrate-result.json -w '%{http_code}' \
-            -X POST -H "Authorization: Bearer $FACTSPORT_MIGRATE_TOKEN" "$URL")"
+          # Retry only the exact edge 1042 response seen in the failed run.
+          # Never retry an ambiguous transport failure or an application error.
+          for attempt in $(seq 1 8); do
+            HTTP="$(printf 'Authorization: Bearer %s\n' "$FACTSPORT_MIGRATE_TOKEN" | curl -q -sS --max-time 180 --proto '=https' -H @- -o /tmp/factsport-v2-migrate-result.json -w '%{http_code}' -X POST "$URL")"
+            if [[ "$HTTP" == 404 && "$(cat /tmp/factsport-v2-migrate-result.json)" == "error code: 1042" ]]; then
+              echo "Temporary edge routing response 1042 on attempt $attempt; checking again."
+              sleep 5
+              continue
+            fi
+            break
+          done
           if [ "$HTTP" != "200" ]; then
             echo "::error::V2 migration apply failed with HTTP $HTTP."
             jq -c '{ok,error,ledgerCount,failedVersion,phase,sqlState}' /tmp/factsport-v2-migrate-result.json 2>/dev/null || true
