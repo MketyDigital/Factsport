@@ -19,6 +19,7 @@ CREATE TABLE public.media_chat_moderation_events(
  visitor_id uuid REFERENCES public.media_visitor_participants(id) ON DELETE SET NULL,
  action text NOT NULL CHECK(action IN ('hide','suspend_visitor','block_email','lift_email','restore_visitor')),
  reason text NOT NULL CHECK(char_length(reason) BETWEEN 1 AND 500),
+ moderator_user_id uuid NOT NULL REFERENCES public.app_users(id) ON DELETE RESTRICT,
  operator_name text NOT NULL DEFAULT session_user,
  recorded_at timestamptz NOT NULL DEFAULT now()
 );
@@ -68,10 +69,14 @@ END $function$;
 -- Operator-only: the exact message determines which visitor and supplied email
 -- to restrict. A shared/spoofed email can affect innocent users; opt in to the
 -- email block only after review. Hide the selected message, not all history.
-CREATE FUNCTION public.moderate_media_chat_message(p_message uuid,p_action text,p_reason text)
+CREATE FUNCTION public.moderate_media_chat_message(p_actor uuid,p_message uuid,p_action text,p_reason text)
 RETURNS boolean LANGUAGE plpgsql SECURITY INVOKER SET search_path=pg_catalog,public AS $function$
 DECLARE v_visitor uuid; v_email text;
 BEGIN
+ -- Require a real, active Media administrator; preserve the existing hide-actor constraint.
+ IF p_actor IS NULL OR NOT EXISTS (SELECT 1 FROM public.media_editorial_memberships WHERE user_id=p_actor AND role_key='media_admin' AND revoked_at IS NULL) THEN
+  RAISE EXCEPTION 'moderation_actor_not_authorized' USING ERRCODE='42501';
+ END IF;
  IF p_action IS NULL OR p_action NOT IN ('hide','suspend_visitor','block_email','lift_email','restore_visitor') OR p_reason IS NULL OR char_length(btrim(p_reason)) NOT BETWEEN 1 AND 500 THEN
   RAISE EXCEPTION 'invalid_moderation_action' USING ERRCODE='22023';
  END IF;
@@ -82,7 +87,7 @@ BEGIN
   PERFORM pg_advisory_xact_lock(hashtextextended(lower(v_email),1072));
  END IF;
  IF p_action='hide' THEN
-  UPDATE public.media_match_chat_messages SET hidden_at=COALESCE(hidden_at,now()) WHERE id=p_message;
+  UPDATE public.media_match_chat_messages SET hidden_at=now(),hidden_by=p_actor WHERE id=p_message AND hidden_at IS NULL;
  ELSIF p_action='suspend_visitor' THEN
   UPDATE public.media_visitor_participants SET suspended_at=COALESCE(suspended_at,now()) WHERE id=v_visitor;
  ELSIF p_action='restore_visitor' THEN
@@ -94,8 +99,8 @@ BEGIN
  ELSE
   UPDATE public.media_chat_email_blocks SET lifted_at=now() WHERE email_key=lower(v_email) AND lifted_at IS NULL;
  END IF;
- INSERT INTO public.media_chat_moderation_events(message_id,visitor_id,action,reason) VALUES(p_message,v_visitor,p_action,btrim(p_reason));
+ INSERT INTO public.media_chat_moderation_events(message_id,visitor_id,action,reason,moderator_user_id) VALUES(p_message,v_visitor,p_action,btrim(p_reason),p_actor);
  RETURN true;
 END $function$;
-REVOKE ALL ON FUNCTION public.moderate_media_chat_message(uuid,text,text) FROM PUBLIC,factsport_v2_reader,factsport_v2_community_api,factsport_v2_editorial_writer,factsport_v2_prediction_api;
+REVOKE ALL ON FUNCTION public.moderate_media_chat_message(uuid,uuid,text,text) FROM PUBLIC,factsport_v2_reader,factsport_v2_community_api,factsport_v2_editorial_writer,factsport_v2_prediction_api;
 COMMIT;

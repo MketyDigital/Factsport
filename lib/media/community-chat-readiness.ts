@@ -28,7 +28,7 @@ export async function verifyMediaChatDatabase(){
       AND NOT has_table_privilege(current_user,'public.media_chat_message_contacts','SELECT,INSERT,UPDATE,DELETE')
       AND NOT has_table_privilege(current_user,'public.media_chat_email_blocks','SELECT,INSERT,UPDATE,DELETE')
       AND NOT has_table_privilege(current_user,'public.media_chat_moderation_events','SELECT,INSERT,UPDATE,DELETE')
-      AND NOT has_function_privilege(current_user,'public.moderate_media_chat_message(uuid,text,text)','EXECUTE')
+      AND NOT has_function_privilege(current_user,'public.moderate_media_chat_message(uuid,uuid,text,text)','EXECUTE')
       AND NOT has_table_privilege(current_user,'public.media_chat_email_contacts','SELECT,INSERT,UPDATE,DELETE')
       AND NOT has_table_privilege(current_user,'public.media_chat_email_consent_events','SELECT,INSERT,UPDATE,DELETE')
       AND NOT has_table_privilege(current_user,'public.media_match_chat_messages','SELECT,INSERT,UPDATE,DELETE')
