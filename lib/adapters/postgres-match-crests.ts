@@ -16,9 +16,9 @@ export async function hydrateMatchCrests<T extends Record<string,any>>(sql:Sql,r
  }
  if(groups.size>40)return rows;
  const filled=new Map<T,T>();
- for(const bucket of groups.values())for(let i=0;i<bucket.length;i+=20){
+ for(const bucket of Array.from(groups.values()))for(let i=0;i<bucket.length;i+=20){
   const part=bucket.slice(i,i+20);
-  const result=await hydrateCrestBatch(sql,part);
+  const result=await hydrateCrestBatch<T>(sql,part);
   part.forEach((row,index)=>filled.set(row,result[index]));
  }
  return rows.map(row=>filled.get(row)||row);
