@@ -1,6 +1,7 @@
 // Temporary authenticated diagnostic. All database transactions are read-only.
 // Never emit draft titles, slugs, bodies, actor IDs, credentials, or private sources.
 import postgres from 'postgres';
+import {rehearsePublication} from './factsport-news-publication-probe.generated.ts';
 const reply=(body,status=200)=>Response.json(body,{status,headers:{'Cache-Control':'no-store'}});
 const connect=b=>postgres(b.connectionString,{max:1,fetch_types:false,prepare:true,connect_timeout:10,idle_timeout:5});
 const code=e=>/^[A-Z0-9]{5}$/.test(e?.code||'')?e.code:null;
@@ -33,8 +34,33 @@ export default {
       count(*) FILTER (WHERE NOT(origin='automated' AND slug ~ '^ai-match-(preview|analysis)-[0-9a-f]{20}([0-9a-f]{12})?$'))::integer AS general_feed
       FROM public.editorial_articles WHERE status='published' AND review_status='approved' AND reviewed_by IS NOT NULL AND reviewed_at IS NOT NULL AND published_at<=now()`;
     const recent=await tx`SELECT action,count(*)::integer AS count,max(created_at)::text AS last_at FROM public.media_editorial_audit_events WHERE action IN ('review_approved','published','archived') AND created_at>=now()-interval '7 days' GROUP BY action ORDER BY action`;
-    return {identityVerified:true,states,expected:expected[0],recent};
+    const [media]=await tx`
+     SELECT count(*)::int AS imported,
+       count(*) FILTER(WHERE NULLIF(btrim(a.legacy_media_references->>'image_url'),'') IS NOT NULL)::int AS original_cover_reference,
+       count(*) FILTER(WHERE NULLIF(btrim(a.legacy_media_references->>'team_1_logo'),'') IS NOT NULL OR NULLIF(btrim(a.legacy_media_references->>'team_2_logo'),'') IS NOT NULL)::int AS original_team_mark_reference,
+       count(*) FILTER(WHERE EXISTS(SELECT 1 FROM public.editorial_article_revision_media m JOIN public.editorial_article_revisions r ON r.id=m.revision_id WHERE r.article_id=a.id AND m.placement='hero' AND m.media_id IS NOT NULL AND NOT m.remove_media))::int AS attached_cover,
+       count(*) FILTER(WHERE EXISTS(SELECT 1 FROM public.editorial_article_media m WHERE m.article_id=a.id AND m.placement='hero'))::int AS released_cover
+     FROM public.editorial_articles a WHERE a.origin='imported'`;
+    const [grants]=await tx`SELECT
+      has_table_privilege(current_user,'public.editorial_article_media','DELETE') AS article_media_delete,
+      has_table_privilege(current_user,'public.editorial_article_team_media','DELETE') AS team_media_delete,
+      has_table_privilege(current_user,'public.editorial_article_videos','DELETE') AS video_delete,
+      has_column_privilege(current_user,'public.media_assets','is_public','UPDATE') AS image_public_update`;
+    const hosts=await tx`SELECT CASE WHEN url ~* '^https?://[a-z0-9.-]+(/|$)' THEN lower(substring(url from '^https?://([a-zA-Z0-9.-]+)')) ELSE 'other_or_relative' END AS host,count(*)::int AS count FROM (
+      SELECT legacy_media_references->>'image_url' AS url FROM public.editorial_articles WHERE origin='imported'
+    ) x WHERE NULLIF(btrim(url),'') IS NOT NULL GROUP BY 1 ORDER BY 2 DESC LIMIT 20`;
+    return {identityVerified:true,states,expected:expected[0],recent,media,grants,hosts};
    });
+   // Replay exactly the current application action for previously approved
+   // revisions only. All transactions are forcibly rolled back, no external
+   // dispatch functions are called, and no private content is returned.
+   const approved=await editorial`SELECT a.id::text AS article_id,a.origin,r.id::text AS revision_id,r.reviewed_by::text AS actor_id
+    FROM public.editorial_articles a JOIN LATERAL (SELECT id,reviewed_by,workflow_status FROM public.editorial_article_revisions WHERE article_id=a.id ORDER BY revision_number DESC LIMIT 1) r ON true
+    WHERE a.status<>'archived' AND r.workflow_status='approved' AND r.reviewed_by IS NOT NULL ORDER BY a.updated_at DESC LIMIT 6`;
+   receipt.publicationRehearsals=[];
+   for(const row of approved){
+    receipt.publicationRehearsals.push({origin:row.origin,...await rehearsePublication(editorial,row)});
+   }
   }catch(e){receipt.errors.push({phase:'editorial',sqlState:code(e),kind:e?.message==='writer_identity'?'identity':'read_failed'});}
   finally{if(editorial)await editorial.end({timeout:1}).catch(()=>{});}
   try{
