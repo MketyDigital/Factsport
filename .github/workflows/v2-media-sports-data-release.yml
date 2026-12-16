@@ -23,7 +23,7 @@ jobs:
     timeout-minutes: 65
     env:
       GH_TOKEN: ${{ github.token }}
-      EXPECTED_SHA: d85714e4132f9c018ac8642c9f752d4a8ea8f76a
+      EXPECTED_SHA: 0c04930888624c3f647edfb2fbcdc56d39125857
       EXPECTED_BASE: 4e8938a5c216f307ac7e8e054a2a0be61c96cd16
       CONFIRMATION: ${{ inputs.confirmation }}
       WORKER: factsport-v2-staging
@@ -54,7 +54,7 @@ jobs:
           gh api "repos/MketyDigital/Factsport/actions/runs/49734732834/jobs" |
             jq -e 'any(.jobs[];.name=="release" and .conclusion=="success")' >/dev/null
           gh api "repos/MketyDigital/Factsport/compare/13cb442890df408000d98be16a5679f41bef8ecc...$EXPECTED_SHA" |
-            jq -e '.ahead_by==16 and .behind_by==0 and ([.files[].filename]|sort)==["app/components/FanZoneChat.tsx","app/components/LiveStandings.tsx","app/components/MiniStandings.tsx","app/match/[id]/page.tsx","docs/implementation/FACTSPORT-CREST-AND-H2H-COVERAGE.md","lib/adapters/espn-editorial-supplement.ts","lib/adapters/postgres-homepage.ts","lib/adapters/postgres-match-crests.ts","lib/adapters/postgres-matches.ts","lib/ingestion/factsport-espn-crest-repair.mjs","lib/ingestion/factsport-espn-reconciliation.mjs","lib/ingestion/factsport-reviewed-cup-crests.mjs","lib/media/espn-editorial-supplement.mjs","lib/media/team-crest-recovery.mjs","scripts/factsport-crest-runner-evidence.mjs","scripts/factsport-public-sports-acceptance.mjs","tests/espn-editorial-supplement.test.mjs","tests/factsport-espn-crest-repair.test.mjs","tests/team-crest-recovery.test.mjs","workers/factsport-espn-crest-repair.mjs","workers/factsport-espn-cup-fixture-sync.mjs"]' >/dev/null
+            jq -e '.ahead_by==18 and .behind_by==0 and ([.files[].filename]|sort)==["app/components/FanZoneChat.tsx","app/components/GoalRushTicker.tsx","app/components/LiveStandings.tsx","app/components/MatchMobileHub.tsx","app/components/MatchStandingSnippet.tsx","app/components/MiniStandings.tsx","app/components/ScoreAxisWidget.tsx","app/components/ShareButton.tsx","app/hooks/useSmartInterval.ts","app/match/[id]/page.tsx","app/providers/MatchLiveProvider.tsx","app/utils/liveFetcher.ts","docs/implementation/FACTSPORT-CREST-AND-H2H-COVERAGE.md","docs/implementation/FACTSPORT-MOBILE-MATCH-STABILITY.md","lib/adapters/espn-editorial-supplement.ts","lib/adapters/postgres-homepage.ts","lib/adapters/postgres-match-crests.ts","lib/adapters/postgres-matches.ts","lib/ingestion/factsport-espn-crest-repair.mjs","lib/ingestion/factsport-espn-reconciliation.mjs","lib/ingestion/factsport-reviewed-cup-crests.mjs","lib/media/espn-editorial-supplement.mjs","lib/media/match-standing-snippet.mjs","lib/media/team-crest-recovery.mjs","scripts/factsport-crest-runner-evidence.mjs","scripts/factsport-mobile-match-acceptance.mjs","scripts/factsport-public-sports-acceptance.mjs","tests/espn-editorial-supplement.test.mjs","tests/factsport-espn-crest-repair.test.mjs","tests/match-mobile-resource-budget.test.mjs","tests/team-crest-recovery.test.mjs","workers/factsport-espn-crest-repair.mjs","workers/factsport-espn-cup-fixture-sync.mjs"]' >/dev/null
           for file in allInOne.yml schedule.yml matchmaker.yml monthly-audit.yml; do
             gh api "repos/MketyDigital/Factsport/actions/workflows/$file" | jq -e '.state=="disabled_manually"' >/dev/null
           done
@@ -161,7 +161,18 @@ jobs:
           # candidate explicitly from the active version via the version API
           # before allowing any production activation.
           if ! npx --no-install cf workers versions create --mode production --tag "media-$EXPECTED_SHA" --message "Factsport Media $EXPECTED_SHA" > "$tmp/upload.log" 2>&1; then
-            echo "::error::Version-only upload failed; inspect Cloudflare versions. No activation requested."
+            # Never dump CLI output or binding values. Extract only recognized
+            # diagnostic categories and numerical provider codes, plus safe IDs.
+            node --input-type=module - "$tmp/upload.log" <<'NODE'
+          import fs from 'node:fs';
+          const log=fs.readFileSync(process.argv[2],'utf8').replace(/\x1b\[[0-9;]*m/g,'');
+          const checks={build:/build failed|could not resolve|rollup.*error|transform failed|failed to resolve/i,bundleSize:/script.*too large|size limit|exceeds.*size|worker size|10027/i,auth:/authentication error|authorization failed|invalid api token|unauthorized|forbidden/i,api:/Cloudflare API|API request failed|request to.*failed/i,network:/fetch failed|ECONNRESET|ETIMEDOUT|network error|socket hang up/i,binding:/binding.*(missing|invalid|required)|secret.*(missing|required)/i,asset:/asset.*(error|failed|too large|limit)/i};
+          const codes=[...new Set([...log.matchAll(/(?:code\s*[:=]\s*|\[code:\s*)(\d{4,6})/gi)].map(m=>m[1]))];
+          console.log(JSON.stringify({uploadErrorCategories:Object.entries(checks).filter(([,v])=>v.test(log)).map(([k])=>k),providerCodes:codes,logLines:log.split('\n').length}));
+          NODE
+            echo "Post-failure active version: $(active || echo unknown)"
+            echo "Post-failure latest version: $(latest || echo unknown)"
+            echo "::error::Version-only upload failed; no activation requested."
             exit 1
           fi
           new="$(latest)"
@@ -444,7 +455,7 @@ jobs:
     timeout-minutes: 65
     env:
       CONFIRM: ${{ inputs.confirmation }}
-      EXPECTED_SHA: d85714e4132f9c018ac8642c9f752d4a8ea8f76a
+      EXPECTED_SHA: 0c04930888624c3f647edfb2fbcdc56d39125857
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ID }}
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_2 || secrets.CLOUDFLARE_KEY }}
       TEMP_WORKER: factsport-crest-repair-${{ github.run_id }}-${{ github.run_attempt }}
@@ -610,7 +621,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: d85714e4132f9c018ac8642c9f752d4a8ea8f76a
+          ref: 0c04930888624c3f647edfb2fbcdc56d39125857
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -624,4 +635,33 @@ jobs:
         with:
           name: factsport-public-sports-coverage
           path: ${{ runner.temp }}/sports-coverage/coverage.json
+          retention-days: 14
+  mobile:
+    needs: [release, repair]
+    if: always() && needs.release.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    env:
+      FACTSPORT_MOBILE_BASE: https://factsport.com
+      FACTSPORT_MOBILE_OUTPUT: artifacts/factsport-mobile-match
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 0c04930888624c3f647edfb2fbcdc56d39125857
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install mobile-engine verification tools
+        run: |
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm install --no-save --package-lock=false playwright
+          npx playwright install --with-deps webkit chromium
+      - name: Verify compact standings, share fallback and mobile page stability
+        run: node scripts/factsport-mobile-match-acceptance.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: factsport-mobile-match-acceptance
+          path: artifacts/factsport-mobile-match
           retention-days: 14
