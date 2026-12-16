@@ -23,7 +23,7 @@ jobs:
     timeout-minutes: 65
     env:
       GH_TOKEN: ${{ github.token }}
-      EXPECTED_SHA: 4d1aa9941b946da2d91979cfee42d82cacca4311
+      EXPECTED_SHA: d85714e4132f9c018ac8642c9f752d4a8ea8f76a
       EXPECTED_BASE: 4e8938a5c216f307ac7e8e054a2a0be61c96cd16
       CONFIRMATION: ${{ inputs.confirmation }}
       WORKER: factsport-v2-staging
@@ -54,7 +54,7 @@ jobs:
           gh api "repos/MketyDigital/Factsport/actions/runs/49734732834/jobs" |
             jq -e 'any(.jobs[];.name=="release" and .conclusion=="success")' >/dev/null
           gh api "repos/MketyDigital/Factsport/compare/13cb442890df408000d98be16a5679f41bef8ecc...$EXPECTED_SHA" |
-            jq -e '.ahead_by==15 and .behind_by==0 and ([.files[].filename]|sort)==["app/components/FanZoneChat.tsx","app/components/LiveStandings.tsx","app/components/MiniStandings.tsx","app/match/[id]/page.tsx","docs/implementation/FACTSPORT-CREST-AND-H2H-COVERAGE.md","lib/adapters/espn-editorial-supplement.ts","lib/adapters/postgres-homepage.ts","lib/adapters/postgres-match-crests.ts","lib/adapters/postgres-matches.ts","lib/ingestion/factsport-espn-crest-repair.mjs","lib/ingestion/factsport-espn-reconciliation.mjs","lib/ingestion/factsport-reviewed-cup-crests.mjs","lib/media/espn-editorial-supplement.mjs","lib/media/team-crest-recovery.mjs","scripts/factsport-crest-runner-evidence.mjs","scripts/factsport-public-sports-acceptance.mjs","tests/espn-editorial-supplement.test.mjs","tests/factsport-espn-crest-repair.test.mjs","tests/team-crest-recovery.test.mjs","workers/factsport-espn-crest-repair.mjs","workers/factsport-espn-cup-fixture-sync.mjs"]' >/dev/null
+            jq -e '.ahead_by==16 and .behind_by==0 and ([.files[].filename]|sort)==["app/components/FanZoneChat.tsx","app/components/LiveStandings.tsx","app/components/MiniStandings.tsx","app/match/[id]/page.tsx","docs/implementation/FACTSPORT-CREST-AND-H2H-COVERAGE.md","lib/adapters/espn-editorial-supplement.ts","lib/adapters/postgres-homepage.ts","lib/adapters/postgres-match-crests.ts","lib/adapters/postgres-matches.ts","lib/ingestion/factsport-espn-crest-repair.mjs","lib/ingestion/factsport-espn-reconciliation.mjs","lib/ingestion/factsport-reviewed-cup-crests.mjs","lib/media/espn-editorial-supplement.mjs","lib/media/team-crest-recovery.mjs","scripts/factsport-crest-runner-evidence.mjs","scripts/factsport-public-sports-acceptance.mjs","tests/espn-editorial-supplement.test.mjs","tests/factsport-espn-crest-repair.test.mjs","tests/team-crest-recovery.test.mjs","workers/factsport-espn-crest-repair.mjs","workers/factsport-espn-cup-fixture-sync.mjs"]' >/dev/null
           for file in allInOne.yml schedule.yml matchmaker.yml monthly-audit.yml; do
             gh api "repos/MketyDigital/Factsport/actions/workflows/$file" | jq -e '.state=="disabled_manually"' >/dev/null
           done
@@ -130,8 +130,7 @@ jobs:
           initial_latest="$(latest)"
           echo "Latest uploaded version: $initial_latest"
           [[ "$old" == 6162342e-894a-4a00-9fe8-ee1fceb8d497 ]] || { echo "::error::The last confirmed Media production version is not active; stop for reconciliation."; exit 1; }
-          # Only reconcile the exact inactive version observed in failed run 49732463135.
-          # Do not delete, modify or activate that version.
+          # Stop on an unrecognized inactive upload; never activate or delete it.
           [[ "$initial_latest" == "$old" ]] || { echo "::error::Unrecognized inactive version; stop for reconciliation."; exit 1; }
           get "versions/$old" "$tmp/old.json"
           jq -e '.result.resources.bindings | type=="array" and length>0' "$tmp/old.json" >/dev/null
@@ -445,7 +444,7 @@ jobs:
     timeout-minutes: 65
     env:
       CONFIRM: ${{ inputs.confirmation }}
-      EXPECTED_SHA: 4d1aa9941b946da2d91979cfee42d82cacca4311
+      EXPECTED_SHA: d85714e4132f9c018ac8642c9f752d4a8ea8f76a
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ID }}
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_2 || secrets.CLOUDFLARE_KEY }}
       TEMP_WORKER: factsport-crest-repair-${{ github.run_id }}-${{ github.run_attempt }}
@@ -595,6 +594,7 @@ jobs:
             fi
           done < "$tmp/groups.tsv"
           [[ "$(active)" == "$active_before" ]]
+          jq -e '.unsupported|length==0' "$inventory" >/dev/null || { echo "::error::Unmapped competition names remain; inspect inventory receipt."; exit 1; }
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -610,7 +610,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 4d1aa9941b946da2d91979cfee42d82cacca4311
+          ref: d85714e4132f9c018ac8642c9f752d4a8ea8f76a
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
