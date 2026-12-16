@@ -25,3 +25,18 @@ test('canonical rows take precedence and historical reversed venues count correc
  assert.equal(result.source,'factsport-and-espn-verified-results');
  assert.equal(buildVerifiedHeadToHead([{...row,provider_evidence:undefined}],fixture),null);
 });
+
+test('statusless listed meeting requires separate completed event confirmation',async()=>{
+ const {discoverEspnMeetingCandidates,verifyEspnHistoricalMeeting}=await import('../lib/media/espn-editorial-supplement.mjs');
+ const candidates=discoverEspnMeetingCandidates(sample(),fixture);
+ const c=candidates.find(x=>x.id==='11');
+ assert.ok(c);
+ const summary={header:{id:'11',competitions:[{id:'11',date:'2025-12-01T15:00:00Z',status:final,competitors:[{homeAway:'home',score:'0',team:{id:'2',displayName:'South'}},{homeAway:'away',score:'2',team:{id:'1',displayName:'North'}}]}]}};
+ const verified=verifyEspnHistoricalMeeting(summary,c);
+ assert.ok(verified);
+ assert.equal(buildVerifiedHeadToHead([verified],fixture).aggregates.homeTeam.wins,1);
+ assert.equal(verifyEspnHistoricalMeeting(summary,{...c,id:'12'}),null);
+ assert.equal(verifyEspnHistoricalMeeting(summary,{...c,homeId:'3'}),null);
+ summary.header.competitions[0].status={type:{name:'STATUS_IN_PROGRESS',completed:false}};
+ assert.equal(verifyEspnHistoricalMeeting(summary,c),null);
+});

@@ -63,5 +63,5 @@ async function hydrateCrestBatch<T extends Record<string,any>>(sql:Sql,rows:T[])
 export async function hydrateStandingCrests<T extends Record<string,any>>(sql:Sql,rows:T[]):Promise<T[]>{
  const fixtures=rows.map(row=>({league:row.league_name,home_team:row.team_name,home_logo:row.team_crest,away_team:row.team_name,away_logo:row.team_crest}));
  const hydrated=await hydrateMatchCrests(sql,fixtures);
- return rows.map((row,i)=>({...row,team_crest:hydrated[i].home_logo||row.team_crest||null}));
+ return rows.map((row,i)=>({...row,team_crest:hydrated[i].home_logo||null}));
 }

@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import {teamCrestUrl} from '@/lib/media/team-crest-source.mjs';
 import { listCurrentCompetitionStandings } from '@/lib/adapters/postgres-homepage';
 import { ChevronRight, BarChart2 } from 'lucide-react';
 import { getPublicMediaCompetition } from '@/lib/media/competition-catalog';
@@ -64,7 +65,7 @@ export default async function MiniStandings({ leagueName = 'Premier League' }: {
     const renderRow = (team: any) => (
         <tr key={team.team_id || team.team_name} className="border-b border-slate-100 last:border-0 hover:bg-slate-50">
             <td className="px-2 py-1.5 text-center font-bold text-slate-500">{safeCount(team.position)}</td>
-            <th scope="row" className="max-w-[100px] truncate px-2 py-1.5 text-left font-black uppercase text-slate-700">{team.team_short_name || team.team_name || 'Team unavailable'}</th>
+            <th scope="row" className="max-w-[100px] px-2 py-1.5 text-left font-black uppercase text-slate-700"><span className="flex min-w-0 items-center gap-1">{teamCrestUrl(team.team_crest) && <img src={teamCrestUrl(team.team_crest)} alt="" className="h-3.5 w-3.5 shrink-0 object-contain" />}<span className="truncate">{team.team_short_name || team.team_name || 'Team unavailable'}</span></span></th>
             <td className="px-2 py-1.5 text-center font-medium text-slate-500">{safeCount(team.played_games)}</td>
             <td className="px-2 py-1.5 text-right font-black text-slate-900">{safeCount(team.points)}</td>
         </tr>
