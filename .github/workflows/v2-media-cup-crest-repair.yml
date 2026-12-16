@@ -9,6 +9,7 @@ on:
         type: string
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: factsport-production-worker-version
   cancel-in-progress: false
@@ -19,7 +20,7 @@ jobs:
     timeout-minutes: 30
     env:
       CONFIRM: ${{ inputs.confirmation }}
-      EXPECTED_SHA: a73022217069a8a84b4c2bcd2ccbfd9ce54e8d77
+      EXPECTED_SHA: 06a843aa6c249700d0d0972a8ab45727caeb57b9
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ID }}
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_2 || secrets.CLOUDFLARE_KEY }}
       TEMP_WORKER: factsport-crest-repair-${{ github.run_id }}-${{ github.run_attempt }}
@@ -41,6 +42,36 @@ jobs:
           node --check workers/factsport-espn-cup-fixture-sync.mjs
           node --test tests/factsport-espn-crest-repair.test.mjs tests/team-crest-recovery.test.mjs tests/factsport-espn-cup-fixtures.test.mjs tests/factsport-espn-reconciliation.test.mjs
           npm ci --ignore-scripts --no-audit --no-fund
+      - name: Require exact candidate source and database checks
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          for workflow in v2-source-review.yml v2-db-migration-verify.yml; do
+            state="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$workflow/runs?head_sha=$EXPECTED_SHA&per_page=20" | jq -r --arg sha "$EXPECTED_SHA" '[.workflow_runs[]|select(.head_sha==$sha and .head_branch=="fix/m283-media-completion")]|sort_by(.created_at)|last|if .==null then "missing" elif .status!="completed" then "pending" else .conclusion end')"
+            echo "$workflow: $state"
+            [[ "$state" == success ]]
+          done
+      - name: Compare runner-side provider connectivity (read only)
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/crest-repair"
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          import {readCrestProvider} from './lib/ingestion/factsport-espn-crest-repair.mjs';
+          const date=new Date().toISOString().slice(0,10).replaceAll('-','');
+          const report=[];
+          for(const code of ['esp.copa_del_rey','eng.league_cup','ita.coppa_italia']){
+            const url=new URL('https://site.api.espn.com/apis/site/v2/sports/soccer/'+code+'/scoreboard');
+            url.searchParams.set('dates',date);url.searchParams.set('limit','100');
+            const r=await readCrestProvider(url);
+            report.push({code,date,error:r.error||null,events:Array.isArray(r.data?.events)?r.data.events.length:null});
+          }
+          console.log(JSON.stringify(report));
+          fs.writeFileSync(process.env.RUNNER_TEMP+'/crest-repair/runner-provider.json',JSON.stringify(report,null,2));
+          NODE
       - name: Repair crest metadata using existing restricted schedule database role
         shell: bash
         run: |
