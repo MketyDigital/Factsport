@@ -48,7 +48,7 @@ export function fetchLiveScoreSnapshotDeduplicated() {
     if (activeScoreSnapshot) return activeScoreSnapshot;
 
     activeScoreSnapshot = fetch('/api/media/live-scores', {
-        cache: 'no-store', credentials: 'same-origin',
+        cache: 'no-store', credentials: 'same-origin', signal: AbortSignal.timeout(10000),
     }).then(async response => {
         if (!response.ok) return { error: 'Live score snapshot temporarily unavailable.' };
         const data = await response.json();
@@ -111,7 +111,8 @@ function connect(channel: LiveChannel) {
         try { socket.close(); } catch { /* close callback schedules recovery */ }
     };
     socket.onclose = () => {
-        if (channel.socket === socket) channel.socket = null;
+        if (channel.socket !== socket) return;
+        channel.socket = null;
         if (channel.listeners.size === 0) return;
         scheduleReconnect(channel);
     };
@@ -202,8 +203,9 @@ export function subscribeLiveMatch(
         if (channel!.reconnectTimer !== null) clearTimeout(channel!.reconnectTimer);
         channel!.reconnectTimer = null;
         document.removeEventListener('visibilitychange', channel!.onVisibilityChange);
-        channel!.socket?.close(1000, 'No active viewers');
+        const socket=channel!.socket;
         channel!.socket = null;
+        if(socket){socket.onopen=null;socket.onmessage=null;socket.onclose=null;socket.onerror=null;try{socket.close(1000,'No active viewers');}catch{}}
         liveChannels.delete(channelKey);
     };
 }

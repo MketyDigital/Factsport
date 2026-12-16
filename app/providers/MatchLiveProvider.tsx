@@ -15,7 +15,7 @@ export function MatchLiveProvider({ matchId, espnId, source, initialData, childr
     const lastFreshRoomAt = useRef(0);
     const activeIdentity = useRef(matchId);
     activeIdentity.current=matchId;
-    
+
     const currentStatus = (liveData?.status || '').trim().toUpperCase();
     const isFinished = isFinishedMatchStatus(currentStatus);
     const isLive = isLiveMatchStatus(currentStatus);
@@ -26,8 +26,8 @@ export function MatchLiveProvider({ matchId, espnId, source, initialData, childr
     const footballDataPolling = isUnlinkedFootballData && !isTerminal;
 
     const fetchUpdates = async () => {
-        if ((!espnId && !isUnlinkedFootballData) || isFetching.current) return;
-        
+        if (document.hidden || (!espnId && !isUnlinkedFootballData) || isFetching.current) return;
+
         const requestIdentity=matchId;
         // Healthy shared room traffic needs no extra database reads.
         if (isLive && espnId && Date.now()-lastFreshRoomAt.current<65_000) return;
@@ -35,7 +35,7 @@ export function MatchLiveProvider({ matchId, espnId, source, initialData, childr
         try {
             // 🟢 USES THE GLOBAL DEDUPLICATOR
             const data = isLive ? (await fetchStoredMatchDetailDeduplicated(matchId) || await fetchLiveMatchDeduplicated(espnId, matchId)) : await fetchLiveMatchDeduplicated(espnId, matchId);
-            
+
             if(activeIdentity.current!==requestIdentity)return;
             const acceptedDatabaseFallback = data?.source === 'postgres_snapshot';
             if (data && !data.error && (data.stale !== true || acceptedDatabaseFallback)) {
