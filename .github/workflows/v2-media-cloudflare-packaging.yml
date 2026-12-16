@@ -1,0 +1,99 @@
+name: Factsport Media - Cloudflare packaging diagnostic (no deployment)
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/v2-media-cloudflare-packaging.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  package:
+    if: github.repository == 'MketyDigital/Factsport' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: last-working
+            sha: 13cb442890df408000d98be16a5679f41bef8ecc
+          - label: current-candidate
+            sha: 95f1cbfef331f228c9c9b719b608e1bf13ee4c74
+    env:
+      NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: placeholder_for_build_only
+      FACTSPORT_SOCIAL_DISPATCHER_HYPERDRIVE_ID: '11111111111111111111111111111111'
+      FACTSPORT_MEDIA_AUTOMATION_HYPERDRIVE_ID: '22222222222222222222222222222222'
+      FACTSPORT_COMMUNITY_HYPERDRIVE_ID: '33333333333333333333333333333333'
+      FACTSPORT_LIVE_AZURE_PRIMARY: 'true'
+      FACTSPORT_LIVE_POLL_ROOM_URL: https://example.azurewebsites.net/api/media/live-room
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install identical locked tooling
+        run: |
+          set -euo pipefail
+          npm ci --ignore-scripts --no-audit --no-fund
+          npx --no-install cf --version
+          npx --no-install cf build --help
+      - name: Build the Cloudflare deployment package without credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/packaging"
+          [[ "$(git rev-parse HEAD)" == "${{ matrix.sha }}" ]]
+          # No production tokens or secrets are supplied to this job.
+          # This command only creates build output and cannot activate a Worker.
+          set +e
+          env -u CLOUDFLARE_API_TOKEN -u CLOUDFLARE_ACCOUNT_ID -u CLOUDFLARE_API_KEY -u CLOUDFLARE_EMAIL npx --no-install cf build --mode production > "$RUNNER_TEMP/packaging/build.log" 2>&1
+          rc=$?
+          set -e
+          echo "Packaging exit status: $rc"
+          # The job has only placeholder configuration, never live credentials.
+          # Keep exact errors rather than confusing routine optimization warnings with failures.
+          tail -100 "$RUNNER_TEMP/packaging/build.log"
+          printf '%s\n' "$rc" > "$RUNNER_TEMP/packaging/exit-code"
+          exit "$rc"
+      - name: Inspect build output file sizes without uploading
+        if: always()
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/packaging"
+          node --input-type=module - "$RUNNER_TEMP/packaging/size-receipt.json" <<'NODE'
+          import fs from 'node:fs';
+          import path from 'node:path';
+          import zlib from 'node:zlib';
+          const root='.cloudflare/output',files=[];
+          function walk(dir){
+            if(!fs.existsSync(dir))return;
+            for(const e of fs.readdirSync(dir,{withFileTypes:true})){
+              const p=path.join(dir,e.name);
+              if(e.isDirectory())walk(p);
+              else if(e.isFile()){
+                const bytes=fs.statSync(p).size;
+                const kind=p.endsWith('.map')?'sourcemap':p.includes('/_next/static/')?'static':p.endsWith('.wasm')?'wasm':/\.(m?js|cjs)$/.test(p)?'javascript':'other';
+                files.push({path:p,kind,bytes,gzipBytes:bytes<=50000000?zlib.gzipSync(fs.readFileSync(p)).length:null});
+              }
+            }
+          }
+          walk(root);
+          const groups={};
+          for(const f of files){
+            const g=groups[f.kind]??={files:0,bytes:0,gzipBytes:0};g.files++;g.bytes+=f.bytes;g.gzipBytes+=f.gzipBytes??0;
+          }
+          const receipt={sha:process.env.GITHUB_SHA,checkout:process.env.GITHUB_WORKSPACE,files:files.length,groups,largest:files.sort((a,b)=>b.bytes-a.bytes).slice(0,25)};
+          fs.writeFileSync(process.argv[2],JSON.stringify(receipt,null,2));
+          console.log(JSON.stringify({files:receipt.files,groups,largest:receipt.largest.slice(0,10)},null,2));
+          NODE
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: factsport-cloudflare-package-${{ matrix.label }}
+          path: ${{ runner.temp }}/packaging
+          retention-days: 7
