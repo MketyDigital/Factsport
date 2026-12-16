@@ -91,10 +91,10 @@ export default function FanZoneChat({ matchId, espnId, communityWrites = false, 
 
                 // Only update state if we actually have new data to prevent unnecessary re-renders
                 setMessages((prev) => {
-                    const latestNewId = data.messages?.[data.messages.length - 1]?.id;
-                    const latestOldId = prev[prev.length - 1]?.id;
-                    if (latestNewId === latestOldId) return prev;
-                    return data.messages || [];
+                    const next=Array.isArray(data.messages)?data.messages:[];
+                    // Moderation can remove an older message without changing the newest ID.
+                    if(prev.length===next.length&&prev.every((message,index)=>message.id===next[index].id&&message.message===next[index].message))return prev;
+                    return next;
                 });
 
                 setTimeout(() => scrollToBottom(false), 100);

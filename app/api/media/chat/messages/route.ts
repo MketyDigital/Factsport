@@ -4,7 +4,7 @@ import { withFactsportCommunityPostgres } from '@/lib/adapters/postgres-client';
 import { verifyMediaCommunityTurnstile } from '@/lib/media/community-turnstile';
 import { env } from 'cloudflare:workers';
 import { normalizeChatEmail } from '@/lib/media/chat-email.mjs';
-import { mediaChatConfigured } from '@/lib/media/community-chat-readiness';
+import { mediaChatConfigured, verifyMediaChatDatabase } from '@/lib/media/community-chat-readiness';
 import { listPostgresPublicChatMessages, validCommunityMatchId } from '@/lib/adapters/postgres-community';
 
 export const runtime = 'edge';
@@ -80,6 +80,7 @@ export async function POST(request: Request) {
         { status: 403, headers },
       );
     }
+    if(!(await verifyMediaChatDatabase()))return NextResponse.json({error:'Community participation is temporarily unavailable.'},{status:503,headers});
     const rows = await withFactsportCommunityPostgres(sql => sql`
       SELECT public.submit_media_chat_with_email(
         ${visitor.tokenHash}, ${visitor.networkHash},

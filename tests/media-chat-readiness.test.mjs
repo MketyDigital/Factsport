@@ -17,3 +17,11 @@ test('chat can be enabled independently from anonymous voting and requires all s
  assert.match(read('app/components/MatchMobileHub.tsx'),/<MOTMVoteWidget communityWrites=\{communityWrites\}/);
  assert.match(read('app/api/internal/community/chat-readiness/route.ts'),/readinessOnly:true/);
 });
+
+test('chat verifies the isolated database before writing and removes hidden messages on refresh',()=>{
+ const route=read('app/api/media/chat/messages/route.ts');
+ assert.ok(route.indexOf('await verifyMediaChatDatabase()')<route.indexOf('SELECT public.submit_media_chat_with_email'));
+ const ui=read('app/components/FanZoneChat.tsx');
+ assert.match(ui,/prev\.length===next\.length&&prev\.every/);
+ assert.doesNotMatch(ui,/latestNewId === latestOldId/);
+});
