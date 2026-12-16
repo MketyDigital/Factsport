@@ -36,3 +36,12 @@ test('Liverpool crest is reused across English league and cup provider records w
  assert.equal(fillMissingMatchCrests([row],[existing])[0].away_logo,null);
  assert.equal(recoverTeamCrest('Liverpool','Copa del Rey',[existing]),null);
 });
+
+test('repair binds crest lookup lists as scalar JSON text with server-side array expansion',()=>{
+ const source=fs.readFileSync('workers/factsport-espn-crest-repair.mjs','utf8');
+ assert.ok(source.includes('fetch_types:false'));
+ assert.ok(!source.includes('sql.array('));
+ assert.ok(source.includes('jsonb_array_elements_text'));
+ assert.ok(source.includes('JSON.stringify(leagues)'));
+ assert.ok(source.includes('JSON.stringify(names)'));
+});

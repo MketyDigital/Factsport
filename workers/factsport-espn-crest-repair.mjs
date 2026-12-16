@@ -40,19 +40,25 @@ export default {async fetch(request,env){
   phase='local_crest_evidence';
   const leagues=crestEvidenceLeagues(league),names=[...new Set(fixtures.flatMap(f=>[f.home_team,f.away_team].flatMap(historicalTeamNameVariants)))];
   if(names.length>12000)return json({ok:false,error:'alias_bound'},409);
+  // Hyperdrive uses fetch_types:false; avoid driver-dependent array OIDs.
+  // Bind JSON text as scalar parameters and expand the arrays in PostgreSQL.
+  const leagueJson=JSON.stringify(leagues),nameJson=JSON.stringify(names);
+  phase='local_match_history';
   const candidates=names.length?await sql`
    SELECT DISTINCT league,home_team AS team,NULL::text AS short_name,home_logo AS crest,NULL::text AS team_id,'history' AS origin
-   FROM public.matches WHERE league=ANY(${sql.array(leagues)}::text[]) AND match_date>=now()-interval '2 years'
-   AND home_logo IS NOT NULL AND lower(home_team)=ANY(${sql.array(names)}::text[])
+   FROM public.matches WHERE league=ANY(ARRAY(SELECT jsonb_array_elements_text(${leagueJson}::text::jsonb))) AND match_date>=now()-interval '2 years'
+   AND home_logo IS NOT NULL AND lower(home_team)=ANY(ARRAY(SELECT jsonb_array_elements_text(${nameJson}::text::jsonb)))
    UNION
    SELECT DISTINCT league,away_team,NULL::text,away_logo,NULL::text,'history'
-   FROM public.matches WHERE league=ANY(${sql.array(leagues)}::text[]) AND match_date>=now()-interval '2 years'
-   AND away_logo IS NOT NULL AND lower(away_team)=ANY(${sql.array(names)}::text[]) LIMIT 6001`:[];
+   FROM public.matches WHERE league=ANY(ARRAY(SELECT jsonb_array_elements_text(${leagueJson}::text::jsonb))) AND match_date>=now()-interval '2 years'
+   AND away_logo IS NOT NULL AND lower(away_team)=ANY(ARRAY(SELECT jsonb_array_elements_text(${nameJson}::text::jsonb))) LIMIT 6001`:[];
+  phase='local_standings_permissions';
   const [permissions]=await sql`SELECT has_table_privilege(current_user,'public.public_competition_standings','SELECT') AS standings`;
   if(permissions?.standings&&names.length){
+   phase='local_standings_evidence';
    const rows=await sql`SELECT DISTINCT league_name AS league,team_name AS team,team_short_name AS short_name,team_crest AS crest,team_id::text AS team_id,'standings' AS origin
-   FROM public.public_competition_standings WHERE league_name=ANY(${sql.array(leagues)}::text[]) AND team_crest IS NOT NULL
-   AND (lower(team_name)=ANY(${sql.array(names)}::text[]) OR lower(team_short_name)=ANY(${sql.array(names)}::text[])) LIMIT 6001`;
+   FROM public.public_competition_standings WHERE league_name=ANY(ARRAY(SELECT jsonb_array_elements_text(${leagueJson}::text::jsonb))) AND team_crest IS NOT NULL
+   AND (lower(team_name)=ANY(ARRAY(SELECT jsonb_array_elements_text(${nameJson}::text::jsonb))) OR lower(team_short_name)=ANY(ARRAY(SELECT jsonb_array_elements_text(${nameJson}::text::jsonb)))) LIMIT 6001`;
    candidates.push(...rows);
   }
   if(candidates.length>6000)return json({ok:false,error:'evidence_bound'},409);
