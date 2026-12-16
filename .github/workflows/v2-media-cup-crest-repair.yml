@@ -20,7 +20,7 @@ jobs:
     timeout-minutes: 30
     env:
       CONFIRM: ${{ inputs.confirmation }}
-      EXPECTED_SHA: de4dc05f31fd131ecc545fbaa848f9aa36661cda
+      EXPECTED_SHA: 3bb0392fe2e94a6e5c5a9e79ba14f5ad881ca642
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ID }}
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_2 || secrets.CLOUDFLARE_KEY }}
       TEMP_WORKER: factsport-crest-repair-${{ github.run_id }}-${{ github.run_attempt }}
@@ -40,6 +40,7 @@ jobs:
           [[ "$CONFIRM" == REPAIR-FACTSPORT-CUP-CRESTS && "$(git rev-parse HEAD)" == "$EXPECTED_SHA" ]]
           node --check workers/factsport-espn-crest-repair.mjs
           node --check scripts/factsport-crest-runner-evidence.mjs
+          node --check lib/ingestion/factsport-reviewed-cup-crests.mjs
           node --check workers/factsport-espn-cup-fixture-sync.mjs
           node --test tests/factsport-espn-crest-repair.test.mjs tests/team-crest-recovery.test.mjs tests/factsport-espn-cup-fixtures.test.mjs tests/factsport-espn-reconciliation.test.mjs
           npm ci --ignore-scripts --no-audit --no-fund
@@ -141,7 +142,7 @@ jobs:
           }
           mkdir -p "$RUNNER_TEMP/crest-repair"
           printf '{}' > "$tmp/empty.json"
-          for league in 'Copa del Rey' 'Carabao Cup' 'Coppa Italia'; do
+          for league in 'Copa del Rey'; do
             [[ "$(active)" == "$active_before" ]]
             key="${league// /-}"
             local_receipt="$RUNNER_TEMP/crest-repair/$key-local-preview.json"
