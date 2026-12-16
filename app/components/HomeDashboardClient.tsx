@@ -189,10 +189,10 @@ export default function HomeDashboardClient({
                     const merge = (match: any) => {
                         const update = updates.get(String(match.id));
                         if (!update || (match.status === update.status && match.home_score === update.home_score &&
-                            match.away_score === update.away_score)) return match;
+                            match.away_score === update.away_score && (!update.home_logo || match.home_logo===update.home_logo) && (!update.away_logo || match.away_logo===update.away_logo))) return match;
                         changed = true;
                         return { ...match, status: update.status, home_score: update.home_score,
-                            away_score: update.away_score, source_updated_at: update.source_updated_at,
+                            away_score: update.away_score, home_logo: update.home_logo || match.home_logo, away_logo: update.away_logo || match.away_logo, source_updated_at: update.source_updated_at,
                             updated_at: update.updated_at };
                     };
                     const heroMatches = previous.heroMatches.map(merge);
