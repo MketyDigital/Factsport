@@ -130,6 +130,9 @@ jobs:
       - name: Verify message attribution and moderation (disposable only)
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/sql/media-chat-moderation-acceptance.sql
 
+      - name: Verify returning chat session and retained consent (disposable only)
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/sql/media-chat-session-acceptance.sql
+
       - name: Verify committed Media social transition capture (disposable only)
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f scripts/verify-media-social-capture.sql
 

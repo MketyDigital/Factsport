@@ -23,6 +23,8 @@ export async function verifyMediaChatDatabase(){
       AND pg_has_role(current_user,'factsport_v2_community_api','USAGE')
       AND NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname=current_user AND (rolsuper OR rolcreaterole OR rolcreatedb OR rolreplication OR rolbypassrls))
       AND has_function_privilege(current_user,'public.submit_media_chat_with_email(text,text,uuid,text,uuid,text,boolean)','EXECUTE')
+      AND has_function_privilege(current_user,'public.get_media_chat_session(text)','EXECUTE')
+      AND has_function_privilege(current_user,'public.submit_media_chat_session(text,text,uuid,text,uuid)','EXECUTE')
       AND NOT has_function_privilege(current_user,'public.submit_anonymous_media_chat(text,text,uuid,text,uuid)','EXECUTE')
       AND to_regclass('public.media_chat_message_contacts') IS NOT NULL
       AND NOT has_table_privilege(current_user,'public.media_chat_message_contacts','SELECT,INSERT,UPDATE,DELETE')

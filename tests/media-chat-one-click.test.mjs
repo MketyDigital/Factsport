@@ -10,4 +10,8 @@ test('compact chat composer has one optional marketing checkbox and one submissi
  assert.match(source,/email:validEmail, marketingConsent/);
  assert.match(source,/href="\/privacy-policy"/);
  assert.match(source,/href="\/terms"/);
+ assert.match(source,/!joined&&<>/);
+ assert.match(source,/sessionRequired===true/);
+ assert.match(source,/setChatSession\('active'\)/);
+ assert.match(source,/appearance: joined\?'interaction-only':'always'/);
 });

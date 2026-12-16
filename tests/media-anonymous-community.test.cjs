@@ -123,7 +123,7 @@ test('all guest writes verify single-use Turnstile tokens on the server', () => 
   assert.match(motm, /verifyMediaCommunityTurnstile\(request, body\.turnstileToken, 'media-motm'\)/);
   assert.match(chatUI, /Turnstile ref=\{turnstileRef\}/);
   assert.match(motmUI, /Turnstile ref=\{turnstileRef\}/);
-  assert.match(chatUI, /options=\{\{ action: 'media-chat' \}\}/);
+  assert.match(chatUI, /options=\{\{ action: 'media-chat', appearance: joined\?'interaction-only':'always' \}\}/);
   assert.match(motmUI, /options=\{\{ action: 'media-motm' \}\}/);
   assert.match(chatUI, /turnstileRef\.current\?\.reset\(\)/);
   assert.match(motmUI, /turnstileRef\.current\?\.reset\(\)/);

@@ -27,6 +27,23 @@ export default function FanZoneChat({ matchId, espnId, communityWrites = false, 
     const [newMessage, setNewMessage] = useState("");
     const [email,setEmail]=useState("");
     const [marketingConsent,setMarketingConsent]=useState(false);
+    const [chatSession,setChatSession]=useState<"checking"|"join"|"active"|"blocked"|"unavailable">("checking");
+    const joined=chatSession==="active";
+    const refreshSession=async(signal?:AbortSignal)=>{
+        try{
+            const response=await fetch(`/api/media/chat/messages?match_id=${encodeURIComponent(matchId)}&session=1`,{cache:"no-store",credentials:"same-origin",signal});
+            if(!response.ok)throw Error("Session unavailable");
+            const data=await response.json();
+            if(!signal?.aborted)setChatSession(data.session==="active"||data.session==="blocked"?data.session:"join");
+        }catch{if(!signal?.aborted)setChatSession("unavailable");}
+    };
+    useEffect(()=>{
+        if(!COMMUNITY_WRITES_ENABLED)return;
+        const controller=new AbortController();
+        setChatSession("checking");
+        void refreshSession(controller.signal);
+        return ()=>controller.abort();
+    },[matchId,COMMUNITY_WRITES_ENABLED]);
     const [isSending, setIsSending] = useState(false);
     const [submissionError, setSubmissionError] = useState<string | null>(null);
     const [turnstileToken, setTurnstileToken] = useState('');
@@ -135,9 +152,9 @@ export default function FanZoneChat({ matchId, espnId, communityWrites = false, 
     const handleSendMessage = async (e: React.FormEvent) => {
         e.preventDefault();
         let messageText = newMessage.trim();
-        if (!COMMUNITY_WRITES_ENABLED || !turnstileToken || !messageText || isSending) return;
-        const validEmail=normalizeChatEmail(email);
-        if(!validEmail){setSubmissionError('Enter a valid email address to join the chat.');return;}
+        if (!COMMUNITY_WRITES_ENABLED || !turnstileToken || !messageText || isSending || (!joined&&chatSession!=='join')) return;
+        const validEmail=joined?null:normalizeChatEmail(email);
+        if(!joined&&!validEmail){setSubmissionError('Enter a valid email address to join the chat.');return;}
 
         {
             const urlRegex = /(https?:\/\/[^\s]+)|(www\.[^\s]+)/i;
@@ -180,9 +197,16 @@ export default function FanZoneChat({ matchId, espnId, communityWrites = false, 
                 method: 'POST',
                 credentials: 'same-origin',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ match_id: matchId, message: tempMsg.message, reply_to_id: replyTo?.id || null, turnstileToken, email:validEmail, marketingConsent })
+                body: JSON.stringify({ match_id: matchId, message: tempMsg.message, reply_to_id: replyTo?.id || null, turnstileToken, ...(joined?{session:true}:{email:validEmail, marketingConsent}) })
             });
-            if (!response.ok) throw new Error('Message was not accepted.');
+            if (!response.ok) {
+                const data=await response.json().catch(()=>null);
+                if(data?.sessionRequired===true){setChatSession('join');setEmail('');setMarketingConsent(false);}
+                else if(response.status===403&&joined)void refreshSession();
+                throw new Error('Message was not accepted.');
+            }
+            setChatSession('active');
+            setEmail('');setMarketingConsent(false);
             setLastMsgTime(Date.now());
             void fetchChat();
         } catch {
@@ -356,31 +380,39 @@ export default function FanZoneChat({ matchId, espnId, communityWrites = false, 
                         ) : !COMMUNITY_WRITES_ENABLED ? (
                             <div role="status" className="w-full text-center rounded-xl bg-amber-50 border border-amber-200 py-2 px-3 text-[10px] font-bold text-amber-900">Guest chat is temporarily unavailable.</div>
 
+                        ) : chatSession==="checking" ? (
+                            <p role="status" className="text-xs text-slate-600">Opening chat…</p>
+                        ) : chatSession==="blocked" ? (
+                            <p role="status" className="text-xs text-slate-700">Chat participation is restricted. Contact Factsport if you believe this is an error.</p>
+                        ) : chatSession==="unavailable" ? (
+                            <button type="button" onClick={()=>{setChatSession("checking");void refreshSession();}} className="text-sm font-bold text-blue-700">Retry chat connection</button>
                         ) : (
                             <div>
                             {submissionError && <p role="alert" className="mb-2 text-xs text-red-700">{submissionError}</p>}
-                            <p className="mb-1 text-[10px] text-slate-500">No account needed. Your email is private; messages appear under a generated fan name. A secure visitor cookie and bot verification help prevent abuse.</p>
+                            {!joined&&<p className="mb-1 text-[10px] text-slate-600">No account needed. Your email is private; messages appear under a generated fan name.</p>}
                             {COMMUNITY_TURNSTILE_SITE_KEY ? (
                                 <Turnstile ref={turnstileRef} siteKey={COMMUNITY_TURNSTILE_SITE_KEY}
-                                    options={{ action: 'media-chat' }}
-                                    onSuccess={setTurnstileToken} onExpire={() => setTurnstileToken('')} />
+                                    options={{ action: 'media-chat', appearance: joined?'interaction-only':'always' }}
+                                    onSuccess={setTurnstileToken} onExpire={() => setTurnstileToken('')} onError={()=>{setTurnstileToken('');setSubmissionError('Bot verification temporarily unavailable. Please try again.');}} />
                             ) : <p role="status" className="text-xs text-amber-700">Guest chat is temporarily unavailable.</p>}
                             <form onSubmit={handleSendMessage} className="space-y-2">
+                                {!joined&&<>
                                 <label className="block text-xs font-semibold text-slate-700">Email address
                                   <input type="email" required autoComplete="email" maxLength={254} value={email} onChange={e=>{setEmail(e.target.value);setMarketingConsent(false);}} placeholder="you@example.com" className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
                                 </label>
                                 <label className="flex items-start gap-2 text-xs text-slate-700"><input type="checkbox" checked={marketingConsent} onChange={e=>setMarketingConsent(e.target.checked)} className="mt-0.5" /> <span>Send me Factsport news and marketing emails (optional).</span></label>
                                 <p className="text-xs text-slate-600">By posting, you agree to our <Link href="/terms" className="underline">Terms</Link> and acknowledge our <Link href="/privacy-policy" className="underline">Privacy Policy</Link>. Marketing is optional.</p>
+                                </>}
                                 <div className="relative flex items-center">
                                 <input
                                     type="text"
                                     value={newMessage}
                                     onChange={(e) => setNewMessage(e.target.value)}
-                                    placeholder="Join the chat without an account..."
+                                    placeholder={joined?"Write your message...":"Join the chat without an account..."}
                                     className="w-full border rounded-full pl-4 pr-12 py-2 md:py-2.5 text-xs font-medium bg-[#F0F2F5] border-slate-200"
                                     maxLength={200}
                                 />
-                                <button type="submit" aria-label="Send message" disabled={!COMMUNITY_TURNSTILE_SITE_KEY || !turnstileToken || !normalizeChatEmail(email) || !newMessage.trim() || isSending} className="absolute right-1 p-1.5 text-white rounded-full disabled:opacity-50 bg-blue-600">
+                                <button type="submit" aria-label="Send message" disabled={!COMMUNITY_TURNSTILE_SITE_KEY || !turnstileToken || (!joined&&!normalizeChatEmail(email)) || !newMessage.trim() || isSending} className="absolute right-1 p-1.5 text-white rounded-full disabled:opacity-50 bg-blue-600">
                                     <Send size={14} />
                                 </button>
                                 </div>

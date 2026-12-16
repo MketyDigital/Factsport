@@ -25,14 +25,17 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: 'Invalid match identifier.' }, { status: 400, headers });
   }
   try {
+    if (new URL(request.url).searchParams.get('session') === '1') {
+      if(!mediaChatConfigured() || (env.FACTSPORT_MEDIA_CHAT_WRITES !== 'enabled' && env.FACTSPORT_MEDIA_COMMUNITY_WRITES !== 'enabled'))return NextResponse.json({session:'unavailable'},{status:503,headers});
+      const visitor=await ensureAnonymousMediaSession(request);
+      const rows=await withFactsportCommunityPostgres(sql=>sql`SELECT public.get_media_chat_session(${visitor.tokenHash}) AS state`);
+      const state=rows[0]?.state;
+      const response=NextResponse.json({session:state==='active'||state==='blocked'?state:'join'},{headers:{'Cache-Control':'private, no-store','Vary':'Cookie'}});
+      if(visitor.setCookie)response.headers.append('Set-Cookie',visitor.setCookie);
+      return response;
+    }
     const rows = await listPostgresPublicChatMessages(matchId);
     const response = NextResponse.json({ messages: rows }, { headers });
-    if (mediaChatConfigured() && (env.FACTSPORT_MEDIA_CHAT_WRITES === 'enabled' || env.FACTSPORT_MEDIA_COMMUNITY_WRITES === 'enabled')) {
-      // Mint the first signed visitor cookie on the initial read, before chat
-      // posting; no personal data or account is created by this operation.
-      const visitor = await ensureAnonymousMediaSession(request);
-      if (visitor.setCookie) response.headers.append('Set-Cookie', visitor.setCookie);
-    }
     return response;
   } catch {
     return NextResponse.json({ error: 'Media community temporarily unavailable.' }, { status: 503, headers });
@@ -59,11 +62,12 @@ export async function POST(request: Request) {
     }
     const body = JSON.parse(bodyText);
     if (!body || typeof body !== 'object' || Array.isArray(body) ||
-        Object.keys(body).some(key => !['match_id', 'message', 'reply_to_id', 'turnstileToken', 'email', 'marketingConsent'].includes(key))) {
+        Object.keys(body).some(key => !['match_id', 'message', 'reply_to_id', 'turnstileToken', 'email', 'marketingConsent', 'session'].includes(key))) {
       return NextResponse.json({ error: 'Unexpected submission fields.' }, { status: 400, headers });
     }
-    const email=normalizeChatEmail(body.email);
-    if(!email||typeof body.marketingConsent!=='boolean')return NextResponse.json({error:'Enter a valid email address and marketing preference.'},{status:400,headers});
+    const returning=body.session===true;
+    const email=returning?null:normalizeChatEmail(body.email);
+    if(returning ? ('email' in body || 'marketingConsent' in body) : ('session' in body || !email || typeof body.marketingConsent!=='boolean'))return NextResponse.json({error:'Invalid chat session or email preference.'},{status:400,headers});
     const matchId = body.match_id;
     const value = body.message;
     const replyId = body.reply_to_id ?? null;
@@ -81,19 +85,22 @@ export async function POST(request: Request) {
       );
     }
     if(!(await verifyMediaChatDatabase()))return NextResponse.json({error:'Community participation is temporarily unavailable.'},{status:503,headers});
-    const rows = await withFactsportCommunityPostgres(sql => sql`
+    const rows = await withFactsportCommunityPostgres(sql => returning ? sql`
+      SELECT public.submit_media_chat_session(${visitor.tokenHash}, ${visitor.networkHash}, ${matchId}::uuid, ${value.trim()}, ${replyId}::uuid) AS result
+    ` : sql`
       SELECT public.submit_media_chat_with_email(
         ${visitor.tokenHash}, ${visitor.networkHash},
         ${matchId}::uuid, ${value.trim()}, ${replyId}::uuid, ${email}, ${body.marketingConsent}
       ) AS result
     `);
-    const response = NextResponse.json({ messageId: rows[0]?.result }, {
+    const response = NextResponse.json({ messageId: rows[0]?.result, session:'active' }, {
       status: 201, headers,
     });
     if (visitor.setCookie) response.headers.append('Set-Cookie', visitor.setCookie);
     return response;
   } catch (error) {
     const sqlCode = (error as { code?: string }).code;
+    if(sqlCode==='P0002')return NextResponse.json({error:'Please rejoin the chat.',sessionRequired:true},{status:409,headers});
     const status = sqlCode === '23505' ? 409 : sqlCode === '23514' ? 429
       : sqlCode === '22023' ? 422 : sqlCode === '42501' ? 403
       : error instanceof SyntaxError ? 400
