@@ -112,7 +112,42 @@ jobs:
           printf '%s' "$TOKEN" | npx --yes wrangler@4.171.0 secret put FACTSPORT_MIGRATE_TOKEN \
             --name "${{ steps.deploy.outputs.name }}" --config wrangler.factsport-db-migrate.jsonc
           printf 'FACTSPORT_MIGRATE_TOKEN=%s\n' "$TOKEN" >> "$GITHUB_ENV"
-          sleep 10
+      - name: Confirm temporary migration route and handler readiness
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          [[ "$MIGRATOR" == "factsport-chat-migrate-$GITHUB_RUN_ID" ]]
+          account="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID"
+          route="$account/workers/scripts/$MIGRATOR/subdomain"
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          cf() { printf 'Authorization: Bearer %s\n' "$CLOUDFLARE_API_TOKEN" | curl -q -fsS --max-time 30 --proto '=https' -H @- "$@"; }
+          cf "$route" > "$tmp/route.json"
+          jq -e '.success==true and (.result.enabled|type=="boolean")' "$tmp/route.json" >/dev/null
+          if ! jq -e '.result.enabled==true' "$tmp/route.json" >/dev/null; then
+            # Only this run's temporary, token-protected migration Worker.
+            # Never alter the account-wide subdomain or production Worker.
+            cf -X POST -H 'Content-Type: application/json' --data '{"enabled":true,"previews_enabled":false}' "$route" > "$tmp/enable.json"
+            jq -e '.success==true and .result.enabled==true' "$tmp/enable.json" >/dev/null
+          fi
+          cf "$route" | jq -e '.success==true and .result.enabled==true' >/dev/null
+          domain="$(cf "$account/workers/subdomain" | jq -er '.result.subdomain')"
+          [[ "$domain" =~ ^[a-z0-9-]+$ ]]
+          url="https://$MIGRATOR.$domain.workers.dev/__internal/factsport-migrate"
+          ready=0
+          for attempt in $(seq 1 18); do
+            # GET cannot run migrations. The handler returns its own 404 "Not found".
+            code="$(curl -q -sS --max-time 15 --proto '=https' -o "$tmp/body" -w '%{http_code}' "$url")" || code=000
+            if [[ "$code" == 404 && "$(cat "$tmp/body")" == "Not found" ]]; then
+              ready=1
+              break
+            fi
+            echo "Temporary handler readiness attempt $attempt: HTTP $code"
+            sleep 5
+          done
+          [[ "$ready" == 1 ]] || { echo "::error::Temporary Worker route did not reach the application handler. No migration request sent."; exit 1; }
+          echo 'Temporary migration handler reachable; no database writes requested by readiness check.'
       - name: Apply forward migrations and record checksums
         shell: bash
         run: |
