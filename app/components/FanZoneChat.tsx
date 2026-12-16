@@ -287,9 +287,9 @@ export default function FanZoneChat({ matchId, espnId, communityWrites = false, 
 
             <div ref={scrollContainerRef} onScroll={handleScroll} className="flex-1 min-w-0 min-h-0 overflow-y-auto overflow-x-hidden overscroll-y-contain p-3 md:p-4 space-y-4 bg-[#F0F2F5] scrollbar-hide scroll-smooth relative">
                 {combinedFeed.length === 0 ? (
-                    <div className="h-full flex flex-col items-center justify-center opacity-40">
+                    <div className="h-full flex flex-col items-center justify-center">
                         <MessageCircle size={32} className="mb-2 text-slate-400" />
-                        <p className="text-[10px] md:text-xs font-bold text-slate-500 uppercase tracking-widest">Chat loading...</p>
+                        <p className="text-[10px] md:text-xs font-bold text-slate-700 uppercase tracking-widest">{chatSession==='checking'?'Loading chat…':'No messages yet'}</p>
                     </div>
                 ) : (
                     combinedFeed.map((msg) => {
@@ -374,7 +374,7 @@ export default function FanZoneChat({ matchId, espnId, communityWrites = false, 
 
                     <div className="flex-1 min-w-0">
                         {isUniversallyFinished ? (
-                            <div className="w-full text-center bg-slate-50 border border-slate-200 text-slate-400 text-[10px] font-black uppercase tracking-widest py-3 rounded-full shadow-inner">
+                            <div className="w-full text-center bg-slate-50 border border-slate-200 text-slate-600 text-[10px] font-black uppercase tracking-widest py-3 rounded-full shadow-inner">
                                 Match Ended. Chat is Closed.
                             </div>
                         ) : !COMMUNITY_WRITES_ENABLED ? (

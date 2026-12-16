@@ -410,10 +410,10 @@ export default function LiveStandings({ leagueName, homeTeam, awayTeam, homeScor
                                 <span className="text-[10px] font-black text-slate-700 uppercase tracking-widest">{groupKey}</span>
                             </div>
                         )}
-                        <div className="overflow-x-auto scrollbar-hide">
+                        <div role="region" aria-label="Competition standings table" tabIndex={0} className="overflow-x-auto scrollbar-hide focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600">
                             <table className="w-full text-left border-collapse min-w-[300px]">
                                 <thead>
-                                    <tr className="bg-slate-50 text-[9px] font-black text-slate-400 uppercase tracking-widest border-b border-slate-200">
+                                    <tr className="bg-slate-50 text-[9px] font-black text-slate-600 uppercase tracking-widest border-b border-slate-200">
                                         <th className="p-2.5 w-8 text-center">#</th>
                                         <th className="p-2.5">Team</th>
                                         <th className="p-2.5 text-center w-6">P</th>
