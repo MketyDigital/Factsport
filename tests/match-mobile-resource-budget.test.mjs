@@ -23,7 +23,7 @@ test('inactive tab panels do not mount heavy children and match table has no com
  assert.match(hub,/selected && tab === 'stats'/);
  assert.match(hub,/selected && tab === 'table'/);
  assert.doesNotMatch(table,/subscribeLiveMatch|api\/competitions\/matches/);
- assert.match(table,/document.hidden/);assert.match(table,/controller\?\.abort/);assert.match(table,/View full standings/);
+ assert.match(table,/document.hidden/);assert.match(table,/active\?\.abort/);assert.match(table,/controller===request/);assert.match(table,/View full standings/);
 });
 test('share is guarded against repeated taps and has a nonnavigation fallback',()=>{
  const share=read('app/components/ShareButton.tsx');
