@@ -60,6 +60,6 @@ export default {async fetch(request,env){
   });
 
   return json(report);
- }catch(e){return json({ok:false,phase,error:['destination_identity','specify_active_media_admin_uuid','admin_not_active','audit_cohort_mismatch','candidate_validation','archive_slug_conflict','payload_hash','payload_bound','cohort_reconciliation'].includes(e?.message)?e.message:'private_import_failed',sqlState:/^[0-9A-Z]{5}$/.test(e?.code||'')?e.code:null},409);}
+ }catch(e){return json({ok:false,phase,error:['destination_identity','specify_active_media_admin_uuid','admin_not_active','audit_cohort_mismatch','candidate_validation','archive_slug_conflict','payload_hash','payload_bound','cohort_reconciliation'].includes(e?.message)?e.message:'private_import_failed',sqlState:/^[0-9A-Z]{5}$/.test(e?.code||'')?e.code:null,constraint:/^[a-z][a-z0-9_]{0,100}$/.test(e?.constraint_name||'')?e.constraint_name:null},409);}
  finally{await sql.end({timeout:1}).catch(()=>{});}
 }};
