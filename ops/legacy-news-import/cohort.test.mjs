@@ -10,3 +10,17 @@ test('exact historic cohort excludes automation and later articles',()=>{
  assert.throws(()=>selectAuditedCandidates([...rows,row(48)]));
  assert.notEqual(digest(rows[0]),digest({...rows[0],body:'changed'}));
 });
+
+test('legacy format differences retain original payload and produce valid private draft fields',async()=>{
+ const {archiveFields,archiveCounts}=await import('./cohort.mjs');
+ const row={id:'12345678-1234-4123-8123-123456789012',slug:'Old_Slug--2026',title:'A'.repeat(300),body:'Original text',author:'X'};
+ const fields=archiveFields(row);
+ assert.equal(fields.slug,'legacy-'+row.id);
+ assert.equal(fields.title.length,240);
+ assert.equal(fields.body,row.body);
+ assert.equal(row.slug,'Old_Slug--2026');
+ assert.equal(row.title.length,300);
+ assert.equal(archiveCounts([row]).slugAdjusted,1);
+ assert.equal(archiveFields({...row,body:null,content:null}).needsBodyReview,true);
+ assert.equal(archiveFields({...row,slug:'valid-slug',title:'Valid title'}).slug,'valid-slug');
+});
