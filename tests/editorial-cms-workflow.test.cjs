@@ -72,7 +72,8 @@ test('editorial lifecycle requires review before publication and records revisio
   assert.ok(actions.includes('reviewed_at'));
   assert.ok(ui.includes('Save draft'));
   assert.ok(ui.includes('Submit for review'));
-  assert.ok(ui.includes('Review &amp; approve AI draft'));
+  assert.ok(ui.includes('Review & approve AI draft'));
+  assert.ok(ui.includes('Review & approve legacy draft'));
   assert.ok(ui.includes('Publish article'));
 });
 
