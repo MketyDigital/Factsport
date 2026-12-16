@@ -11,3 +11,13 @@ test('crest recovery needs exact linked event, ordered teams and verified image'
  assert.equal(await verifiedCrest(evidence.home,new Map(),async()=>new Response('bad',{status:404})),null);
  assert.equal(await verifiedCrest(evidence.home,new Map(),async()=>new Response('bytes',{headers:{'Content-Type':'image/png'}})),evidence.home[0]);
 });
+
+test('exact summary fallback handles missing scoreboard data and fails closed on changed identity',async()=>{
+ const {summaryCrestEvidence,readCrestProvider}=await import('../lib/ingestion/factsport-espn-crest-repair.mjs');
+ const summary={header:{id:'123',competitions:[{...raw.competitions[0],id:'123',date:f.match_date}]}};
+ assert.ok(summaryCrestEvidence(f,summary));
+ assert.equal(summaryCrestEvidence({...f,away_team:'Everton'},summary),null);
+ assert.equal(summaryCrestEvidence({...f,espn_id:'456'},summary),null);
+ assert.equal((await readCrestProvider('https://site.api.espn.com',async()=>{throw new TypeError('network')})).error,'network');
+ assert.equal((await readCrestProvider('https://site.api.espn.com',async()=>new Response('bad',{status:503}))).error,'http_503');
+});
