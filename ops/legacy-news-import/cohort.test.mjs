@@ -24,3 +24,10 @@ test('legacy format differences retain original payload and produce valid privat
  assert.equal(archiveFields({...row,body:null,content:null}).needsBodyReview,true);
  assert.equal(archiveFields({...row,slug:'valid-slug',title:'Valid title'}).slug,'valid-slug');
 });
+
+test('archive JSON is sent as text before PostgreSQL JSONB conversion',async()=>{
+ const fs=await import('node:fs/promises');
+ const source=await fs.readFile(new URL('./worker.mjs',import.meta.url),'utf8');
+ const casts=source.match(/\$\{JSON\.stringify\([^\n]+?\)\}::text::jsonb/g)||[];
+ assert.equal(casts.length,3);
+});

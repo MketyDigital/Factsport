@@ -19,7 +19,7 @@ jobs:
     timeout-minutes: 30
     env:
       CONFIRM: ${{ inputs.confirmation }}
-      EXPECTED_SHA: f43c9403a6befdbd34c63c5beca2dd433002256b
+      EXPECTED_SHA: 7aa6a96ddb654821d1a29beb2563e1c657c97faf
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ID }}
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_2 || secrets.CLOUDFLARE_KEY }}
       TEMP_WORKER: factsport-crest-repair-${{ github.run_id }}-${{ github.run_attempt }}
@@ -88,7 +88,7 @@ jobs:
             if [[ "$http" == 200 ]] && jq -e '.ok and .readinessOnly and .writes==0' "$tmp/probe.json" >/dev/null; then
               ready=$((ready+1)); [[ "$ready" != 3 ]] || break
             elif [[ "$http" == 409 ]]; then
-              jq -c '{error,sqlState}' "$tmp/probe.json"; exit 1
+              jq -c '{error,phase,kind,sqlState}' "$tmp/probe.json"; exit 1
             else ready=0; fi
             sleep 5
           done
@@ -96,7 +96,7 @@ jobs:
           call(){
             local league="$1" mode="$2" outfile="$3" http
             http="$(printf 'Authorization: Bearer %s\n' "$token" | curl -q -sS --max-time 180 --proto '=https' -H @- -X POST -G --data-urlencode "league=$league" --data-urlencode "apply=$mode" -o "$outfile" -w '%{http_code}' "$url")"
-            [[ "$http" == 200 ]] && jq -e '.ok==true' "$outfile" >/dev/null || { jq -c '{error,sqlState,status}' "$outfile" 2>/dev/null || true; return 1; }
+            [[ "$http" == 200 ]] && jq -e '.ok==true' "$outfile" >/dev/null || { jq -c '{error,phase,kind,sqlState,status}' "$outfile" 2>/dev/null || true; return 1; }
           }
           mkdir -p "$RUNNER_TEMP/crest-repair"
           for league in 'Copa del Rey' 'Carabao Cup' 'Coppa Italia'; do
