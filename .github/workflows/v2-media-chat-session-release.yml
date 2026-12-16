@@ -23,7 +23,7 @@ jobs:
     timeout-minutes: 40
     env:
       GH_TOKEN: ${{ github.token }}
-      EXPECTED_SHA: 34ce8ecc83b67f6163008c0e5c1f7e6dac505b8d
+      EXPECTED_SHA: b33543c195822d9e57aae53310f194f5c1b6a7e3
       CONFIRM: ${{ inputs.confirmation }}
       MIGRATOR: factsport-chat-migrate-${{ github.run_id }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ID }}
@@ -51,7 +51,7 @@ jobs:
           }
       - uses: actions/checkout@v4
         with:
-          ref: 34ce8ecc83b67f6163008c0e5c1f7e6dac505b8d
+          ref: b33543c195822d9e57aae53310f194f5c1b6a7e3
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -206,7 +206,7 @@ jobs:
     timeout-minutes: 65
     env:
       GH_TOKEN: ${{ github.token }}
-      EXPECTED_SHA: 34ce8ecc83b67f6163008c0e5c1f7e6dac505b8d
+      EXPECTED_SHA: b33543c195822d9e57aae53310f194f5c1b6a7e3
       EXPECTED_BASE: 4e8938a5c216f307ac7e8e054a2a0be61c96cd16
       CONFIRMATION: ${{ inputs.confirmation }}
       WORKER: factsport-v2-staging
@@ -236,8 +236,8 @@ jobs:
           done
           gh api "repos/MketyDigital/Factsport/actions/runs/49718718419/jobs" |
             jq -e 'any(.jobs[];.name=="release" and .conclusion=="success")' >/dev/null
-          gh api "repos/MketyDigital/Factsport/compare/10ace284a02be6661f6d2295abed08a0eb6616a9...34ce8ecc83b67f6163008c0e5c1f7e6dac505b8d" |
-            jq -e '.ahead_by==8 and .behind_by==0 and ([.files[].filename]|sort)==[".github/workflows/v2-db-migration-verify.yml","app/api/media/chat/messages/route.ts","app/components/FanZoneChat.tsx","app/components/HomeDashboardClient.tsx","app/components/MatchMobileHub.tsx","app/globals.css","app/privacy-policy/page.tsx","db/migrations/0073_factsport_returning_chat_session.sql","infra/azure/functions/live-poller/deploy-staging-cloudshell.sh","infra/azure/functions/live-poller/update-production-code-cloudshell.sh","lib/adapters/postgres-homepage.ts","lib/adapters/postgres-match-crests.ts","lib/adapters/postgres-matches.ts","lib/media/community-chat-readiness.ts","lib/media/match-poster-assets.ts","lib/media/team-crest-recovery.mjs","scripts/staging-media-visual-audit.cjs","tests/media-anonymous-community.test.cjs","tests/media-chat-mobile-layout.test.mjs","tests/media-chat-one-click.test.mjs","tests/media-community-integrity.test.cjs","tests/media-live-score-refresh.test.cjs","tests/sql/media-chat-session-acceptance.sql","tests/team-crest-recovery.test.mjs","workers/factsport-schedule-sync.mjs"]' >/dev/null
+          gh api "repos/MketyDigital/Factsport/compare/10ace284a02be6661f6d2295abed08a0eb6616a9...b33543c195822d9e57aae53310f194f5c1b6a7e3" |
+            jq -e '.ahead_by==10 and .behind_by==0 and ([.files[].filename]|sort)==[".github/workflows/v2-db-migration-verify.yml","app/api/media/chat/messages/route.ts","app/components/FanZoneChat.tsx","app/components/HomeDashboardClient.tsx","app/components/LiveMediaClient.tsx","app/components/MatchMobileHub.tsx","app/globals.css","app/privacy-policy/page.tsx","db/migrations/0073_factsport_returning_chat_session.sql","infra/azure/functions/live-poller/deploy-staging-cloudshell.sh","infra/azure/functions/live-poller/update-production-code-cloudshell.sh","lib/adapters/postgres-homepage.ts","lib/adapters/postgres-match-crests.ts","lib/adapters/postgres-matches.ts","lib/media/community-chat-readiness.ts","lib/media/match-poster-assets.ts","lib/media/team-crest-recovery.mjs","scripts/staging-media-visual-audit.cjs","tests/media-anonymous-community.test.cjs","tests/media-chat-mobile-layout.test.mjs","tests/media-chat-one-click.test.mjs","tests/media-community-integrity.test.cjs","tests/media-live-score-refresh.test.cjs","tests/sql/media-chat-session-acceptance.sql","tests/team-crest-recovery.test.mjs","workers/factsport-schedule-sync.mjs"]' >/dev/null
           for file in allInOne.yml schedule.yml matchmaker.yml monthly-audit.yml; do
             gh api "repos/MketyDigital/Factsport/actions/workflows/$file" | jq -e '.state=="disabled_manually"' >/dev/null
           done
@@ -572,7 +572,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 34ce8ecc83b67f6163008c0e5c1f7e6dac505b8d
+          ref: b33543c195822d9e57aae53310f194f5c1b6a7e3
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -645,4 +645,80 @@ jobs:
         with:
           name: factsport-chat-session-browser
           path: artifacts/factsport-chat-session-browser
+          retention-days: 7
+
+  schedule_writer:
+    needs: release
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_2 || secrets.CLOUDFLARE_KEY }}
+      WORKER: factsport-v2-schedule-sync
+      HD: eb634fef8bb443839fd0847c6c370f85
+      EXPECTED_SHA: b33543c195822d9e57aae53310f194f5c1b6a7e3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.EXPECTED_SHA }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify existing writer and upload an inactive crest preservation version
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          [[ "$(git rev-parse HEAD)" == "$EXPECTED_SHA" && "$CLOUDFLARE_ACCOUNT_ID" =~ ^[a-f0-9]{32}$ && -n "$CLOUDFLARE_API_TOKEN" ]]
+          npm ci --ignore-scripts --no-audit --no-fund
+          node --test tests/factsport-schedule.test.mjs tests/factsport-schedule-season-security.test.mjs tests/team-crest-recovery.test.mjs
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          account="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID"
+          api="$account/workers/scripts/$WORKER"
+          cf() { printf 'Authorization: Bearer %s\n' "$CLOUDFLARE_API_TOKEN" | curl -q -fsS --max-time 40 --proto '=https' -H @- "$@"; }
+          active() { cf "$api/deployments" | jq -er '.result.deployments[0].versions|select(length==1 and .[0].percentage==100)|.[0].version_id'; }
+          latest() { cf "$api/versions?per_page=10" | jq -er '.result.items|max_by(.number)|.id'; }
+          no_cron() { cf "$api/schedules" | jq -e '.success and (.result.schedules|type=="array" and length==0)' >/dev/null; }
+          cf "$account/hyperdrive/configs/$HD" | jq -e '.success and .result.name=="factsport-v2-schedule-postgres" and .result.origin.database=="factsport_v2" and .result.origin.user=="factsport_v2_schedule_writer" and .result.mtls.sslmode=="require"' >/dev/null
+          no_cron
+          old="$(active)"
+          [[ "$old" == "$(latest)" && "$old" =~ ^[a-f0-9-]{36}$ ]]
+          cf "$api/versions/$old" > "$tmp/old.json"
+          npx --yes wrangler@4.158.0 versions upload --help > "$tmp/help.txt"
+          grep -q -- '--tag' "$tmp/help.txt"
+          if ! npx --yes wrangler@4.158.0 versions upload --config wrangler.factsport-schedule-sync.jsonc --tag "crests-$EXPECTED_SHA" --message "Factsport schedule crest preservation" > "$tmp/upload.log" 2>&1; then
+            echo "::error::Schedule version upload failed; no activation requested."
+            exit 1
+          fi
+          new="$(latest)"
+          [[ "$new" != "$old" && "$new" =~ ^[a-f0-9-]{36}$ && "$(active)" == "$old" ]]
+          grep -Fq "$new" "$tmp/upload.log"
+          cf "$api/versions/$new" > "$tmp/new.json"
+          # Require an identical readable binding configuration; secret values
+          # are never logged. Version upload inherits the existing secrets.
+          jq -e --slurpfile before "$tmp/old.json" --arg hd "$HD" '.success and (.result.resources.bindings|sort_by(.name))==($before[0].result.resources.bindings|sort_by(.name)) and any(.result.resources.bindings[];.name=="FACTSPORT_HYPERDRIVE" and .type=="hyperdrive" and .id==$hd)' "$tmp/new.json" >/dev/null
+          no_cron
+          [[ "$(active)" == "$old" && "$(latest)" == "$new" ]]
+          mkdir -p "$RUNNER_TEMP/schedule-crest-receipt"
+          jq -n --arg previous "$old" --arg candidate "$new" --arg sha "$EXPECTED_SHA" '{previousVersion:$previous,candidateVersion:$candidate,sha:$sha,bindingsVerified:true}' > "$RUNNER_TEMP/schedule-crest-receipt/receipt.json"
+          jq -n --arg id "$new" '{strategy:"percentage",versions:[{version_id:$id,percentage:100}]}' > "$tmp/deploy.json"
+          if ! cf -X POST -H 'Content-Type: application/json' --data-binary @"$tmp/deploy.json" "$api/deployments" > "$tmp/result.json"; then
+            echo "::warning::Activation response uncertain; verifying exact active version."
+          fi
+          [[ "$(active)" == "$new" ]]
+          no_cron
+          domain="$(cf "$account/workers/subdomain" | jq -er '.result.subdomain')"
+          [[ "$domain" == dry-glitter-7e16 ]]
+          status="$(curl -q -sS --max-time 20 --proto '=https' -o /dev/null -w '%{http_code}' -X POST "https://$WORKER.$domain.workers.dev/__internal/schedule-sync")"
+          [[ "$status" == 404 ]]
+          jq --arg id "$new" '.+{activeVersion:$id,anonymousDenied:true,cronUnchanged:true}' "$RUNNER_TEMP/schedule-crest-receipt/receipt.json" > "$tmp/receipt.json"
+          cp "$tmp/receipt.json" "$RUNNER_TEMP/schedule-crest-receipt/receipt.json"
+          echo 'Schedule crest preservation deployed; no schedule sync, Cron, secret or provider configuration changes.' | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: factsport-schedule-crest-receipt
+          path: ${{ runner.temp }}/schedule-crest-receipt
           retention-days: 7
