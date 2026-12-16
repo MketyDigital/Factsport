@@ -23,7 +23,7 @@ jobs:
     timeout-minutes: 40
     env:
       GH_TOKEN: ${{ github.token }}
-      EXPECTED_SHA: 897ab9ae1c5655e1c8a444fb3e2ae92a4122fd66
+      EXPECTED_SHA: 10ace284a02be6661f6d2295abed08a0eb6616a9
       CONFIRM: ${{ inputs.confirmation }}
       MIGRATOR: factsport-chat-migrate-${{ github.run_id }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ID }}
@@ -51,7 +51,7 @@ jobs:
           }
       - uses: actions/checkout@v4
         with:
-          ref: 897ab9ae1c5655e1c8a444fb3e2ae92a4122fd66
+          ref: 10ace284a02be6661f6d2295abed08a0eb6616a9
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -171,7 +171,7 @@ jobs:
     timeout-minutes: 65
     env:
       GH_TOKEN: ${{ github.token }}
-      EXPECTED_SHA: 897ab9ae1c5655e1c8a444fb3e2ae92a4122fd66
+      EXPECTED_SHA: 10ace284a02be6661f6d2295abed08a0eb6616a9
       EXPECTED_BASE: 4e8938a5c216f307ac7e8e054a2a0be61c96cd16
       CONFIRMATION: ${{ inputs.confirmation }}
       WORKER: factsport-v2-staging
@@ -201,8 +201,8 @@ jobs:
           done
           gh api "repos/MketyDigital/Factsport/actions/runs/49712132006/jobs" |
             jq -e 'any(.jobs[];.name=="release" and .conclusion=="success")' >/dev/null
-          gh api "repos/MketyDigital/Factsport/compare/928cbed4925a9b24ddf56103834874f5448cea1e...897ab9ae1c5655e1c8a444fb3e2ae92a4122fd66" |
-            jq -e '.ahead_by==3 and .behind_by==0 and ([.files[].filename]|sort)==[".github/workflows/v2-db-migration-verify.yml","app/api/media/chat/messages/route.ts","app/components/FanZoneChat.tsx","app/privacy-policy/page.tsx","db/migrations/0071_factsport_chat_email_consent.sql","db/migrations/0072_factsport_private_chat_moderation.sql","docs/implementation/PRIVATE-FAN-CHAT-MODERATION.md","lib/media/chat-email.mjs","lib/media/community-chat-readiness.ts","tests/media-chat-email.test.mjs","tests/media-chat-readiness.test.mjs","tests/media-community-integrity.test.cjs","tests/sql/media-chat-email-acceptance.sql","tests/sql/media-chat-moderation-acceptance.sql"]' >/dev/null
+          gh api "repos/MketyDigital/Factsport/compare/928cbed4925a9b24ddf56103834874f5448cea1e...10ace284a02be6661f6d2295abed08a0eb6616a9" |
+            jq -e '.ahead_by==6 and .behind_by==0 and ([.files[].filename]|sort)==[".github/workflows/v2-db-migration-verify.yml","app/api/media/chat/messages/route.ts","app/components/FanZoneChat.tsx","app/privacy-policy/page.tsx","db/migrations/0071_factsport_chat_email_consent.sql","db/migrations/0072_factsport_private_chat_moderation.sql","docs/implementation/PRIVATE-FAN-CHAT-MODERATION.md","lib/media/chat-email.mjs","lib/media/community-chat-readiness.ts","tests/media-chat-email.test.mjs","tests/media-chat-one-click.test.mjs","tests/media-chat-readiness.test.mjs","tests/media-community-integrity.test.cjs","tests/sql/media-chat-email-acceptance.sql","tests/sql/media-chat-moderation-acceptance.sql"]' >/dev/null
           for file in allInOne.yml schedule.yml matchmaker.yml monthly-audit.yml; do
             gh api "repos/MketyDigital/Factsport/actions/workflows/$file" | jq -e '.state=="disabled_manually"' >/dev/null
           done
@@ -221,6 +221,7 @@ jobs:
           npx --no-install cf workers versions create --help > "$RUNNER_TEMP/version-create-help.txt"
           grep -q -- '--tag' "$RUNNER_TEMP/version-create-help.txt"
           grep -q -- '--mode' "$RUNNER_TEMP/version-create-help.txt"
+          grep -q -- '--secrets-file' "$RUNNER_TEMP/version-create-help.txt"
       - name: Snapshot current production version and upload candidate without deploying
         shell: bash
         env:
@@ -600,7 +601,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 897ab9ae1c5655e1c8a444fb3e2ae92a4122fd66
+          ref: 10ace284a02be6661f6d2295abed08a0eb6616a9
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
