@@ -1,0 +1,186 @@
+name: Factsport Media - apply private chat email migration
+on:
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: Type APPLY-FACTSPORT-CHAT-EMAIL to apply reviewed migration 0071 only
+        required: true
+        type: string
+        default: APPLY-FACTSPORT-CHAT-EMAIL
+permissions:
+  contents: read
+  actions: read
+  pull-requests: read
+
+concurrency:
+  group: factsport-v2-staging-migrations
+  cancel-in-progress: false
+
+jobs:
+  migrate:
+    if: github.repository == 'MketyDigital/Factsport' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      GH_TOKEN: ${{ github.token }}
+      EXPECTED_SHA: 3f62b26569f20b4e99c0d421fb67ade31632b83a
+      CONFIRM: ${{ inputs.confirmation }}
+      MIGRATOR: factsport-chat-migrate-${{ github.run_id }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_2 || secrets.CLOUDFLARE_KEY }}
+    steps:
+      - name: Validate Cloudflare credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$CONFIRM" == APPLY-FACTSPORT-CHAT-EMAIL ]]
+          gh api repos/MketyDigital/Factsport/pulls/352 | jq -e --arg sha "$EXPECTED_SHA" '.state=="open" and .head.sha==$sha' >/dev/null
+          for file in v2-source-review.yml v2-db-migration-verify.yml; do
+            verified=0
+            for i in $(seq 1 40); do
+              state="$(gh api "repos/MketyDigital/Factsport/actions/workflows/$file/runs?head_sha=$EXPECTED_SHA&per_page=20" | jq -r --arg sha "$EXPECTED_SHA" '[.workflow_runs[]|select(.head_sha==$sha)]|sort_by(.created_at)|last|if .==null then "missing" elif .status!="completed" then "pending" else .conclusion end')"
+              if [[ "$state" == success ]]; then verified=1; break; fi
+              if [[ "$state" != pending && "$state" != missing ]]; then echo "::error::$file verification $state"; exit 1; fi
+              sleep 15
+            done
+            [[ "$verified" == 1 ]]
+          done
+          [ -n "$CLOUDFLARE_ACCOUNT_ID" ] && [ -n "$CLOUDFLARE_API_TOKEN" ] || {
+            echo "::error::Cloudflare repository credentials are unavailable."
+            exit 1
+          }
+      - uses: actions/checkout@v4
+        with:
+          ref: 3f62b26569f20b4e99c0d421fb67ade31632b83a
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install dependencies and generate the checked-in migration bundle
+        run: |
+          set -euo pipefail
+          npm ci --ignore-scripts --no-audit --no-fund
+          node scripts/generate-factsport-migration-chain.cjs
+          node <<'NODE'
+          const fs=require('node:fs');
+          const path='workers/factsport-db-migrate.ts';
+          let source=fs.readFileSync(path,'utf8');
+          const marker='      if (ledgerRows.length === 0) {';
+          if(!source.includes(marker))throw Error('Missing migration guard insertion point');
+          source=source.replace(marker,`      if (ledgerRows.length !== 71 && ledgerRows.length !== 72) {
+            return Response.json({ok:false,error:'expected_production_ledger_0070_or_0071',ledgerCount:ledgerRows.length},{status:409});
+          }
+          `+marker);
+          fs.writeFileSync(path,source);
+          const configPath='wrangler.factsport-db-migrate.jsonc';
+          const config=JSON.parse(fs.readFileSync(configPath,'utf8'));
+          config.name=process.env.MIGRATOR;
+          fs.writeFileSync(configPath,JSON.stringify(config,null,2));
+          NODE
+          npm run typecheck
+      - name: Verify exact Azure PostgreSQL admin Hyperdrive
+        shell: bash
+        run: |
+          set -euo pipefail
+          HTTP="$(curl -sS -o /tmp/factsport-migrate-admin-hd.json -w '%{http_code}' \
+            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/hyperdrive/configs/08cee41a81be4c3980450be9563af5e2")"
+          [ "$HTTP" = "200" ] && jq -e \
+            '.success == true and .result.name == "factsport-v2-postgres" and
+             .result.origin.database == "factsport_v2" and
+             .result.origin.user == "mketydbadmin" and
+             .result.mtls.sslmode == "require"' \
+            /tmp/factsport-migrate-admin-hd.json >/dev/null || {
+              echo "::error::Refusing migration: admin Hyperdrive identity/TLS did not match factsport_v2."
+              exit 1
+            }
+      - name: Deploy temporary guarded migration Worker
+        id: deploy
+        shell: bash
+        run: |
+          set -euo pipefail
+          # 4.171.0 includes Cloudflare's fix for the first-deploy 404/10007
+          # after a successful upload of a newly named Worker.
+          npx --yes wrangler@4.171.0 deploy --config wrangler.factsport-db-migrate.jsonc
+          printf 'name=%s\n' "$MIGRATOR" >> "$GITHUB_OUTPUT"
+      - name: Install one-run migration token
+        shell: bash
+        run: |
+          set -euo pipefail
+          TOKEN="$(openssl rand -hex 32)"
+          echo "::add-mask::$TOKEN"
+          printf '%s' "$TOKEN" | npx --yes wrangler@4.171.0 secret put FACTSPORT_MIGRATE_TOKEN \
+            --name "${{ steps.deploy.outputs.name }}" --config wrangler.factsport-db-migrate.jsonc
+          printf 'FACTSPORT_MIGRATE_TOKEN=%s\n' "$TOKEN" >> "$GITHUB_ENV"
+          sleep 10
+      - name: Apply forward migrations and record checksums
+        shell: bash
+        run: |
+          set -euo pipefail
+          DOMAIN="$(curl -sS --fail-with-body \
+            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain" | jq -r '.result.subdomain // empty')"
+          [ -n "$DOMAIN" ] || { echo "::error::Missing Cloudflare Workers subdomain"; exit 1; }
+          URL="https://${{ steps.deploy.outputs.name }}.$DOMAIN.workers.dev/__internal/factsport-migrate"
+          HTTP="$(curl -sS --max-time 180 -o /tmp/factsport-v2-migrate-result.json -w '%{http_code}' \
+            -X POST -H "Authorization: Bearer $FACTSPORT_MIGRATE_TOKEN" "$URL")"
+          if [ "$HTTP" != "200" ]; then
+            echo "::error::V2 migration apply failed with HTTP $HTTP."
+            jq -c '{ok,error,ledgerCount,failedVersion,phase,sqlState}' /tmp/factsport-v2-migrate-result.json 2>/dev/null || true
+            if ! jq -e . /tmp/factsport-v2-migrate-result.json >/dev/null 2>&1; then
+              head -c 200 /tmp/factsport-v2-migrate-result.json | tr -cd '[:print:]' || true
+            fi
+            exit 1
+          fi
+          TOTAL_MIGRATIONS="$(grep -c '^    "version":' workers/generated-factsport-migration-chain.ts)"
+          [[ "$TOTAL_MIGRATIONS" == 72 ]]
+          [ "$TOTAL_MIGRATIONS" -gt 0 ] || { echo "::error::Generated migration bundle is empty."; exit 1; }
+          LAST_MIGRATION_VERSION=$((TOTAL_MIGRATIONS - 1))
+          jq -e \
+            --argjson total "$TOTAL_MIGRATIONS" --argjson last "$LAST_MIGRATION_VERSION" \
+            '.ok == true and .database == "factsport_v2" and .connectedAs == "mketydbadmin" and
+             .totalMigrations == $total and .firstVersion == 0 and .lastVersion == $last and (.appliedCount==0 or .appliedCount==1)' \
+            /tmp/factsport-v2-migrate-result.json >/dev/null || {
+              echo "::error::Migration Worker returned an incomplete or unexpected ledger."
+              jq -c '{ok,error,appliedCount,totalMigrations,firstVersion,lastVersion}' /tmp/factsport-v2-migrate-result.json
+              exit 1
+            }
+          {
+            echo "## Factsport private chat email migration 0071"
+            echo "Database: factsport_v2 via verified admin Hyperdrive; no legacy data imported."
+            jq -S '{database,connectedAs,appliedCount,totalMigrations,firstVersion,lastVersion}' \
+              /tmp/factsport-v2-migrate-result.json
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Delete temporary migration Worker
+        if: always() && steps.deploy.outcome == 'success'
+        shell: bash
+        run: |
+          set -euo pipefail
+          HTTP="$(curl -sS -o /tmp/factsport-migrate-delete.json -w '%{http_code}' -X DELETE \
+            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/${{ steps.deploy.outputs.name }}")"
+          [ "$HTTP" = "200" ] && jq -e '.success == true' /tmp/factsport-migrate-delete.json >/dev/null || {
+            echo "::error::Temporary migration Worker cleanup failed; delete only the run-scoped temporary migrator named in the job output."
+            exit 1
+          }
+          echo "Temporary migration Worker deleted."
+
+      - name: Report required chat security settings without exposing values
+        env:
+          TURNSTILE_SITE: ${{ secrets.FACTSPORT_MEDIA_TURNSTILE_SITE_KEY || vars.FACTSPORT_MEDIA_TURNSTILE_SITE_KEY }}
+          TURNSTILE_SECRET: ${{ secrets.FACTSPORT_MEDIA_TURNSTILE_SECRET }}
+          VISITOR_SECRET: ${{ secrets.FACTSPORT_MEDIA_VISITOR_SECRET }}
+          NETWORK_PEPPER: ${{ secrets.FACTSPORT_MEDIA_NETWORK_PEPPER }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          for name in TURNSTILE_SITE TURNSTILE_SECRET VISITOR_SECRET NETWORK_PEPPER; do
+            value="${!name}"
+            min=48; [[ "$name" == TURNSTILE_SITE ]] && min=10; [[ "$name" == TURNSTILE_SECRET ]] && min=20
+            if [[ "${#value}" -ge "$min" ]]; then
+              echo "$name: configured" | tee -a "$GITHUB_STEP_SUMMARY"
+            else
+              echo "$name: missing" | tee -a "$GITHUB_STEP_SUMMARY"
+            fi
+          done
+          echo 'Chat writes remain disabled. No emails sent.' | tee -a "$GITHUB_STEP_SUMMARY"
