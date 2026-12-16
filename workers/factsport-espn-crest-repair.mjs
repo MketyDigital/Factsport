@@ -4,6 +4,7 @@ import {linkedCrestEvidence,summaryCrestEvidence} from '../lib/ingestion/factspo
 import {approvedCrestSource,teamCrestUrl} from '../lib/media/team-crest-source.mjs';
 import {crestEvidenceLeagues,recoverTeamCrest} from '../lib/media/team-crest-recovery.mjs';
 import {historicalTeamNameVariants} from '../lib/ingestion/factsport-team-identity.mjs';
+import {reviewedCupCrestUrl,withReviewedCupCrests} from '../lib/ingestion/factsport-reviewed-cup-crests.mjs';
 const json=(x,status=200)=>Response.json(x,{status,headers:{'Cache-Control':'no-store'}});
 async function authorized(request,env){
  const token=String(env.REPAIR_TOKEN||''),supplied=request.headers.get('authorization')||'';
@@ -68,7 +69,7 @@ export default {async fetch(request,env){
   const payload=raw?JSON.parse(raw):{};
   const entries=payload.entries||[], verified=payload.verified||[];
   if(!Array.isArray(entries)||entries.length>60||!Array.isArray(verified)||verified.length>240)return json({ok:false,error:'evidence_shape'},400);
-  const verifiedUrls=new Set(verified.map(approvedCrestSource).filter(Boolean));
+  const verifiedUrls=new Set(verified.map(u=>approvedCrestSource(u)||reviewedCupCrestUrl(u)).filter(Boolean));
   const external=new Map();
   for(const entry of entries){
    const id=String(entry?.id||'');
@@ -84,7 +85,7 @@ export default {async fetch(request,env){
    const needHome=!teamCrestUrl(fixture.home_logo)&&!home,needAway=!teamCrestUrl(fixture.away_logo)&&!away;
    if(needHome||needAway){
     const item=external.get(String(fixture.espn_id));
-    const evidence=item&&(linkedCrestEvidence(fixture,item.event)||summaryCrestEvidence(fixture,item.summary));
+    const evidence=item&&withReviewedCupCrests(fixture,linkedCrestEvidence(fixture,item.event)||summaryCrestEvidence(fixture,item.summary));
     if(item&&!evidence)identityMismatch++;
     if(evidence){
      if(needHome){home=evidence.home.find(u=>verifiedUrls.has(u))||null;providerSlots+=Number(!!home);}

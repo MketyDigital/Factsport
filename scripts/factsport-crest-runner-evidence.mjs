@@ -1,6 +1,7 @@
 // Run only in the trusted repair workflow. Provider data is scoped to the
 // authenticated dry-run's unresolved fixture identities; never guess a team ID.
 import fs from 'node:fs';
+import {withReviewedCupCrests} from '../lib/ingestion/factsport-reviewed-cup-crests.mjs';
 import {FACTSPORT_ESPN_SOCCER_COMPETITIONS} from '../lib/ingestion/factsport-espn-reconciliation.mjs';
 import {linkedCrestEvidence,summaryCrestEvidence,readCrestProvider,verifiedCrest} from '../lib/ingestion/factsport-espn-crest-repair.mjs';
 const [input,output]=process.argv.slice(2);
@@ -35,6 +36,7 @@ for(const f of preview.remaining){
  // Pass only identity/crest fields, not full provider response bodies.
  if(event)event={id:event.id,date:event.date,competitions:[{competitors:event.competitions[0].competitors.map(c=>({homeAway:c.homeAway,team:{id:c.team?.id,displayName:c.team?.displayName,logo:c.team?.logo,logos:c.team?.logos}}))}]};
  if(summary)summary={header:{id:summary.header.id,competitions:[{id:summary.header.competitions[0].id,date:summary.header.competitions[0].date,competitors:summary.header.competitions[0].competitors.map(c=>({homeAway:c.homeAway,team:{id:c.team?.id,displayName:c.team?.displayName,shortDisplayName:c.team?.shortDisplayName,name:c.team?.name,shortName:c.team?.shortName,logo:c.team?.logo,logos:c.team?.logos}}))}]}};
+ evidence=withReviewedCupCrests(f,evidence);
  if(f.missingHome)await verifiedCrest(evidence.home,cache);
  if(f.missingAway)await verifiedCrest(evidence.away,cache);
  entries.push({id,event,summary});

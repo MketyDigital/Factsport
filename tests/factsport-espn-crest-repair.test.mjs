@@ -57,3 +57,21 @@ test('provider fetch uses a URL string and bounded same-origin redirects',async(
  assert.equal((await readCrestProvider('https://example.com/',async()=>{throw Error('must not fetch');})).error,'invalid_provider_url');
  assert.equal((await readCrestProvider(url,async()=>{throw new TypeError('DNS resolve host failed');})).error,'network_dns');
 });
+
+test('reviewed cup crest fallback is exact, competition-scoped and requires linked evidence',async()=>{
+ const {reviewedCupCrest,reviewedCupCrestUrl,withReviewedCupCrests}=await import('../lib/ingestion/factsport-reviewed-cup-crests.mjs');
+ const f={league:'Copa del Rey',home_team:'Reus FC Reddis',away_team:'Real Sociedad'};
+ const url=reviewedCupCrest(f,'home');
+ assert.ok(url);assert.equal(reviewedCupCrestUrl(url),url);
+ assert.equal(reviewedCupCrest(f,'away'),null);
+ assert.equal(reviewedCupCrest({...f,league:'Carabao Cup'},'home'),null);
+ assert.equal(reviewedCupCrest({...f,home_team:'Reus FC Reddis B'},'home'),null);
+ assert.equal(reviewedCupCrest({...f,home_team:'Reus FC Reddis Women'},'home'),null);
+ assert.equal(withReviewedCupCrests(f,null),null);
+ assert.deepEqual(withReviewedCupCrests(f,{home:[],away:[]}),{home:[url],away:[]});
+ assert.equal(reviewedCupCrestUrl('https://example.com/logo.png'),null);
+ const {verifiedCrest}=await import('../lib/ingestion/factsport-espn-crest-repair.mjs');
+ assert.equal(await verifiedCrest([url],new Map(),async()=>new Response('not an image',{headers:{'content-type':'image/webp'}})),null);
+ const bytes=new Uint8Array(64);bytes.set(new TextEncoder().encode('RIFFxxxxWEBP'));
+ assert.equal(await verifiedCrest([url],new Map(),async()=>new Response(bytes,{headers:{'content-type':'image/webp'}})),url);
+});
