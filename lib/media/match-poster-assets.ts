@@ -1,5 +1,6 @@
 import 'server-only';
 import {env} from 'cloudflare:workers';
+import {hydrateMatchCrests} from '@/lib/adapters/postgres-match-crests';
 import {withFactsportPostgres} from '@/lib/adapters/postgres-client';
 import {getTeamCrest,crestDataUri} from './team-crest-cache';
 import {sameTeamIdentity} from '@/lib/ingestion/factsport-team-identity.mjs';
@@ -65,8 +66,8 @@ export async function loadMatchPosterAssets(match:MatchIdentity):Promise<MatchPo
  if(matchId&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(matchId)){
   try{
    const row=await withFactsportPostgres(async sql=>{
-    const [r]=await sql`SELECT home_team,away_team,home_logo,away_logo FROM public.matches WHERE id=${matchId}::uuid`;
-    return r;
+    const rows=await sql`SELECT league,home_team,away_team,home_logo,away_logo FROM public.matches WHERE id=${matchId}::uuid`;
+    return (await hydrateMatchCrests(sql,rows))[0];
    });
    if(row&&sameTeamIdentity(row.home_team,match.home_team)&&sameTeamIdentity(row.away_team,match.away_team)){
     // Both URL values are retrieved from the immutable event's canonical

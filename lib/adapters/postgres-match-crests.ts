@@ -21,18 +21,18 @@ export async function hydrateMatchCrests<T extends Record<string,any>>(sql:Sql,r
  try{
   const leagueList=[...leagues],nameList=[...names];
   const candidates=await sql`
-   SELECT league_name AS league, team_name AS team, team_crest AS crest, team_id::text AS team_id, 'standings' AS origin
+   SELECT league_name AS league, team_name AS team, team_short_name AS short_name, team_crest AS crest, team_id::text AS team_id, 'standings' AS origin
    FROM public.public_competition_standings
-   WHERE league_name=ANY(${leagueList}::text[]) AND team_crest IS NOT NULL
-      AND (lower(team_name)=ANY(${nameList}::text[]) OR lower(team_short_name)=ANY(${nameList}::text[]))
+   WHERE league_name=ANY(${sql.array(leagueList)}::text[]) AND team_crest IS NOT NULL
+      AND (lower(team_name)=ANY(${sql.array(nameList)}::text[]) OR lower(team_short_name)=ANY(${sql.array(nameList)}::text[]))
    UNION
-   SELECT league, home_team, home_logo, NULL::text, 'history'
-   FROM public.matches WHERE league=ANY(${leagueList}::text[]) AND match_date>=now()-interval '2 years'
-      AND home_logo IS NOT NULL AND lower(home_team)=ANY(${nameList}::text[])
+   SELECT league, home_team, NULL::text, home_logo, NULL::text, 'history'
+   FROM public.matches WHERE league=ANY(${sql.array(leagueList)}::text[]) AND match_date>=now()-interval '2 years'
+      AND home_logo IS NOT NULL AND lower(home_team)=ANY(${sql.array(nameList)}::text[])
    UNION
-   SELECT league, away_team, away_logo, NULL::text, 'history'
-   FROM public.matches WHERE league=ANY(${leagueList}::text[]) AND match_date>=now()-interval '2 years'
-      AND away_logo IS NOT NULL AND lower(away_team)=ANY(${nameList}::text[])
+   SELECT league, away_team, NULL::text, away_logo, NULL::text, 'history'
+   FROM public.matches WHERE league=ANY(${sql.array(leagueList)}::text[]) AND match_date>=now()-interval '2 years'
+      AND away_logo IS NOT NULL AND lower(away_team)=ANY(${sql.array(nameList)}::text[])
    LIMIT 6001
   `;
   if(candidates.length>6000)return rows;

@@ -12,12 +12,15 @@ test('live score projection reads previously-ingested rows without private or pr
   const coverageStart = adapter.indexOf('export async function listPostgresLiveCoverageWindow', start);
   assert.ok(coverageStart > start, 'score and playback projections must remain separate');
   const projection = adapter.slice(start, coverageStart);
-  assert.match(projection, /withFactsportPostgres\(sql => sql`/);
+  assert.match(projection, /withFactsportPostgres\(async sql => hydrateMatchCrests\(sql, await sql`/);
   assert.match(projection, /FROM public\.matches/);
   assert.match(projection, /home_score, away_score/);
   assert.match(projection, /source_updated_at/);
   assert.match(projection, /final_result_provider, final_result_verified_at/);
   assert.match(projection, /LIMIT 1500/);
+  const crestRecovery=read('lib/adapters/postgres-match-crests.ts');
+  assert.doesNotMatch(crestRecovery,/INSERT INTO|UPDATE public|DELETE FROM|fetch\(/);
+  assert.match(crestRecovery,/FROM public\.public_competition_standings/);
   assert.doesNotMatch(projection, /INSERT INTO|UPDATE public|DELETE FROM|service_role|premium|predictor|livestream_url/);
 });
 
