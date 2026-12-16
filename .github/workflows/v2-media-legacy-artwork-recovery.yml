@@ -1,0 +1,111 @@
+name: Factsport Media - restore original legacy artwork privately
+on:
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        required: true
+        type: string
+        default: RESTORE-FACTSPORT-LEGACY-ARTWORK
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: factsport-production-worker-version
+  cancel-in-progress: false
+jobs:
+  restore:
+    if: github.repository == 'MketyDigital/Factsport' && github.ref == 'refs/heads/main' && inputs.confirmation == 'RESTORE-FACTSPORT-LEGACY-ARTWORK'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      EXPECTED_SHA: 1956eef8193637b5046be99eabf5645b74da02d0
+      ACTIVE: 973e20de-333b-460a-9190-1fb72ae83cba
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_2 || secrets.CLOUDFLARE_KEY }}
+      GH_TOKEN: ${{ github.token }}
+      TEMP_WORKER: factsport-artwork-${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.EXPECTED_SHA }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Require verified source and existing schema
+        run: |
+          set -euo pipefail
+          [[ "$(git rev-parse HEAD)" == "$EXPECTED_SHA" ]]
+          for i in $(seq 1 60); do
+            state="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/v2-source-review.yml/runs?head_sha=$EXPECTED_SHA&per_page=10" | jq -r '[.workflow_runs[]]|sort_by(.created_at)|last|if .==null then "missing" elif .status!="completed" then "pending" else .conclusion end')"
+            [[ "$state" != success ]] || break
+            [[ "$state" == pending || "$state" == missing ]] || exit 1
+            sleep 15
+          done
+          [[ "$state" == success ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/49890276646" | jq -e '.head_sha=="edd8f2bd3706d5f21469ee599d83c3458fd4c11a" and .conclusion=="success"' >/dev/null
+          npm ci --ignore-scripts --no-audit --no-fund
+          node --test tests/legacy-artwork-recovery.test.mjs
+          node --check workers/factsport-legacy-artwork-recovery.mjs
+          node --check scripts/factsport-restore-legacy-artwork.mjs
+      - name: Recover original artwork into existing private media storage
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          tmp="$(mktemp -d)"
+          out="$RUNNER_TEMP/legacy-artwork"
+          mkdir -p "$out"
+          account="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID"
+          prod="$account/workers/scripts/factsport-v2-staging"
+          api="$account/workers/scripts/$TEMP_WORKER"
+          cf(){ printf 'Authorization: Bearer %s\n' "$CLOUDFLARE_API_TOKEN" | curl -q -fsS --max-time 40 --proto '=https' -H @- "$@"; }
+          active(){ cf "$prod/deployments" | jq -er '.result.deployments[0].versions|select(length==1 and .[0].percentage==100)|.[0].version_id'; }
+          [[ "$(active)" == "$ACTIVE" && "$TEMP_WORKER" == "factsport-artwork-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" ]]
+          cf "$prod/versions/$ACTIVE" > "$tmp/live.json"
+          hd="$(jq -er '.result.resources.bindings[]|select(.name=="FACTSPORT_EDITORIAL_HYPERDRIVE" and .type=="hyperdrive")|.id' "$tmp/live.json")"
+          bucket="$(jq -er '.result.resources.bindings[]|select(.name=="FACTSPORT_MEDIA_BUCKET" and .type=="r2_bucket")|.bucket_name' "$tmp/live.json")"
+          [[ "$hd" == 57ee2a1f84744e74b2a51cee07f830a4 && "$bucket" == factsport-v2-media-staging ]]
+          cf "$account/hyperdrive/configs/$hd" | jq -e '.success and .result.origin.database=="factsport_v2" and .result.origin.user=="factsport_v2_editorial_app" and .result.mtls.sslmode=="require"' >/dev/null
+          attempted=0
+          cleanup(){
+            rc=$?;trap - EXIT
+            if [[ "$attempted" == 1 ]]; then
+              if ! cf -X DELETE "$api" > "$tmp/delete.json" || ! jq -e '.success' "$tmp/delete.json" >/dev/null; then echo "::error::Check temporary Worker $TEMP_WORKER";rc=1;fi
+            fi
+            rm -rf "$tmp"
+            exit "$rc"
+          }
+          trap cleanup EXIT
+          jq -n --arg name "$TEMP_WORKER" --arg main "$GITHUB_WORKSPACE/workers/factsport-legacy-artwork-recovery.mjs" --arg hd "$hd" --arg bucket "$bucket" '{name:$name,main:$main,compatibility_date:"2026-11-03",compatibility_flags:["nodejs_compat"],workers_dev:true,preview_urls:false,hyperdrive:[{binding:"EDITORIAL",id:$hd}],r2_buckets:[{binding:"MEDIA",bucket_name:$bucket}]}' > "$tmp/wrangler.json"
+          token="$(openssl rand -hex 32)"
+          echo "::add-mask::$token"
+          attempted=1
+          npx --yes wrangler@4.171.0 deploy --config "$tmp/wrangler.json"
+          printf '%s' "$token" | npx --yes wrangler@4.171.0 secret put PROBE_TOKEN --config "$tmp/wrangler.json"
+          if ! cf "$api/subdomain" | jq -e '.success and .result.enabled==true' >/dev/null; then
+            cf -X POST -H 'Content-Type: application/json' --data '{"enabled":true,"previews_enabled":false}' "$api/subdomain" >/dev/null
+          fi
+          domain="$(cf "$account/workers/subdomain" | jq -er '.result.subdomain')"
+          [[ "$domain" == dry-glitter-7e16 ]]
+          url="https://$TEMP_WORKER.$domain.workers.dev"
+          ready=0
+          for i in $(seq 1 10); do
+            status="$(printf 'Authorization: Bearer %s\n' "$token" | curl -q -sS --max-time 40 --proto '=https' -H @- -X POST -o "$tmp/inventory.json" -w '%{http_code}' "$url/inventory")" || status=000
+            if [[ "$status" == 200 ]] && jq -e '.ok and (.entries|type=="array")' "$tmp/inventory.json" >/dev/null; then ready=1;break;fi
+            sleep 6
+          done
+          [[ "$ready" == 1 && "$(active)" == "$ACTIVE" ]]
+          set +e
+          ARTWORK_TOKEN="$token" node scripts/factsport-restore-legacy-artwork.mjs "$url" "$out/receipt.json"
+          rc=$?
+          set -e
+          [[ "$(active)" == "$ACTIVE" ]]
+          if [[ -s "$out/receipt.json" ]]; then jq -c '.summary' "$out/receipt.json" >> "$GITHUB_STEP_SUMMARY";fi
+          exit "$rc"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: factsport-legacy-artwork-recovery
+          path: ${{ runner.temp }}/legacy-artwork
+          retention-days: 14
