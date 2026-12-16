@@ -1,4 +1,5 @@
 import 'server-only';
+import { readCrestProvider } from '@/lib/ingestion/factsport-espn-crest-repair.mjs';
 import { normalizeEspnEditorialSupplement } from '@/lib/media/espn-editorial-supplement.mjs';
 
 type Fixture = {id:string;espn_id:string;home_team:string;away_team:string;match_date:string};
@@ -20,11 +21,10 @@ export async function getEspnEditorialSupplement(fixture:Fixture) {
   try{
     const url=new URL('https://site.api.espn.com/apis/site/v2/sports/soccer/all/summary');
     url.searchParams.set('event',fixture.espn_id);
-    const response=await fetch(url,{signal:AbortSignal.timeout(3500),headers:{Accept:'application/json'},cache:'no-store'});
-    if(!response.ok||Number(response.headers.get('content-length')||0)>1250000)return null;
-    const body=await response.text();
-    if(body.length>1250000)return null;
-    const result=normalizeEspnEditorialSupplement(JSON.parse(body),fixture);
+    const signal=AbortSignal.timeout(3500);
+    const provider=await readCrestProvider(url,(input,options)=>globalThis.fetch(input,{...options,signal}));
+    if(!provider.data)return null;
+    const result=normalizeEspnEditorialSupplement(provider.data,fixture);
     if(result){try{await cache?.put(key,new Response(JSON.stringify(result),{headers:{'Content-Type':'application/json','Cache-Control':'public, max-age=120'}}));}catch{/* best effort */}}
     return result;
   }catch{return null;}

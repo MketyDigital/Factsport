@@ -303,14 +303,15 @@ export async function getPostgresVerifiedHeadToHead(fixture: {id:string; home_te
   if (!MATCH_UUID_PATTERN.test(fixture.id) || !Number.isFinite(cutoff.valueOf()) || !fixture.home_team || !fixture.away_team || sameTeamIdentity(fixture.home_team,fixture.away_team)) return null;
   const homeNames=historicalTeamNameVariants(fixture.home_team),awayNames=historicalTeamNameVariants(fixture.away_team);
   if(!homeNames.length||!awayNames.length)return null;
+  const homeJson=JSON.stringify(homeNames),awayJson=JSON.stringify(awayNames);
   return withFactsportPostgres(async sql => {
     const rows = await sql`
       SELECT id::text AS id, espn_id, league, home_team, away_team, home_score, away_score, status,
              match_date, final_result_provider, final_result_verified_at
       FROM public.matches
       WHERE id <> ${fixture.id}::uuid AND match_date < LEAST(${cutoff.toISOString()}::timestamptz, now())
-        AND ((lower(home_team) IN ${sql(homeNames)} AND lower(away_team) IN ${sql(awayNames)})
-          OR (lower(home_team) IN ${sql(awayNames)} AND lower(away_team) IN ${sql(homeNames)}))
+        AND ((lower(home_team) = ANY(ARRAY(SELECT jsonb_array_elements_text(${homeJson}::text::jsonb))) AND lower(away_team) = ANY(ARRAY(SELECT jsonb_array_elements_text(${awayJson}::text::jsonb))))
+          OR (lower(home_team) = ANY(ARRAY(SELECT jsonb_array_elements_text(${awayJson}::text::jsonb))) AND lower(away_team) = ANY(ARRAY(SELECT jsonb_array_elements_text(${homeJson}::text::jsonb)))))
         AND status IN ('FT','FINISHED','AET')
         AND final_result_provider IN ('espn','football-data') AND final_result_verified_at IS NOT NULL
         AND home_score IS NOT NULL AND away_score IS NOT NULL

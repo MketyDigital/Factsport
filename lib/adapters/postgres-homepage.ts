@@ -4,7 +4,7 @@
  * Each operation creates and closes its own request-scoped Hyperdrive client.
  */
 import 'server-only';
-import { hydrateMatchCrests } from './postgres-match-crests';
+import { hydrateMatchCrests, hydrateStandingCrests } from './postgres-match-crests';
 import { withFactsportPostgres } from '@/lib/adapters/postgres-client';
 
 export async function listPublicFeaturedMatches(input: { from: string; to: string; limit?: number }) {
@@ -74,7 +74,7 @@ export async function getPublicHomepageSettings() {
 
 export async function listCurrentCompetitionStandings(leagueCode: string) {
   if (!/^[A-Z0-9_-]{1,16}$/.test(leagueCode)) throw new Error('Invalid league code');
-  return withFactsportPostgres(sql => sql`
+  return withFactsportPostgres(async sql => hydrateStandingCrests(sql, await sql`
     SELECT league_code, league_name, season, match_group, team_id,
            team_name, team_short_name, team_crest, position,
            played_games, won, draw, lost, goals_for, goals_against,
@@ -82,7 +82,7 @@ export async function listCurrentCompetitionStandings(leagueCode: string) {
     FROM public.public_competition_standings
     WHERE league_code = ${leagueCode}
     ORDER BY match_group ASC, position ASC, team_id ASC
-  `);
+  `));
 }
 
 export async function listPublicHighlightLeagues() {

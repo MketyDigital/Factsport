@@ -9,7 +9,7 @@ test('missing fixture crests recover from unambiguous competition-scoped team ev
  assert.equal(recoverTeamCrest('Man City','Premier League',[evidence]),crest);
  assert.equal(recoverTeamCrest('Man Utd','Premier League',[evidence]),null);
  assert.equal(recoverTeamCrest('Manchester City Women','Premier League',[evidence]),null);
- assert.equal(recoverTeamCrest('Man City','Champions League',[evidence]),null);
+ assert.equal(recoverTeamCrest('Man City','Champions League',[evidence]),crest);
  assert.equal(recoverTeamCrest('Man City','Premier League',[evidence,{...evidence,crest:other,team_id:'66'}]),null);
  assert.equal(recoverTeamCrest('Man City','Premier League',[{...evidence,crest:'https://example.com/logo.png'}]),null);
  const row={league:'Premier League',home_team:'Man City',away_team:'Man Utd',home_logo:null,away_logo:other,home_score:0};
@@ -44,4 +44,22 @@ test('repair binds crest lookup lists as scalar JSON text with server-side array
  assert.ok(source.includes('jsonb_array_elements_text'));
  assert.ok(source.includes('JSON.stringify(leagues)'));
  assert.ok(source.includes('JSON.stringify(names)'));
+});
+
+test('continental and domestic crests resolve in both directions without merging countries or team categories',()=>{
+ const liverpool={league:'Champions League',team:'Liverpool FC',crest:'https://crests.football-data.org/64.png',origin:'history'};
+ assert.equal(recoverTeamCrest('Liverpool','Carabao Cup',[liverpool]),liverpool.crest);
+ assert.equal(recoverTeamCrest('Liverpool','Premier League',[liverpool]),liverpool.crest);
+ assert.equal(recoverTeamCrest('Liverpool Women','Premier League',[liverpool]),null);
+ assert.equal(recoverTeamCrest('Liverpool','World Cup',[liverpool]),null);
+ assert.equal(recoverTeamCrest('Man City','Europa League',[evidence,{...evidence,league:'La Liga',crest:other,team_id:'66'}]),null);
+ assert.equal(recoverTeamCrest('Germany','Euros',[{league:'World Cup',team:'Germany',crest:'https://a.espncdn.com/i/teamlogos/countries/500/ger.png',origin:'history'}]),'https://a.espncdn.com/i/teamlogos/countries/500/ger.png');
+});
+test('public match and standing readers share scalar-parameter crest hydration',()=>{
+ const read=fs.readFileSync('lib/adapters/postgres-match-crests.ts','utf8');
+ const tables=fs.readFileSync('lib/adapters/postgres-homepage.ts','utf8');
+ assert.ok(!read.includes('sql.array('));
+ assert.ok(read.includes('jsonb_array_elements_text'));
+ assert.ok(read.includes('hydrateStandingCrests'));
+ assert.ok(tables.includes('hydrateStandingCrests(sql, await sql'));
 });
