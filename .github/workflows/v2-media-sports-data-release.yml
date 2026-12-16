@@ -35,6 +35,15 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$CONFIRMATION" == RELEASE-FACTSPORT-SPORTS-DATA ]]
+          # Require the exact release workflow's automatic, read-only package rehearsal.
+          preflight=0
+          for i in $(seq 1 60); do
+            state="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/v2-media-version-rehearsal.yml/runs?head_sha=$GITHUB_SHA&per_page=20" | jq -r --arg sha "$GITHUB_SHA" '[.workflow_runs[]|select(.head_sha==$sha and .head_branch=="main")]|sort_by(.created_at)|last|if .==null then "missing" elif .status!="completed" then "pending" else .conclusion end')"
+            if [[ "$state" == success ]]; then preflight=1; break; fi
+            if [[ "$state" != pending && "$state" != missing ]]; then echo "::error::Exact package rehearsal $state; no upload or activation."; exit 1; fi
+            sleep 15
+          done
+          [[ "$preflight" == 1 ]] || { echo "::error::Exact main revision has no successful package rehearsal. Run the read-only rehearsal workflow first."; exit 1; }
           gh api repos/MketyDigital/Factsport/pulls/352 |
             jq -e --arg sha "$EXPECTED_SHA" --arg base "$EXPECTED_BASE" '.state=="open" and .head.sha==$sha and .base.sha==$base and .head.repo.full_name=="MketyDigital/Factsport"' >/dev/null
           # Both candidate-specific checks must pass before upload.
@@ -171,24 +180,70 @@ jobs:
           # cf beta.32 aborts on remote-origin conflicts, even for an inactive
           # version. Use the official version API with explicit active binding
           # inheritance and exact live configuration; never a force deploy.
-          set +e
-          node --input-type=module - "$tmp/old.json" "$tmp/direct-version.json" > "$tmp/upload.log" 2>&1 <<'NODE'
+          uploader="$PWD/.factsport-version-upload-$GITHUB_RUN_ID.mjs"
+          trap 'rm -rf "$tmp"; rm -f "$uploader"' EXIT
+          cat > "$uploader" <<'NODE'
           import fs from 'node:fs';
           import path from 'node:path';
           import crypto from 'node:crypto';
           import assert from 'node:assert/strict';
+          import ignore from 'ignore';
+          import mimeTypes from 'mime-types';
           const [oldPath,receiptPath]=process.argv.slice(2);
-          const old=JSON.parse(fs.readFileSync(oldPath,'utf8')).result;
+          const rehearsal=process.env.FACTSPORT_UPLOAD_REHEARSAL==='1';
+          let old=JSON.parse(fs.readFileSync(oldPath,'utf8')).result;
           const account=process.env.CLOUDFLARE_ACCOUNT_ID,token=process.env.CLOUDFLARE_API_TOKEN,sha=process.env.EXPECTED_SHA;
           const worker='factsport-v2-staging';
           const root='.cloudflare/output/v0/workers/default',bundle=path.join(root,'bundle'),assetRoot=path.join(root,'assets');
           const cfg=JSON.parse(fs.readFileSync(path.join(root,'worker.config.json'),'utf8'));
           const api='https://api.cloudflare.com/client/v4/accounts/'+account;
           const legacy='/workers/scripts/'+worker,versions='/workers/workers/'+worker+'/versions';
+          let mockLive,mockCreated,mockManifest,mockHashes=new Set(),mockWrites=0;
+          const mockId='aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
           const stable=x=>Array.isArray(x)?x.map(stable):x&&typeof x==='object'?Object.fromEntries(Object.keys(x).sort().map(k=>[k,stable(x[k])])):x;
           const eq=(a,b)=>JSON.stringify(stable(a))===JSON.stringify(stable(b));
           function gate(ok,reason){if(!ok)throw Error(reason);}
           async function request(route,method='GET',body,auth=token){
+           if(rehearsal){
+            // Entire transport is mocked in rehearsal; no external request can escape.
+            if(method==='GET'&&route===legacy+'/deployments')return {deployments:[{versions:[{percentage:100,version_id:old.id}]}]};
+            if(method==='GET'&&route===legacy+'/versions?per_page=10')return {items:[{number:1,id:old.id}]};
+            if(method==='GET'&&route===versions+'/'+old.id)return mockLive;
+            if(method==='POST'&&route===legacy+'/assets-upload-session'){
+             gate(!mockManifest&&body?.manifest&&Object.keys(body.manifest).length>0,'rehearsal invalid manifest');
+             mockManifest=body.manifest;mockWrites++;
+             const hashes=[...new Set(Object.values(mockManifest).map(x=>x.hash))];
+             return {jwt:'rehearsal-upload-token-not-real',buckets:Array.from({length:Math.ceil(hashes.length/30)},(_,i)=>hashes.slice(i*30,i*30+30))};
+            }
+            if(method==='POST'&&route==='/workers/assets/upload?base64=true'){
+             gate(auth==='rehearsal-upload-token-not-real'&&body instanceof FormData,'rehearsal asset auth or form');
+             for(const [hash,part] of body.entries()){
+              const entry=Object.entries(mockManifest).find(([,v])=>v.hash===hash);
+              gate(entry&&part instanceof Blob&&!mockHashes.has(hash),'rehearsal asset mismatch');
+              const raw=Buffer.from(await part.text(),'base64');
+              const ext=path.extname(decodeURIComponent(entry[0])).slice(1);
+              gate(raw.length===entry[1].size&&crypto.createHash('sha256').update(raw.toString('base64')+ext).digest('hex').slice(0,32)===hash,'rehearsal asset byte mismatch');
+              mockHashes.add(hash);
+             }
+             mockWrites++;
+             return mockHashes.size===new Set(Object.values(mockManifest).map(x=>x.hash)).size?{jwt:'rehearsal-completion-token-not-real'}:{};
+            }
+            if(method==='POST'&&route===versions+'?deploy=false'){
+             gate(!mockCreated&&body.assets.jwt==='rehearsal-completion-token-not-real'&&mockHashes.size===new Set(Object.values(mockManifest).map(x=>x.hash)).size,'rehearsal incomplete assets');
+             gate(body.bindings.every(b=>b.type==='assets'||b.type==='inherit'&&b.version_id===old.id),'rehearsal binding inheritance');
+             gate(body.modules.some(m=>m.name===body.main_module&&m.content_type==='application/javascript+module'),'rehearsal main module');
+             gate(new Set(body.modules.map(m=>m.name)).size===body.modules.length,'rehearsal duplicate modules');
+             for(const m of body.modules)gate(typeof m.content_base64==='string'&&Buffer.from(m.content_base64,'base64').toString('base64')===m.content_base64,'rehearsal module bytes');
+             gate(body.deploy===false&&eq(body.compatibility_flags,mockLive.compatibility_flags||[])&&body.compatibility_date===mockLive.compatibility_date,'rehearsal runtime flags');
+             gate(eq(body.assets.config,mockLive.assets.config),'rehearsal asset routing');
+             for(const k of ['cache_options','limits','usage_model','placement','exports'])gate(eq(body[k]??null,mockLive[k]??null),'rehearsal runtime metadata: '+k);
+             for(const name of ['_headers','_redirects'])if(assetNames.includes(name))gate(body.modules.some(m=>m.name===name&&m.content_type==='text/plain'&&Buffer.from(m.content_base64,'base64').equals(safeFile(assetRoot,name)))&&!Object.hasOwn(mockManifest,'/'+name),'rehearsal control module');
+             mockCreated={...mockLive,id:mockId,annotations:body.annotations};mockWrites++;
+             return {...mockCreated,exports_reconciliation:{created:[],deleted:[],renamed:[],transferred:[],transfer_pending:[],updated:[]}};
+            }
+            if(method==='GET'&&route===versions+'/'+mockId&&mockCreated)return mockCreated;
+            throw Error('rehearsal unrecognized request');
+           }
            const headers={Authorization:'Bearer '+auth};
            if(body&&!(body instanceof FormData))headers['Content-Type']='application/json';
            const r=await fetch(api+route,{method,headers,body:body instanceof FormData?body:body===undefined?undefined:JSON.stringify(body),redirect:'error',signal:AbortSignal.timeout(180000)});
@@ -218,6 +273,10 @@ jobs:
           }
           gate(/^[a-f0-9]{32}$/.test(account)&&token&&/^[a-f0-9]{40}$/.test(sha),'invalid release identity');
           gate(old.id==='6162342e-894a-4a00-9fe8-ee1fceb8d497'&&cfg.name===worker,'unexpected target');
+          if(rehearsal){
+           mockLive={...old.rehearsalLive,id:old.id,bindings:old.resources.bindings};
+           gate(mockLive.bindings.length>0,'rehearsal missing configuration');
+          }
           await baseline();
           const live=await request(versions+'/'+old.id);
           gate(live.id===old.id&&Array.isArray(live.bindings)&&live.bindings.length>0,'active metadata unavailable');
@@ -255,17 +314,45 @@ jobs:
            modules.push({name:name===manifest.mainModule?name:'./'+name,content_type:type,content_base64:bytes.toString('base64')});
           }
           gate(modules.length>0&&modules.length<3000&&total<100000000,'module inventory bound');
-          const assetManifest={},files=new Map();
-          const mime={js:'application/javascript',mjs:'application/javascript',css:'text/css',html:'text/html',json:'application/json',map:'application/json',txt:'text/plain',png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',webp:'image/webp',svg:'image/svg+xml',ico:'image/x-icon',woff:'font/woff',woff2:'font/woff2',wasm:'application/wasm',gif:'image/gif',avif:'image/avif',xml:'application/xml',webmanifest:'application/manifest+json'};
-          for(const name of walk(assetRoot)){
-           gate(!['_headers','_redirects','.assetsignore'].includes(name),'unexpected special assets file');
-           const bytes=safeFile(assetRoot,name),ext=path.extname(name).slice(1);
-           const hash=crypto.createHash('sha256').update(bytes.toString('base64')+ext).digest('hex').slice(0,32);
-           assetManifest['/'+name]={hash,size:bytes.length};
-           files.set(hash,{bytes,type:mime[ext.toLowerCase()]||'application/octet-stream'});
+          const assetManifest=Object.create(null),files=new Map();
+          const controlFiles=new Set(['_headers','_redirects','.assetsignore']);
+          const assetNames=walk(assetRoot);
+          const filter=ignore();
+          if(assetNames.includes('.assetsignore')){
+           const rules=new TextDecoder('utf-8',{fatal:true}).decode(safeFile(assetRoot,'.assetsignore'));
+           gate(!rules.includes('\0')&&rules.length<100000,'invalid asset ignore rules');
+           filter.add(rules);
           }
+          let ignored=0;
+          const controls=[];
+          for(const name of ['_headers','_redirects']){
+           if(!assetNames.includes(name))continue;
+           const bytes=safeFile(assetRoot,name);
+           const decoded=new TextDecoder('utf-8',{fatal:true}).decode(bytes);
+           gate(!decoded.includes('\0')&&bytes.length<=256000,'invalid asset control file');
+           gate(!modules.some(m=>m.name===name||m.name==='./'+name),'duplicate asset control module');
+           modules.push({name,content_type:'text/plain',content_base64:bytes.toString('base64')});
+           controls.push(name);
+           total+=bytes.length;
+          }
+          for(const name of assetNames){
+           if(controlFiles.has(name)||filter.ignores(name)){ignored++;continue;}
+           // Do not accidentally serve local runtime configuration or credentials.
+           gate(!name.split('/').some(p=>p==='.dev.vars'||p==='.env'||p.startsWith('.env.')||p==='.git'||p==='worker.config.json'||p==='wrangler.json'||p==='wrangler.toml'||p==='wrangler.jsonc'),'unexpected private asset');
+           const bytes=safeFile(assetRoot,name),ext=path.extname(name).slice(1);
+           gate(bytes.length<=25*1024*1024,'asset too large');
+           const hash=crypto.createHash('sha256').update(bytes.toString('base64')+ext).digest('hex').slice(0,32);
+           const manifestPath='/'+name.split('/').map(encodeURIComponent).join('/');
+           gate(!Object.hasOwn(assetManifest,manifestPath),'duplicate asset path');
+           assetManifest[manifestPath]={hash,size:bytes.length};
+           const previous=files.get(hash);
+           gate(!previous||previous.bytes.equals(bytes),'asset hash collision');
+           files.set(hash,{bytes,type:mimeTypes.lookup(name)||'application/octet-stream'});
+          }
+          gate(!Object.keys(assetManifest).some(p=>controlFiles.has(p.slice(1))),'asset controls exposed');
+          gate(modules.length<3000&&total<100000000,'module inventory bound after controls');
           gate(Object.keys(assetManifest).length>0&&Object.keys(assetManifest).length<20000,'asset inventory bound');
-          console.log(JSON.stringify({source:live.source||old.metadata?.source||'unknown',modules:modules.length,moduleBytes:total,assets:Object.keys(assetManifest).length,bindings:bindings.length,explicitInheritance:true}));
+          console.log(JSON.stringify({source:live.source||old.metadata?.source||'unknown',modules:modules.length,moduleBytes:total,assets:Object.keys(assetManifest).length,bindings:bindings.length,explicitInheritance:true,controlModules:controls,ignoredAssets:ignored,rehearsal}));
           await baseline();
           const session=await request(legacy+'/assets-upload-session','POST',{manifest:assetManifest});
           gate(typeof session.jwt==='string'&&Array.isArray(session.buckets),'invalid asset session');
@@ -297,7 +384,19 @@ jobs:
           for(const k of ['compatibility_date','compatibility_flags','cache_options','limits','usage_model','placement','exports'])gate(eq(candidate[k]??null,live[k]??null),'candidate runtime mismatch: '+k);
           gate(eq(candidate.assets?.config,live.assets.config),'candidate asset routing mismatch');
           console.log('Version API binding, runtime and asset routing parity passed.');
+          if(rehearsal){gate(mockCreated&&mockWrites>=3,'rehearsal did not exercise upload stages');console.log('Full package transport rehearsal passed; zero external writes.');}
           NODE
+          node --check "$uploader"
+          # Fetch only active configuration, not secret values or content modules.
+          # Rehearse exact package with a mocked transport before any write call.
+          printf 'Authorization: Bearer %s\n' "$CLOUDFLARE_API_TOKEN" | curl -q -fsS --max-time 40 --proto '=https' -H @- "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/workers/$WORKER/versions/$old" > "$tmp/active-v2.json"
+          jq -e --arg old "$old" '.success==true and .result.id==$old' "$tmp/active-v2.json" >/dev/null
+          jq --slurpfile v2 "$tmp/active-v2.json" '.result.rehearsalLive=$v2[0].result' "$tmp/old.json" > "$tmp/rehearsal.json"
+          FACTSPORT_UPLOAD_REHEARSAL=1 CLOUDFLARE_API_TOKEN=rehearsal-only node "$uploader" "$tmp/rehearsal.json" "$tmp/rehearsal-receipt.json" > "$tmp/rehearsal.log" 2>&1 || { sed -n '/^{"source":/p; /^Error: /p' "$tmp/rehearsal.log"; echo "::error::Actual package rehearsal failed; no Cloudflare write attempted."; exit 1; }
+          grep -F 'Full package transport rehearsal passed; zero external writes.' "$tmp/rehearsal.log"
+          [[ "$(active)" == "$old" && "$(latest)" == "$initial_latest" ]]
+          set +e
+          node "$uploader" "$tmp/old.json" "$tmp/direct-version.json" > "$tmp/upload.log" 2>&1
           upload_rc=$?
           set -e
           # The uploader emits only counts, safe codes and bounded gate labels.
