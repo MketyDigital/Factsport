@@ -48,11 +48,11 @@ export default {async fetch(request,env){
     const provenance={legacyNewsId:r.id,sourceHash:digest(r),legacySlug:r.slug,legacyTitle:r.title,legacyAuthor:r.author??null,legacyCategory:r.category??null,archiveReview:{slugAdjusted:fields.slugAdjusted,titleAdjusted:fields.titleAdjusted,authorAdjusted:fields.authorAdjusted,needsBodyReview:fields.needsBodyReview},image_url:r.image_url??null,team_1_logo:r.team_1_logo??null,team_2_logo:r.team_2_logo??null,original_source_id:r.original_source_id??null,legacyHeadline:!!r.is_headline,legacyBreaking:!!r.is_breaking,provenanceStatus:'unverified_candidate',cohort:'MEDIA-001-2026-10-30'};
     const created=await tx`
      INSERT INTO public.editorial_articles(id,slug,title,body_markdown,category,author_display_name,is_headline,is_breaking,status,review_status,origin,created_by,updated_by,original_created_at,created_at,legacy_body,legacy_content,legacy_media_references)
-     VALUES(${r.id}::uuid,${fields.slug},${fields.title},${snapshot.body_markdown},${snapshot.category},${snapshot.author_display_name},${snapshot.is_headline},${snapshot.is_breaking},'draft','pending','imported',${actor}::uuid,${actor}::uuid,${r.created_at}::timestamptz,${r.created_at}::timestamptz,${r.body??null},${r.content??null},${JSON.stringify(provenance)}::jsonb) RETURNING id`;
+     VALUES(${r.id}::uuid,${fields.slug},${fields.title},${snapshot.body_markdown},${snapshot.category},${snapshot.author_display_name},${snapshot.is_headline},${snapshot.is_breaking},'draft','pending','imported',${actor}::uuid,${actor}::uuid,${r.created_at}::timestamptz,${r.created_at}::timestamptz,${r.body??null},${r.content??null},${JSON.stringify(provenance)}::text::jsonb) RETURNING id`;
     const revision=await tx`INSERT INTO public.editorial_article_revisions(article_id,revision_number,snapshot,changed_by,change_note,workflow_status)
-      VALUES(${created[0].id}::uuid,1,${JSON.stringify(snapshot)}::jsonb,${actor}::uuid,'Legacy editorial candidate preserved privately; provenance unverified','draft') RETURNING id`;
+      VALUES(${created[0].id}::uuid,1,${JSON.stringify(snapshot)}::text::jsonb,${actor}::uuid,'Legacy editorial candidate preserved privately; provenance unverified','draft') RETURNING id`;
     await tx`INSERT INTO public.media_editorial_audit_events(actor_user_id,action,article_id,revision_id,details)
-      VALUES(${actor}::uuid,'draft_saved',${created[0].id}::uuid,${revision[0].id}::uuid,${JSON.stringify({origin:'imported',legacyNewsId:r.id})}::jsonb)`;
+      VALUES(${actor}::uuid,'draft_saved',${created[0].id}::uuid,${revision[0].id}::uuid,${JSON.stringify({origin:'imported',legacyNewsId:r.id})}::text::jsonb)`;
     inserted++;
    }
    if(inserted+existing!==42)throw Error('cohort_reconciliation');
