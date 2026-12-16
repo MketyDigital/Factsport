@@ -47,7 +47,7 @@ export default {async fetch(request,env){
    UNION
    SELECT DISTINCT league,away_team,NULL::text,away_logo,NULL::text,'history'
    FROM public.matches WHERE league=ANY(${sql.array(leagues)}::text[]) AND match_date>=now()-interval '2 years'
-   AND away_logo IS NOT NULL AND lower(away_team)=ANY(${sql.array(names)}::text[]) LIMIT 6001`:[]; 
+   AND away_logo IS NOT NULL AND lower(away_team)=ANY(${sql.array(names)}::text[]) LIMIT 6001`:[];
   const [permissions]=await sql`SELECT has_table_privilege(current_user,'public.public_competition_standings','SELECT') AS standings`;
   if(permissions?.standings&&names.length){
    const rows=await sql`SELECT DISTINCT league_name AS league,team_name AS team,team_short_name AS short_name,team_crest AS crest,team_id::text AS team_id,'standings' AS origin
