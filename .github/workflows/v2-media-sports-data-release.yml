@@ -73,6 +73,7 @@ jobs:
           npx --no-install cf workers versions create --help > "$RUNNER_TEMP/version-create-help.txt"
           grep -q -- '--tag' "$RUNNER_TEMP/version-create-help.txt"
           grep -q -- '--mode' "$RUNNER_TEMP/version-create-help.txt"
+          grep -q -- '--prebuilt' "$RUNNER_TEMP/version-create-help.txt"
       - name: Snapshot current production version and upload candidate without deploying
         shell: bash
         env:
@@ -160,19 +161,44 @@ jobs:
           # its inherited secrets are NOT trusted. Rebind the new inactive
           # candidate explicitly from the active version via the version API
           # before allowing any production activation.
-          if ! npx --no-install cf workers versions create --mode production --tag "media-$EXPECTED_SHA" --message "Factsport Media $EXPECTED_SHA" > "$tmp/upload.log" 2>&1; then
-            # Never dump CLI output or binding values. Extract only recognized
-            # diagnostic categories and numerical provider codes, plus safe IDs.
-            node --input-type=module - "$tmp/upload.log" <<'NODE'
+          # Match the successful credential-free packaging diagnostic, but
+          # retain the real, read-only active configuration for this build.
+          # Do not pass production auth tokens to the framework subprocess.
+          if ! env -u CLOUDFLARE_API_TOKEN -u CLOUDFLARE_API_KEY -u CLOUDFLARE_EMAIL -u PROCESS_TOKEN -u DISPATCH_TOKEN -u EDITORIAL_TOKEN -u GH_TOKEN npx --no-install cf build --mode production > "$tmp/build.log" 2>&1; then
+            echo "::error::Separate Cloudflare package build failed with active configuration; no version upload attempted."
+            exit 1
+          fi
+          echo "Separate Cloudflare package build passed."
+          [[ "$(git rev-parse HEAD)" == "$EXPECTED_SHA" && "$(active)" == "$old" && "$(latest)" == "$initial_latest" ]]
+          extra=()
+          if grep -q -- '--no-provision' "$RUNNER_TEMP/version-create-help.txt"; then extra+=(--no-provision); fi
+          # Upload the exact already-built package only; never deploy or apply triggers.
+          if ! NO_COLOR=1 npx --no-install cf workers versions create --prebuilt --mode production --tag "media-$EXPECTED_SHA" --message "Factsport Media $EXPECTED_SHA" "${extra[@]}" > "$tmp/upload.log" 2>&1; then
+            # Do not publish the build log, API request body or binding values.
+            # The CLI writes structured errors to stderr in CI. Project only
+            # bounded diagnostic fields, redacting credentials and active values.
+            node --input-type=module - "$tmp/upload.log" "$tmp/old.json" <<'NODE'
           import fs from 'node:fs';
-          const log=fs.readFileSync(process.argv[2],'utf8').replace(/\x1b\[[0-9;]*m/g,'');
-          const checks={build:/build failed|could not resolve|rollup.*error|transform failed|failed to resolve/i,bundleSize:/script.*too large|size limit|exceeds.*size|worker size|10027/i,auth:/authentication error|authorization failed|invalid api token|unauthorized|forbidden/i,api:/Cloudflare API|API request failed|request to.*failed/i,network:/fetch failed|ECONNRESET|ETIMEDOUT|network error|socket hang up/i,binding:/binding.*(missing|invalid|required)|secret.*(missing|required)/i,asset:/asset.*(error|failed|too large|limit)/i};
-          const codes=[...new Set([...log.matchAll(/(?:code\s*[:=]\s*|\[code:\s*)(\d{4,6})/gi)].map(m=>m[1]))];
-          console.log(JSON.stringify({uploadErrorCategories:Object.entries(checks).filter(([,v])=>v.test(log)).map(([k])=>k),providerCodes:codes,logLines:log.split('\n').length}));
+          const log=fs.readFileSync(process.argv[2],'utf8').replace(/\x1b\[[0-9;]*[A-Za-z]/g,'');
+          const lines=log.split('\n').map(s=>s.trim()).filter(Boolean);
+          const last=lines.at(-1)||'';
+          const active=JSON.parse(fs.readFileSync(process.argv[3],'utf8')).result.resources.bindings;
+          const sensitive=[...Object.entries(process.env).filter(([k,v])=>/TOKEN|SECRET|KEY|PASSWORD|ACCOUNT_ID|HYPERDRIVE_ID|POLL_ROOM_URL/i.test(k)&&v?.length>=6).map(([,v])=>v),...active.flatMap(b=>[b.text,b.id,b.namespace_id,b.bucket_name,b.service].filter(v=>typeof v==='string'&&v.length>=6))].sort((a,b)=>b.length-a.length);
+          const redact=value=>{
+            let s=String(value??'');
+            for(const v of sensitive)s=s.split(v).join('[redacted]');
+            return s.replace(/https?:\/\/[^\s"'<>]+/gi,'[url]').replace(/Bearer\s+[^\s"'<>]+/gi,'Bearer [redacted]').replace(/\b[A-Za-z0-9_+\/=-]{24,}\b/g,'[redacted]').replace(/[\r\n\x00-\x1f]/g,' ').slice(0,350);
+          };
+          let parsed=null;try{parsed=JSON.parse(last);}catch{}
+          const error=parsed?.error??parsed;
+          const items=[...(Array.isArray(error?.errors)?error.errors:[]),...(Array.isArray(parsed?.errors)?parsed.errors:[])];
+          const safeCode=c=>typeof c==='number'&&Number.isSafeInteger(c)?c:typeof c==='string'&&/^[A-Za-z0-9_-]{1,50}$/.test(c)?c:null;
+          const result={structured:!!parsed,code:safeCode(error?.code),status:safeCode(error?.status??error?.statusCode),message:redact(typeof error==='string'?error:error?.message??parsed?.message??last),errors:items.slice(0,5).map(e=>({code:safeCode(e?.code),message:redact(e?.message)}))};
+          console.log(JSON.stringify(result));
           NODE
             echo "Post-failure active version: $(active || echo unknown)"
             echo "Post-failure latest version: $(latest || echo unknown)"
-            echo "::error::Version-only upload failed; no activation requested."
+            echo "::error::Prebuilt version-only upload failed; no activation requested."
             exit 1
           fi
           new="$(latest)"
