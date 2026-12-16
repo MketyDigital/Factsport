@@ -23,7 +23,7 @@ jobs:
     timeout-minutes: 40
     env:
       GH_TOKEN: ${{ github.token }}
-      EXPECTED_SHA: 3e1d6eda77506d5052e7402fa44d67817687f26b
+      EXPECTED_SHA: 13cb442890df408000d98be16a5679f41bef8ecc
       CONFIRM: ${{ inputs.confirmation }}
       MIGRATOR: factsport-chat-migrate-${{ github.run_id }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ID }}
@@ -51,7 +51,7 @@ jobs:
           }
       - uses: actions/checkout@v4
         with:
-          ref: 3e1d6eda77506d5052e7402fa44d67817687f26b
+          ref: 13cb442890df408000d98be16a5679f41bef8ecc
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -227,7 +227,7 @@ jobs:
     timeout-minutes: 65
     env:
       GH_TOKEN: ${{ github.token }}
-      EXPECTED_SHA: 3e1d6eda77506d5052e7402fa44d67817687f26b
+      EXPECTED_SHA: 13cb442890df408000d98be16a5679f41bef8ecc
       EXPECTED_BASE: 4e8938a5c216f307ac7e8e054a2a0be61c96cd16
       CONFIRMATION: ${{ inputs.confirmation }}
       WORKER: factsport-v2-staging
@@ -257,8 +257,8 @@ jobs:
           done
           gh api "repos/MketyDigital/Factsport/actions/runs/49718718419/jobs" |
             jq -e 'any(.jobs[];.name=="release" and .conclusion=="success")' >/dev/null
-          gh api "repos/MketyDigital/Factsport/compare/10ace284a02be6661f6d2295abed08a0eb6616a9...3e1d6eda77506d5052e7402fa44d67817687f26b" |
-            jq -e '.ahead_by==12 and .behind_by==0 and ([.files[].filename]|sort)==[".github/workflows/v2-db-migration-verify.yml","app/api/media/chat/messages/route.ts","app/components/FanZoneChat.tsx","app/components/HomeDashboardClient.tsx","app/components/LiveMediaClient.tsx","app/components/MatchMobileHub.tsx","app/globals.css","app/page.tsx","app/privacy-policy/page.tsx","db/migrations/0073_factsport_returning_chat_session.sql","docs/implementation/LEGACY-HUMAN-NEWS-PRESERVATION.md","infra/azure/functions/live-poller/deploy-staging-cloudshell.sh","infra/azure/functions/live-poller/update-production-code-cloudshell.sh","lib/adapters/postgres-homepage.ts","lib/adapters/postgres-match-crests.ts","lib/adapters/postgres-matches.ts","lib/media/community-chat-readiness.ts","lib/media/home-league-matches.mjs","lib/media/match-poster-assets.ts","lib/media/team-crest-recovery.mjs","scripts/legacy-news-preservation.mjs","scripts/staging-media-visual-audit.cjs","tests/home-league-matches.test.mjs","tests/legacy-news-preservation.test.mjs","tests/media-anonymous-community.test.cjs","tests/media-chat-mobile-layout.test.mjs","tests/media-chat-one-click.test.mjs","tests/media-community-integrity.test.cjs","tests/media-live-score-refresh.test.cjs","tests/sql/media-chat-session-acceptance.sql","tests/team-crest-recovery.test.mjs","workers/factsport-schedule-sync.mjs"]' >/dev/null
+          gh api "repos/MketyDigital/Factsport/compare/10ace284a02be6661f6d2295abed08a0eb6616a9...13cb442890df408000d98be16a5679f41bef8ecc" |
+            jq -e '.ahead_by==14 and .behind_by==0 and ([.files[].filename]|sort)==[".github/workflows/v2-db-migration-verify.yml","app/admin/news/NewsroomClient.tsx","app/admin/news/actions.ts","app/api/media/chat/messages/route.ts","app/components/FanZoneChat.tsx","app/components/HomeDashboardClient.tsx","app/components/LiveMediaClient.tsx","app/components/MatchMobileHub.tsx","app/globals.css","app/page.tsx","app/privacy-policy/page.tsx","db/migrations/0073_factsport_returning_chat_session.sql","docs/implementation/LEGACY-HUMAN-NEWS-PRESERVATION.md","infra/azure/functions/live-poller/deploy-staging-cloudshell.sh","infra/azure/functions/live-poller/update-production-code-cloudshell.sh","lib/adapters/postgres-admin-workspace.ts","lib/adapters/postgres-homepage.ts","lib/adapters/postgres-match-crests.ts","lib/adapters/postgres-matches.ts","lib/media/community-chat-readiness.ts","lib/media/home-league-matches.mjs","lib/media/match-poster-assets.ts","lib/media/team-crest-recovery.mjs","scripts/legacy-news-preservation.mjs","scripts/staging-media-visual-audit.cjs","tests/editorial-cms-workflow.test.cjs","tests/home-league-matches.test.mjs","tests/legacy-editorial-archive.test.mjs","tests/legacy-news-preservation.test.mjs","tests/media-anonymous-community.test.cjs","tests/media-chat-mobile-layout.test.mjs","tests/media-chat-one-click.test.mjs","tests/media-community-integrity.test.cjs","tests/media-live-score-refresh.test.cjs","tests/sql/media-chat-session-acceptance.sql","tests/team-crest-recovery.test.mjs","workers/factsport-schedule-sync.mjs"]' >/dev/null
           for file in allInOne.yml schedule.yml matchmaker.yml monthly-audit.yml; do
             gh api "repos/MketyDigital/Factsport/actions/workflows/$file" | jq -e '.state=="disabled_manually"' >/dev/null
           done
@@ -606,7 +606,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 3e1d6eda77506d5052e7402fa44d67817687f26b
+          ref: 13cb442890df408000d98be16a5679f41bef8ecc
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -690,7 +690,7 @@ jobs:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_2 || secrets.CLOUDFLARE_KEY }}
       WORKER: factsport-v2-schedule-sync
       HD: eb634fef8bb443839fd0847c6c370f85
-      EXPECTED_SHA: 3e1d6eda77506d5052e7402fa44d67817687f26b
+      EXPECTED_SHA: 13cb442890df408000d98be16a5679f41bef8ecc
     steps:
       - uses: actions/checkout@v4
         with:
