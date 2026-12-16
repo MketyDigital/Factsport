@@ -18,8 +18,8 @@ test('exact summary fallback handles missing scoreboard data and fails closed on
  assert.ok(summaryCrestEvidence(f,summary));
  assert.equal(summaryCrestEvidence({...f,away_team:'Everton'},summary),null);
  assert.equal(summaryCrestEvidence({...f,espn_id:'456'},summary),null);
- assert.equal((await readCrestProvider('https://site.api.espn.com',async()=>{throw new TypeError('network')})).error,'network');
- assert.equal((await readCrestProvider('https://site.api.espn.com',async()=>new Response('bad',{status:503}))).error,'http_503');
+ assert.equal((await readCrestProvider('https://site.api.espn.com/apis/site/v2/sports/soccer/eng.league_cup/scoreboard',async()=>{throw new TypeError('network')})).error,'network');
+ assert.equal((await readCrestProvider('https://site.api.espn.com/apis/site/v2/sports/soccer/eng.league_cup/scoreboard',async()=>new Response('bad',{status:503}))).error,'http_503');
 });
 
 test('provider and image helpers retain the Workers global fetch receiver',async()=>{
@@ -32,8 +32,28 @@ test('provider and image helpers retain the Workers global fetch receiver',async
    calls++;
    return Promise.resolve(String(url).includes('espncdn.com')?new Response('bytes',{headers:{'Content-Type':'image/png'}}):Response.json({events:[]}));
   };
-  assert.deepEqual(await readCrestProvider('https://site.api.espn.com'),{data:{events:[]}});
+  assert.deepEqual(await readCrestProvider('https://site.api.espn.com/apis/site/v2/sports/soccer/eng.league_cup/scoreboard'),{data:{events:[]}});
   assert.equal(await verifiedCrest(['https://a.espncdn.com/i/teamlogos/soccer/500/364.png'],new Map()),'https://a.espncdn.com/i/teamlogos/soccer/500/364.png');
   assert.equal(calls,2);
  }finally{globalThis.fetch=original;}
+});
+
+test('provider fetch uses a URL string and bounded same-origin redirects',async()=>{
+ const {readCrestProvider}=await import('../lib/ingestion/factsport-espn-crest-repair.mjs');
+ const url=new URL('https://site.api.espn.com/apis/site/v2/sports/soccer/eng.league_cup/scoreboard');
+ let calls=0;
+ const result=await readCrestProvider(url,async(input,options)=>{
+  assert.equal(typeof input,'string');assert.equal(options.redirect,'manual');
+  calls++;
+  if(calls===1)return new Response(null,{status:302,headers:{Location:'?dates=20261216'}});
+  assert.equal(new URL(input).searchParams.get('dates'),'20261216');
+  return Response.json({events:[]});
+ });
+ assert.deepEqual(result,{data:{events:[]}});assert.equal(calls,2);
+ calls=0;
+ assert.equal((await readCrestProvider(url,async()=>{calls++;return new Response(null,{status:302,headers:{Location:'https://example.com/'}});})).error,'redirect_disallowed');
+ assert.equal(calls,1);
+ assert.equal((await readCrestProvider(url,async()=>new Response(null,{status:302,headers:{Location:'?loop=1'}}))).error,'redirect_limit');
+ assert.equal((await readCrestProvider('https://example.com/',async()=>{throw Error('must not fetch');})).error,'invalid_provider_url');
+ assert.equal((await readCrestProvider(url,async()=>{throw new TypeError('DNS resolve host failed');})).error,'network_dns');
 });
