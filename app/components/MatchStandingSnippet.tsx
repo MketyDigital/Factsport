@@ -17,7 +17,7 @@ export default function MatchStandingSnippet({leagueName,homeTeam,awayTeam}:{lea
   let disposed=false;
   let controller:AbortController|null=null;
   let timer:ReturnType<typeof setTimeout>|undefined;
-  const stop=()=>{if(timer!==undefined)clearTimeout(timer);timer=undefined;controller?.abort();};
+  const stop=()=>{if(timer!==undefined)clearTimeout(timer);timer=undefined;const active=controller;controller=null;active?.abort();};
   const refresh=async()=>{
    if(disposed||document.hidden||controller)return;
    const request=new AbortController();controller=request;
@@ -28,10 +28,10 @@ export default function MatchStandingSnippet({leagueName,homeTeam,awayTeam}:{lea
     const result=await response.json();
     if(!Array.isArray(result)||result.length>200)throw Error('Invalid standings');
     if(!disposed&&!request.signal.aborted){setRows(result);setUnavailable(false);}
-   }catch{if(!disposed&&!document.hidden)setUnavailable(true);}
+   }catch{if(!disposed&&!document.hidden&&controller===request)setUnavailable(true);}
    finally{
-    clearTimeout(timeout);if(controller===request)controller=null;
-    if(!disposed&&!document.hidden){setLoading(false);timer=setTimeout(refresh,60000);}
+    clearTimeout(timeout);
+    if(controller===request){controller=null;if(!disposed&&!document.hidden){setLoading(false);timer=setTimeout(refresh,60000);}}
    }
   };
   const visibility=()=>{stop();if(!document.hidden)void refresh();};
