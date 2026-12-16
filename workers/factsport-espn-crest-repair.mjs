@@ -18,7 +18,8 @@ export default {async fetch(request,env){
  if(request.method!=='POST'||url.pathname!=='/repair'||!(await authorized(request,env)))return new Response('Not found',{status:404});
  const league=url.searchParams.get('league')||'';
  const inventory=url.searchParams.get('inventory')==='1';
- if(!inventory&&!Object.hasOwn(FACTSPORT_ESPN_SOCCER_COMPETITIONS,league))return json({ok:false,error:'league'},400);
+ const history=url.searchParams.get('history')==='1';
+ if(!inventory&&!history&&!Object.hasOwn(FACTSPORT_ESPN_SOCCER_COMPETITIONS,league))return json({ok:false,error:'league'},400);
  const dryRun=url.searchParams.get('apply')!=='1';
  let sql,phase='database_identity';
  try{
@@ -33,6 +34,37 @@ export default {async fetch(request,env){
    AND NOT has_table_privilege(current_user,'public.matches','DELETE') AS ok`;
   if(!identity?.ok)return json({ok:false,error:'role_identity'},409);
   if(url.searchParams.get('probe')==='1')return json({ok:true,readinessOnly:true,writes:0});
+  if(history){
+   phase='history_diagnostic';
+   if(!dryRun)return json({ok:false,error:'history_read_only'},400);
+   const raw=await request.text();
+   const ids=JSON.parse(raw||'{}').ids;
+   if(!Array.isArray(ids)||!ids.length||ids.length>24||ids.some(id=>typeof id!=='string'||!/^[0-9a-f-]{36}$/i.test(id)))return json({ok:false,error:'history_ids'},400);
+   const key=JSON.stringify([...new Set(ids)]);
+   const fixtures=await sql`SELECT id::text,espn_id,league,home_team,away_team,match_date FROM public.matches
+   WHERE id::text=ANY(ARRAY(SELECT jsonb_array_elements_text(${key}::text::jsonb))) ORDER BY match_date,id`;
+   const [permissions]=await sql`SELECT has_column_privilege(current_user,'public.matches','final_result_provider','SELECT')
+     AND has_column_privilege(current_user,'public.matches','final_result_verified_at','SELECT') AS provenance,
+     has_table_privilege(current_user,'public.public_competition_standings','SELECT') AS standings`;
+   const samples=[];
+   for(const f of fixtures){
+    const h=JSON.stringify(historicalTeamNameVariants(f.home_team)),a=JSON.stringify(historicalTeamNameVariants(f.away_team));
+    const rows=await sql`SELECT id::text,espn_id,league,home_team,away_team,match_date,status,home_score,away_score
+     FROM public.matches WHERE id<>${f.id}::uuid AND match_date<LEAST(${f.match_date}::timestamptz,now())
+     AND ((lower(home_team)=ANY(ARRAY(SELECT jsonb_array_elements_text(${h}::text::jsonb))) AND lower(away_team)=ANY(ARRAY(SELECT jsonb_array_elements_text(${a}::text::jsonb))))
+      OR (lower(home_team)=ANY(ARRAY(SELECT jsonb_array_elements_text(${a}::text::jsonb))) AND lower(away_team)=ANY(ARRAY(SELECT jsonb_array_elements_text(${h}::text::jsonb)))))
+     ORDER BY match_date DESC,id DESC LIMIT 50`;
+    let provenance=null;
+    if(permissions.provenance&&rows.length){
+     const keys=JSON.stringify(rows.map(r=>r.id));
+     const result=await sql`SELECT final_result_provider AS provider,(final_result_verified_at IS NOT NULL) AS verified,count(*)::int AS count
+     FROM public.matches WHERE id::text=ANY(ARRAY(SELECT jsonb_array_elements_text(${keys}::text::jsonb))) GROUP BY 1,2`;
+     provenance=result;
+    }
+    samples.push({fixture:f,recorded:rows.length,completed:rows.filter(r=>['FT','FINISHED','AET'].includes(r.status)&&r.home_score!=null&&r.away_score!=null).length,provenance,meetings:rows.slice(0,5)});
+   }
+   return json({ok:true,dryRun:true,writes:0,permissions,samples});
+  }
   if(inventory){
    phase='coverage_inventory';
    if(!dryRun)return json({ok:false,error:'inventory_read_only'},400);
@@ -132,6 +164,6 @@ export default {async fetch(request,env){
    }
   });
   return json({ok:true,league,dryRun,fixtures:fixtures.length,plannedRows:proposals.length,plannedSlots:proposals.reduce((n,p)=>n+Number(!!p.home)+Number(!!p.away),0),unresolved,identityMismatch,localSlots,providerSlots,remaining,applied,verifiedImages:verifiedUrls.size,standingsReadable:!!permissions?.standings});
- }catch(e){return json({ok:false,error:'crest_repair_failed',phase,kind:['TypeError','RangeError','SyntaxError','AbortError','TimeoutError'].includes(e?.name)?e.name:'other',sqlState:/^[A-Z0-9]{5}$/.test(e?.code||'')?e.code:null},409);}
+ }catch(e){return json({ok:false,error:'crest_repair_failed',phase,kind:['TypeError','RangeError','SyntaxError','AbortError','TimeoutError','PostgresError','ConnectionError'].includes(e?.name)?e.name:'other',transport:/timeout|timed out/i.test(String(e?.message||''))?'timeout':/connection|socket|closed|reset|network/i.test(String(e?.message||''))?'connection':null,sqlState:/^[A-Z0-9]{5}$/.test(e?.code||'')?e.code:null},409);}
  finally{if(sql)await sql.end({timeout:1}).catch(()=>{});}
 }};
