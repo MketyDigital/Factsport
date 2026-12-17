@@ -1,13 +1,14 @@
 import 'server-only';
 import { revalidatePath } from 'next/cache';
 import { withFactsportEditorialPostgres } from '@/lib/adapters/postgres-client';
+import {queuePublishedArticleShares} from './queue-published-article-shares';
 import { inspectPublicMediaArticle } from '@/lib/public-media-content-policy';
 import { fingerprintAiFacts } from '@/lib/media/ai-editorial-jobs.mjs';
 import { factsportMediaBucket } from '@/lib/adapters/factsport-cloudflare-bindings';
 export const DAILY_AUTO_POLICY='factsport-daily-auto-release-v1';
 type DailyTask='editorial-preview'|'results-roundup';
 /** Only untouched first revisions from the new scheduled daily generation path.
- * No actor impersonation, no legacy/backlog publication, no social jobs. */
+ * No actor impersonation or legacy/backlog publication. Only configured article routes. */
 export async function publishScheduledDailyEditorial(input:{articleId:string;revisionId:string;task:DailyTask;day:string}){
  const expectedSlug=(input.task==='editorial-preview'?'morning-football-preview-':'evening-football-roundup-')+input.day;
  if(!/^\d{4}-\d{2}-\d{2}$/.test(input.day))return false;
@@ -35,6 +36,7 @@ export async function publishScheduledDailyEditorial(input:{articleId:string;rev
   await tx`UPDATE public.editorial_article_revisions SET workflow_status='published',published_at=now(),automatic_release_at=now(),automatic_release_policy=${DAILY_AUTO_POLICY} WHERE id=${input.revisionId}::uuid`;
   await tx`UPDATE public.editorial_articles SET status='published',published_at=COALESCE(original_created_at,created_at),automatic_release_at=now(),automatic_review_pending=true,updated_at=now() WHERE id=${input.articleId}::uuid`;
   await tx`INSERT INTO public.media_editorial_audit_events(action,article_id,revision_id,details) VALUES('published',${input.articleId}::uuid,${input.revisionId}::uuid,${JSON.stringify({automatic:true,policy:DAILY_AUTO_POLICY,task:input.task,day:input.day,adminReviewPending:true})}::text::jsonb)`;
+  await queuePublishedArticleShares(tx,{...input,origin:'automated',snapshot,actorId:null});
   return true;
  }));
  if(published)for(const path of ['/admin/news','/news','/news/'+expectedSlug,'/','/sitemap.xml'])try{revalidatePath(path)}catch{}

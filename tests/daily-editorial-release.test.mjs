@@ -33,6 +33,7 @@ test('automatic publication is scheduler-scoped, tied to a new untouched revisio
  assert.match(release,/automatic_review_pending=true/);
  assert.match(release,/published_at=COALESCE\(original_created_at,created_at\)/);
  assert.doesNotMatch(release,/INSERT INTO public.media_social_publications|reviewed_by=/);
+ assert.match(release,/queuePublishedArticleShares\(tx,\{\.\.\.input,origin:'automated',snapshot,actorId:null\}\)/);
  assert.match(sql,/public_social_article_release and public_social_media_assets are unchanged/);
 });
 test('optional editorial metadata never bypasses withdrawn media or signed playback',()=>{

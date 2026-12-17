@@ -47,10 +47,11 @@ test('migration defaults off and queue integration occurs after review, with rou
  assert.match(migration,/auto_article_kind IS NULL OR \(article_id IS NOT NULL AND article_revision_id IS NOT NULL\)/);
  assert.match(migration,/GRANT SELECT ON public.public_social_article_route_enabled TO factsport_v2_social_dispatcher/);
  const actions=fs.readFileSync('app/admin/news/actions.ts','utf8');
- assert.match(actions,/articles\[0\].origin === 'automated' && articles\[0\].status !== 'published' && !directHumanRelease && isFactsportSocialDispatchReady\(\)/);
- assert.ok(actions.indexOf("workflow_status='published', published_at=now()")<actions.indexOf('const plan = planDailyArticleShares'));
- assert.match(actions,/ON CONFLICT \(idempotency_key\) DO NOTHING RETURNING id/);
- assert.match(actions,/INSERT INTO public.media_social_outbox\(publication_id,status,available_at\)/);
+ assert.match(actions,/articles\[0\].status!=='published'&&articles\[0\].origin!=='imported'/);
+ assert.ok(actions.indexOf("workflow_status='published', published_at=now()")<actions.indexOf('await queuePublishedArticleShares(tx,'));
+ const queue=fs.readFileSync('lib/media/queue-published-article-shares.ts','utf8');
+ assert.match(queue,/ON CONFLICT \(idempotency_key\) DO NOTHING RETURNING id/);
+ assert.match(queue,/INSERT INTO public.media_social_outbox\(publication_id,status,available_at\)/);
  for(const p of ['claim','deliver'])assert.match(fs.readFileSync('app/api/internal/social/'+p+'/route.ts','utf8'),/public.public_social_article_route_enabled/);
  assert.match(fs.readFileSync('app/admin/social/actions.ts','utf8'),/saveDailyArticleRoute[\s\S]*authorizeMediaEditorialAction\('social_admin'\)/);
 });
@@ -59,4 +60,17 @@ test('cover-required Buffer route respects direct upload size ceiling',async()=>
  const {planDailyArticleShares:plan}=await import('../lib/media/daily-article-social.mjs');
  assert.deepEqual(plan({...args,cover:{...cover,byteSize:2500001}}).map(j=>j.channelId),[id(3)]);
  assert.deepEqual(plan({...args,cover:{...cover,byteSize:2500000}}).map(j=>j.channelId),[id(1),id(3)]);
+});
+
+test('new manual news shares a real summary to the union of enabled routes, excluding imports and duplicate destinations',async()=>{
+ const {planPublishedArticleShares:plan}=await import('../lib/media/daily-article-social.mjs');
+ const input={...args,origin:'manual',runs:[],release:{...release,slug:'arsenal-news',title:'Arsenal news',excerpt:'Arsenal have strengthened their position after an important victory, moving closer to the league leaders.'},routes:[route(1),route(1,'evening_roundup'),route(2,'evening_roundup'),route(3)]};
+ const result=plan(input);
+ assert.deepEqual(result.map(j=>j.channelId),[id(1),id(2),id(3)]);
+ assert.ok(result.every(j=>j.kind==='news_article'&&j.contentText!==input.release.title&&j.mediaAssetIds.length===0));
+ assert.deepEqual(plan({...input,origin:'imported'}),[]);
+ assert.deepEqual(plan({...input,release:{...input.release,excerpt:'',bodyMarkdown:''}}),[]);
+ assert.equal(result[0].idempotencyKey,'auto-news-v1:'+release.articleId+':'+id(1));
+ const daily=plan({...args,release:{...args.release,excerpt:input.release.excerpt},cover:null});
+ assert.deepEqual(daily.map(j=>j.channelId),[id(1),id(3)]);
 });

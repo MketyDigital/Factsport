@@ -1,9 +1,8 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
-import { env } from 'cloudflare:workers';
-import { withFactsportEditorialPostgres, isFactsportSocialDispatchReady, isFactsportSocialChannelReady, isFactsportSocialMediaProviderReady, type FactsportSocialProvider } from '@/lib/adapters/postgres-client';
-import { planDailyArticleShares } from '@/lib/media/daily-article-social.mjs';
+import { withFactsportEditorialPostgres } from '@/lib/adapters/postgres-client';
+import { queuePublishedArticleShares } from '@/lib/media/queue-published-article-shares';
 import { authorizeMediaEditorialAction } from '@/app/lib/admin/v2-editorial-authorization';
 import { inspectPublicMediaArticle, PUBLIC_MEDIA_POLICY_VERSION } from '@/lib/public-media-content-policy';
 import { isFactsportStreamVideoReady } from '@/lib/media/cloudflare-stream';
@@ -511,58 +510,9 @@ export async function publishApprovedEditorial(articleId: string, publicContentC
           public_media_policy_version=${PUBLIC_MEDIA_POLICY_VERSION}
         WHERE id=${revision.id}::uuid
       `;
-      // Automatic distribution is a separate, explicitly enabled route preference.
-      // Never backfill old articles or trigger on subsequent editorial edits.
-      if (articles[0].origin === 'automated' && articles[0].status !== 'published' && !directHumanRelease && isFactsportSocialDispatchReady() && (env as unknown as Record<string,unknown>).FACTSPORT_SOCIAL_CANARY_ONLY!=='true') {
-        // The application can stage before migration 0070 is applied. In that
-        // case ordinary editorial publication is unaffected and no auto job is created.
-        const [schema] = await tx`SELECT to_regclass('public.media_social_article_routes') IS NOT NULL AS ready`;
-        if (schema?.ready === true) {
-          const runs = await tx`SELECT task,subject_key,status FROM public.media_ai_generation_runs WHERE article_id=${articleId}::uuid LIMIT 2`;
-          const routes = await tx`SELECT kind,channel_id::text,is_enabled,include_cover FROM public.media_social_article_routes WHERE is_enabled=true`;
-          if (routes.length) {
-            const channels = await tx`SELECT id::text,provider,channel_key,settings,is_enabled,supports_media,surface_scope FROM public.media_social_channels`;
-            const [release] = await tx`SELECT revision_id::text FROM public.public_social_article_release WHERE article_id=${articleId}::uuid AND revision_id=${revision.id}::uuid`;
-            const [cover] = await tx`
-              SELECT m.id::text,m.content_type,m.byte_size
-              FROM public.editorial_article_media am JOIN public.media_assets m ON m.id=am.media_id
-              WHERE am.article_id=${articleId}::uuid AND am.placement='hero' AND am.position=0
-                AND m.media_kind='image' AND m.is_public=true
-                AND m.rights_status IN ('owned','licensed','editorial_exception')
-                AND m.rights_reviewed_by IS NOT NULL AND m.rights_reviewed_at IS NOT NULL
-                AND (m.usage_expires_at IS NULL OR m.usage_expires_at>now())
-              LIMIT 1 FOR SHARE OF m
-            `;
-            const plan = planDailyArticleShares({
-              origin: articles[0].origin, runs,
-              release: { eligible: Boolean(release), articleId, revisionId: String(revision.id), title: snapshot.title, slug: snapshot.slug },
-              channels: channels.map(channel => ({...channel,
-                ready: isFactsportSocialChannelReady(channel.provider as FactsportSocialProvider, String(channel.channel_key)),
-                mediaReady: isFactsportSocialMediaProviderReady(channel.provider as FactsportSocialProvider)})),
-              routes, cover: cover ? {id: String(cover.id), contentType: String(cover.content_type), byteSize: Number(cover.byte_size), eligible: true} : null,
-              nowMs: Date.now()
-            });
-            for (const job of plan) {
-              if (!inspectPublicMediaArticle({title:job.contentText,canonical_url:job.linkUrl}).eligible) continue;
-              const existing = await tx`SELECT id FROM public.media_social_publications
-                WHERE article_id=${articleId}::uuid AND channel_id=${job.channelId}::uuid AND status IN ('scheduled','queued','publishing','published','failed') LIMIT 1`;
-              if (existing.length) continue;
-              const [publication] = await tx`
-                INSERT INTO public.media_social_publications
-                  (article_id,article_revision_id,auto_article_kind,channel_id,content_text,media_asset_ids,link_url,status,scheduled_at,idempotency_key,created_by,updated_by,distribution_scope,public_content_confirmed_by,public_content_confirmed_at)
-                VALUES (${articleId}::uuid,${revision.id}::uuid,${job.kind},${job.channelId}::uuid,${job.contentText},
-                  ARRAY(SELECT value::uuid FROM jsonb_array_elements_text(${JSON.stringify(job.mediaAssetIds)}::text::jsonb) AS entries(value)),
-                  ${job.linkUrl},'scheduled',now(),${job.idempotencyKey},${actorId}::uuid,${actorId}::uuid,'public_media',${actorId}::uuid,now())
-                ON CONFLICT (idempotency_key) DO NOTHING RETURNING id
-              `;
-              if (!publication) continue;
-              await tx`INSERT INTO public.media_social_outbox(publication_id,status,available_at) VALUES (${publication.id}::uuid,'pending',now())`;
-              await tx`INSERT INTO public.media_editorial_audit_events(actor_user_id,action,article_id,revision_id,details)
-                VALUES (${actorId}::uuid,'social_scheduled',${articleId}::uuid,${revision.id}::uuid,
-                  ${JSON.stringify({publicationId:publication.id,channelId:job.channelId,automatic:true,kind:job.kind,matchday:job.day,publicContentConfirmed:true})}::text::jsonb)`;
-            }
-          }
-        }
+      // Share only first publication; archived imports and corrections do not replay.
+      if(articles[0].status!=='published'&&articles[0].origin!=='imported'){
+        await queuePublishedArticleShares(tx,{articleId,revisionId:String(revision.id),origin:articles[0].origin,snapshot,actorId});
       }
       await tx`
         INSERT INTO public.media_editorial_audit_events (actor_user_id, action, article_id, revision_id, details)
