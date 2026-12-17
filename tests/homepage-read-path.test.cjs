@@ -76,7 +76,8 @@ test('homepage standings snapshots do not imply movement rules and retain access
   assert.doesNotMatch(standings, /LEAGUE_MAP\[leagueName\] \|\| 'PL'/);
   assert.doesNotMatch(standings, /process\.env\.NODE_ENV !== 'development'\) return null/);
   assert.doesNotMatch(standings, /isRelegation|team\.position <= 4|bg-red-50\/30|text-red-500/);
-  assert.match(dashboard, /role="status" aria-label="Loading match center" aria-busy="true"/);
+  assert.doesNotMatch(dashboard, /aria-label="Loading match center"/);
+  assert.match(dashboard, /buildDashboard\(globalMatches, featuredMatches, selectedLeague, new Date\(initialNow\), true\)/);
   assert.match(dashboard, /No fixtures available right now/);
   assert.doesNotMatch(dashboard, />Season Break</);
 });
