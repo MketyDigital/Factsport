@@ -124,6 +124,9 @@ jobs:
           }
           echo "Applied and checksummed $count ordered migrations in PostgreSQL 18 disposable CI."
 
+      - name: Verify automatic daily website publication and optional media metadata (disposable only)
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/sql/editorial-daily-release-acceptance.sql
+
       - name: Verify private chat email and separate marketing consent (disposable only)
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/sql/media-chat-email-acceptance.sql
 

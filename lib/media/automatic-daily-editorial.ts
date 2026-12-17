@@ -26,7 +26,7 @@ export async function publishScheduledDailyEditorial(input:{articleId:string;rev
   if(!/^editorial\/generated\/[a-f0-9]{32}$/.test(cover.object_key)||cover.content_type!=='image/png'||['rejected','expired'].includes(cover.rights_status)||cover.usage_expires_at&&new Date(cover.usage_expires_at).valueOf()<=Date.now())return false;
   const [audit]=await tx`SELECT id FROM public.media_editorial_audit_events WHERE article_id=${input.articleId}::uuid AND revision_id=${input.revisionId}::uuid AND action='media_uploaded' AND details->>'generated'='true' AND details->>'assetId'=${cover.id} AND actor_user_id IS NULL LIMIT 1`;
   if(!audit)return false;
-  const object=await factsportMediaBucket().head(cover.object_key);
+  const object=await factsportMediaBucket().head(cover.object_key) as {size?:number;customMetadata?:Record<string,string>}|null;
   if(!object||object.size!==Number(cover.byte_size)||object.customMetadata?.sha256!==String(cover.sha256).trim())return false;
   const other=await tx`SELECT 1 FROM public.editorial_article_revision_videos WHERE revision_id=${input.revisionId}::uuid LIMIT 1`;
   if(other.length)return false;
