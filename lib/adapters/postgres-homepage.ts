@@ -189,6 +189,36 @@ export async function listCurrentCompetitionPlayerLeaders(
   });
 }
 
+// Both top-five lists share a single PostgreSQL statement and edition snapshot.
+// Public rows only; freshness and positive-stat filters match the existing API.
+export async function listCurrentCompetitionLeaderboardSnapshot(leagueCode: string, edition?: string) {
+  if (!/^[A-Z0-9_-]{1,16}$/.test(leagueCode)) throw new Error('Invalid league code');
+  if (edition !== undefined && !/^(19|20|21)\d{2}$/.test(edition)) throw new Error('Invalid player leader edition');
+  return withFactsportPostgres(sql => sql`
+    WITH eligible AS (
+      SELECT player_id, player_name, team_name, team_short_name, team_crest, goals, assists, season, appearances
+      FROM public.public_competition_player_stats
+      WHERE league_code = ${leagueCode}
+        AND (${edition ?? null}::text IS NULL OR season = ${edition ?? null}::text)
+        AND source_updated_at >= now() - interval '36 hours'
+    ), chosen AS (
+      SELECT season FROM eligible GROUP BY season ORDER BY season DESC LIMIT 1
+    ), goal_leaders AS (
+      SELECT *, goals AS value, 'goals'::text AS stat,
+        row_number() OVER (ORDER BY goals DESC, assists DESC NULLS LAST, player_name ASC, player_id ASC) AS rank
+      FROM eligible WHERE goals > 0 AND season IN (SELECT season FROM chosen)
+    ), assist_leaders AS (
+      SELECT *, assists AS value, 'assists'::text AS stat,
+        row_number() OVER (ORDER BY assists DESC, goals DESC NULLS LAST, player_name ASC, player_id ASC) AS rank
+      FROM eligible WHERE assists > 0 AND season IN (SELECT season FROM chosen)
+    )
+    SELECT * FROM goal_leaders WHERE rank <= 5
+    UNION ALL
+    SELECT * FROM assist_leaders WHERE rank <= 5
+    ORDER BY stat, rank
+  `);
+}
+
 export async function listCurrentCompetitionDirectory() {
   return withFactsportPostgres(sql => sql`
     SELECT league_code, league_name, season,

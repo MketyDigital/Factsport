@@ -8,7 +8,7 @@ import { teamCrestUrl } from '@/lib/media/team-crest-source.mjs';
 
 const LEAGUE_MAP: Record<string, string> = STATISTICS_LEAGUE_CODES;
 
-interface Leader {
+export interface Leader {
     name: string;
     team: string;
     teamCrest?: string;
@@ -18,13 +18,15 @@ interface Leader {
     appearances?: number | null;
 }
 
-export default function LeagueLeaders({ leagueName, edition, compact = false }: { leagueName: string; edition?: string; compact?: boolean }) {
+export type LeaderboardSnapshot = { goals: Leader[]; assists: Leader[]; unavailable: boolean };
+export default function LeagueLeaders({ leagueName, edition, compact = false, snapshot }: { leagueName: string; edition?: string; compact?: boolean; snapshot?: LeaderboardSnapshot }) {
     const [leadersType, setLeadersType] = useState<'goals' | 'assists'>('goals');
-    const [activeList, setActiveList] = useState<Leader[]>([]);
-    const [isLoading, setIsLoading] = useState(true);
-    const [hasError, setHasError] = useState(false);
+    const [fetchedList, setActiveList] = useState<Leader[]>([]);
+    const [fetchLoading, setIsLoading] = useState(true);
+    const [fetchError, setHasError] = useState(false);
 
     useEffect(() => {
+        if (snapshot) return;
         let isMounted = true;
 
         const fetchLeaders = async () => {
@@ -61,7 +63,11 @@ export default function LeagueLeaders({ leagueName, edition, compact = false }: 
 
         fetchLeaders();
         return () => { isMounted = false; };
-    }, [leagueName, leadersType, edition]);
+    }, [leagueName, leadersType, edition, snapshot]);
+
+    const activeList = snapshot ? snapshot[leadersType] : fetchedList;
+    const isLoading = snapshot ? false : fetchLoading;
+    const hasError = snapshot ? snapshot.unavailable : fetchError;
 
     return (
         <div className={`bg-white rounded-2xl border border-slate-200 overflow-hidden ${compact ? "h-full shadow-sm" : "mt-6 shadow-xl"}`}>

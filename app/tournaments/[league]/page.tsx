@@ -8,7 +8,7 @@ import { notFound } from 'next/navigation';
 import { ChevronLeft, Trophy, Calendar, CheckCircle, Search, CalendarDays, BarChart2, Star, Shield, Info, MapPin } from 'lucide-react';
 import LeagueMatchGroup from '@/app/components/LeagueMatchGroup';
 import LiveStandings from '@/app/components/LiveStandings';
-import LeagueLeaders from '@/app/components/LeagueLeaders';
+import ServerLeagueLeaders from '@/app/components/ServerLeagueLeaders';
 import { summarizeRecordedCompetition } from '@/lib/media/tournament-explorer.mjs';
 import { isFinishedMatchStatus, isLiveMatchStatus, isScheduledMatchStatus } from '@/lib/media/match-phase';
 import { getPublicMediaCompetition, PUBLIC_MEDIA_STANDINGS_NAMES } from '@/lib/media/competition-catalog';
@@ -235,7 +235,7 @@ export default async function TournamentDetailsPage({ params, searchParams }: { 
                             </section>
                         )}
 
-                        {selectedEdition !== 'unknown' && <LeagueLeaders key={`${leagueName}-${selectedEdition}-leaders`} leagueName={leagueName} edition={selectedEdition} />}
+                        {selectedEdition !== 'unknown' && <ServerLeagueLeaders key={`${leagueName}-${selectedEdition}-leaders`} leagueName={leagueName} edition={selectedEdition} />}
 
                         {/* Competition data note */}
                         <div className="bg-blue-600/10 border border-blue-500/20 rounded-2xl p-4 flex gap-3">
