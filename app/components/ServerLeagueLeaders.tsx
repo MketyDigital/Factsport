@@ -14,7 +14,8 @@ export default async function ServerLeagueLeaders({leagueName, edition, compact=
                 const value=Number(row.value);
                 if(!Number.isSafeInteger(value)||value<=0)continue;
                 const entry:Leader={name:String(row.player_name),team:String(row.team_short_name||row.team_name),teamCrest:typeof row.team_crest==='string'?row.team_crest:undefined,value,season:String(row.season),playerId:String(row.player_id),appearances:row.appearances==null?null:Number(row.appearances)};
-                snapshot[row.stat].push(entry);
+                if(row.stat==='goals')snapshot.goals.push(entry);
+                else snapshot.assists.push(entry);
             }
         }catch{snapshot.unavailable=true;}
     }
