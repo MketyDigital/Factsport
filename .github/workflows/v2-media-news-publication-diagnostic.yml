@@ -1,4 +1,4 @@
-name: Factsport Media - news publication and legacy artwork (rollback only)
+name: Factsport Media - deployed newsroom publication verification (rollback only)
 on:
   push:
     branches: [main]
@@ -16,8 +16,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
-      EXPECTED_SHA: 7bafde368c6bd977d098596f80545198694755bf
-      ACTIVE: 973e20de-333b-460a-9190-1fb72ae83cba
+      EXPECTED_SHA: 1956eef8193637b5046be99eabf5645b74da02d0
+      ACTIVE: 4e91dc23-0763-4cce-adc0-cfc378aa292c
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ID }}
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_2 || secrets.CLOUDFLARE_KEY }}
       TEMP_WORKER: factsport-news-diagnostic-${{ github.run_id }}-${{ github.run_attempt }}
