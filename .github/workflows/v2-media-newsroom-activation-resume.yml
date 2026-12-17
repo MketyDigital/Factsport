@@ -100,6 +100,7 @@ jobs:
           }
           probe() {
             local route="$1" token="$2" gate="$3" body="$4" http passed=false details
+            rm -f "$tmp/probe.json"
             http="$(printf 'Authorization: Bearer %s\n' "$token" | curl -q -sS --max-time 40 --proto '=https' -H @- -H 'Content-Type: application/json' --data "$body" "$base/$route" -o "$tmp/probe.json" -w '%{http_code}')" || http=000
             details="$(jq -c '{status:(if .status=="probe" then "probe" else null end),identityOk,runtimeEnabled,captureEnabled,dispatchEnabled,ok,receiptOnly,schedulerCredential,schedulerExecutionEnabled,sqlState:(.sqlState|if type=="string" and test("^[0-9A-Z]{5}$") then . else null end)}|with_entries(select(.value|type=="boolean" or type=="null" or .=="probe" or (type=="string" and test("^[0-9A-Z]{5}$"))))' "$tmp/probe.json" 2>/dev/null || echo '{}')"
             if [[ "$http" == 200 ]]; then
@@ -114,6 +115,7 @@ jobs:
           }
           community(){
             local http passed=false details
+            rm -f "$tmp/community.json"
             http="$(printf 'Authorization: Bearer %s\n' "$PROCESS_TOKEN" | curl -q -sS --max-time 40 --proto '=https' -H @- -X POST "$base/api/internal/community/chat-readiness" -o "$tmp/community.json" -w '%{http_code}')" || http=000
             details="$(jq -c '{configured,databaseVerified,writesEnabled,readinessOnly}|with_entries(select(.value|type=="boolean" or type=="null"))' "$tmp/community.json" 2>/dev/null || echo '{}')"
             if [[ "$http" == 200 ]] && jq -e '.readinessOnly==true and .configured==true and .databaseVerified==true and .writesEnabled==true' "$tmp/community.json" >/dev/null 2>&1;then passed=true;fi
@@ -122,6 +124,7 @@ jobs:
           }
           html_check(){
             local name="$1" route="$2" http passed=false
+            rm -f "$tmp/html"
             http="$(curl -q -sS --max-time 30 --proto '=https' "$base/$route" -o "$tmp/html" -w '%{http_code}')" || http=000
             if [[ "$http" == 200 ]] && grep -qi '<html' "$tmp/html"; then passed=true;fi
             if [[ "$name" == news ]] && grep -Eq 'News is temporarily unavailable|This story is temporarily unavailable' "$tmp/html";then passed=false;fi
@@ -186,7 +189,8 @@ jobs:
           jq -e --arg id "$new" '.result.id==$id and (.result.resources.bindings|type=="array")' "$tmp/new.json" >/dev/null
           jq -e --arg id "$old" '.result.id==$id and (.result.resources.bindings|type=="array")' "$tmp/old.json" >/dev/null
           # Reconfirm exact version tag and binding parity from immutable versions.
-          jq -e --arg tag "media-$EXPECTED_SHA" '.result.annotations["workers/tag"]==$tag' "$tmp/new.json" >/dev/null
+          printf 'Authorization: Bearer %s\n' "$CLOUDFLARE_API_TOKEN" | curl -q -fsS --max-time 40 --proto '=https' -H @- "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/workers/$WORKER/versions/$new" > "$tmp/new-v2.json"
+          jq -e --arg id "$new" --arg tag "media-$EXPECTED_SHA" '.success==true and .result.id==$id and .result.annotations["workers/tag"]==$tag' "$tmp/new-v2.json" >/dev/null
           node --input-type=module - "$tmp/old.json" "$tmp/new.json" <<'NODE'
           import fs from 'node:fs';
           const [old,candidate]=process.argv.slice(2).map(p=>JSON.parse(fs.readFileSync(p)).result);
