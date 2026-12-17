@@ -18,6 +18,8 @@ import HighlightsSlider from '@/app/components/HighlightsSlider';
 import MiniStandings from '@/app/components/MiniStandings';
 import HomeDashboardClient from '@/app/components/HomeDashboardClient';
 import HomeCompetitionInsights from '@/app/components/HomeCompetitionInsights';
+import HomeDailyBriefing from '@/app/components/HomeDailyBriefing';
+import { selectDailyBriefing } from '@/lib/media/home-daily-briefing.mjs';
 import { isFinishedMatchStatus, isLiveMatchStatus } from '@/lib/media/match-phase';
 
 async function isPrivateProductRequest(): Promise<boolean> {
@@ -182,7 +184,9 @@ export default async function Home({ searchParams }: { searchParams: { league?: 
   const promoted = news.filter((n: any) => n.is_headline).slice(0, 3);
   const finalHeadlines = promoted.length ? promoted : news.slice(0, 1);
   const nonHeadlineNews = news.filter((n: any) => !finalHeadlines.some((h: any) => h.id === n.id));
-  const latestNews = nonHeadlineNews.slice(0, 5);
+  const dailyBriefings = selectedLeague ? [] : selectDailyBriefing(news, new Date());
+  const briefingSlugs = new Set(dailyBriefings.map(entry => entry.article.slug));
+  const latestNews = nonHeadlineNews.filter((article: any) => !briefingSlugs.has(article.slug)).slice(0, 5);
   const rawTicker = nonHeadlineNews.slice(0, 20);
   const tickerNews = [...rawTicker, ...rawTicker];
 
@@ -198,6 +202,7 @@ export default async function Home({ searchParams }: { searchParams: { league?: 
           matchDataUnavailable={matchDataUnavailable}
           selectedLeague={selectedLeague}
           initialNow={new Date().toISOString()}
+          dailyBriefingNode={<HomeDailyBriefing entries={dailyBriefings} />}
           competitionInsightsNode={<HomeCompetitionInsights leagueName={selectedLeague || 'Premier League'} showStandings={!selectedLeague} />}
 
           /* Newsroom content */
