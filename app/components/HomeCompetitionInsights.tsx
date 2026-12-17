@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { ArrowUpRight, BarChart3, Trophy, CalendarDays } from 'lucide-react';
 import { getPublicMediaCompetition, PUBLIC_MEDIA_COMPETITIONS } from '@/lib/media/competition-catalog';
 import MiniStandings from '@/app/components/MiniStandings';
-import LeagueLeaders from '@/app/components/LeagueLeaders';
+import ServerLeagueLeaders from '@/app/components/ServerLeagueLeaders';
 
 const featuredNames = ['Premier League','La Liga','Bundesliga','Serie A','Ligue 1','Champions League','Europa League','AFCON'];
 export default function HomeCompetitionInsights({ leagueName = 'Premier League', showStandings = true }: { leagueName?: string; showStandings?: boolean }) {
@@ -20,7 +20,7 @@ export default function HomeCompetitionInsights({ leagueName = 'Premier League',
             </div>
             <div className={`grid gap-4 ${showStandings ? "lg:grid-cols-2" : ""}`}>
                 {showStandings && <div className="min-w-0"><MiniStandings leagueName={name}/></div>}
-                <div className="min-w-0"><LeagueLeaders key={name} leagueName={name} compact/></div>
+                <div className="min-w-0"><ServerLeagueLeaders key={name} leagueName={name} compact/></div>
             </div>
             <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
                 <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-[#0a1428] px-5 py-4 text-white">
