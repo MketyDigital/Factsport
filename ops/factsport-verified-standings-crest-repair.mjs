@@ -23,7 +23,7 @@ export default {async fetch(request,env){
  if(request.method!=='POST'||url.pathname!=='/repair'||!env.REPAIR_TOKEN||request.headers.get('Authorization')!=='Bearer '+env.REPAIR_TOKEN)return new Response('Not found',{status:404});
  const mode=env.REPAIR_MODE;
  if(!['preview','apply'].includes(mode))return reply({ok:false,error:'mode'},409);
- let sql;
+ let sql,phase='evidence_validation';
  try{
   const raw=await request.text();
   if(raw.length>150000)return reply({ok:false,error:'payload_bound'},400);
@@ -31,11 +31,17 @@ export default {async fetch(request,env){
   if(input.mode!==mode||input.sourceRun!==49962272628||!Array.isArray(input.candidates)||input.candidates.length!==80)return reply({ok:false,error:'evidence_bound'},400);
   const candidates=input.candidates.map(normalize);
   if(candidates.some(c=>!c)||new Set(candidates.map(key)).size!==80)return reply({ok:false,error:'evidence_identity'},400);
-  sql=postgres(env.FACTSPORT_HYPERDRIVE.connectionString,{max:1,fetch_types:false,connect_timeout:10,idle_timeout:5});
+  phase='database_connect';
+  sql=postgres(env.FACTSPORT_HYPERDRIVE.connectionString,{max:1,fetch_types:false,prepare:true,connect_timeout:20,idle_timeout:5});
+  // Establish the connection before opening a transaction, with no writes.
+  await sql`SELECT 1 AS ready`;
+  phase='transaction_begin';
   const report=await sql.begin(async tx=>{
+   phase='transaction_settings';
    if(mode==='preview')await tx`SET TRANSACTION READ ONLY`;
    await tx`SET LOCAL statement_timeout='20s'`;
    await tx`SET LOCAL lock_timeout='3s'`;
+   phase='role_identity';
    const [identity]=await tx`SELECT current_database()='factsport_v2' AND current_user='factsport_v2_competition_app'
       AND pg_has_role(current_user,'factsport_v2_competition_writer','USAGE')
       AND has_column_privilege(current_user,'public.competition_standings','team_crest','UPDATE')
@@ -44,6 +50,7 @@ export default {async fetch(request,env){
       AND NOT EXISTS(SELECT 1 FROM pg_roles WHERE rolname=current_user AND (rolsuper OR rolcreaterole OR rolcreatedb OR rolreplication OR rolbypassrls)) AS ok`;
    if(!identity?.ok)throw Error('identity');
    const payload=JSON.stringify(candidates);
+   phase='current_rows';
    const rows=mode==='apply'?await tx`
     SELECT s.league_code,s.season,s.match_group,s.team_id,s.team_name,s.team_short_name,s.team_crest
     FROM public.competition_standings s JOIN jsonb_to_recordset(${payload}::text::jsonb) AS c(league_code text,season text,match_group text,team_id text)
@@ -51,6 +58,7 @@ export default {async fetch(request,env){
     SELECT s.league_code,s.season,s.match_group,s.team_id,s.team_name,s.team_short_name,s.team_crest
     FROM public.competition_standings s JOIN jsonb_to_recordset(${payload}::text::jsonb) AS c(league_code text,season text,match_group text,team_id text)
     USING(league_code,season,match_group,team_id) WHERE s.is_current=true`;
+   phase='compare_identities';
    const found=new Map(rows.map(r=>[key(r),r]));
    const eligible=[],details=[];
    for(const c of candidates){
@@ -66,6 +74,7 @@ export default {async fetch(request,env){
    const blocked=counts.notCurrent+counts.identityMismatch;
    if(mode==='apply'&&blocked)return {ok:false,mode,sourceRun:input.sourceRun,identityVerified:true,counts,details,error:'identity_drift_no_writes'};
    if(mode==='apply'&&eligible.length){
+    phase='crest_update';
     const changes=JSON.stringify(eligible);
     const updated=await tx`UPDATE public.competition_standings s SET team_crest=c.crest
      FROM jsonb_to_recordset(${changes}::text::jsonb) AS c(league_code text,season text,match_group text,team_id text,team_name text,crest text)
@@ -75,9 +84,10 @@ export default {async fetch(request,env){
     if(updated.length!==eligible.length)throw Error('concurrent_change');
     counts.updated=updated.length;
    }
+   phase='transaction_finish';
    return {ok:true,mode,sourceRun:input.sourceRun,identityVerified:true,counts,details};
   });
   return reply(report,report.ok?200:409);
- }catch(e){return reply({ok:false,error:['identity','concurrent_change'].includes(e?.message)?e.message:'repair_failed',sqlState:/^[A-Z0-9]{5}$/.test(e?.code||'')?e.code:null},409);}
+ }catch(e){return reply({ok:false,error:['identity','concurrent_change'].includes(e?.message)?e.message:'repair_failed',phase,kind:['TypeError','RangeError','SyntaxError','AbortError','TimeoutError','PostgresError','ConnectionError','Error'].includes(e?.name)?e.name:'other',transport:/timeout|timed out|connect_timeout/i.test(String(e?.message||'')+' '+String(e?.code||''))?'timeout':/connection|socket|closed|reset|network/i.test(String(e?.message||'')+' '+String(e?.code||''))?'connection':null,sqlState:/^[A-Z0-9]{5}$/.test(e?.code||'')?e.code:null},409);}
  finally{if(sql)await sql.end({timeout:1}).catch(()=>{});}
 }};
