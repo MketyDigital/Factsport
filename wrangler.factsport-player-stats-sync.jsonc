@@ -1,0 +1,12 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "factsport-v2-player-stats-sync",
+  "main": "workers/factsport-player-stats-sync.mjs",
+  "compatibility_date": "2026-11-03",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "preview_urls": false,
+  "observability": {"enabled": true},
+  "hyperdrive": [{"binding":"FACTSPORT_HYPERDRIVE","id":"997af5a47d204b4fadf8f669bd7287c0"}],
+  "triggers": {"crons": ["10 2,14 * * *", "20 2,14 * * *", "30 2,14 * * *"]}
+}
