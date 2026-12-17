@@ -49,6 +49,7 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/49962272628/artifacts" | jq -e '.artifacts|any(.id==17073819298 and .name=="factsport-sports-provider-evidence" and .expired==false)' >/dev/null
           gh api repos/MketyDigital/Factsport/actions/runs/50014152470 | jq -e '.conclusion=="success" and .head_sha=="66fcafd11b63a64400efaff7a0547e5fbc974cfe"' >/dev/null
           gh api repos/MketyDigital/Factsport/actions/runs/50019995042 | jq -e '.conclusion=="success" and .head_sha=="5a7156bd43b3bb5e366cabdabee86ac8f063a402"' >/dev/null
+          gh api repos/MketyDigital/Factsport/actions/runs/50037981401 | jq -e '.head_sha=="56efa007fb34b573c6555ad0bba8c83b13d9bf2e" and .conclusion=="success"' >/dev/null
           cp ../control/ops/factsport-standings-crest-persistence-audit.mjs workers/factsport-standings-crest-persistence-audit.mjs
           node --check workers/factsport-standings-crest-persistence-audit.mjs
           npm ci --ignore-scripts --no-audit --no-fund
@@ -162,6 +163,8 @@ jobs:
           [[ "$(active)" == "$ACTIVE" && "$status" == 200 ]]
           jq -e --arg mode "$MODE" '.ok and .mode==$mode and .identityVerified and .counts.candidates==80 and .counts.notCurrent==0 and .counts.identityMismatch==0 and (if $mode=="preview" then .counts.updated==0 else .counts.updated==.counts.eligible end)' "$tmp/receipt.json" >/dev/null
           jq -r '.counts|to_entries[]|"- "+.key+": "+(.value|tostring)' "$tmp/receipt.json" >> "$GITHUB_STEP_SUMMARY"
+          jq '{persisted:.counts.existingPreserved,missing:.counts.eligible,refreshEvidence:[.details[]|{code,sourceUpdatedAt,updatedAt}]}' "$tmp/receipt.json" > "$RUNNER_TEMP/m426-output/persistence.json"
+          jq -e '.counts.existingPreserved==80 and .counts.eligible==0' "$tmp/receipt.json" >/dev/null
       - uses: actions/upload-artifact@v4
         if: always()
         with:
