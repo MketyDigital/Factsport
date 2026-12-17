@@ -3,36 +3,34 @@
 import React, { useState, useEffect } from 'react';
 import { Shield, TrendingUp, Activity } from 'lucide-react';
 
-const LEAGUE_MAP: Record<string, string> = {
-    'Premier League': 'PL',
-    'La Liga': 'PD',
-    'Bundesliga': 'BL1',
-    'Serie A': 'SA',
-    'Ligue 1': 'FL1',
-    'Champions League': 'CL',
-    'World Cup': 'WC',
-    'Euros': 'EC',
-    'Copa America': 'CLI',
-    'AFCON': 'AFCON'
-};
+import { STATISTICS_LEAGUE_CODES } from '@/lib/media/competition-statistics.mjs';
+import { teamCrestUrl } from '@/lib/media/team-crest-source.mjs';
+
+const LEAGUE_MAP: Record<string, string> = STATISTICS_LEAGUE_CODES;
 
 interface Leader {
     name: string;
     team: string;
     teamCrest?: string;
     value: number;
+    season?: string;
+    playerId?: string;
+    appearances?: number | null;
 }
 
 export default function LeagueLeaders({ leagueName }: { leagueName: string }) {
     const [leadersType, setLeadersType] = useState<'goals' | 'assists'>('goals');
     const [activeList, setActiveList] = useState<Leader[]>([]);
     const [isLoading, setIsLoading] = useState(true);
+    const [hasError, setHasError] = useState(false);
 
     useEffect(() => {
         let isMounted = true;
 
         const fetchLeaders = async () => {
             setIsLoading(true);
+            setActiveList([]);
+            setHasError(false);
             const leagueCode = LEAGUE_MAP[leagueName];
             if (!leagueCode) {
                 setActiveList([]);
@@ -55,7 +53,7 @@ export default function LeagueLeaders({ leagueName }: { leagueName: string }) {
                 }
             } catch (error) {
                 console.error("Error fetching leaders:", error);
-                if (isMounted) setActiveList([]);
+                if (isMounted) { setActiveList([]); setHasError(true); }
             } finally {
                 if (isMounted) setIsLoading(false);
             }
@@ -73,6 +71,7 @@ export default function LeagueLeaders({ leagueName }: { leagueName: string }) {
                     <h3 className="font-black text-slate-800 uppercase tracking-widest text-[10px] md:text-xs">
                         {leagueName} Stats Leaders
                     </h3>
+                    {!isLoading && activeList[0]?.season && <span className="text-[10px] font-semibold text-slate-500">Edition {activeList[0].season}</span>}
                 </div>
                 <div className="flex bg-slate-200/60 rounded-lg p-0.5 border border-slate-200">
                     <button
@@ -104,14 +103,14 @@ export default function LeagueLeaders({ leagueName }: { leagueName: string }) {
                 ) : activeList.length === 0 ? (
                     <div className="absolute inset-0 flex items-center justify-center p-6 text-center">
                         <span className="text-slate-600 text-[10px] font-bold uppercase tracking-widest">
-                            {LEAGUE_MAP[leagueName]
-                                ? 'No Stats Data Available Yet'
+                            {hasError ? 'Statistics temporarily unavailable' : LEAGUE_MAP[leagueName]
+                                ? 'Verified statistics not available for this edition'
                                 : 'Player Stats Are Not Available For This Competition'}
                         </span>
                     </div>
                 ) : (
                     activeList.map((player, index) => (
-                        <div key={player.name} className="p-3 md:p-4 flex items-center justify-between hover:bg-slate-50 transition-colors">
+                        <div key={player.playerId || player.name} className="p-3 md:p-4 flex items-center justify-between hover:bg-slate-50 transition-colors">
                             <div className="flex items-center gap-3">
                                 <span className="text-[10px] md:text-xs font-black text-slate-400 w-4 text-center">
                                     #{index + 1}
@@ -119,8 +118,9 @@ export default function LeagueLeaders({ leagueName }: { leagueName: string }) {
                                 <div>
                                     <h4 className="font-black text-slate-800 text-xs md:text-sm">{player.name}</h4>
                                     <p className="text-[9px] md:text-[10px] text-slate-500 font-bold uppercase tracking-wider flex items-center gap-1 mt-0.5">
-                                        <Shield size={10} className="text-slate-400" /> {player.team}
+                                        {teamCrestUrl(player.teamCrest) ? <img src={teamCrestUrl(player.teamCrest)} alt="" loading="lazy" width={16} height={16} className="object-contain shrink-0" /> : <Shield size={12} className="text-slate-400" />} {player.team}
                                     </p>
+                                    {player.appearances != null && <p className="text-[10px] text-slate-500">{player.appearances} appearances</p>}
                                 </div>
                             </div>
                             <div className="flex items-center gap-1.5 bg-blue-50 text-blue-700 px-2.5 py-1 rounded-full border border-blue-100 shadow-sm">
