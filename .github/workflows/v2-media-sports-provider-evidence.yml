@@ -1,0 +1,53 @@
+name: Factsport Media - remaining crest and historical provider evidence (read only)
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/v2-media-sports-provider-evidence.yml'
+      - 'ops/factsport-sports-provider-evidence.mjs'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  evidence:
+    if: github.repository == 'MketyDigital/Factsport' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Retain read-only evidence script from reviewed main
+        run: |
+          cp ops/factsport-sports-provider-evidence.mjs "$RUNNER_TEMP/provider-evidence.mjs"
+          node --check "$RUNNER_TEMP/provider-evidence.mjs"
+      - uses: actions/checkout@v4
+        with:
+          ref: 1956eef8193637b5046be99eabf5645b74da02d0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          name: factsport-public-sports-coverage
+          run-id: 49895897684
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/baseline-coverage
+      - name: Discover verified original crest and historical match candidates
+        env:
+          FACTSPORT_FOOTBALL_DATA_KEY: ${{ secrets.FOOTBALL_DATA_KEY }}
+        run: |
+          set -euo pipefail
+          [[ "$(git rev-parse HEAD)" == "1956eef8193637b5046be99eabf5645b74da02d0" ]]
+          cp "$RUNNER_TEMP/provider-evidence.mjs" .factsport-provider-evidence.mjs
+          trap 'rm -f .factsport-provider-evidence.mjs' EXIT
+          mkdir -p "$RUNNER_TEMP/provider-evidence"
+          node .factsport-provider-evidence.mjs "$RUNNER_TEMP/baseline-coverage/coverage.json" "$RUNNER_TEMP/provider-evidence/receipt.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: factsport-sports-provider-evidence
+          path: ${{ runner.temp }}/provider-evidence
+          retention-days: 14
