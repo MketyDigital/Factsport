@@ -64,8 +64,8 @@ export default async function MiniStandings({ leagueName = 'Premier League' }: {
     };
     const renderRow = (team: any) => (
         <tr key={team.team_id || team.team_name} className="border-b border-slate-100 last:border-0 hover:bg-slate-50">
-            <td className="px-2 py-1.5 text-center font-bold text-slate-500">{safeCount(team.position)}</td>
-            <th scope="row" className="max-w-[100px] px-2 py-1.5 text-left font-black uppercase text-slate-700"><span className="flex min-w-0 items-center gap-1">{teamCrestUrl(team.team_crest) && <img src={teamCrestUrl(team.team_crest)} alt="" className="h-3.5 w-3.5 shrink-0 object-contain" />}<span className="truncate">{team.team_short_name || team.team_name || 'Team unavailable'}</span></span></th>
+            <td className="px-3 py-2.5 text-center font-bold text-slate-500">{safeCount(team.position)}</td>
+            <th scope="row" className="max-w-[100px] px-2 py-1.5 text-left font-black uppercase text-slate-700"><span className="flex min-w-0 items-center gap-1">{teamCrestUrl(team.team_crest) && <img src={teamCrestUrl(team.team_crest)} alt="" className="h-5 w-5 shrink-0 object-contain" />}<span className="truncate">{team.team_short_name || team.team_name || 'Team unavailable'}</span></span></th>
             <td className="px-2 py-1.5 text-center font-medium text-slate-500">{safeCount(team.played_games)}</td>
             <td className="px-2 py-1.5 text-right font-black text-slate-900">{safeCount(team.points)}</td>
         </tr>
@@ -80,9 +80,9 @@ export default async function MiniStandings({ leagueName = 'Premier League' }: {
             </div>
             <div className="flex-1 p-2 flex flex-col justify-between">
                 <div className="overflow-x-auto">
-                    <table className="w-full text-[8px] md:text-[9px]">
+                    <table className="w-full text-xs">
                         <caption className="sr-only">{leagueName} standings snapshot. Showing the first five positions and last three positions where available; movement rules are not shown.</caption>
-                        <thead className="border-b-2 border-slate-100 text-[8px] font-black uppercase tracking-widest text-slate-500">
+                        <thead className="border-b-2 border-slate-100 text-[10px] font-semibold uppercase tracking-wide text-slate-600">
                             <tr>
                                 <th scope="col" className="px-2 py-1 text-center">#</th>
                                 <th scope="col" className="px-2 py-1 text-left">Club</th>
