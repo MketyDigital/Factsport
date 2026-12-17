@@ -5,6 +5,9 @@ on:
     paths:
       - '.github/workflows/v2-media-verified-fixture-crests.yml'
       - 'ops/factsport-verified-fixture-crest-repair.mjs'
+      # Refresh the same-commit preview when the statistics audit lands.
+      - '.github/workflows/v2-media-competition-statistics-evidence.yml'
+      - 'ops/factsport-competition-stats-evidence.mjs'
   workflow_dispatch:
     inputs:
       confirmation:
