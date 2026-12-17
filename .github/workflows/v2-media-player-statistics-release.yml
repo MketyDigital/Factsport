@@ -255,7 +255,13 @@ jobs:
           printf '%s' "$token" | npx --yes wrangler@4.171.0 secret put FACTSPORT_PLAYER_STATS_SYNC_TOKEN --config wrangler.m431-unscheduled.json
           printf 'FACTSPORT_PLAYER_STATS_SYNC_TOKEN=%s\n' "$token" >> "$GITHUB_ENV"
           cf "$root/workers/scripts/$WORKER/schedules" | jq -e '.success and (.result.schedules|length==0)' >/dev/null
-          cf "$root/workers/scripts/$WORKER/subdomain" | jq -e '.success and .result.enabled==true' >/dev/null
+          route="$root/workers/scripts/$WORKER/subdomain"
+          cf "$route" > "$RUNNER_TEMP/m431-worker-route.json"
+          jq -e '.success==true and (.result.enabled|type=="boolean")' "$RUNNER_TEMP/m431-worker-route.json" >/dev/null
+          if ! jq -e '.result.enabled==true' "$RUNNER_TEMP/m431-worker-route.json" >/dev/null; then
+            cf -X POST -H 'Content-Type: application/json' --data '{"enabled":true,"previews_enabled":false}' "$route" | jq -e '.success and .result.enabled==true' >/dev/null
+          fi
+          cf "$route" | jq -e '.success and .result.enabled==true' >/dev/null
           domain="$(cf "$root/workers/subdomain" | jq -er '.result.subdomain')"
           [[ "$domain" =~ ^[a-z0-9-]+$ ]]
           printf 'STATS_URL=https://%s.%s.workers.dev/__internal/player-stats-sync\n' "$WORKER" "$domain" >> "$GITHUB_ENV"
@@ -281,7 +287,12 @@ jobs:
           done
           [[ "$ready" == 1 ]]
           while IFS= read -r code; do
-            request "$code" true "$work/preview-$code.json"
+            verified=0
+            for attempt in 1 2 3; do
+              if request "$code" true "$work/preview-$code.json"; then verified=1;break;fi
+              sleep 6
+            done
+            [[ "$verified" == 1 ]]
             jq -e --arg c "$code" '.competitions[0]|if $c=="CDF" then .state=="provider_no_leaderboards" else .state=="validated" and .rows>0 and .goals>0 and .assists>0 and (.season|test("^20[0-9]{2}$")) end' "$work/preview-$code.json" >/dev/null
             sleep 2
           done < "$work/codes"
@@ -295,7 +306,7 @@ jobs:
           done < "$work/codes"
           jq -s '[.[].competitions[0]]' "$work"/apply-*.json > "$work/applied.json"
           jq -e 'length==29' "$work/applied.json" >/dev/null
-          jq '{competitions:length,rows:map(.rows)|add,goals:map(.goals)|add,assists:map(.assists)|add}' "$work/applied.json" | tee -a "$GITHUB_STEP_SUMMARY"
+          jq '{competitions:length,rows:(map(.rows)|add),goals:(map(.goals)|add),assists:(map(.assists)|add)}' "$work/applied.json" | tee -a "$GITHUB_STEP_SUMMARY"
           root="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID"
           version="$(printf 'Authorization: Bearer %s\n' "$CLOUDFLARE_API_TOKEN" | curl -q -fsS --max-time 40 --proto '=https' -H @- "$root/workers/scripts/$WORKER/deployments" | jq -er '.result.deployments[0].versions|select(length==1 and .[0].percentage==100)|.[0].version_id')"
           [[ "$version" =~ ^[a-f0-9-]{36}$ ]]
@@ -315,7 +326,6 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       EXPECTED_SHA: 5407bfef8eb74aadecd9701011939b61b0db02cb
-      EXPECTED_BASE: 4e8938a5c216f307ac7e8e054a2a0be61c96cd16
       CONFIRMATION: ${{ inputs.confirmation }}
       WORKER: factsport-v2-staging
       NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
@@ -1129,4 +1139,11 @@ jobs:
           cf "$root/schedules" | jq -e '.success and (.result.schedules|length==0)' >/dev/null
           cf -X PUT -H 'Content-Type: application/json' --data '[{"cron":"10 2,14 * * *"},{"cron":"20 2,14 * * *"},{"cron":"30 2,14 * * *"}]' "$root/schedules" > "$RUNNER_TEMP/m431-schedules.json"
           cf "$root/schedules" | jq -e '.success and ([.result.schedules[].cron]|sort)==["10 2,14 * * *","20 2,14 * * *","30 2,14 * * *"]' >/dev/null
+          mkdir -p "$RUNNER_TEMP/m431-schedule-receipt"
+          jq -n --arg version "$version" '{workerVersion:$version,schedules:["10 2,14 * * *","20 2,14 * * *","30 2,14 * * *"],verified:true}' > "$RUNNER_TEMP/m431-schedule-receipt/receipt.json"
           echo "Twice-daily refresh enabled for the three groups of competition statistics." >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: factsport-m431-schedule-receipt
+          path: ${{ runner.temp }}/m431-schedule-receipt/receipt.json
+          if-no-files-found: error
