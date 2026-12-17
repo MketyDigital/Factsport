@@ -18,7 +18,7 @@ interface Leader {
     appearances?: number | null;
 }
 
-export default function LeagueLeaders({ leagueName }: { leagueName: string }) {
+export default function LeagueLeaders({ leagueName, edition }: { leagueName: string; edition?: string }) {
     const [leadersType, setLeadersType] = useState<'goals' | 'assists'>('goals');
     const [activeList, setActiveList] = useState<Leader[]>([]);
     const [isLoading, setIsLoading] = useState(true);
@@ -32,13 +32,13 @@ export default function LeagueLeaders({ leagueName }: { leagueName: string }) {
             setActiveList([]);
             setHasError(false);
             const leagueCode = LEAGUE_MAP[leagueName];
-            if (!leagueCode) {
+            if (!leagueCode || edition === 'unknown') {
                 setActiveList([]);
                 setIsLoading(false);
                 return;
             }
             try {
-                const response = await fetch(`/api/standings/leaders?league=${encodeURIComponent(leagueCode)}&stat=${leadersType}`, {
+                const response = await fetch(`/api/standings/leaders?league=${encodeURIComponent(leagueCode)}&stat=${leadersType}${edition ? `&edition=${encodeURIComponent(edition)}` : ''}`, {
                     cache: 'no-store',
                 });
                 if (!response.ok) throw new Error('Player statistics unavailable');
@@ -46,7 +46,7 @@ export default function LeagueLeaders({ leagueName }: { leagueName: string }) {
 
                 if (isMounted) {
                     if (Array.isArray(data) && data.length > 0) {
-                        setActiveList(data);
+                        setActiveList(edition ? data.filter((row: Leader) => row.season === edition) : data);
                     } else {
                         setActiveList([]);
                     }
@@ -61,7 +61,7 @@ export default function LeagueLeaders({ leagueName }: { leagueName: string }) {
 
         fetchLeaders();
         return () => { isMounted = false; };
-    }, [leagueName, leadersType]);
+    }, [leagueName, leadersType, edition]);
 
     return (
         <div className="bg-white rounded-2xl shadow-xl border border-slate-200 overflow-hidden mt-6">
@@ -75,7 +75,7 @@ export default function LeagueLeaders({ leagueName }: { leagueName: string }) {
                 </div>
                 <div className="flex bg-slate-200/60 rounded-lg p-0.5 border border-slate-200">
                     <button
-                        onClick={() => setLeadersType('goals')}
+                        type="button" aria-pressed={leadersType === 'goals'} onClick={() => setLeadersType('goals')}
                         className={`px-3 py-1 rounded-md text-[9px] md:text-[10px] font-black uppercase tracking-wider transition ${
                             leadersType === 'goals' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-700 hover:text-slate-900'
                         }`}
@@ -83,7 +83,7 @@ export default function LeagueLeaders({ leagueName }: { leagueName: string }) {
                         Goals
                     </button>
                     <button
-                        onClick={() => setLeadersType('assists')}
+                        type="button" aria-pressed={leadersType === 'assists'} onClick={() => setLeadersType('assists')}
                         className={`px-3 py-1 rounded-md text-[9px] md:text-[10px] font-black uppercase tracking-wider transition ${
                             leadersType === 'assists' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-700 hover:text-slate-900'
                         }`}
