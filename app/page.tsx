@@ -198,7 +198,7 @@ export default async function Home({ searchParams }: { searchParams: { league?: 
           matchDataUnavailable={matchDataUnavailable}
           selectedLeague={selectedLeague}
           initialNow={new Date().toISOString()}
-          competitionInsightsNode={<HomeCompetitionInsights leagueName={selectedLeague || 'Premier League'} />}
+          competitionInsightsNode={<HomeCompetitionInsights leagueName={selectedLeague || 'Premier League'} showStandings={!selectedLeague} />}
 
           /* Newsroom content */
           headlinesNode={
