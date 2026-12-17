@@ -5,7 +5,7 @@ import MiniStandings from '@/app/components/MiniStandings';
 import LeagueLeaders from '@/app/components/LeagueLeaders';
 
 const featuredNames = ['Premier League','La Liga','Bundesliga','Serie A','Ligue 1','Champions League','Europa League','AFCON'];
-export default function HomeCompetitionInsights({ leagueName = 'Premier League' }: { leagueName?: string }) {
+export default function HomeCompetitionInsights({ leagueName = 'Premier League', showStandings = true }: { leagueName?: string; showStandings?: boolean }) {
     const competition = getPublicMediaCompetition(leagueName);
     const name = competition?.name || 'Premier League';
     return (
@@ -18,8 +18,8 @@ export default function HomeCompetitionInsights({ leagueName = 'Premier League' 
                 </div>
                 <Link href="/tournaments" className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-800 hover:border-blue-500 hover:text-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700">All competitions <ArrowUpRight size={16} aria-hidden="true"/></Link>
             </div>
-            <div className="grid gap-4 lg:grid-cols-2">
-                <div className="min-w-0"><MiniStandings leagueName={name}/></div>
+            <div className={`grid gap-4 ${showStandings ? "lg:grid-cols-2" : ""}`}>
+                {showStandings && <div className="min-w-0"><MiniStandings leagueName={name}/></div>}
                 <div className="min-w-0"><LeagueLeaders key={name} leagueName={name} compact/></div>
             </div>
             <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
