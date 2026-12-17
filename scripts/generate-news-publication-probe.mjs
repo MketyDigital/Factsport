@@ -5,10 +5,13 @@ const source=fs.readFileSync('app/admin/news/actions.ts','utf8');
 const actionStart=source.indexOf('export async function publishApprovedEditorial('),actionEnd=source.indexOf('export async function restoreEditorialRevision(',actionStart);
 if(actionStart<0||actionEnd<=actionStart)throw Error('Publication probe source boundary');
 const action=source.slice(actionStart,actionEnd).replace('export async function publishApprovedEditorial','async function publishApprovedEditorial');
-const helpers='';
+const queueSource=fs.readFileSync('lib/media/queue-published-article-shares.ts','utf8');
+const queueStart=queueSource.indexOf('export const DAILY_SOCIAL_POLICY=');
+if(queueStart<0)throw Error('Publication queue probe source boundary');
+const helpers=queueSource.slice(queueStart).replace('export const DAILY_SOCIAL_POLICY','const DAILY_SOCIAL_POLICY').replace('export async function queuePublishedArticleShares','async function queuePublishedArticleShares')+'\n';
 const header=`import {inspectPublicMediaArticle,PUBLIC_MEDIA_POLICY_VERSION} from '../lib/public-media-content-policy';
 import {canPublishEditorialRevision} from '../lib/media/editorial-release-policy.mjs';
-import {planDailyArticleShares} from '../lib/media/daily-article-social.mjs';
+import {planPublishedArticleShares} from '../lib/media/daily-article-social.mjs';
 export async function rehearsePublication(sql:any,row:any){
  type ActionResult={success:true;data?:unknown}|{success:false;error:string};
  type FactsportSocialProvider=string;
@@ -27,7 +30,7 @@ export async function rehearsePublication(sql:any,row:any){
    const message=String(error?.message||'');
    if(message.includes('betting promotion'))policyReasons.push('public_content_policy');
    else if(message.includes('external video'))policyReasons.push('external_video_rights');
-   else if(message.includes('rights approval')||message.includes('valid rights'))policyReasons.push('media_rights');
+   else if(message.includes('rights approval')||message.includes('valid rights')||message.includes('withdrawn or expired'))policyReasons.push('media_rights');
    else if(message.includes('alt text'))policyReasons.push('image_alt_text');
    else if(message.includes('corresponding team name'))policyReasons.push('team_name_required');
    else if(message.includes('original date'))policyReasons.push('original_date');
