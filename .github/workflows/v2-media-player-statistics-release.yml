@@ -22,30 +22,36 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       EXPECTED_SHA: 5407bfef8eb74aadecd9701011939b61b0db02cb
     steps:
-      - name: Verify previous migration completion and failed preview-only receipt
+      - name: Verify migration, interrupted first apply and new Worker source
         shell: bash
         run: |
           set -euo pipefail
           gh api repos/MketyDigital/Factsport/pulls/411 | jq -e --arg sha "$EXPECTED_SHA" '.state=="open" and .head.sha==$sha and .base.sha=="27af8e1bcdfc6feff53c16ee9c304a3a22dea3f2" and .head.repo.full_name=="MketyDigital/Factsport"' >/dev/null
-          gh api repos/MketyDigital/Factsport/actions/runs/50008475956 | jq -e '.head_sha=="e16a39e735f7669d85c8691e250adb5cc5903ecd" and .head_branch=="main" and .status=="completed" and .conclusion=="failure" and .path==".github/workflows/v2-media-player-statistics-release.yml"' >/dev/null
-          gh api repos/MketyDigital/Factsport/actions/runs/50008475956/jobs | jq -e 'any(.jobs[];.id==154151775301 and .name=="migrate" and .conclusion=="success") and any(.jobs[];.id==154152407603 and .name=="seed" and .conclusion=="failure") and all(.jobs[]|select(.name=="release" or .name=="schedule");.conclusion=="skipped")' >/dev/null
-          gh api repos/MketyDigital/Factsport/actions/runs/50008475956/artifacts | jq -e 'any(.artifacts[];.id==17093673925 and .name=="factsport-m431-seed-receipt" and .expired==false)' >/dev/null
+          gh api repos/MketyDigital/Factsport/actions/runs/50008475956/jobs | jq -e 'any(.jobs[];.id==154151775301 and .name=="migrate" and .conclusion=="success")' >/dev/null
+          gh api repos/MketyDigital/Factsport/actions/runs/50009533851 | jq -e '.head_sha=="c609e1498c81108d92d71c21eb875be7e9977360" and .head_branch=="main" and .status=="completed" and .conclusion=="failure" and .path==".github/workflows/v2-media-player-statistics-release.yml"' >/dev/null
+          gh api repos/MketyDigital/Factsport/actions/runs/50009533851/jobs | jq -e 'any(.jobs[];.id==154155339264 and .name=="migrate" and .conclusion=="success") and any(.jobs[];.id==154155433001 and .name=="seed" and .conclusion=="failure") and all(.jobs[]|select(.name=="release" or .name=="schedule");.conclusion=="skipped")' >/dev/null
+          gh api repos/MketyDigital/Factsport/actions/runs/50009533851/artifacts | jq -e 'any(.artifacts[];.id==17095776347 and .name=="factsport-m431-seed-receipt" and .expired==false)' >/dev/null
           gh api repos/MketyDigital/Factsport/actions/runs/50000589852 | jq -e --arg sha "$EXPECTED_SHA" '.head_sha==$sha and .conclusion=="success"' >/dev/null
           gh api repos/MketyDigital/Factsport/actions/runs/50003186081 | jq -e '.head_sha=="6d236213612423cedf373c1bfff93db6ecc4e27c" and .conclusion=="success"' >/dev/null
+          gh api repos/MketyDigital/Factsport/pulls/416 | jq -e '.state=="open" and .head.sha=="deca919d841f3348bf5cf4f96daff6020a6963d5" and .base.sha=="5407bfef8eb74aadecd9701011939b61b0db02cb" and .head.repo.full_name=="MketyDigital/Factsport"' >/dev/null
+          gh api repos/MketyDigital/Factsport/actions/runs/50013679732 | jq -e '.head_sha=="deca919d841f3348bf5cf4f96daff6020a6963d5" and .conclusion=="success" and .path==".github/workflows/v2-source-review.yml"' >/dev/null
+          gh api "repos/MketyDigital/Factsport/compare/$EXPECTED_SHA...deca919d841f3348bf5cf4f96daff6020a6963d5" | jq -e '.ahead_by==2 and .behind_by==0 and ([.files[].filename]|sort)==["tests/factsport-player-stats-readiness.test.mjs","workers/factsport-player-stats-sync.mjs"]' >/dev/null
       - uses: actions/download-artifact@v4
         with:
           name: factsport-m431-seed-receipt
-          run-id: 50008475956
+          run-id: 50009533851
           github-token: ${{ github.token }}
           path: ${{ runner.temp }}/m431-previous
-      - name: Confirm no prior apply phase and preserve completed migration
+      - name: Verify all previews completed and only Premier League was attempted
         run: |
           set -euo pipefail
           dir="$RUNNER_TEMP/m431-previous"
-          test -f "$dir/preview-DED.json"
-          jq -e '.ok==false and .error=="stats_sync_failed" and .sqlState==null' "$dir/preview-DED.json" >/dev/null
-          test -z "$(find "$dir" -type f \( -name 'apply-*' -o -name applied.json -o -name receipt.json \) -print)"
-          echo 'Prior migration succeeded; all previous seed requests were previews. No migration repeated.' >> "$GITHUB_STEP_SUMMARY"
+          [[ "$(find "$dir" -maxdepth 1 -type f -name 'preview-*.json' | wc -l)" == 30 ]]
+          [[ "$(find "$dir" -maxdepth 1 -type f -name 'apply-*.json' | wc -l)" == 1 ]]
+          jq -e '.ok==false and .error=="stats_sync_failed" and .sqlState==null' "$dir/apply-PL.json" >/dev/null
+          jq -e '.ok==true and .dryRun==true and .competitions[0].code=="PL" and .competitions[0].state=="validated"' "$dir/preview-PL.json" >/dev/null
+          test ! -e "$dir/applied.json" && test ! -e "$dir/receipt.json"
+          echo 'Migration remains applied. Prior PL apply outcome must be reconciled against production before any write.' >> "$GITHUB_STEP_SUMMARY"
   seed:
     needs: migrate
     if: github.repository == 'MketyDigital/Factsport' && github.ref == 'refs/heads/main'
@@ -55,21 +61,22 @@ jobs:
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ID }}
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_2 || secrets.CLOUDFLARE_KEY }}
       EXPECTED_SHA: 5407bfef8eb74aadecd9701011939b61b0db02cb
+      WORKER_SHA: deca919d841f3348bf5cf4f96daff6020a6963d5
       WORKER: factsport-v2-player-stats-sync
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 5407bfef8eb74aadecd9701011939b61b0db02cb
+          ref: deca919d841f3348bf5cf4f96daff6020a6963d5
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Verify restricted binding and resume existing unscheduled statistics Worker
+      - name: Verify restricted binding and deploy reviewed readiness-only Worker update
         shell: bash
         run: |
           set -euo pipefail
           umask 077
-          [[ "$(git rev-parse HEAD)" == "$EXPECTED_SHA" ]]
+          [[ "$(git rev-parse HEAD)" == "$WORKER_SHA" ]]
           [[ "$CLOUDFLARE_ACCOUNT_ID" =~ ^[a-f0-9]{32}$ && -n "$CLOUDFLARE_API_TOKEN" ]]
           root="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID"
           cf(){ printf 'Authorization: Bearer %s\n' "$CLOUDFLARE_API_TOKEN" | curl -q -fsS --max-time 40 --proto '=https' -H @- "$@"; }
@@ -80,11 +87,13 @@ jobs:
           initial=26503056-f582-468e-b058-949eb9e726bf
           cf "$script/schedules" | jq -e '.success and (.result.schedules|length==0)' >/dev/null
           version="$(cf "$script/deployments" | jq -er '.result.deployments[0].versions|select(length==1 and .[0].percentage==100)|.[0].version_id')"
-          cf "$script/versions?per_page=10" | jq -e --arg first "$initial" --arg active "$version" '.success and (.result.items|length>=1 and length<=2) and (.result.items|min_by(.number)|.id)==$first and (.result.items|max_by(.number)|.id)==$active' >/dev/null
+          cf "$script/versions?per_page=10" | jq -e --arg first "$initial" --arg active "$version" '.success and (.result.items|length>=1 and length<=3) and (.result.items|min_by(.number)|.id)==$first and (.result.items|max_by(.number)|.id)==$active' >/dev/null
           cf "$script/versions/$version" | jq -e '.success and ([.result.resources.bindings[].name]|sort)==["FACTSPORT_HYPERDRIVE","FACTSPORT_PLAYER_STATS_SYNC_TOKEN"] and any(.result.resources.bindings[];.name=="FACTSPORT_HYPERDRIVE" and .id=="997af5a47d204b4fadf8f669bd7287c0") and any(.result.resources.bindings[];.name=="FACTSPORT_PLAYER_STATS_SYNC_TOKEN" and .type=="secret_text")' >/dev/null
           env -u CLOUDFLARE_API_TOKEN npm ci --ignore-scripts --no-audit --no-fund
           jq 'del(.triggers)' wrangler.factsport-player-stats-sync.jsonc > wrangler.m431-unscheduled.json
-          # Only this new Worker's one-run credential is renewed; code is unchanged.
+          node --test tests/factsport-player-stats-readiness.test.mjs tests/factsport-player-leaders.test.mjs
+          npx --yes wrangler@4.171.0 deploy --config wrangler.m431-unscheduled.json
+          # Only this Worker's dedicated one-run credential is renewed.
           token="$(openssl rand -hex 32)"
           echo "::add-mask::$token"
           printf '%s' "$token" | npx --yes wrangler@4.171.0 secret put FACTSPORT_PLAYER_STATS_SYNC_TOKEN --config wrangler.m431-unscheduled.json
@@ -100,53 +109,66 @@ jobs:
           domain="$(cf "$root/workers/subdomain" | jq -er '.result.subdomain')"
           [[ "$domain" =~ ^[a-z0-9-]+$ ]]
           printf 'STATS_URL=https://%s.%s.workers.dev/__internal/player-stats-sync\n' "$WORKER" "$domain" >> "$GITHUB_ENV"
-      - name: Preview all provider snapshots then seed validated competition leaders
+      - name: Reconcile prior write then validate and populate bounded competition batches
         shell: bash
         run: |
           set -euo pipefail
           umask 077
           mkdir -p "$RUNNER_TEMP/m431-seed"
           work="$RUNNER_TEMP/m431-seed"
-          node --input-type=module -e "import {COMPETITION_STATISTICS as c} from './lib/media/competition-statistics.mjs'; console.log(Object.keys(c).join('\n'))" > "$work/codes"
-          [[ "$(wc -l < "$work/codes")" == 30 ]]
+          node --input-type=module -e "import {COMPETITION_STATISTICS as c} from './lib/media/competition-statistics.mjs'; console.log(JSON.stringify(Object.keys(c)))" > "$work/codes.json"
+          jq -e 'length==30 and (unique|length)==30 and index("CDF")!=null' "$work/codes.json" >/dev/null
           request(){
-            local comp="$1" dry="$2" out="$3" http
-            http="$(printf 'Authorization: Bearer %s\n' "$FACTSPORT_PLAYER_STATS_SYNC_TOKEN" | curl -q -sS --max-time 90 --proto '=https' -H @- -H 'Content-Type: application/json' -d "$(jq -cn --arg c "$comp" --argjson d "$dry" '{competition:$c,dryRun:$d}')" -o "$out" -w '%{http_code}' "$STATS_URL")" || http=000
-            echo "Competition $comp dryRun=$dry HTTP $http"
-            if [[ "$http" != 200 ]]; then jq -c '{ok,error,sqlState,competitions:[.competitions[]?|{code,state,sqlState}]}' "$out" 2>/dev/null || true; fi
-            [[ "$http" == 200 ]] && jq -e --arg c "$comp" --argjson d "$dry" '.ok==true and .dryRun==$d and (.competitions|length==1) and .competitions[0].code==$c' "$out" >/dev/null
+            local payload="$1" out="$2" http
+            http="$(printf 'Authorization: Bearer %s\n' "$FACTSPORT_PLAYER_STATS_SYNC_TOKEN" | curl -q -sS --max-time 145 --proto '=https' -H @- -H 'Content-Type: application/json' --data "$payload" -o "$out" -w '%{http_code}' "$STATS_URL")" || http=000
+            echo "Stats request $(jq -c '{mode,dryRun,competitions}' <<< "$payload") HTTP $http"
+            if [[ -f "$out" ]]; then jq -c '{ok,error,phase,transport,sqlState,attempts,competitions:[.competitions[]?|{code,state,phase,sqlState,transport}]}' "$out" 2>/dev/null || true; fi
+            [[ "$http" == 200 ]] && jq -e '.ok==true' "$out" >/dev/null
           }
-          ready=0
-          for attempt in $(seq 1 8); do
-            if request PL true "$work/readiness.json"; then ready=1;break;fi
-            sleep 6
-          done
-          [[ "$ready" == 1 ]]
-          while IFS= read -r code; do
-            verified=0
-            for attempt in 1 2 3 4 5 6; do
-              if request "$code" true "$work/preview-$code.json"; then verified=1;break;fi
-              sleep $((12*attempt))
+          readonly_request(){
+            local payload="$1" out="$2"
+            for attempt in 1 2 3 4 5; do
+              if request "$payload" "$out"; then return 0; fi
+              sleep $((attempt*8))
             done
-            [[ "$verified" == 1 ]]
-            jq -e --arg c "$code" '.competitions[0]|if $c=="CDF" then .state=="provider_no_leaderboards" else .state=="validated" and .rows>0 and .goals>0 and .assists>0 and (.season|test("^20[0-9]{2}$")) end' "$work/preview-$code.json" >/dev/null
-            sleep 8
-          done < "$work/codes"
-          # All 30 previews must pass before the first mutation. Never repeat an ambiguous apply.
-          while IFS= read -r code; do
-            [[ "$code" != CDF ]] || continue
-            request "$code" false "$work/apply-$code.json"
-            season="$(jq -er '.competitions[0].season' "$work/preview-$code.json")"
-            jq -e --arg s "$season" '.competitions[0]|.state=="updated" and .season==$s and .rows>0 and .goals>0 and .assists>0' "$work/apply-$code.json" >/dev/null
-            sleep 8
-          done < "$work/codes"
-          jq -s '[.[].competitions[0]]' "$work"/apply-*.json > "$work/applied.json"
-          jq -e 'length==29' "$work/applied.json" >/dev/null
+            return 1
+          }
+          # Compare the actual DB state against a cutoff BEFORE the failed PL
+          # attempt, not against the ambiguous HTTP response.
+          cutoff=2026-12-17T08:35:00Z
+          inspect="$(jq -cn --arg s "$cutoff" '{mode:"inspect",competitions:["PL"],since:$s}')"
+          readonly_request "$inspect" "$work/reconcile-PL.json"
+          jq -e --arg s "$cutoff" '.ok and .mode=="inspect" and .since==$s and (.rows|type=="array") and all(.rows[];.league_code=="PL" and .changed==0)' "$work/reconcile-PL.json" >/dev/null || {
+            echo "::error::Prior PL transaction may have changed rows; do not repeat it until reconciled."
+            exit 1
+          }
+          echo 'Production inspection confirmed no PL rows changed since before the interrupted apply.' >> "$GITHUB_STEP_SUMMARY"
+          # Six bounded, read-only batches cover all 30 configured competitions.
+          for n in 0 1 2 3 4 5; do
+            codes="$(jq -c --argjson i "$((n*5))" '.[$i:$i+5]' "$work/codes.json")"
+            body="$(jq -cn --argjson c "$codes" '{competitions:$c,dryRun:true}')"
+            readonly_request "$body" "$work/preview-$n.json"
+            jq -e --argjson c "$codes" '.ok and .dryRun==true and ((.competitions|map(.code)|sort)==($c|sort)) and all(.competitions[]; if .code=="CDF" then .state=="provider_no_leaderboards" else .state=="validated" and .rows>0 and .goals>0 and .assists>0 and (.season|test("^20[0-9]{2}$")) end)' "$work/preview-$n.json" >/dev/null
+            sleep 4
+          done
+          jq -s '[.[].competitions[]]' "$work"/preview-*.json > "$work/previews.json"
+          jq -e 'length==30 and ([.[]|select(.state=="validated")]|length)==29' "$work/previews.json" >/dev/null
+          # All previews passed and the prior PL outcome is known. No retries
+          # of apply requests: any ambiguous result stops further mutations.
+          for n in 0 1 2 3 4 5; do
+            codes="$(jq -c --argjson i "$((n*5))" '.[$i:$i+5]|map(select(.!="CDF"))' "$work/codes.json")"
+            body="$(jq -cn --argjson c "$codes" '{competitions:$c,dryRun:false}')"
+            request "$body" "$work/apply-$n.json"
+            jq -e --argjson c "$codes" --slurpfile p "$work/previews.json" '.ok and .dryRun==false and ((.competitions|map(.code)|sort)==($c|sort)) and all(.competitions[]; . as $r | .state=="updated" and .rows>0 and .goals>0 and .assists>0 and any($p[0][];.code==$r.code and .season==$r.season))' "$work/apply-$n.json" >/dev/null
+            sleep 4
+          done
+          jq -s '[.[].competitions[]]' "$work"/apply-*.json > "$work/applied.json"
+          jq -e 'length==29 and ([.[].code]|unique|length)==29' "$work/applied.json" >/dev/null
           jq '{competitions:length,rows:(map(.rows)|add),goals:(map(.goals)|add),assists:(map(.assists)|add)}' "$work/applied.json" | tee -a "$GITHUB_STEP_SUMMARY"
           root="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID"
           version="$(printf 'Authorization: Bearer %s\n' "$CLOUDFLARE_API_TOKEN" | curl -q -fsS --max-time 40 --proto '=https' -H @- "$root/workers/scripts/$WORKER/deployments" | jq -er '.result.deployments[0].versions|select(length==1 and .[0].percentage==100)|.[0].version_id')"
           [[ "$version" =~ ^[a-f0-9-]{36}$ ]]
-          jq -n --arg version "$version" --arg sha "$EXPECTED_SHA" --slurpfile rows "$work/applied.json" '{source:$sha,workerVersion:$version,competitions:$rows[0],schedulesEnabled:false}' > "$work/receipt.json"
+          jq -n --arg version "$version" --arg sha "$EXPECTED_SHA" --arg workerSha "$WORKER_SHA" --slurpfile rows "$work/applied.json" '{source:$sha,workerSource:$workerSha,workerVersion:$version,competitions:$rows[0],schedulesEnabled:false}' > "$work/receipt.json"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
