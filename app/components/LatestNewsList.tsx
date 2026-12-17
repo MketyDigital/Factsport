@@ -17,30 +17,30 @@ export default function LatestNewsList({ latestNews }: { latestNews: any[] }) {
                 View All
             </Link>
         </div>
-        
+
         <div className="bg-white rounded-2xl border border-slate-100 shadow-sm divide-y divide-slate-50 overflow-hidden">
             {latestNews.map((item, index) => (
                 <Link href={`/news/${item.slug || '#'}`} key={item.id} className="flex gap-4 items-center p-3 md:p-4 active:bg-slate-50 transition group hover:bg-slate-50/80 relative overflow-hidden">
-                    
+
                     {/* 🟢 BIGGER THUMBNAILS: Increased to w-28 h-24 (mobile) and w-36 h-28 (desktop) */}
                     <div className="w-28 h-24 md:w-36 md:h-28 bg-slate-100 rounded-xl shrink-0 overflow-hidden relative shadow-sm border border-slate-200/50">
                         <NewsArtwork image={item.image_url} team1Logo={item.team_1_logo} team2Logo={item.team_2_logo} title={item.title} className="w-full h-full object-cover motion-safe:group-hover:scale-105 motion-safe:transition motion-safe:duration-700 motion-safe:ease-out" />
                     </div>
-                    
+
                     <div className="flex-1 pr-6 py-1">
                         {index === 0 && (
                             <span className="flex items-center gap-1 text-[8px] font-black text-orange-600 bg-orange-50 px-1.5 py-0.5 rounded-sm uppercase tracking-widest mb-1.5 w-max border border-orange-100">
                                 <Flame size={8} className="motion-safe:animate-pulse" /> Latest
                             </span>
                         )}
-                        
+
                         <h4 className="text-sm md:text-base font-semibold leading-snug line-clamp-3 text-slate-800 group-hover:text-blue-600 transition">{item.title}</h4>
-                        
+
                         <div className="flex items-center gap-3 mt-2.5">
                             <span className="text-xs text-slate-600 font-medium flex items-center gap-1">
                                 <Clock size={10} /> <ViewerDateTime date={item.created_at} format="short" />
                             </span>
-                            
+
                         </div>
                     </div>
 
