@@ -156,11 +156,13 @@ export async function listPublicMatchHighlightsPage(input: {
 export async function listCurrentCompetitionPlayerLeaders(
   leagueCode: string,
   stat: 'goals' | 'assists',
-  limit = 5
+  limit = 5,
+  edition?: string
 ) {
   if (!/^[A-Z0-9_-]{1,16}$/.test(leagueCode)) throw new Error('Invalid league code');
   if (stat !== 'goals' && stat !== 'assists') throw new Error('Invalid player statistic');
   if (!Number.isInteger(limit) || limit < 1 || limit > 10) throw new Error('Invalid player leader limit');
+  if (edition !== undefined && !/^(19|20|21)\d{2}$/.test(edition)) throw new Error('Invalid player leader edition');
   return withFactsportPostgres(sql => {
     if (stat === 'goals') {
       return sql`
@@ -168,6 +170,7 @@ export async function listCurrentCompetitionPlayerLeaders(
                goals AS value, goals, assists, season, appearances, source_updated_at
         FROM public.public_competition_player_stats
         WHERE league_code = ${leagueCode} AND goals > 0
+          AND (${edition ?? null}::text IS NULL OR season = ${edition ?? null}::text)
           AND source_updated_at >= now() - interval '36 hours'
         ORDER BY goals DESC, assists DESC NULLS LAST, player_name ASC, player_id ASC
         LIMIT ${limit}
@@ -178,7 +181,8 @@ export async function listCurrentCompetitionPlayerLeaders(
              assists AS value, goals, assists, season, appearances, source_updated_at
       FROM public.public_competition_player_stats
       WHERE league_code = ${leagueCode} AND assists > 0
-        AND source_updated_at >= now() - interval '36 hours'
+        AND (${edition ?? null}::text IS NULL OR season = ${edition ?? null}::text)
+          AND source_updated_at >= now() - interval '36 hours'
       ORDER BY assists DESC, goals DESC NULLS LAST, player_name ASC, player_id ASC
       LIMIT ${limit}
     `;
