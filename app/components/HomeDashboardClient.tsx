@@ -2,7 +2,7 @@
 import { useState, useEffect, useId, type KeyboardEvent } from 'react';
 import Link from "next/link";
 import { ArrowRight, TrendingUp, Calendar, Info, BarChart2 } from "lucide-react";
-import HeroMatchCards from '@/app/components/HeroMatchCards'; 
+import HeroMatchCards from '@/app/components/HeroMatchCards';
 import CompactMatchRow from '@/app/components/CompactMatchRow';
 import { selectLeagueHomeMatches } from '@/lib/media/home-league-matches.mjs';
 import { fetchLiveScoreSnapshotDeduplicated } from '@/app/utils/liveFetcher';
@@ -26,7 +26,7 @@ function buildDashboard(globalMatches: any[], featuredMatches: any[], selectedLe
                 return isLive || (matchTime >= startOfLocalDay && matchTime <= endOfLocalDay);
             });
             if (localTodayMatches.length === 0) localTodayMatches = globalMatches.slice(0, 10);
-            
+
             const leagues: Record<string, any[]> = {};
             localTodayMatches.forEach(m => {
                 if (!leagues[m.league]) leagues[m.league] = [];
@@ -64,7 +64,7 @@ function buildDashboard(globalMatches: any[], featuredMatches: any[], selectedLe
             const t = new Date(m.match_date).getTime();
             return (!selectedLeague || m.league===selectedLeague) && (m.is_admin_featured === true || (t >= startOfLocalDay && t <= endOfLocalDay));
         })];
-        
+
         const todayMedia = globalMatches.filter(m => {
             const t = new Date(m.match_date).getTime();
             return t >= startOfLocalDay && t <= endOfLocalDay;
@@ -77,17 +77,17 @@ function buildDashboard(globalMatches: any[], featuredMatches: any[], selectedLe
             const bigTeams = ['Arsenal', 'Chelsea', 'Liverpool', 'Man City', 'Manchester City', 'Man United', 'Manchester United', 'Tottenham', 'Real Madrid', 'Barcelona', 'Atletico', 'Bayern', 'Dortmund', 'Leverkusen', 'Juventus', 'Inter', 'AC Milan', 'Napoli', 'PSG'];
             const activeMatches = todayMedia.filter(m => !isFinishedMatchStatus(m.status));
             const candidates = activeMatches.length > 0 ? activeMatches : todayMedia;
-            
+
             const bigMatches = candidates.filter(m => { return bigTeams.some(giant => (m.home_team && m.home_team.toLowerCase().includes(giant.toLowerCase())) || (m.away_team && m.away_team.toLowerCase().includes(giant.toLowerCase()))); });
             bigMatches.forEach(m => { if (!computedHero.find(h => h.id === m.id) && computedHero.length < 5) computedHero.push(m); });
             candidates.forEach(m => { if (!computedHero.find(h => h.id === m.id) && computedHero.length < 5) computedHero.push(m); });
         }
-        
-        if (computedHero.length === 0) computedHero = todayMedia.slice(0, 5); 
+
+        if (computedHero.length === 0) computedHero = todayMedia.slice(0, 5);
         computedHero = computedHero.slice(0, 5);
 
         let remainingMatches = selectedLeague ? displayPool : displayPool.filter(m => !computedHero.some(h => h.id === m.id));
-        
+
         if (remainingMatches.length === 0 && displayPool.length > 0) {
             remainingMatches = displayPool;
         }
@@ -104,10 +104,10 @@ function buildDashboard(globalMatches: any[], featuredMatches: any[], selectedLe
 }
 
 
-export default function HomeDashboardClient({ 
+export default function HomeDashboardClient({
     globalMatches, featuredMatches, selectedLeague, initialNow, matchDataUnavailable = false, headlinesNode, installBannerNode, latestNewsNode, miniStandingsNode, competitionInsightsNode
-}: { 
-    globalMatches: any[], featuredMatches: any[], selectedLeague?: string, initialNow: string, 
+}: {
+    globalMatches: any[], featuredMatches: any[], selectedLeague?: string, initialNow: string,
     matchDataUnavailable?: boolean,
     headlinesNode: React.ReactNode, installBannerNode: React.ReactNode, latestNewsNode: React.ReactNode, miniStandingsNode: React.ReactNode, competitionInsightsNode: React.ReactNode
 }) {
@@ -264,7 +264,7 @@ export default function HomeDashboardClient({
                         All Fixtures <ArrowRight size={10} />
                     </Link>
                 </div>
-                
+
                 <nav aria-label="Match center leagues" className="bg-white border-y border-slate-200 sticky top-0 z-30 overflow-x-auto scrollbar-hide py-2 shadow-sm mb-3">
                     <div className="flex px-3 space-x-2 min-w-max">
                         <Link href="/" scroll={false} aria-current={!selectedLeague ? 'page' : undefined} className={`px-4 py-1.5 rounded-full min-h-10 inline-flex items-center text-xs font-semibold transition-all motion-reduce:transition-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 ${!selectedLeague ? 'bg-[#0a1428] text-white shadow-md' : 'bg-slate-50 text-slate-500 border border-slate-200 hover:bg-slate-100'}`}>All Football</Link>
