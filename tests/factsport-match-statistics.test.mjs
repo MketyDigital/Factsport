@@ -17,7 +17,7 @@ test('expanded stats are bound to verified team IDs and preserve zero and unknow
  assert.equal(validMatchStat('101%',true),null);
  assert.equal(validMatchStat('11(4)'),null);
  assert.equal(validMatchStat('0'),'0');
- assert.equal(MATCH_STAT_DEFINITIONS.length,28);
+ assert.equal(MATCH_STAT_DEFINITIONS.length,29);
 });
 test('canonical match summary and partial live updates share the expanded statistics',()=>{
  const raw={header:{id:'123',competitions:[{id:'123',competitors:[{homeAway:'home',team:{id:'1'}},{homeAway:'away',team:{id:'2'}}],status:{type:{state:'in'},displayClock:"30'"}}]},boxscore:{teams}};
