@@ -1,0 +1,75 @@
+name: Factsport Media - M434 active homepage reconciliation (read only)
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/v2-media-homepage-activation-reconciliation.yml'
+      - 'ops/factsport-homepage-activation-reconciliation.mjs'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: factsport-production-worker-version
+  cancel-in-progress: false
+jobs:
+  reconcile:
+    if: github.repository == 'MketyDigital/Factsport' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+      OLD: 117fc7f6-b29f-4614-957a-bb191437f898
+      CANDIDATE: af54d3b4-2d4b-4bd0-abd1-71a2b943b76c
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Confirm exact interrupted release and prepared immutable version
+        run: |
+          set -euo pipefail
+          gh api repos/MketyDigital/Factsport/actions/runs/50086699242 | jq -e '.head_sha=="9e22d4b21626fdd5efa5c827c269487693e44ecc" and .conclusion=="failure" and .status=="completed"' >/dev/null
+          gh api repos/MketyDigital/Factsport/actions/runs/50086699242/artifacts | jq -e 'any(.artifacts[];.id==17131806415 and .name=="factsport-premium-homepage-version-receipt" and .expired==false)' >/dev/null
+      - uses: actions/download-artifact@v4
+        with:
+          name: factsport-premium-homepage-version-receipt
+          run-id: 50086699242
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/m434-previous
+      - name: Reconcile Cloudflare active version and deployment history using GET only
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_2 || secrets.CLOUDFLARE_KEY }}
+        run: |
+          set -euo pipefail
+          umask 077
+          mkdir -p "$RUNNER_TEMP/m434-reconciliation"
+          jq -e --arg old "$OLD" --arg new "$CANDIDATE" '.sha=="a06857ad73b01f881eceb898c1ab2ba5d4fe32ce" and .previousVersion==$old and .candidateVersion==$new and .bindingsVerified==true and .trafficUnchanged==true' "$RUNNER_TEMP/m434-previous/receipt.json" >/dev/null
+          root="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers"
+          worker=factsport-v2-staging
+          get(){ printf 'Authorization: Bearer %s\n' "$CLOUDFLARE_API_TOKEN" | curl -q -fsS --max-time 40 --proto '=https' -H @- "$root/$1"; }
+          get "scripts/$worker/deployments" | jq -e '.success and (.result.deployments|length>0)' >/dev/null
+          get "scripts/$worker/deployments" | jq '{deployments:[.result.deployments[0:6][]|{id,created_on,source,strategy,versions,annotations:{"workers/message":.annotations["workers/message"]}}]}' > "$RUNNER_TEMP/m434-reconciliation/deployments.json"
+          active="$(jq -er '.deployments[0].versions|select(length==1 and .[0].percentage==100)|.[0].version_id' "$RUNNER_TEMP/m434-reconciliation/deployments.json")"
+          latest="$(get "scripts/$worker/versions?per_page=10" | jq -er 'select(.success)|.result.items|max_by(.number)|.id')"
+          get "workers/$worker/versions/$CANDIDATE" | jq -e --arg v "$CANDIDATE" '.success and .result.id==$v and .result.annotations["workers/tag"]=="media-a06857ad73b01f881eceb898c1ab2ba5d4fe32ce"' >/dev/null
+          jq -n --arg active "$active" --arg latest "$latest" --arg old "$OLD" --arg new "$CANDIDATE" '{active:$active,latest:$latest,previous:$old,candidate:$new,knownActive:($active==$old or $active==$new)}' | tee "$RUNNER_TEMP/m434-reconciliation/version.json"
+          [[ "$active" == "$OLD" || "$active" == "$CANDIDATE" ]] || { echo "::error::Unrelated production version; no action."; exit 1; }
+          printf 'ACTIVE=%s\n' "$active" >> "$GITHUB_ENV"
+      - name: Inspect actual browser behaviour without changing production
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/m434-browser"
+          npm install --prefix "$RUNNER_TEMP/m434-browser" --no-audit --no-fund --save-exact playwright@1.51.1
+          "$RUNNER_TEMP/m434-browser/node_modules/.bin/playwright" install --with-deps chromium
+          cp ops/factsport-homepage-activation-reconciliation.mjs "$RUNNER_TEMP/m434-browser/audit.mjs"
+          node "$RUNNER_TEMP/m434-browser/audit.mjs" "$RUNNER_TEMP/m434-reconciliation" "$ACTIVE"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: factsport-m434-activation-reconciliation
+          path: ${{ runner.temp }}/m434-reconciliation
+          if-no-files-found: warn
+          retention-days: 14
