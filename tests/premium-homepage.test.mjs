@@ -20,7 +20,7 @@ test('homepage starts with match content rather than a hydration-only placeholde
 });
 test('homepage insights reuse existing leaderboards and real competition routes',()=>{
  const insights=read('app/components/HomeCompetitionInsights.tsx');
- assert.match(insights,/LeagueLeaders key=\{name\} leagueName=\{name\} compact/);
+ assert.match(insights,/ServerLeagueLeaders key=\{name\} leagueName=\{name\} compact/);
  assert.match(insights,/showStandings && <div[^>]*><MiniStandings/);
  assert.match(insights,/getPublicMediaCompetition\(n\)/);
  assert.match(insights,/\/tournaments\/'\+encodeURIComponent\(n\)/);
