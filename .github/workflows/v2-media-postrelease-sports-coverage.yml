@@ -1,0 +1,75 @@
+name: Factsport Media - M432 postrelease sports coverage (read only)
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/v2-media-postrelease-sports-coverage.yml'
+      - 'ops/factsport-postrelease-sports-coverage.mjs'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  coverage:
+    if: github.repository == 'MketyDigital/Factsport' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SOURCE: 5407bfef8eb74aadecd9701011939b61b0db02cb
+      ACTIVE: 117fc7f6-b29f-4614-957a-bb191437f898
+    steps:
+      - name: Verify exact completed production release and evidence
+        run: |
+          set -euo pipefail
+          gh api repos/MketyDigital/Factsport/actions/runs/50014152470 | jq -e '.head_sha=="66fcafd11b63a64400efaff7a0547e5fbc974cfe" and .conclusion=="success"' >/dev/null
+          gh api repos/MketyDigital/Factsport/actions/runs/50014152470/artifacts | jq -e 'any(.artifacts[];.id==17097466001 and .name=="factsport-m431-seed-receipt" and .expired==false)' >/dev/null
+          gh api repos/MketyDigital/Factsport/actions/runs/49962272628/artifacts | jq -e 'any(.artifacts[];.id==17073819298 and .name=="factsport-sports-provider-evidence" and .expired==false)' >/dev/null
+      - name: Verify active application identity read only
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_2 || secrets.CLOUDFLARE_KEY }}
+        run: |
+          set -euo pipefail
+          printf 'Authorization: Bearer %s\n' "$CLOUDFLARE_API_TOKEN" | curl -q -fsS --max-time 40 --proto '=https' -H @- "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/factsport-v2-staging/deployments" | jq -e --arg v "$ACTIVE" '.success and (.result.deployments[0].versions|length==1 and .[0].percentage==100 and .[0].version_id==$v)' >/dev/null
+      - uses: actions/checkout@v4
+        with:
+          path: control
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 5407bfef8eb74aadecd9701011939b61b0db02cb
+          path: v2
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/download-artifact@v4
+        with:
+          name: factsport-sports-provider-evidence
+          run-id: 49962272628
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/m432-evidence
+      - uses: actions/download-artifact@v4
+        with:
+          name: factsport-m431-seed-receipt
+          run-id: 50014152470
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/m432-seed
+      - name: Audit public sports coverage, not protected API routes
+        working-directory: v2
+        run: |
+          set -euo pipefail
+          [[ "$(git rev-parse HEAD)" == "$SOURCE" ]]
+          cp ../control/ops/factsport-postrelease-sports-coverage.mjs .m432-coverage.mjs
+          node --check .m432-coverage.mjs
+          mkdir -p "$RUNNER_TEMP/m432"
+          node .m432-coverage.mjs "$RUNNER_TEMP/m432-evidence/receipt.json" "$RUNNER_TEMP/m432-seed/receipt.json" "$RUNNER_TEMP/m432/receipt.json"
+          jq -e '.summary.competitions==30 and .summary.homeTabs==5 and (.standings|length==80) and .summary.historicalPairs==7' "$RUNNER_TEMP/m432/receipt.json" >/dev/null
+          jq -r '.summary|to_entries[]|"- "+.key+": "+(.value|tostring)' "$RUNNER_TEMP/m432/receipt.json" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: factsport-m432-public-sports-coverage
+          path: ${{ runner.temp }}/m432
+          if-no-files-found: warn
+          retention-days: 14
