@@ -216,12 +216,14 @@ export default async function TournamentDetailsPage({ params, searchParams }: { 
                                      <h3 className="text-white font-black uppercase tracking-widest text-[10px] flex items-center gap-1.5">
                                          <Star size={12} className="text-yellow-500" /> League Table
                                      </h3>
+                                     {PUBLIC_MEDIA_STANDINGS_NAMES.has(leagueName) && (
                                      <Link
                                          href={`/standings?league=${encodeURIComponent(leagueName)}`}
                                          className="text-[9px] text-blue-400 font-black uppercase tracking-wider hover:text-blue-300 bg-white/5 px-2.5 py-1 rounded-md border border-white/5 transition-colors"
                                      >
                                          Current standings
                                      </Link>
+                                     )}
                                  </div>
                                  <div className="p-3">
                                      <LiveStandings key={`${leagueName}-${selectedEdition}`} edition={selectedEdition} leagueName={leagueName} preferTable={PUBLIC_MEDIA_STANDINGS_NAMES.has(leagueName)} />
