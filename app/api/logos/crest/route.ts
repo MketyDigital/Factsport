@@ -8,7 +8,7 @@ export async function GET(request:Request){
  let known=false;
  const crest=await getTeamCrest(src,async source=>{
   try{return await withFactsportPostgres(async sql=>{
-   const [row]=await sql`SELECT EXISTS(SELECT 1 FROM public.matches WHERE home_logo=${source} OR away_logo=${source}) OR EXISTS(SELECT 1 FROM public.public_competition_standings WHERE team_crest=${source}) AS known`;
+   const [row]=await sql`SELECT EXISTS(SELECT 1 FROM public.matches WHERE home_logo=${source} OR away_logo=${source}) OR EXISTS(SELECT 1 FROM public.public_competition_standings WHERE team_crest=${source}) OR EXISTS(SELECT 1 FROM public.public_competition_player_stats WHERE team_crest=${source}) AS known`;
    known=row?.known===true;
    return known;
   });}catch{return false;}
