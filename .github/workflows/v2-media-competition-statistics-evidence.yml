@@ -1,0 +1,48 @@
+name: Factsport Media - M431 competition and match statistics evidence (read only)
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/v2-media-competition-statistics-evidence.yml'
+      - 'ops/factsport-competition-stats-evidence.mjs'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  evidence:
+    if: github.repository == 'MketyDigital/Factsport' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: control
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 27af8e1bcdfc6feff53c16ee9c304a3a22dea3f2
+          path: v2
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Audit competition leaders and sample verified match statistics without writes
+        working-directory: v2
+        env:
+          FACTSPORT_FOOTBALL_DATA_KEY: ${{ secrets.FOOTBALL_DATA_KEY }}
+        run: |
+          set -euo pipefail
+          [[ "$(git rev-parse HEAD)" == "27af8e1bcdfc6feff53c16ee9c304a3a22dea3f2" ]]
+          cp ../control/ops/factsport-competition-stats-evidence.mjs .factsport-competition-stats-evidence.mjs
+          trap 'rm -f .factsport-competition-stats-evidence.mjs' EXIT
+          node --check .factsport-competition-stats-evidence.mjs
+          mkdir -p "$RUNNER_TEMP/m431"
+          node .factsport-competition-stats-evidence.mjs "$RUNNER_TEMP/m431/receipt.json"
+          jq -e '.summary.competitions==30' "$RUNNER_TEMP/m431/receipt.json"
+          jq -r '.summary|to_entries[]|"- "+.key+": "+(.value|tostring)' "$RUNNER_TEMP/m431/receipt.json" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: factsport-m431-competition-statistics-evidence
+          path: ${{ runner.temp }}/m431
+          retention-days: 14
