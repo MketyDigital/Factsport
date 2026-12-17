@@ -49,9 +49,9 @@ export default function HeadlinesSlider({ headlines }: { headlines: any[] }) {
       onBlurCapture={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setInteractionPaused(false);
       }}
-      className="relative w-full overflow-hidden shadow-2xl border-y md:border border-slate-800 bg-[#050a14]"
+      className="relative w-full overflow-hidden rounded-2xl shadow-sm border border-slate-800 bg-[#050a14]"
     >
-      <div className="relative w-full h-[40svh] md:h-[45vh] min-h-[250px] overflow-hidden bg-black">
+      <div className="relative w-full aspect-[16/9] min-h-[210px] overflow-hidden bg-black">
         {headlines.map((item, index) => (
           <div
             key={`headline-image-${item.id}`}
@@ -89,7 +89,7 @@ export default function HeadlinesSlider({ headlines }: { headlines: any[] }) {
               <span className="bg-blue-600 text-white text-[9px] md:text-[10px] font-black px-2.5 py-1 rounded uppercase tracking-widest mb-3 inline-block shadow-md">
                 Top Story
               </span>
-              <h3 className="text-white font-black text-xl md:text-3xl leading-snug line-clamp-3 group-hover:text-blue-400 transition-colors">
+              <h3 className="text-white font-bold text-xl md:text-3xl tracking-tight leading-snug line-clamp-3 group-hover:text-blue-400 transition-colors">
                 {item.title}
               </h3>
             </Link>
