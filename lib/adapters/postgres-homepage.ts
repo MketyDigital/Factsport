@@ -156,30 +156,34 @@ export async function listPublicMatchHighlightsPage(input: {
 export async function listCurrentCompetitionPlayerLeaders(
   leagueCode: string,
   stat: 'goals' | 'assists',
-  limit = 5
+  limit = 5,
+  edition?: string
 ) {
   if (!/^[A-Z0-9_-]{1,16}$/.test(leagueCode)) throw new Error('Invalid league code');
   if (stat !== 'goals' && stat !== 'assists') throw new Error('Invalid player statistic');
   if (!Number.isInteger(limit) || limit < 1 || limit > 10) throw new Error('Invalid player leader limit');
+  if (edition !== undefined && !/^(19|20|21)\d{2}$/.test(edition)) throw new Error('Invalid player leader edition');
   return withFactsportPostgres(sql => {
     if (stat === 'goals') {
       return sql`
         SELECT player_id, player_name, team_name, team_short_name, team_crest,
-               goals AS value, assists, source_updated_at
+               goals AS value, goals, assists, season, appearances, source_updated_at
         FROM public.public_competition_player_stats
         WHERE league_code = ${leagueCode} AND goals > 0
+          AND (${edition ?? null}::text IS NULL OR season = ${edition ?? null}::text)
           AND source_updated_at >= now() - interval '36 hours'
-        ORDER BY goals DESC, assists DESC, player_name ASC, player_id ASC
+        ORDER BY goals DESC, assists DESC NULLS LAST, player_name ASC, player_id ASC
         LIMIT ${limit}
       `;
     }
     return sql`
       SELECT player_id, player_name, team_name, team_short_name, team_crest,
-             assists AS value, goals, source_updated_at
+             assists AS value, goals, assists, season, appearances, source_updated_at
       FROM public.public_competition_player_stats
       WHERE league_code = ${leagueCode} AND assists > 0
-        AND source_updated_at >= now() - interval '36 hours'
-      ORDER BY assists DESC, goals DESC, player_name ASC, player_id ASC
+        AND (${edition ?? null}::text IS NULL OR season = ${edition ?? null}::text)
+          AND source_updated_at >= now() - interval '36 hours'
+      ORDER BY assists DESC, goals DESC NULLS LAST, player_name ASC, player_id ASC
       LIMIT ${limit}
     `;
   });

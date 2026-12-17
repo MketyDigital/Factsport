@@ -5,13 +5,14 @@ import { NextResponse } from 'next/server';
 import { env } from 'cloudflare:workers';
 import { listCurrentCompetitionPlayerLeaders } from '@/lib/adapters/postgres-homepage';
 
-const ALLOWED_LEAGUES = new Set(['PL', 'PD', 'BL1', 'SA', 'FL1']);
+import { STATISTICS_CODES as ALLOWED_LEAGUES } from '@/lib/media/competition-statistics.mjs';
 
 export async function GET(request: Request) {
   const params = new URL(request.url).searchParams;
   const leagueCode = params.get('league') || '';
   const type = params.get('type') || 'goals';
-  if (!ALLOWED_LEAGUES.has(leagueCode) || (type !== 'goals' && type !== 'assists')) {
+  const edition = params.get('edition') ?? undefined;
+  if ((edition !== undefined && !/^(19|20|21)\d{2}$/.test(edition)) || !ALLOWED_LEAGUES.has(leagueCode) || (type !== 'goals' && type !== 'assists')) {
     return NextResponse.json({ error: 'Invalid league code or statistic' }, {
       status: 400, headers: { 'Cache-Control': 'no-store' },
     });
@@ -24,14 +25,16 @@ export async function GET(request: Request) {
   }
 
   try {
-    const rows = await listCurrentCompetitionPlayerLeaders(leagueCode, type, 5);
+    const rows = await listCurrentCompetitionPlayerLeaders(leagueCode, type, 5, edition);
     const leaders = rows.map((row: any) => ({
       player_name: row.player_name,
       team_name: row.team_name,
       team_short_name: row.team_short_name,
       team_crest: row.team_crest,
-      goals: type === 'goals' ? Number(row.value || 0) : Number(row.goals || 0),
-      assists: type === 'assists' ? Number(row.value || 0) : Number(row.assists || 0),
+      goals: row.goals == null ? null : Number(row.goals),
+      assists: row.assists == null ? null : Number(row.assists),
+      season: row.season,
+      appearances: row.appearances == null ? null : Number(row.appearances),
     }));
     const staging = env.FACTSPORT_ENVIRONMENT === 'staging';
     return NextResponse.json(leaders, {

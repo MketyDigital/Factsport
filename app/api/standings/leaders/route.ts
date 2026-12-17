@@ -5,14 +5,15 @@ import { listCurrentCompetitionPlayerLeaders } from '@/lib/adapters/postgres-hom
 export const runtime = 'edge';
 export const revalidate = 300;
 
-const LEAGUE_CODES = new Set(['PL', 'PD', 'BL1', 'SA', 'FL1']);
+import { STATISTICS_CODES as LEAGUE_CODES } from '@/lib/media/competition-statistics.mjs';
 
 export async function GET(request: Request) {
   const params = new URL(request.url).searchParams;
   const league = params.get('league') || 'PL';
   const stat = params.get('stat') || 'goals';
+  const edition = params.get('edition') ?? undefined;
 
-  if (!LEAGUE_CODES.has(league) || (stat !== 'goals' && stat !== 'assists')) {
+  if ((edition !== undefined && !/^(19|20|21)\d{2}$/.test(edition)) || !LEAGUE_CODES.has(league) || (stat !== 'goals' && stat !== 'assists')) {
     return NextResponse.json({ error: 'Invalid league or statistic' }, { status: 400, headers: { 'Cache-Control': 'no-store' } });
   }
 
@@ -23,12 +24,15 @@ export async function GET(request: Request) {
         status: 503, headers: { 'Cache-Control': 'no-store' },
       });
     }
-    const rows = await listCurrentCompetitionPlayerLeaders(league, stat, 5);
+    const rows = await listCurrentCompetitionPlayerLeaders(league, stat, 5, edition);
     const leaders = rows.map((row: any) => ({
       name: row.player_name,
       team: row.team_short_name || row.team_name,
       teamCrest: row.team_crest,
-      value: Number(row.value || 0),
+      value: Number(row.value),
+      season: row.season,
+      playerId: row.player_id,
+      appearances: row.appearances == null ? null : Number(row.appearances),
     })).filter(row => row.value > 0);
 
     return NextResponse.json(leaders, {

@@ -41,10 +41,10 @@ test('league leaders use a same-origin API rather than a browser database client
 test('leaders API returns an explicit public projection from the PostgreSQL V2 reader only', () => {
   assert.ok(route.includes('FACTSPORT_COMPETITIONS_BACKEND') && route.includes('listCurrentCompetitionPlayerLeaders'));
   assert.ok(!route.toLowerCase().includes('supabase'));
-  assert.ok(route.includes("new Set(['PL', 'PD', 'BL1', 'SA', 'FL1'])"));
+  assert.ok(route.includes('STATISTICS_CODES as LEAGUE_CODES'));
   assert.ok(homepageAdapter.includes("source_updated_at >= now() - interval '36 hours'"));
   assert.ok(route.includes('public, max-age=0, s-maxage=300'));
-  assert.ok(route.includes('listCurrentCompetitionPlayerLeaders(league, stat, 5)'));
+  assert.ok(route.includes('listCurrentCompetitionPlayerLeaders(league, stat, 5, edition)'));
   assert.ok(route.includes('row.player_name'));
   assert.ok(!leaders.includes("LEAGUE_MAP[leagueName] || 'PL'"));
   assert.ok(!route.includes("select('*')"));

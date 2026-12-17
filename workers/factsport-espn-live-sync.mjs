@@ -1,3 +1,4 @@
+import { mergeMatchStats } from '../lib/live/match-statistics.mjs';
 /**
  * Protected, on-demand ESPN fixture-link and live-score writer.
  * Logic Apps is the only intended scheduler. This Worker has no Cron trigger.
@@ -521,13 +522,14 @@ async function handleRequest(request, env) {
               }
             }
           }
+          const mergedStats = summary ? mergeMatchStats(match.stats, summary.stats) : match.stats;
           const detailsChanged = summary && (
             canonicalJson(summary.match_events || []) !== canonicalJson(match.match_events || []) ||
-            canonicalJson(summary.stats || {}) !== canonicalJson(match.stats || {})
+            canonicalJson(mergedStats || {}) !== canonicalJson(match.stats || {})
           );
           if (detailsChanged) {
             changes.match_events = summary.match_events || [];
-            changes.stats = summary.stats || {};
+            changes.stats = mergedStats || {};
           }
           const metadata=summary?mergeMatchMetadata(match,summary):{};
           const metadataChanged=Object.entries(metadata).some(([key,value])=>canonicalJson(value)!==canonicalJson(match[key]));

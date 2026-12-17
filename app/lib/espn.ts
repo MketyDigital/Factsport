@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { normalizeTeamMatchStats as normalizeTeamMatchStatisticsRaw } from '@/lib/live/match-statistics.mjs';
 import { normalizeLegacyEspnSummary } from '@/lib/live/legacy-espn-summary.mjs';
 import { createClient } from '@/app/lib/supabase/client';
 
@@ -119,22 +120,7 @@ export async function fetchEspnDetails(gameId: string) {
         aggregate: aggSummary
     };
     
-    if (boxscore?.teams && Array.isArray(boxscore.teams)) {
-       boxscore.teams.forEach((t: any) => {
-          const side = String(t.team?.id) === homeId ? 'home' : 'away';
-          if (t.statistics && Array.isArray(t.statistics)) {
-              t.statistics.forEach((s: any) => {
-                 if(s.name === 'possessionPct') stats[side].possession = s.displayValue;
-                 if(s.name === 'foulsCommitted') stats[side].fouls = s.displayValue;
-                 if(s.name === 'wonCorners') stats[side].corners = s.displayValue;
-                 if(s.name === 'saves') stats[side].saves = s.displayValue;
-                 if(s.name === 'shotsSummary' || s.name === 'totalShots') stats[side].shots = s.displayValue;
-                 if(s.name === 'shotsOnTarget') stats[side].shotsOnTarget = s.displayValue;
-                 if(s.name === 'shotsOffTarget') stats[side].shotsOffTarget = s.displayValue;
-              });
-          }
-       });
-    }
+    Object.assign(stats, normalizeTeamMatchStatisticsRaw(boxscore?.teams, homeId, String(awayCompetitor?.team?.id || ''), statusState));
 
     const lineups: any = { home: [], away: [], formations: { home: null, away: null } };
     let rosters = boxscore?.rosters || boxscore?.players || data.rosters;

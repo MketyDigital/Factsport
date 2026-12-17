@@ -8,6 +8,8 @@ import { notFound } from 'next/navigation';
 import { ChevronLeft, Trophy, Calendar, CheckCircle, Search, CalendarDays, BarChart2, Star, Shield, Info, MapPin } from 'lucide-react';
 import LeagueMatchGroup from '@/app/components/LeagueMatchGroup';
 import LiveStandings from '@/app/components/LiveStandings';
+import LeagueLeaders from '@/app/components/LeagueLeaders';
+import { summarizeRecordedCompetition } from '@/lib/media/tournament-explorer.mjs';
 import { isFinishedMatchStatus, isLiveMatchStatus, isScheduledMatchStatus } from '@/lib/media/match-phase';
 import { getPublicMediaCompetition, PUBLIC_MEDIA_STANDINGS_NAMES } from '@/lib/media/competition-catalog';
 
@@ -19,7 +21,7 @@ export async function generateMetadata({ params }: { params: Promise<{ league: s
 
     return {
         title: `${competition.name} Fixtures & Results | FactSport`,
-        description: `Follow ${competition.name} fixtures, results and match stages when verified competition data is available.`,
+        description: `Follow ${competition.name} fixtures, results, match stages and edition statistics when verified competition data is available.`,
     };
 }
 
@@ -76,6 +78,16 @@ export default async function TournamentDetailsPage({ params, searchParams }: { 
     }
     const editionCount = editions.find(row=>row.edition===selectedEdition)?.match_count ?? matches.length;
     const partialEdition = editionCount > matches.length;
+    const summary = summarizeRecordedCompetition(matches, selectedEdition);
+    const metrics = [
+        { label: 'Recorded completed matches', value: summary.completed },
+        { label: 'Live matches', value: summary.live },
+        { label: 'Upcoming fixtures', value: summary.upcoming },
+        { label: 'Goals in verified results', value: summary.goals },
+        { label: 'Goals per verified match', value: summary.goalsPerMatch?.toFixed(2) ?? null },
+        { label: 'Drawn verified matches', value: summary.draws },
+        { label: 'Team clean sheets in verified matches', value: summary.cleanSheets },
+    ];
 
     const style = LEAGUE_STYLES[leagueName] || {
         themeClass: 'from-[#1e293b] to-[#0f172a]',
@@ -152,6 +164,20 @@ export default async function TournamentDetailsPage({ params, searchParams }: { 
             {/* BODY COMPONENT LAYOUT */}
             <div className="max-w-6xl mx-auto px-4 mt-8 space-y-8">
 
+                {!matchesDataUnavailable && selectedEdition !== 'unknown' && summary.recorded > 0 && (
+                    <section aria-labelledby="competition-statistics-title" className="rounded-2xl border border-white/10 bg-[#0f1c3a]/80 p-4 md:p-6">
+                        <h2 id="competition-statistics-title" className="text-sm font-black uppercase tracking-wider text-white">Edition statistics · {selectedEdition}</h2>
+                        <p className="mt-2 text-xs leading-relaxed text-slate-300">Recorded fixtures: {summary.recorded} of {editionCount}. Goal, draw and clean-sheet figures cover {summary.verifiedResults} verified final results; shootouts, awarded and unverified results are excluded. Figures describe available records, not necessarily the entire edition.</p>
+                        <dl className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+                            {metrics.filter(metric => metric.value !== null).map(metric => (
+                                <div key={metric.label} className="rounded-xl bg-slate-900/80 border border-white/5 p-3">
+                                    <dt className="text-[11px] font-medium text-slate-300">{metric.label}</dt>
+                                    <dd className="mt-1 text-2xl font-black tabular-nums text-white">{metric.value}</dd>
+                                </div>
+                            ))}
+                        </dl>
+                    </section>
+                )}
                 <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
                     {/* LEFT COLUMN: MATCHES & BRACKET */}
                     <div className="lg:col-span-2 space-y-6">
@@ -190,12 +216,14 @@ export default async function TournamentDetailsPage({ params, searchParams }: { 
                                      <h3 className="text-white font-black uppercase tracking-widest text-[10px] flex items-center gap-1.5">
                                          <Star size={12} className="text-yellow-500" /> League Table
                                      </h3>
+                                     {PUBLIC_MEDIA_STANDINGS_NAMES.has(leagueName) && (
                                      <Link
                                          href={`/standings?league=${encodeURIComponent(leagueName)}`}
                                          className="text-[9px] text-blue-400 font-black uppercase tracking-wider hover:text-blue-300 bg-white/5 px-2.5 py-1 rounded-md border border-white/5 transition-colors"
                                      >
-                                         Full Standings
+                                         Current standings
                                      </Link>
+                                     )}
                                  </div>
                                  <div className="p-3">
                                      <LiveStandings key={`${leagueName}-${selectedEdition}`} edition={selectedEdition} leagueName={leagueName} preferTable={PUBLIC_MEDIA_STANDINGS_NAMES.has(leagueName)} />
@@ -206,6 +234,8 @@ export default async function TournamentDetailsPage({ params, searchParams }: { 
                                 A verified standings table is not available for this competition route. Check the fixture stages and results for current competition information.
                             </section>
                         )}
+
+                        {selectedEdition !== 'unknown' && <LeagueLeaders key={`${leagueName}-${selectedEdition}-leaders`} leagueName={leagueName} edition={selectedEdition} />}
 
                         {/* Competition data note */}
                         <div className="bg-blue-600/10 border border-blue-500/20 rounded-2xl p-4 flex gap-3">

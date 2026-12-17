@@ -1,3 +1,4 @@
+import { mergeMatchStats } from '@/lib/live/match-statistics.mjs';
 import {normalizeMatchClock} from '@/lib/live/public-match-clock.mjs';
 import {isLiveMatchStatus,isHalfTimeMatchStatus,isPausedMatchStatus} from '@/lib/media/match-phase';
 import { fetchEspnDetails } from '@/app/lib/espn';
@@ -113,7 +114,7 @@ export async function getExternalData(dbData: any): Promise<UnifiedMatchData> {
   }
 
   const lineups = espnLive?.lineups || dbData.lineups || { home: [], away: [], formations: { home: null, away: null } };
-  const stats = espnLive?.stats || dbData.stats || { home: {}, away: {} };
+  const stats = mergeMatchStats(dbData.stats, espnLive?.stats);
   const events = Array.isArray(espnLive?.events)&&espnLive.events.length?espnLive.events:Array.isArray(dbData.match_events)?dbData.match_events:[];
   
   const hasLineups = lineups.home?.length > 0 || lineups.away?.length > 0;

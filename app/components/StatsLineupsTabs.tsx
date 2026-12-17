@@ -2,7 +2,8 @@
 import { useId, useState } from 'react';
 import { BarChart2, Users } from 'lucide-react';
 import PitchLineup from './PitchLineup';
-import VisualStatCompare from './VisualStatCompare';
+import VisualStatCompare, { parseVisualStat } from './VisualStatCompare';
+import { MATCH_STAT_DEFINITIONS, mergeMatchStats } from '@/lib/live/match-statistics.mjs';
 import MatchTimeline from './MatchTimeline';
 import PlayerRatingsWidget from './PlayerRatingsWidget';
 import { useMatchLive } from '@/app/providers/MatchLiveProvider';
@@ -13,7 +14,7 @@ export default function StatsLineupsTabs({ matchId, dbData, communityWrites = fa
 
   const liveData = useMatchLive();
 
-  const stats = liveData?.stats || dbData?.stats || { home: {}, away: {} };
+  const stats = mergeMatchStats(dbData?.stats, liveData?.stats);
   const liveLineups = liveData?.lineups;
   const lineups = liveLineups?.home?.length || liveLineups?.away?.length ? liveLineups : dbData?.lineups || { home: [], away: [], formations: { home: null, away: null } };
   const events = liveData?.match_events || liveData?.events || [];
@@ -31,12 +32,22 @@ export default function StatsLineupsTabs({ matchId, dbData, communityWrites = fa
     return Number(on) + Number(off);
   };
 
-  const homeShotsOn = stats?.home?.shotsOnTarget ?? stats?.home?.shots_on_target;
-  const awayShotsOn = stats?.away?.shotsOnTarget ?? stats?.away?.shots_on_target;
-  const showTargetStats = homeShotsOn != null || awayShotsOn != null;
-  const hasStats = [stats?.home?.possession, stats?.away?.possession,
-    stats?.home?.corners, stats?.away?.corners,
-    getSafeShots(stats?.home), getSafeShots(stats?.away)].some(value => value !== null && value !== undefined);
+  const matchStatus = String(liveData?.status || dbData?.status || '').toUpperCase();
+  const preMatch = ['SCHEDULED','TIMED','PRE_MATCH','PRE','NS','UPCOMING','TBD','POSTPONED','CANCELLED','CANCELED'].includes(matchStatus);
+  const overview = [
+    { key:'possession', label:'Possession', home:stats?.home?.possession, away:stats?.away?.possession },
+    { key:'shots', label:'Total Shots', home:getSafeShots(stats?.home), away:getSafeShots(stats?.away) },
+    { key:'shotsOnTarget', label:'Shots on Target', home:stats?.home?.shotsOnTarget ?? stats?.home?.shots_on_target, away:stats?.away?.shotsOnTarget ?? stats?.away?.shots_on_target },
+    ...['corners','fouls','saves'].map(key => ({ key, label:key[0].toUpperCase()+key.slice(1), home:stats?.home?.[key], away:stats?.away?.[key] })),
+  ].filter(row => parseVisualStat(row.home) !== null || parseVisualStat(row.away) !== null);
+  const overviewKeys = new Set(['possession','shots','shotsOnTarget','corners','fouls','saves']);
+  const groups = ['Attack','Passing','Defence','Discipline'].map(group => ({
+    group,
+    rows: MATCH_STAT_DEFINITIONS.filter(d => d.group === group && !overviewKeys.has(d.key))
+      .map(d => ({ key:d.key,label:d.label,home:stats?.home?.[d.key],away:stats?.away?.[d.key] }))
+      .filter(row => parseVisualStat(row.home) !== null || parseVisualStat(row.away) !== null),
+  })).filter(group => group.rows.length);
+  const hasStats = !preMatch && (overview.length > 0 || groups.length > 0);
   const homeTeam = dbData?.home_team || 'Home';
   const awayTeam = dbData?.away_team || 'Away';
   const tabId = (tab: 'stats' | 'lineups') => `${tablistId}-${tab}-tab`;
@@ -65,13 +76,15 @@ export default function StatsLineupsTabs({ matchId, dbData, communityWrites = fa
       <div id={panelId('stats')} role="tabpanel" aria-labelledby={tabId('stats')} hidden={activeTab !== 'stats'} tabIndex={activeTab === 'stats' ? 0 : -1} className="p-4 min-h-[250px] bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-600">
         {activeTab === 'stats' && (
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                {!hasStats ? <div className="text-center py-10"><p className="text-xs font-bold tracking-widest uppercase text-slate-700">Stats updating...</p></div> : <>
-                    <VisualStatCompare label="Possession" home={stats?.home?.possession} away={stats?.away?.possession} homeTeam={homeTeam} awayTeam={awayTeam} />
-                    <VisualStatCompare label="Total Shots" home={getSafeShots(stats?.home)} away={getSafeShots(stats?.away)} homeTeam={homeTeam} awayTeam={awayTeam} />
-                    {showTargetStats && <VisualStatCompare label="Shots on Target" home={homeShotsOn} away={awayShotsOn} homeTeam={homeTeam} awayTeam={awayTeam} />}
-                    <VisualStatCompare label="Corners" home={stats?.home?.corners} away={stats?.away?.corners} homeTeam={homeTeam} awayTeam={awayTeam} />
-                    <VisualStatCompare label="Fouls" home={stats?.home?.fouls} away={stats?.away?.fouls} homeTeam={homeTeam} awayTeam={awayTeam} />
-                    <VisualStatCompare label="Saves" home={stats?.home?.saves} away={stats?.away?.saves} homeTeam={homeTeam} awayTeam={awayTeam} />
+                {!hasStats ? <div className="col-span-full text-center py-10"><p className="text-xs font-bold tracking-widest uppercase text-slate-700">{preMatch ? 'Match statistics will appear after kickoff' : 'Verified match statistics not available yet'}</p></div> : <>
+                    {overview.length > 0 && <h3 className="col-span-full text-xs font-bold uppercase tracking-wide text-slate-600">Match overview</h3>}
+                    {overview.map(row => <VisualStatCompare key={row.key} label={row.label} home={row.home} away={row.away} homeTeam={homeTeam} awayTeam={awayTeam} />)}
+                    {groups.map(({group,rows}) => <section key={group} className="col-span-full border-t border-slate-100 pt-3">
+                      <h3 className="mb-3 text-xs font-bold uppercase tracking-wide text-slate-600">{group}</h3>
+                      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                        {rows.map(row => <VisualStatCompare key={row.key} label={row.label} home={row.home} away={row.away} homeTeam={homeTeam} awayTeam={awayTeam} />)}
+                      </div>
+                    </section>)}
                 </>}
                 <div className="col-span-full"><MatchTimeline events={events} /></div>
             </div>
