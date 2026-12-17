@@ -29,7 +29,10 @@ test('match Stats tab uses rich comparisons and preserves missing ESPN data', ()
   const stats = read('app/components/StatsLineupsTabs.tsx');
   assert.match(stats, /VisualStatCompare/);
   assert.match(stats, /homeTeam=\{homeTeam\} awayTeam=\{awayTeam\}/);
-  assert.match(stats, /stats\?\.home\?\.possession\}/);
+  assert.match(stats, /home:stats\?\.home\?\.possession/);
+  assert.match(stats, /MATCH_STAT_DEFINITIONS/);
+  assert.match(stats, /'Attack','Passing','Defence','Discipline'/);
+  assert.match(stats, /Match statistics will appear after kickoff/);
   assert.match(stats, /getSafeShots\(stats\?\.home\)/);
   assert.match(stats, /col-span-full.*MatchTimeline/);
   assert.match(stats, /<PitchLineup/);
