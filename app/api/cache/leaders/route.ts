@@ -5,7 +5,7 @@ import { NextResponse } from 'next/server';
 import { env } from 'cloudflare:workers';
 import { listCurrentCompetitionPlayerLeaders } from '@/lib/adapters/postgres-homepage';
 
-const ALLOWED_LEAGUES = new Set(['PL', 'PD', 'BL1', 'SA', 'FL1']);
+import { STATISTICS_CODES as ALLOWED_LEAGUES } from '@/lib/media/competition-statistics.mjs';
 
 export async function GET(request: Request) {
   const params = new URL(request.url).searchParams;
@@ -30,8 +30,10 @@ export async function GET(request: Request) {
       team_name: row.team_name,
       team_short_name: row.team_short_name,
       team_crest: row.team_crest,
-      goals: type === 'goals' ? Number(row.value || 0) : Number(row.goals || 0),
-      assists: type === 'assists' ? Number(row.value || 0) : Number(row.assists || 0),
+      goals: row.goals == null ? null : Number(row.goals),
+      assists: row.assists == null ? null : Number(row.assists),
+      season: row.season,
+      appearances: row.appearances == null ? null : Number(row.appearances),
     }));
     const staging = env.FACTSPORT_ENVIRONMENT === 'staging';
     return NextResponse.json(leaders, {
