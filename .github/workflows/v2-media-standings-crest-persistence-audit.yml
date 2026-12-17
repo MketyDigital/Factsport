@@ -1,0 +1,170 @@
+name: Factsport Media - M433 standings persistence evidence (read only)
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/v2-media-standings-crest-persistence-audit.yml'
+      - 'ops/factsport-standings-crest-persistence-audit.mjs'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: factsport-production-worker-version
+  cancel-in-progress: false
+jobs:
+  repair:
+    if: github.repository == 'MketyDigital/Factsport' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+      EXPECTED_SHA: 5407bfef8eb74aadecd9701011939b61b0db02cb
+      ACTIVE: 117fc7f6-b29f-4614-957a-bb191437f898
+      HD: 997af5a47d204b4fadf8f669bd7287c0
+      TEMP_WORKER: factsport-m433-crest-${{ github.run_id }}-${{ github.run_attempt }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_2 || secrets.CLOUDFLARE_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          path: control
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.EXPECTED_SHA }}
+          persist-credentials: false
+          path: v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify exact source and retained provider evidence
+        id: guard
+        working-directory: v2
+        run: |
+          set -euo pipefail
+          [[ "$(git rev-parse HEAD)" == "$EXPECTED_SHA" ]]
+          mode=preview
+          echo "mode=$mode" >> "$GITHUB_OUTPUT"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/49962272628" | jq -e '.head_branch=="main" and .head_sha=="a5acd860d85d18697ad360637b8ddb57f508ebf6" and .conclusion=="success"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/49962272628/artifacts" | jq -e '.artifacts|any(.id==17073819298 and .name=="factsport-sports-provider-evidence" and .expired==false)' >/dev/null
+          gh api repos/MketyDigital/Factsport/actions/runs/50014152470 | jq -e '.conclusion=="success" and .head_sha=="66fcafd11b63a64400efaff7a0547e5fbc974cfe"' >/dev/null
+          gh api repos/MketyDigital/Factsport/actions/runs/50019995042 | jq -e '.conclusion=="success" and .head_sha=="5a7156bd43b3bb5e366cabdabee86ac8f063a402"' >/dev/null
+          cp ../control/ops/factsport-standings-crest-persistence-audit.mjs workers/factsport-standings-crest-persistence-audit.mjs
+          node --check workers/factsport-standings-crest-persistence-audit.mjs
+          npm ci --ignore-scripts --no-audit --no-fund
+      - uses: actions/download-artifact@v4
+        with:
+          name: factsport-sports-provider-evidence
+          run-id: 49962272628
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/m426-source
+      - name: Validate evidence and recheck approved crest image URLs
+        working-directory: v2
+        env:
+          MODE: ${{ steps.guard.outputs.mode }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/m426-output"
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          import {createHash} from 'node:crypto';
+          import {verifiedCrest} from './lib/ingestion/factsport-espn-crest-repair.mjs';
+          const root=process.env.RUNNER_TEMP;
+          const r=JSON.parse(fs.readFileSync(root+'/m426-source/receipt.json','utf8'));
+          if(r.summary?.standingsCandidates!==80||r.summary?.errors!==0)throw Error('Unexpected source receipt');
+          const candidates=r.standings.filter(c=>c.state==='verified_candidate');
+          if(candidates.length!==80)throw Error('Unexpected candidate count');
+          const digest=createHash('sha256').update(JSON.stringify(candidates)).digest('hex');
+          const cache=new Map();
+          for(let i=0;i<candidates.length;i+=6){
+           const group=candidates.slice(i,i+6);
+           const result=await Promise.all(group.map(c=>verifiedCrest([c.crest],cache)));
+           if(result.some((u,j)=>u!==group[j].crest))throw Error('A verified image is no longer available; no writes');
+          }
+          fs.writeFileSync(root+'/m426-input.json',JSON.stringify({mode:process.env.MODE,sourceRun:49962272628,candidates}),{mode:0o600});
+          fs.writeFileSync(root+'/m426-output/evidence.json',JSON.stringify({digest,verifiedImages:80,sourceRun:49962272628}));
+          console.log(JSON.stringify({verifiedImages:80,digest}));
+          NODE
+      - name: Inspect stored crest persistence with read-only Worker
+        working-directory: v2
+        env:
+          MODE: ${{ steps.guard.outputs.mode }}
+        run: |
+          set -euo pipefail
+          umask 077
+          [[ "$CLOUDFLARE_ACCOUNT_ID" =~ ^[a-f0-9]{32}$ && -n "$CLOUDFLARE_API_TOKEN" ]]
+          [[ "$TEMP_WORKER" == "factsport-m433-crest-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" ]]
+          tmp="$(mktemp -d)"
+          account="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID"
+          prod="$account/workers/scripts/factsport-v2-staging"
+          api="$account/workers/scripts/$TEMP_WORKER"
+          cf(){ printf 'Authorization: Bearer %s\n' "$CLOUDFLARE_API_TOKEN" | curl -q -fsS --max-time 40 --proto '=https' -H @- "$@"; }
+          active(){ cf "$prod/deployments" | jq -er '.result.deployments[0].versions|select(length==1 and .[0].percentage==100)|.[0].version_id'; }
+          [[ "$(active)" == "$ACTIVE" ]]
+          mkdir -p "$RUNNER_TEMP/m426-output"
+          cf "$account/workers/scripts/factsport-v2-competition-sync/deployments" | jq '{success,active:.result.deployments[0].versions}' > "$RUNNER_TEMP/m426-output/standing-writer-version.json"
+          cf "$account/workers/scripts/factsport-v2-competition-sync/versions?per_page=10" | jq '{success,versions:[.result.items[]|{id,number,metadata,annotations:{"workers/tag":.annotations["workers/tag"]}}]|map(del(.metadata))}' > "$RUNNER_TEMP/m426-output/standing-writer-history.json"
+          cf "$account/workers/scripts/factsport-v2-competition-sync/schedules" | jq '{success,schedules:.result.schedules}' > "$RUNNER_TEMP/m426-output/standing-writer-schedules.json"
+          cat "$RUNNER_TEMP/m426-output/standing-writer-version.json" "$RUNNER_TEMP/m426-output/standing-writer-schedules.json"
+          cf "$account/hyperdrive/configs/$HD" | jq -e '.success and .result.origin.database=="factsport_v2" and .result.origin.user=="factsport_v2_competition_app" and .result.mtls.sslmode=="require"' >/dev/null
+          attempted=0
+          cleanup(){
+            rc=$?
+            trap - EXIT
+            if [[ "$attempted" == 1 ]]; then
+              if ! cf -X DELETE "$api" > "$tmp/delete.json" || ! jq -e '.success' "$tmp/delete.json" >/dev/null; then
+                echo "::error::Check temporary Worker $TEMP_WORKER"; rc=1
+              fi
+            fi
+            rm -rf "$tmp"
+            exit "$rc"
+          }
+          trap cleanup EXIT
+          jq -n --arg name "$TEMP_WORKER" --arg main "$PWD/workers/factsport-standings-crest-persistence-audit.mjs" --arg hd "$HD" --arg mode "$MODE" '{name:$name,main:$main,compatibility_date:"2026-11-03",compatibility_flags:["nodejs_compat"],workers_dev:true,preview_urls:false,observability:{enabled:false},hyperdrive:[{binding:"FACTSPORT_HYPERDRIVE",id:$hd}],vars:{REPAIR_MODE:$mode}}' > "$tmp/wrangler.json"
+          token="$(openssl rand -hex 32)"
+          echo "::add-mask::$token"
+          attempted=1
+          npx --yes wrangler@4.171.0 deploy --config "$tmp/wrangler.json"
+          printf '%s' "$token" | npx --yes wrangler@4.171.0 secret put REPAIR_TOKEN --config "$tmp/wrangler.json"
+          if ! cf "$api/subdomain" | jq -e '.success and .result.enabled==true' >/dev/null; then
+            cf -X POST -H 'Content-Type: application/json' --data '{"enabled":true,"previews_enabled":false}' "$api/subdomain" >/dev/null
+          fi
+          domain="$(cf "$account/workers/subdomain" | jq -er '.result.subdomain')"
+          [[ "$domain" == dry-glitter-7e16 ]]
+          url="https://$TEMP_WORKER.$domain.workers.dev/repair"
+          # Readiness never supplies valid candidates, so no database operation can occur.
+          ready=0
+          for i in $(seq 1 12); do
+            code="$(printf 'Authorization: Bearer %s\n' "$token" | curl -q -sS --max-time 20 --proto '=https' -H @- -X POST -H 'Content-Type: application/json' --data '{}' -o "$tmp/ready.json" -w '%{http_code}' "$url")" || code=000
+            if [[ "$code" == 400 ]] && jq -e '.error=="evidence_bound"' "$tmp/ready.json" >/dev/null; then ready=1; break; fi
+            sleep 5
+          done
+          [[ "$ready" == 1 && "$(active)" == "$ACTIVE" ]]
+          # Never replay a possibly committed apply request after a transport failure.
+          attempts=1
+          [[ "$MODE" != preview ]] || attempts=4
+          for i in $(seq 1 "$attempts"); do
+            rm -f "$tmp/receipt.json"
+            status="$(printf 'Authorization: Bearer %s\n' "$token" | curl -q -sS --max-time 90 --proto '=https' -H @- -X POST -H 'Content-Type: application/json' --data-binary @"$RUNNER_TEMP/m426-input.json" -o "$tmp/receipt.json" -w '%{http_code}' "$url")" || status=000
+            echo "Database $MODE attempt $i: HTTP $status"
+            if [[ "$status" == 200 ]]; then break; fi
+            if [[ -s "$tmp/receipt.json" ]]; then
+              jq -c '{ok,error,phase,kind,transport,sqlState}' "$tmp/receipt.json" || true
+            fi
+            [[ "$MODE" == preview && "$i" -lt "$attempts" ]] || break
+            if [[ "$status" == 000 ]] || { [[ "$status" == 409 ]] && jq -e '.error=="repair_failed" and (.transport=="timeout" or .transport=="connection")' "$tmp/receipt.json" >/dev/null 2>&1; }; then
+              sleep 8
+            else break; fi
+          done
+          [[ "$status" != 000 ]] || { echo "::error::Unknown request outcome; reconcile before retrying"; exit 1; }
+          jq --slurpfile evidence "$RUNNER_TEMP/m426-output/evidence.json" '.+{digest:$evidence[0].digest}' "$tmp/receipt.json" > "$RUNNER_TEMP/m426-output/receipt.json"
+          jq '{ok,mode,sourceRun,identityVerified,counts,error,phase,kind,transport,sqlState}' "$tmp/receipt.json"
+          [[ "$(active)" == "$ACTIVE" && "$status" == 200 ]]
+          jq -e --arg mode "$MODE" '.ok and .mode==$mode and .identityVerified and .counts.candidates==80 and .counts.notCurrent==0 and .counts.identityMismatch==0 and (if $mode=="preview" then .counts.updated==0 else .counts.updated==.counts.eligible end)' "$tmp/receipt.json" >/dev/null
+          jq -r '.counts|to_entries[]|"- "+.key+": "+(.value|tostring)' "$tmp/receipt.json" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: factsport-m433-standings-persistence-audit
+          path: ${{ runner.temp }}/m426-output
+          retention-days: 14
