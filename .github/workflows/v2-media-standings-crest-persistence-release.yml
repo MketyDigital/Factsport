@@ -176,6 +176,10 @@ jobs:
               sleep 8
               continue
             fi
+            if [[ "$status" == 000 ]] || { [[ "$status" == 409 ]] && jq -e '.error=="repair_failed" and (.transport=="timeout" or .transport=="connection")' "$tmp/receipt.json" >/dev/null 2>&1; }; then
+              sleep 8
+              continue
+            fi
             jq -c '{ok,error,phase,kind,transport,sqlState}' "$tmp/receipt.json" 2>/dev/null || true
             echo "::error::Unknown request outcome; reconcile before another apply"
             exit 1
