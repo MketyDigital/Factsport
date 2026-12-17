@@ -1,11 +1,11 @@
 // Compile the actual server action into a temporary rollback-only diagnostic.
 import fs from 'node:fs';
 const source=fs.readFileSync('app/admin/news/actions.ts','utf8');
-const helperStart=source.indexOf('function externalVideoCanonicalUrls('),helperEnd=source.indexOf('function revalidateEditorial(',helperStart);
+
 const actionStart=source.indexOf('export async function publishApprovedEditorial('),actionEnd=source.indexOf('export async function restoreEditorialRevision(',actionStart);
-if(helperStart<0||helperEnd<=helperStart||actionStart<0||actionEnd<=actionStart)throw Error('Publication probe source boundary');
+if(actionStart<0||actionEnd<=actionStart)throw Error('Publication probe source boundary');
 const action=source.slice(actionStart,actionEnd).replace('export async function publishApprovedEditorial','async function publishApprovedEditorial');
-const helpers=source.slice(helperStart,helperEnd);
+const helpers='';
 const header=`import {inspectPublicMediaArticle,PUBLIC_MEDIA_POLICY_VERSION} from '../lib/public-media-content-policy';
 import {canPublishEditorialRevision} from '../lib/media/editorial-release-policy.mjs';
 import {planDailyArticleShares} from '../lib/media/daily-article-social.mjs';

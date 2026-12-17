@@ -20,7 +20,7 @@ export default function EditorialVideoAttachments({ articleId, revisionStatus, a
   const [videos, setVideos] = useState<AvailableVideo[]>([]);
   const [selectedId, setSelectedId] = useState('');
   const [position, setPosition] = useState(0);
-  const [rightsStatus, setRightsStatus] = useState<'owned' | 'licensed' | 'editorial_exception'>('owned');
+  const [rightsStatus, setRightsStatus] = useState<'pending' | 'owned' | 'licensed' | 'editorial_exception'>('pending');
   const [rightsReference, setRightsReference] = useState('');
   const [attributionText, setAttributionText] = useState('');
   const [usageExpiresAt, setUsageExpiresAt] = useState('');
@@ -48,7 +48,7 @@ export default function EditorialVideoAttachments({ articleId, revisionStatus, a
 
   return <section className="md:col-span-2 rounded-2xl border border-slate-200 bg-white p-4">
     <h3 className="font-black text-slate-800">Editorial video clips</h3>
-    <p className="mt-1 text-xs text-slate-500">Attach only processed clips with reviewed usage rights. Video uploads are stored in Cloudflare Stream, separately from R2 images and StreamIO live broadcasts.</p>
+    <p className="mt-1 text-xs text-slate-500">Attach processed clips. Ownership, licence and attribution details are optional. Video uploads are stored in Cloudflare Stream, separately from R2 images and StreamIO live broadcasts.</p>
     {!articleId && <p className="mt-3 text-xs text-amber-700">Save the article draft before attaching video.</p>}
     {articleId && revisionStatus !== 'draft' && <p className="mt-3 text-xs text-amber-700">Video attachments are locked while this revision is in review or approved.</p>}
     <div className="mt-3 space-y-2">
@@ -81,7 +81,7 @@ export default function EditorialVideoAttachments({ articleId, revisionStatus, a
         </label>
         <label className="text-[11px] font-bold text-slate-600">Rights status
           <select value={rightsStatus} onChange={event => setRightsStatus(event.target.value as typeof rightsStatus)} className="mt-1 w-full rounded-lg border border-slate-200 bg-white p-2 text-xs">
-            <option value="owned">Owned</option><option value="licensed">Licensed</option><option value="editorial_exception">Editorial exception</option>
+            <option value="pending">Not specified</option><option value="owned">Owned</option><option value="licensed">Licensed</option><option value="editorial_exception">Editorial exception</option>
           </select>
         </label>
         <label className="text-[11px] font-bold text-slate-600">Rights / licence reference
@@ -94,14 +94,14 @@ export default function EditorialVideoAttachments({ articleId, revisionStatus, a
           <input type="datetime-local" value={usageExpiresAt} onChange={event => setUsageExpiresAt(event.target.value)} className="mt-1 w-full rounded-lg border border-slate-200 p-2 text-xs" />
         </label>
         <div className="md:col-span-2">
-          <button type="button" disabled={pending || !selectedId || position < 0 || position > 100 || (rightsStatus !== 'owned' && !rightsReference.trim())} onClick={() => startTransition(async () => {
+          <button type="button" disabled={pending || !selectedId || position < 0 || position > 100} onClick={() => startTransition(async () => {
             const result = await reviewRightsAndAttachVideo({
               articleId: articleId!, videoId: selectedId, position, rightsStatus,
               rightsReference, attributionText, usageExpiresAt,
             });
             if (!result.success) { setMessage(result.error || 'Unable to attach video.'); return; }
             window.location.reload();
-          })} className="rounded-lg bg-slate-900 px-4 py-2 text-xs font-bold text-white disabled:opacity-50">Review rights &amp; attach video</button>
+          })} className="rounded-lg bg-slate-900 px-4 py-2 text-xs font-bold text-white disabled:opacity-50">Attach video</button>
         </div>
       </div>}
     </div>}

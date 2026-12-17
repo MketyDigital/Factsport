@@ -28,40 +28,6 @@ function safeHttpUrl(value: string | undefined): string | null {
   return parsed.toString();
 }
 
-// Validate the source records behind sanctioned public article video embeds.
-// Rights references are private records, never serialized into the article.
-function externalVideoCanonicalUrls(body: string): string[] {
-  const urls = new Set<string>();
-  const iframes = body.match(/<iframe\b[^>]*>/gi) || [];
-  for (const iframe of iframes) {
-    const src = iframe.match(/\bsrc\s*=\s*(["'])(.*?)\1/i);
-    if (!src) continue; // The public Markdown sanitizer drops malformed embeds.
-    let url: URL;
-    try { url = new URL(src[2]); } catch { continue; }
-    if (url.protocol !== 'https:' || url.username || url.password) continue;
-    if (['www.youtube.com', 'www.youtube-nocookie.com'].includes(url.hostname)) {
-      const id = url.pathname.match(/^\/embed\/([A-Za-z0-9_-]{11})$/);
-      if (id) urls.add('https://www.youtube.com/watch?v=' + id[1]);
-    } else if (url.hostname === 'player.vimeo.com') {
-      const id = url.pathname.match(/^\/video\/([0-9]+)$/);
-      if (id) urls.add('https://vimeo.com/' + id[1]);
-    }
-  }
-  return Array.from(urls);
-}
-
-function assertExternalVideoSourceRights(
-  body: string, sources: ReadonlyArray<{ canonical_url?: unknown; attribution_text?: unknown; rights_reference?: unknown }>
-) {
-  for (const canonicalUrl of externalVideoCanonicalUrls(body)) {
-    if (!sources.some(source => source.canonical_url === canonicalUrl &&
-        typeof source.attribution_text === 'string' && Boolean(source.attribution_text.trim()) &&
-        typeof source.rights_reference === 'string' && Boolean(source.rights_reference.trim()))) {
-      throw new Error('An external video requires a matching source, public attribution and private rights reference on this editorial revision.');
-    }
-  }
-}
-
 function revalidateEditorial(slugs: string[] = []) {
   for (const path of ['/admin/news','/','/news','/sitemap.xml',...slugs.filter(validSlug).map(slug=>'/news/'+slug)]) {
     try { revalidatePath(path); } catch { console.warn('Editorial cache refresh unavailable'); }
@@ -264,12 +230,6 @@ export async function submitEditorialForReview(articleId: string): Promise<Actio
         ORDER BY revision_number DESC LIMIT 1 FOR UPDATE
       `;
       if (!revisions.length) throw new Error('Save a new draft revision before submitting for review.');
-      const reviewSnapshot = JSON.parse(revisions[0].snapshot_text);
-      const reviewSources = await tx`
-        SELECT canonical_url, attribution_text, rights_reference
-        FROM public.editorial_article_sources WHERE revision_id=${revisions[0].id}::uuid
-      `;
-      assertExternalVideoSourceRights(String(reviewSnapshot.body_markdown || ''), reviewSources);
 
       await tx`
         UPDATE public.editorial_article_revisions SET
@@ -310,8 +270,6 @@ export async function approveEditorialRevision(articleId: string, revisionId: st
       if (!revision || String(revision.id) !== revisionId) throw new Error('The saved revision changed. Reopen it before approval.');
       const snapshot = JSON.parse(revision.snapshot_text);
       if (!String(snapshot.body_markdown || '').trim()) throw new Error('Add article content before approval.');
-      const sources = await tx`SELECT canonical_url, attribution_text, rights_reference FROM public.editorial_article_sources WHERE revision_id=${revision.id}::uuid`;
-      assertExternalVideoSourceRights(String(snapshot.body_markdown || ''), sources);
       if (revision.workflow_status === 'draft') {
         await tx`UPDATE public.editorial_article_revisions SET workflow_status='in_review', submitted_by=${actorId}::uuid, submitted_at=now() WHERE id=${revision.id}::uuid`;
         if (articles[0].status !== 'published') await tx`UPDATE public.editorial_articles SET status='in_review', review_status='pending', updated_at=now() WHERE id=${articleId}::uuid`;
@@ -406,11 +364,6 @@ export async function publishApprovedEditorial(articleId: string, publicContentC
       const reviewerId = directHumanRelease ? actorId : revision.reviewed_by;
       const snapshot = JSON.parse(revision.snapshot_text);
       if (!String(snapshot.body_markdown || '').trim()) throw new Error('Add article content before publishing.');
-      const publishSources = await tx`
-        SELECT canonical_url, attribution_text, rights_reference
-        FROM public.editorial_article_sources WHERE revision_id=${revision.id}::uuid
-      `;
-      assertExternalVideoSourceRights(String(snapshot.body_markdown || ''), publishSources);
 
       const contentPolicy = inspectPublicMediaArticle(snapshot);
       if (!contentPolicy.eligible) throw new Error('This revision contains betting promotion, affiliate links or private Prediction content and cannot be published on public Media.');
@@ -437,13 +390,12 @@ export async function publishApprovedEditorial(articleId: string, publicContentC
           const approvedVideo = await tx`
             SELECT id, title, description FROM public.media_video_assets
             WHERE id=${videoId}::uuid AND upload_status='ready'
-              AND rights_status IN ('owned','licensed','editorial_exception')
-              AND rights_reviewed_by IS NOT NULL AND rights_reviewed_at IS NOT NULL
+              AND rights_status NOT IN ('rejected','expired')
               AND (usage_expires_at IS NULL OR usage_expires_at > now())
               AND playback_host IS NOT NULL
             FOR SHARE
           `;
-          if (!approvedVideo.length) throw new Error('A revision video is not processed or no longer has valid rights approval. Publishing is blocked.');
+          if (!approvedVideo.length) throw new Error('An attached video is not ready, has been withdrawn or has expired.');
           const videoPolicy = inspectPublicMediaArticle({
             ...snapshot,
             body_markdown: [snapshot.body_markdown, approvedVideo[0].title, approvedVideo[0].description || ''].join('\n'),
@@ -457,16 +409,11 @@ export async function publishApprovedEditorial(articleId: string, publicContentC
           const approvedAsset = await tx`
             SELECT id, alt_text FROM public.media_assets
             WHERE id=${mediaId}::uuid AND media_kind='image'
-              AND rights_status IN ('owned', 'licensed', 'editorial_exception')
-              AND rights_reviewed_by IS NOT NULL AND rights_reviewed_at IS NOT NULL
+              AND rights_status NOT IN ('rejected','expired')
               AND (usage_expires_at IS NULL OR usage_expires_at > now())
             FOR SHARE
           `;
-          if (!approvedAsset.length) throw new Error('An attached image is pending rights review or no longer has valid rights approval. Review the exact saved image before publishing.');
-          if ((attachment.placement === 'hero' || attachment.placement === 'inline') &&
-              !String(approvedAsset[0].alt_text || '').trim()) {
-            throw new Error('Hero and inline images require descriptive alt text before publication.');
-          }
+          if (!approvedAsset.length) throw new Error('An attached image is missing, withdrawn or expired. Remove or replace it before publishing.');
           if (attachment.placement === 'team_1' && !String(snapshot.team_1_name || '').trim()) {
             throw new Error('A team 1 logo requires the corresponding team name.');
           }
@@ -476,7 +423,7 @@ export async function publishApprovedEditorial(articleId: string, publicContentC
         }
       }
       // Direct human release records the same review and policy audit in this transaction.
-      // No intermediate public state, no extra administrator, and no relaxation of media rights.
+      // No intermediate public state, no extra administrator, and no bypass of withdrawal or expiry controls.
       if (directHumanRelease) {
         if (revision.workflow_status === 'draft') {
           await tx`UPDATE public.editorial_article_revisions SET workflow_status='in_review', submitted_by=${actorId}::uuid, submitted_at=now() WHERE id=${revision.id}::uuid`;
@@ -494,7 +441,7 @@ export async function publishApprovedEditorial(articleId: string, publicContentC
           canonical_url=${snapshot.canonical_url}, author_display_name=${snapshot.author_display_name},
           is_headline=CASE WHEN origin='imported' THEN false ELSE ${Boolean(snapshot.is_headline)} END, is_breaking=CASE WHEN origin='imported' THEN false ELSE ${Boolean(snapshot.is_breaking)} END,
           status='published', review_status='approved', reviewed_by=${reviewerId}::uuid,
-          reviewed_at=now(), published_at=CASE WHEN origin='imported' THEN original_created_at ELSE COALESCE(published_at, now()) END,
+          reviewed_at=now(), published_at=CASE WHEN origin='imported' THEN original_created_at WHEN origin='automated' THEN COALESCE(original_created_at, created_at) ELSE COALESCE(published_at, now()) END,
           updated_by=${actorId}::uuid, updated_at=now()
         WHERE id=${articleId}::uuid
       `;
@@ -902,7 +849,7 @@ export async function generateEditorialAiSuggestion(articleId: string): Promise<
  */
 export async function attachExternalVideoToDraft(input: {
   articleId: string; expectedRevisionId: string; expectedSnapshotEtag: string; expectedBody: string; videoUrl: string;
-  title: string; attributionText: string; rightsReference: string;
+  title: string; attributionText?: string; rightsReference?: string;
 }): Promise<ActionResult> {
   const authorization = await authorizeMediaEditorialAction('draft');
   if (!authorization.ok) return { success: false, error: authorization.error };
@@ -918,8 +865,8 @@ export async function attachExternalVideoToDraft(input: {
   const title = cleanText(input.title, 180).replace(/[<>"'&]/g, '');
   const attributionText = cleanText(input.attributionText, 500);
   const rightsReference = cleanText(input.rightsReference, 2048);
-  if (title.length < 3 || !attributionText || !rightsReference) {
-    return { success: false, error: 'Video title, public attribution and private rights reference are required.' };
+  if (title.length < 3) {
+    return { success: false, error: 'Enter a video title.' };
   }
   let canonicalUrl: string;
   let embedUrl: string;
@@ -976,7 +923,7 @@ export async function attachExternalVideoToDraft(input: {
       }
       const embed = '<iframe src="' + embedUrl + '" title="' + title +
         '" loading="lazy" referrerpolicy="no-referrer" allowfullscreen></iframe>';
-      const updatedBody = currentBody.trimEnd() + '\n\n' + embed + '\n\n' + attributionText;
+      const updatedBody = currentBody.trimEnd() + '\n\n' + embed + (attributionText ? '\n\n' + attributionText : '');
       if (updatedBody.length > 100000) throw new Error('Article body is too large.');
       const updatedSnapshot = { ...snapshot, body_markdown: updatedBody };
 
@@ -984,7 +931,7 @@ export async function attachExternalVideoToDraft(input: {
         INSERT INTO public.editorial_article_sources
           (article_id, revision_id, source_title, publisher, canonical_url, attribution_text, rights_reference)
         VALUES (${input.articleId}::uuid, ${revisions[0].id}::uuid,
-          ${title}, ${publisher}, ${canonicalUrl}, ${attributionText}, ${rightsReference})
+          ${title}, ${publisher}, ${canonicalUrl}, ${attributionText || null}, ${rightsReference || null})
       `;
       await tx`
         UPDATE public.editorial_article_revisions SET snapshot=${JSON.stringify(updatedSnapshot)}::text::jsonb
