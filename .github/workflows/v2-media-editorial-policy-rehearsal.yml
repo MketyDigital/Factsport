@@ -1,4 +1,4 @@
-name: Factsport Media - editorial policy version API rehearsal (read only)
+name: Factsport Media - editorial and social version API rehearsal (read only)
 on:
   push:
     branches: [main]
@@ -14,7 +14,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
-      EXPECTED_SHA: 54275ac1a4d7a4461f889a112de5761dfbb8d2fd
+      EXPECTED_SHA: 27af8e1bcdfc6feff53c16ee9c304a3a22dea3f2
       NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
       NEXT_PUBLIC_SUPABASE_ANON_KEY: placeholder_for_build_only
     steps:

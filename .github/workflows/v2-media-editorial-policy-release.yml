@@ -1,12 +1,12 @@
-name: Factsport Media - optional metadata and scheduled editorial publication
+name: Factsport Media - editorial publication and social delivery
 on:
   workflow_dispatch:
     inputs:
       confirmation:
-        description: Type RELEASE-FACTSPORT-EDITORIAL-POLICY to release optional editorial metadata, original dates and scheduled daily publishing
+        description: Type RELEASE-FACTSPORT-EDITORIAL-SOCIAL to release optional metadata, scheduled publishing, automatic article sharing and X match posts
         required: true
         type: string
-        default: RELEASE-FACTSPORT-EDITORIAL-POLICY
+        default: RELEASE-FACTSPORT-EDITORIAL-SOCIAL
 permissions:
   contents: read
   actions: read
@@ -23,7 +23,7 @@ jobs:
     timeout-minutes: 40
     env:
       GH_TOKEN: ${{ github.token }}
-      EXPECTED_SHA: 54275ac1a4d7a4461f889a112de5761dfbb8d2fd
+      EXPECTED_SHA: 27af8e1bcdfc6feff53c16ee9c304a3a22dea3f2
       CONFIRM: ${{ inputs.confirmation }}
       MIGRATOR: factsport-editorial-migrate-${{ github.run_id }}
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ID }}
@@ -33,10 +33,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          [[ "$CONFIRM" == RELEASE-FACTSPORT-EDITORIAL-POLICY ]]
+          [[ "$CONFIRM" == RELEASE-FACTSPORT-EDITORIAL-SOCIAL ]]
           gh api repos/MketyDigital/Factsport/pulls/352 | jq -e --arg sha "$EXPECTED_SHA" '.state=="open" and .head.sha==$sha' >/dev/null
           gh api "repos/MketyDigital/Factsport/compare/1956eef8193637b5046be99eabf5645b74da02d0...$EXPECTED_SHA" |
-            jq -e '.ahead_by==4 and .behind_by==0 and ([.files[].filename]|sort)==[".github/workflows/v2-db-migration-verify.yml","app/admin/news/EditorialVideoAttachments.tsx","app/admin/news/NewsroomClient.tsx","app/admin/news/actions.ts","app/admin/news/media-actions.ts","app/api/internal/editorial-ai/generate/route.ts","db/migrations/0075_factsport_optional_editorial_media_metadata.sql","db/migrations/0076_factsport_scheduled_daily_editorial_release.sql","docs/implementation/NEWSROOM-DAILY-PUBLICATION-POLICY.md","lib/adapters/postgres-admin-workspace.ts","lib/media/automatic-daily-editorial.ts","lib/media/editorial-newsroom-story.mjs","scripts/generate-news-publication-probe.mjs","tests/ai-editorial-automation.test.mjs","tests/daily-editorial-release.test.mjs","tests/editorial-cms-workflow.test.cjs","tests/editorial-publication-image-rights.test.mjs","tests/legacy-editorial-archive.test.mjs","tests/media-legacy-source-security.test.cjs","tests/media-video.test.cjs","tests/sql/editorial-daily-release-acceptance.sql"]' >/dev/null
+            jq -e '.ahead_by==9 and .behind_by==0 and ([.files[].filename]|sort)==[".github/workflows/v2-db-migration-verify.yml","app/admin/news/EditorialVideoAttachments.tsx","app/admin/news/NewsroomClient.tsx","app/admin/news/actions.ts","app/admin/news/media-actions.ts","app/admin/social/DailyArticleRouting.tsx","app/admin/social/MatchAutomationControls.tsx","app/admin/social/match-automation-actions.ts","app/api/internal/editorial-ai/generate/route.ts","app/api/internal/social/claim/route.ts","app/api/internal/social/deliver/route.ts","db/migrations/0075_factsport_optional_editorial_media_metadata.sql","db/migrations/0076_factsport_scheduled_daily_editorial_release.sql","db/migrations/0077_factsport_automatic_article_social_shares.sql","docs/implementation/NEWSROOM-DAILY-PUBLICATION-POLICY.md","docs/implementation/NEWSROOM-SOCIAL-AND-X-POSTING.md","lib/adapters/postgres-admin-workspace.ts","lib/media/automatic-daily-editorial.ts","lib/media/daily-article-social.mjs","lib/media/direct-social-provider-policy.mjs","lib/media/editorial-newsroom-story.mjs","lib/media/match-social-dispatch.mjs","lib/media/match-social-hashtags.mjs","lib/media/match-social-routing.mjs","lib/media/queue-published-article-shares.ts","lib/media/social-provider-delivery.ts","scripts/generate-news-publication-probe.mjs","scripts/verify-match-social-runtime.mjs","tests/ai-editorial-automation.test.mjs","tests/buffer-x-artwork-handover.test.cjs","tests/daily-article-social.test.cjs","tests/daily-editorial-release.test.mjs","tests/direct-social-provider-policy.test.mjs","tests/editorial-cms-workflow.test.cjs","tests/editorial-publication-image-rights.test.mjs","tests/legacy-editorial-archive.test.mjs","tests/match-social-routing.test.mjs","tests/media-legacy-source-security.test.cjs","tests/media-video.test.cjs","tests/newsroom-publication-continuity.test.mjs","tests/sql/editorial-daily-release-acceptance.sql","tests/staging-social-canary.test.cjs"]' >/dev/null
           for file in v2-source-review.yml v2-db-migration-verify.yml; do
             verified=0
             for i in $(seq 1 40); do
@@ -61,7 +61,7 @@ jobs:
           }
       - uses: actions/checkout@v4
         with:
-          ref: 54275ac1a4d7a4461f889a112de5761dfbb8d2fd
+          ref: 27af8e1bcdfc6feff53c16ee9c304a3a22dea3f2
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -77,8 +77,8 @@ jobs:
           let source=fs.readFileSync(path,'utf8');
           const marker='      if (ledgerRows.length === 0) {';
           if(!source.includes(marker))throw Error('Missing migration guard insertion point');
-          source=source.replace(marker,`      if (![75,76,77].includes(ledgerRows.length)) {
-            return Response.json({ok:false,error:'expected_production_ledger_0074_to_0076',ledgerCount:ledgerRows.length},{status:409});
+          source=source.replace(marker,`      if (![75,76,77,78].includes(ledgerRows.length)) {
+            return Response.json({ok:false,error:'expected_production_ledger_0074_to_0077',ledgerCount:ledgerRows.length},{status:409});
           }
           `+marker);
           fs.writeFileSync(path,source);
@@ -201,20 +201,20 @@ jobs:
             exit 1
           fi
           TOTAL_MIGRATIONS="$(grep -c '^    "version":' workers/generated-factsport-migration-chain.ts)"
-          [[ "$TOTAL_MIGRATIONS" == 77 ]]
+          [[ "$TOTAL_MIGRATIONS" == 78 ]]
           [ "$TOTAL_MIGRATIONS" -gt 0 ] || { echo "::error::Generated migration bundle is empty."; exit 1; }
           LAST_MIGRATION_VERSION=$((TOTAL_MIGRATIONS - 1))
           jq -e \
             --argjson total "$TOTAL_MIGRATIONS" --argjson last "$LAST_MIGRATION_VERSION" \
             '.ok == true and .database == "factsport_v2" and .connectedAs == "mketydbadmin" and
-             .totalMigrations == $total and .firstVersion == 0 and .lastVersion == $last and (.appliedCount>=0 and .appliedCount<=2)' \
+             .totalMigrations == $total and .firstVersion == 0 and .lastVersion == $last and (.appliedCount>=0 and .appliedCount<=3)' \
             /tmp/factsport-v2-migrate-result.json >/dev/null || {
               echo "::error::Migration Worker returned an incomplete or unexpected ledger."
               jq -c '{ok,error,appliedCount,totalMigrations,firstVersion,lastVersion}' /tmp/factsport-v2-migrate-result.json
               exit 1
             }
           {
-            echo "## Factsport editorial policy migrations 0075 and 0076"
+            echo "## Factsport editorial and social migrations 0075–0077"
             echo "Database: factsport_v2 via verified admin Hyperdrive; no legacy data imported."
             jq -S '{database,connectedAs,appliedCount,totalMigrations,firstVersion,lastVersion}' \
               /tmp/factsport-v2-migrate-result.json
@@ -239,7 +239,7 @@ jobs:
     timeout-minutes: 65
     env:
       GH_TOKEN: ${{ github.token }}
-      EXPECTED_SHA: 54275ac1a4d7a4461f889a112de5761dfbb8d2fd
+      EXPECTED_SHA: 27af8e1bcdfc6feff53c16ee9c304a3a22dea3f2
       EXPECTED_BASE: 4e8938a5c216f307ac7e8e054a2a0be61c96cd16
       CONFIRMATION: ${{ inputs.confirmation }}
       WORKER: factsport-v2-staging
@@ -250,7 +250,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          [[ "$CONFIRMATION" == RELEASE-FACTSPORT-EDITORIAL-POLICY ]]
+          [[ "$CONFIRMATION" == RELEASE-FACTSPORT-EDITORIAL-SOCIAL ]]
           # Require the exact release workflow's automatic, read-only package rehearsal.
           preflight=0
           for i in $(seq 1 60); do
@@ -279,7 +279,7 @@ jobs:
           gh api "repos/MketyDigital/Factsport/actions/runs/49962451545/jobs" |
             jq -e 'any(.jobs[];.name=="verify-or-resume" and .conclusion=="success")' >/dev/null
           gh api "repos/MketyDigital/Factsport/compare/1956eef8193637b5046be99eabf5645b74da02d0...$EXPECTED_SHA" |
-            jq -e '.ahead_by==4 and .behind_by==0 and ([.files[].filename]|sort)==[".github/workflows/v2-db-migration-verify.yml","app/admin/news/EditorialVideoAttachments.tsx","app/admin/news/NewsroomClient.tsx","app/admin/news/actions.ts","app/admin/news/media-actions.ts","app/api/internal/editorial-ai/generate/route.ts","db/migrations/0075_factsport_optional_editorial_media_metadata.sql","db/migrations/0076_factsport_scheduled_daily_editorial_release.sql","docs/implementation/NEWSROOM-DAILY-PUBLICATION-POLICY.md","lib/adapters/postgres-admin-workspace.ts","lib/media/automatic-daily-editorial.ts","lib/media/editorial-newsroom-story.mjs","scripts/generate-news-publication-probe.mjs","tests/ai-editorial-automation.test.mjs","tests/daily-editorial-release.test.mjs","tests/editorial-cms-workflow.test.cjs","tests/editorial-publication-image-rights.test.mjs","tests/legacy-editorial-archive.test.mjs","tests/media-legacy-source-security.test.cjs","tests/media-video.test.cjs","tests/sql/editorial-daily-release-acceptance.sql"]' >/dev/null
+            jq -e '.ahead_by==9 and .behind_by==0 and ([.files[].filename]|sort)==[".github/workflows/v2-db-migration-verify.yml","app/admin/news/EditorialVideoAttachments.tsx","app/admin/news/NewsroomClient.tsx","app/admin/news/actions.ts","app/admin/news/media-actions.ts","app/admin/social/DailyArticleRouting.tsx","app/admin/social/MatchAutomationControls.tsx","app/admin/social/match-automation-actions.ts","app/api/internal/editorial-ai/generate/route.ts","app/api/internal/social/claim/route.ts","app/api/internal/social/deliver/route.ts","db/migrations/0075_factsport_optional_editorial_media_metadata.sql","db/migrations/0076_factsport_scheduled_daily_editorial_release.sql","db/migrations/0077_factsport_automatic_article_social_shares.sql","docs/implementation/NEWSROOM-DAILY-PUBLICATION-POLICY.md","docs/implementation/NEWSROOM-SOCIAL-AND-X-POSTING.md","lib/adapters/postgres-admin-workspace.ts","lib/media/automatic-daily-editorial.ts","lib/media/daily-article-social.mjs","lib/media/direct-social-provider-policy.mjs","lib/media/editorial-newsroom-story.mjs","lib/media/match-social-dispatch.mjs","lib/media/match-social-hashtags.mjs","lib/media/match-social-routing.mjs","lib/media/queue-published-article-shares.ts","lib/media/social-provider-delivery.ts","scripts/generate-news-publication-probe.mjs","scripts/verify-match-social-runtime.mjs","tests/ai-editorial-automation.test.mjs","tests/buffer-x-artwork-handover.test.cjs","tests/daily-article-social.test.cjs","tests/daily-editorial-release.test.mjs","tests/direct-social-provider-policy.test.mjs","tests/editorial-cms-workflow.test.cjs","tests/editorial-publication-image-rights.test.mjs","tests/legacy-editorial-archive.test.mjs","tests/match-social-routing.test.mjs","tests/media-legacy-source-security.test.cjs","tests/media-video.test.cjs","tests/newsroom-publication-continuity.test.mjs","tests/sql/editorial-daily-release-acceptance.sql","tests/staging-social-canary.test.cjs"]' >/dev/null
           for file in allInOne.yml schedule.yml matchmaker.yml monthly-audit.yml; do
             gh api "repos/MketyDigital/Factsport/actions/workflows/$file" | jq -e '.state=="disabled_manually"' >/dev/null
           done
