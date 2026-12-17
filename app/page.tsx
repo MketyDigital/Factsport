@@ -17,6 +17,7 @@ import LatestNewsList from '@/app/components/LatestNewsList';
 import HighlightsSlider from '@/app/components/HighlightsSlider';
 import MiniStandings from '@/app/components/MiniStandings';
 import HomeDashboardClient from '@/app/components/HomeDashboardClient';
+import HomeCompetitionInsights from '@/app/components/HomeCompetitionInsights';
 import { isFinishedMatchStatus, isLiveMatchStatus } from '@/lib/media/match-phase';
 
 async function isPrivateProductRequest(): Promise<boolean> {
@@ -196,6 +197,8 @@ export default async function Home({ searchParams }: { searchParams: { league?: 
           featuredMatches={featuredMatches}
           matchDataUnavailable={matchDataUnavailable}
           selectedLeague={selectedLeague}
+          initialNow={new Date().toISOString()}
+          competitionInsightsNode={<HomeCompetitionInsights leagueName={selectedLeague || 'Premier League'} />}
 
           /* Newsroom content */
           headlinesNode={
