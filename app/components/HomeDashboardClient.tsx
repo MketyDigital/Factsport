@@ -8,52 +8,15 @@ import { selectLeagueHomeMatches } from '@/lib/media/home-league-matches.mjs';
 import { fetchLiveScoreSnapshotDeduplicated } from '@/app/utils/liveFetcher';
 import { isFinishedMatchStatus, isLiveMatchStatus } from '@/lib/media/match-phase';
 
-export default function HomeDashboardClient({ 
-    globalMatches, featuredMatches, selectedLeague, matchDataUnavailable = false, headlinesNode, installBannerNode, latestNewsNode, miniStandingsNode
-}: { 
-    globalMatches: any[], featuredMatches: any[], selectedLeague?: string, 
-    matchDataUnavailable?: boolean,
-    headlinesNode: React.ReactNode, installBannerNode: React.ReactNode, latestNewsNode: React.ReactNode, miniStandingsNode: React.ReactNode 
-}) {
-    const [localData, setLocalData] = useState<any>(null);
-    const [leagueTab, setLeagueTab] = useState<'matches'|'table'>('matches');
-    const leagueTabsId = useId();
-    const matchCenterHeadingId = useId();
-    const matchesTabId = `${leagueTabsId}-matches`;
-    const standingsTabId = `${leagueTabsId}-standings`;
-    const matchesPanelId = `${leagueTabsId}-matches-panel`;
-    const standingsPanelId = `${leagueTabsId}-standings-panel`;
-
-    const handleLeagueTabKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
-        const tabs = ['matches', 'table'] as const;
-        const currentIndex = tabs.indexOf(leagueTab);
-        const nextTab = event.key === 'Home'
-            ? tabs[0]
-            : event.key === 'End'
-                ? tabs[tabs.length - 1]
-                : event.key === 'ArrowRight'
-                    ? tabs[(currentIndex + 1) % tabs.length]
-                    : event.key === 'ArrowLeft'
-                        ? tabs[(currentIndex + tabs.length - 1) % tabs.length]
-                        : null;
-        if (!nextTab) return;
-        event.preventDefault();
-        setLeagueTab(nextTab);
-        document.getElementById(nextTab === 'matches' ? matchesTabId : standingsTabId)?.focus();
-    };
-
-    useEffect(() => { setLeagueTab('matches'); }, [selectedLeague]);
-
-    useEffect(() => {
-        const now = new Date();
-        const startOfLocalDay = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0).getTime();
-        const endOfLocalDay = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999).getTime();
+function buildDashboard(globalMatches: any[], featuredMatches: any[], selectedLeague: string | undefined, now: Date, utc = false) {
+        const startOfLocalDay = (utc ? Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),now.getUTCDate()) : new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0).getTime());
+        const endOfLocalDay = (utc ? Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),now.getUTCDate()+1)-1 : new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999).getTime());
 
         let displayPool = [];
         let fallbackMode = 'today';
 
         if (selectedLeague) {
-            const selection=selectLeagueHomeMatches(globalMatches,selectedLeague,now);
+            const selection=selectLeagueHomeMatches(globalMatches,selectedLeague,now,utc);
             displayPool=selection.rows;
             fallbackMode=selection.mode;
         } else {
@@ -131,13 +94,54 @@ export default function HomeDashboardClient({
 
         const grouped: Record<string, any[]> = {};
         remainingMatches.forEach(m => {
-            const dateLabel = new Date(m.match_date).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', ...(selectedLeague&&fallbackMode!=='today'?{year:'numeric'}:{}) });
+            const dateLabel = new Date(m.match_date).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', ...(utc ? {timeZone:'UTC'} : {}), ...(selectedLeague&&fallbackMode!=='today'?{year:'numeric'}:{}) });
             const dateKey=selectedLeague&&fallbackMode!=='today'?(isFinishedMatchStatus(m.status)?'Recent results · ':'Upcoming fixtures · ')+dateLabel:dateLabel;
             if (!grouped[dateKey]) grouped[dateKey] = [];
             grouped[dateKey].push(m);
         });
 
-        setLocalData({ heroMatches: computedHero, groupedMatches: grouped, fallbackMode });
+        return { heroMatches: computedHero, groupedMatches: grouped, fallbackMode };
+}
+
+
+export default function HomeDashboardClient({ 
+    globalMatches, featuredMatches, selectedLeague, initialNow, matchDataUnavailable = false, headlinesNode, installBannerNode, latestNewsNode, miniStandingsNode, competitionInsightsNode
+}: { 
+    globalMatches: any[], featuredMatches: any[], selectedLeague?: string, initialNow: string, 
+    matchDataUnavailable?: boolean,
+    headlinesNode: React.ReactNode, installBannerNode: React.ReactNode, latestNewsNode: React.ReactNode, miniStandingsNode: React.ReactNode, competitionInsightsNode: React.ReactNode
+}) {
+    const [localData, setLocalData] = useState<any>(() => buildDashboard(globalMatches, featuredMatches, selectedLeague, new Date(initialNow), true));
+    const [leagueTab, setLeagueTab] = useState<'matches'|'table'>('matches');
+    const leagueTabsId = useId();
+    const matchCenterHeadingId = useId();
+    const matchesTabId = `${leagueTabsId}-matches`;
+    const standingsTabId = `${leagueTabsId}-standings`;
+    const matchesPanelId = `${leagueTabsId}-matches-panel`;
+    const standingsPanelId = `${leagueTabsId}-standings-panel`;
+
+    const handleLeagueTabKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
+        const tabs = ['matches', 'table'] as const;
+        const currentIndex = tabs.indexOf(leagueTab);
+        const nextTab = event.key === 'Home'
+            ? tabs[0]
+            : event.key === 'End'
+                ? tabs[tabs.length - 1]
+                : event.key === 'ArrowRight'
+                    ? tabs[(currentIndex + 1) % tabs.length]
+                    : event.key === 'ArrowLeft'
+                        ? tabs[(currentIndex + tabs.length - 1) % tabs.length]
+                        : null;
+        if (!nextTab) return;
+        event.preventDefault();
+        setLeagueTab(nextTab);
+        document.getElementById(nextTab === 'matches' ? matchesTabId : standingsTabId)?.focus();
+    };
+
+    useEffect(() => { setLeagueTab('matches'); }, [selectedLeague]);
+
+    useEffect(() => {
+        setLocalData(buildDashboard(globalMatches, featuredMatches, selectedLeague, new Date()));
     }, [globalMatches, featuredMatches, selectedLeague]);
 
     // One slow canonical-row check for the home page. It detects a kickoff
@@ -242,7 +246,6 @@ export default function HomeDashboardClient({
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [statusCheckKey]);
 
-    if (!localData) return <div role="status" aria-label="Loading match center" aria-busy="true" className="w-full h-96 motion-safe:animate-pulse bg-slate-200/50 rounded-2xl max-w-6xl mx-auto mt-8"><span className="sr-only">Loading match center</span></div>;
 
     return (
         <>
@@ -252,11 +255,11 @@ export default function HomeDashboardClient({
                 <div className="min-w-0">{headlinesNode}</div>
                 <div className="min-w-0 fs-newsroom-rail">{latestNewsNode}</div>
             </div>
-            {installBannerNode}
+            <div className="mx-auto max-w-7xl px-3 sm:px-5">{installBannerNode}</div>
 
-            <section className="mt-6 max-w-6xl mx-auto" aria-labelledby={matchCenterHeadingId}>
+            <section className="mt-6 max-w-7xl mx-auto" aria-labelledby={matchCenterHeadingId}>
                 <div className="px-4 flex justify-between items-center mb-3">
-                    <h3 id={matchCenterHeadingId} className="text-lg font-black uppercase text-slate-900 tracking-tight flex items-center gap-2"><TrendingUp aria-hidden="true" className="text-red-600" size={14}/> Match Center</h3>
+                    <h3 id={matchCenterHeadingId} className="text-xl font-bold text-slate-900 tracking-tight flex items-center gap-2"><TrendingUp aria-hidden="true" className="text-red-600" size={14}/> Match center</h3>
                     <Link href="/matches" className="text-[10px] font-black bg-[#0a1428] text-white px-4 py-2 rounded-lg flex items-center gap-1 shadow-md active:scale-95 transition hover:bg-slate-900">
                         All Fixtures <ArrowRight size={10} />
                     </Link>
@@ -264,7 +267,7 @@ export default function HomeDashboardClient({
                 
                 <nav aria-label="Match center leagues" className="bg-white border-y border-slate-200 sticky top-0 z-30 overflow-x-auto scrollbar-hide py-2 shadow-sm mb-3">
                     <div className="flex px-3 space-x-2 min-w-max">
-                        <Link href="/" scroll={false} aria-current={!selectedLeague ? 'page' : undefined} className={`px-4 py-1.5 rounded-full text-[10px] font-bold uppercase tracking-wide transition-all motion-reduce:transition-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 ${!selectedLeague ? 'bg-[#0a1428] text-white shadow-md' : 'bg-slate-50 text-slate-500 border border-slate-200 hover:bg-slate-100'}`}>All Football</Link>
+                        <Link href="/" scroll={false} aria-current={!selectedLeague ? 'page' : undefined} className={`px-4 py-1.5 rounded-full min-h-10 inline-flex items-center text-xs font-semibold transition-all motion-reduce:transition-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 ${!selectedLeague ? 'bg-[#0a1428] text-white shadow-md' : 'bg-slate-50 text-slate-500 border border-slate-200 hover:bg-slate-100'}`}>All Football</Link>
                         {['Premier League', 'La Liga', 'Bundesliga', 'Serie A', 'Champions League'].map((league) => (
                             <Link key={league} href={`/?league=${league}`} scroll={false} aria-current={selectedLeague === league ? 'page' : undefined} className={`px-4 py-1.5 rounded-full text-[10px] font-bold uppercase tracking-wide transition-all motion-reduce:transition-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 ${selectedLeague === league ? 'bg-[#0a1428] text-white shadow-md' : 'bg-slate-50 text-slate-500 border border-slate-200 hover:bg-slate-100'}`}>{league === 'Premier League' ? 'EPL' : league}</Link>
                         ))}
@@ -273,7 +276,7 @@ export default function HomeDashboardClient({
 
                 {selectedLeague && (
                     <div role="tablist" aria-label={`${selectedLeague} match center`} className="mx-3 mb-4 bg-slate-100 p-1 rounded-lg flex shadow-inner">
-                        <button id={matchesTabId} type="button" role="tab" aria-selected={leagueTab === 'matches'} aria-controls={matchesPanelId} tabIndex={leagueTab === 'matches' ? 0 : -1} onKeyDown={handleLeagueTabKeyDown} onClick={() => setLeagueTab('matches')} className={`flex-1 py-1.5 text-[10px] font-black uppercase tracking-widest rounded-md transition-all motion-reduce:transition-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 ${leagueTab === 'matches' ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-500'}`}>Matches</button>
+                        <button id={matchesTabId} type="button" role="tab" aria-selected={leagueTab === 'matches'} aria-controls={matchesPanelId} tabIndex={leagueTab === 'matches' ? 0 : -1} onKeyDown={handleLeagueTabKeyDown} onClick={() => setLeagueTab('matches')} className={`flex-1 py-1.5 min-h-10 text-xs font-semibold rounded-md transition-all motion-reduce:transition-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 ${leagueTab === 'matches' ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-500'}`}>Matches</button>
                         <button id={standingsTabId} type="button" role="tab" aria-selected={leagueTab === 'table'} aria-controls={standingsPanelId} tabIndex={leagueTab === 'table' ? 0 : -1} onKeyDown={handleLeagueTabKeyDown} onClick={() => setLeagueTab('table')} className={`flex-1 py-1.5 text-[10px] font-black uppercase tracking-widest rounded-md transition-all motion-reduce:transition-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 flex items-center justify-center gap-1 ${leagueTab === 'table' ? 'bg-white text-blue-600 shadow-sm' : 'text-slate-500'}`}><BarChart2 aria-hidden="true" size={12}/> Standings</button>
                     </div>
                 )}
@@ -332,6 +335,7 @@ export default function HomeDashboardClient({
                     </div>
                 </div>
             </section>
+            <div className="mx-auto max-w-7xl px-3 sm:px-5 py-6">{competitionInsightsNode}</div>
 
         </>
     );
