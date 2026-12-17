@@ -8,7 +8,7 @@ test('existing approved revision image review checks identity and cannot replace
  assert.match(s,/String\(revisions\[0\].id\)!==input.existingRevisionId/);
  assert.match(s,/String\(attached\[0\].media_id\)!==input.assetId/);
  assert.match(s,/if\(!input.existingRevisionId\) await tx/);
- assert.match(ui,/Publication blocked: review the attached image rights/);
+ assert.match(ui,/Publication blocked: an attached image is withdrawn or expired/);
  assert.match(ui,/confirmRights:true/);
 });
 test('attachment replacement grants are limited to association tables',()=>{

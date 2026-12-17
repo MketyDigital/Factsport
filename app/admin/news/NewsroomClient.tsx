@@ -403,7 +403,7 @@ export default function NewsroomClient({ initialArticles, canRelease, canArchive
                   {previewHero?.media_id && previewHero.rights_status==='pending' && previewHero.object_key?.startsWith('editorial/generated/') && <button type="button" disabled={mediaPending||!canEditRevisionMedia} onClick={()=>{setUploadedAsset({id:previewHero.media_id!,object_key:previewHero.object_key!,rights_status:'pending',source:'upload'});setPlacement('hero');setRightsStatus('owned');setRightsReference('factsport-original-illustration-v1');setAttributionText('');setAssetAltText(previewHero.alt_text||form.title);setUsageExpiresAt('');setMessage('Review this original illustration and approve it with the existing rights control below.');}} className="rounded-lg bg-blue-700 px-3 py-2 text-xs font-bold text-white disabled:opacity-50">Review generated cover</button>}
                 </div>
                 <div className="mt-4 rounded-xl border border-slate-200 bg-white p-3">
-                  <h4 className="text-xs font-black uppercase tracking-wide text-slate-700">Reuse an existing approved asset</h4>
+                  <h4 className="text-xs font-black uppercase tracking-wide text-slate-700">Reuse an existing asset</h4>
                   <div className="mt-2 flex flex-col gap-2 sm:flex-row">
                     <input value={assetSearch} onChange={event => setAssetSearch(event.target.value)} maxLength={100} placeholder="Search filename, alt text or attribution" className="min-w-0 flex-1 rounded-lg border border-slate-200 p-2 text-xs" />
                     <button type="button" disabled={libraryPending} onClick={() => void findReusableAssets()} className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-bold disabled:opacity-50">{libraryPending ? 'Searching…' : 'Find approved assets'}</button>
@@ -494,7 +494,7 @@ export default function NewsroomClient({ initialArticles, canRelease, canArchive
                 <label className="text-xs font-bold text-slate-600">Attribution / citation note (when applicable)
                   <input value={sourceAttribution} onChange={event => setSourceAttribution(event.target.value)} maxLength={500} className="mt-1 w-full rounded-lg border border-slate-200 p-2 text-sm" />
                 </label>
-                <label className="text-xs font-bold text-slate-600">Private rights / licence reference
+                <label className="text-xs font-bold text-slate-600">Private rights / licence reference (optional)
                   <input value={sourceRightsReference} onChange={event => setSourceRightsReference(event.target.value)} maxLength={2048} className="mt-1 w-full rounded-lg border border-slate-200 p-2 text-sm" />
                 </label>
                 <div className="md:col-span-2">
@@ -722,7 +722,7 @@ export default function NewsroomClient({ initialArticles, canRelease, canArchive
             <h3 className="font-black">Workflow</h3>
             <ol className="mt-3 space-y-3 text-sm text-slate-600">
               <li><b>1. Draft</b><br/>Write and save the article.</li>
-              <li><b>2. Check</b><br/>Verify facts, sources and media rights in the saved revision.</li>
+              <li><b>2. Check</b><br/>Verify the facts and optional source details in the saved revision.</li>
               <li><b>3. Publish</b><br/>Human-managed news: confirm and publish. Scheduled AI: explicitly approve first, then publish. No second administrator is required.</li>
             </ol>
           </div>
@@ -852,12 +852,12 @@ export default function NewsroomClient({ initialArticles, canRelease, canArchive
                   <p className="font-bold">Review the exact saved image</p>
                   <img src={'/api/admin/media/'+encodeURIComponent(rightsTarget.asset.media_id!)} alt={rightsTarget.asset.alt_text||'Private image under review'} className="max-h-44 w-auto max-w-full object-contain"/>
                   {rightsTarget.asset.source_url&&<p className="break-all">Original source: {rightsTarget.asset.source_url}</p>}
-                  <label className="block">Rights basis<select value={rightsBasis} onChange={e=>setRightsBasis(e.target.value as typeof rightsBasis)} className="block w-full rounded border p-2"><option value="">Choose after review</option><option value="owned">Owned by Factsport</option><option value="licensed">Licensed</option><option value="editorial_exception">Editorial exception</option></select></label>
+                  <label className="block">Rights basis<select value={rightsBasis} onChange={e=>setRightsBasis(e.target.value as typeof rightsBasis)} className="block w-full rounded border p-2"><option value="">Not specified (optional)</option><option value="owned">Owned by Factsport</option><option value="licensed">Licensed</option><option value="editorial_exception">Editorial exception</option></select></label>
                   <label className="block">Rights reference<input value={rightsNote} onChange={e=>setRightsNote(e.target.value)} className="block w-full rounded border p-2"/></label>
                   <label className="block">Attribution<input value={rightsCredit} onChange={e=>setRightsCredit(e.target.value)} className="block w-full rounded border p-2"/></label>
                   <label className="block">Descriptive alt text<input value={rightsAlt} onChange={e=>setRightsAlt(e.target.value)} className="block w-full rounded border p-2"/></label>
                   <label className="block">Usage expiry (if applicable)<input type="datetime-local" value={rightsExpiry} onChange={e=>setRightsExpiry(e.target.value)} className="block w-full rounded border p-2"/></label>
-                  <button type="button" disabled={isPending} onClick={()=>{const target=rightsTarget;runAction(()=>reviewRightsAndAttachMedia({articleId:article.id,assetId:target.asset.media_id!,placement:target.asset.placement,position:target.asset.position,rightsStatus:rightsBasis||'pending',rightsReference:rightsNote,attributionText:rightsCredit,altText:rightsAlt,usageExpiresAt:rightsExpiry?new Date(rightsExpiry).toISOString():undefined,existingRevisionId:article.current_revision_id!,confirmRights:true}),article.id,'Image rights reviewed. The saved article text and approval are unchanged.');}} className="rounded bg-blue-700 px-3 py-2 font-bold text-white disabled:opacity-50">Save optional image details</button>
+                  <button type="button" disabled={isPending} onClick={()=>{const target=rightsTarget;runAction(()=>reviewRightsAndAttachMedia({articleId:article.id,assetId:target.asset.media_id!,placement:target.asset.placement,position:target.asset.position,rightsStatus:rightsBasis||'pending',rightsReference:rightsNote,attributionText:rightsCredit,altText:rightsAlt,usageExpiresAt:rightsExpiry?new Date(rightsExpiry).toISOString():undefined,existingRevisionId:article.current_revision_id!,confirmRights:true}),article.id,'Optional image details saved. The saved article text and approval are unchanged.');}} className="rounded bg-blue-700 px-3 py-2 font-bold text-white disabled:opacity-50">Save optional image details</button>
                   <button type="button" onClick={()=>setRightsTarget(null)} className="ml-2 rounded border px-3 py-2">Cancel</button>
                 </div>}
                 {canRelease && article.current_revision_id && article.status !== 'archived' &&
