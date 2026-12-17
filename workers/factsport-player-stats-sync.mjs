@@ -64,27 +64,84 @@ export async function savePlayerSnapshot(sql,snapshot){
   return {state:'updated',rows:saved.length};
  });
 }
-async function refresh(env,codes,dryRun){
- let sql;
- try{
-  sql=database(env);
-  if(!await verifyWriter(sql))return {ok:false,error:'writer_identity',dryRun,competitions:[]};
-  const get=createProviderReader({spacingMs:1500}),competitions=[];
-  for(const code of codes){
-   const [,slug]=COMPETITION_STATISTICS[code];
-   try{
-    const response=await get('https://site.api.espn.com/apis/site/v2/sports/soccer/'+slug+'/statistics');
-    const snapshot=response.ok?normalizeEspnPlayerLeaders(response.payload,code):null;
-    if(!snapshot){
-     const knownUnavailable=code==='CDF'&&response.ok&&response.payload?.league?.slug===slug&&(!Array.isArray(response.payload.stats)||response.payload.stats.length===0);
-     competitions.push({code,state:knownUnavailable?'provider_no_leaderboards':'provider_unavailable_or_invalid',http:response.status});continue;
-    }
-    const saved=dryRun?{state:'validated',rows:snapshot.rows.length}:await savePlayerSnapshot(sql,snapshot);
-    competitions.push({code,season:snapshot.season,...saved,goals:snapshot.rows.filter(x=>x.goals>0).length,assists:snapshot.rows.filter(x=>x.assists>0).length});
-   }catch(e){competitions.push({code,state:'failed',sqlState:/^[A-Z0-9]{5}$/.test(String(e?.code||''))?e.code:null});}
+const sleep=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+const sqlState=e=>/^[A-Z0-9]{5}$/.test(String(e?.code||''))?e.code:null;
+const transport=e=>/timeout|timed out/i.test(String(e?.code||'')+' '+String(e?.message||''))?'timeout':/connect|socket|network|closed|terminated/i.test(String(e?.code||'')+' '+String(e?.message||''))?'connection':'unclassified';
+const close=async sql=>{if(sql)try{await sql.end({timeout:1});}catch{}};
+// Every retry is strictly before any write transaction. A failed identity check
+// never retries. Fresh connections avoid reusing a broken Hyperdrive socket.
+export async function openVerifiedWriter(env,{connect=database,probe=verifyWriter,pause=sleep,attempts=3}={}){
+ let failure={ok:false,error:'database_readiness_failed',phase:'database_connect',sqlState:null,transport:null};
+ for(let attempt=1;attempt<=attempts;attempt++){
+  let sql;
+  try{
+   sql=connect(env);
+   await sql`SELECT 1 AS ready`;
+   if(!await probe(sql)){
+    await close(sql);
+    return {ok:false,error:'writer_identity',phase:'role_identity',attempts:attempt};
+   }
+   return {ok:true,sql,attempts:attempt};
+  }catch(e){
+   failure={ok:false,error:'database_readiness_failed',phase:'database_connect_or_identity',sqlState:sqlState(e),transport:transport(e),attempts:attempt};
+   await close(sql);
+   if(attempt<attempts)await pause(1500*attempt);
   }
-  return {ok:!competitions.some(c=>['failed','provider_unavailable_or_invalid'].includes(c.state)),dryRun,competitions};
- }finally{if(sql)await sql.end({timeout:1}).catch(()=>{});}
+ }
+ return failure;
+}
+function validCodes(codes){return Array.isArray(codes)&&codes.length>=1&&codes.length<=10&&new Set(codes).size===codes.length&&codes.every(c=>typeof c==='string'&&Object.hasOwn(COMPETITION_STATISTICS,c));}
+// Authenticated aggregate-only inspection lets the release reconcile ambiguous
+// earlier write attempts without performing a second write.
+async function inspect(env,codes,since){
+ const opened=await openVerifiedWriter(env);
+ if(!opened.ok)return opened;
+ try{
+  const rows=await opened.sql`SELECT league_code,season,source,is_current,
+    count(*)::integer AS rows,count(*) FILTER(WHERE goals>0)::integer AS goals,
+    count(*) FILTER(WHERE assists>0)::integer AS assists,
+    count(*) FILTER(WHERE updated_at>=${since}::timestamptz OR source_updated_at>=${since}::timestamptz)::integer AS changed
+    FROM public.competition_player_stats
+    WHERE league_code=ANY(ARRAY(SELECT jsonb_array_elements_text(${JSON.stringify(codes)}::text::jsonb)))
+    GROUP BY league_code,season,source,is_current ORDER BY league_code,season,source,is_current`;
+  return {ok:true,mode:'inspect',since,attempts:opened.attempts,rows};
+ }catch(e){return {ok:false,error:'inspection_failed',phase:'database_read',sqlState:sqlState(e),transport:transport(e)};}
+ finally{await close(opened.sql);}
+}
+async function refresh(env,codes,dryRun){
+ // Retrieve and validate provider snapshots first, without holding a database
+ // connection idle across network requests. The restricted writer is opened
+ // only once snapshots are ready, then reused for this bounded batch.
+ const get=createProviderReader({spacingMs:1500}),prepared=[],competitions=[];
+ for(const code of codes){
+  const [,slug]=COMPETITION_STATISTICS[code];
+  try{
+   const response=await get('https://site.api.espn.com/apis/site/v2/sports/soccer/'+slug+'/statistics');
+   const snapshot=response.ok?normalizeEspnPlayerLeaders(response.payload,code):null;
+   if(!snapshot){
+    const knownUnavailable=code==='CDF'&&response.ok&&response.payload?.league?.slug===slug&&(!Array.isArray(response.payload.stats)||response.payload.stats.length===0);
+    competitions.push({code,state:knownUnavailable?'provider_no_leaderboards':'provider_unavailable_or_invalid',http:response.status});
+    continue;
+   }
+   prepared.push({code,snapshot});
+  }catch(e){competitions.push({code,state:'provider_unavailable_or_invalid'});}
+ }
+ if(competitions.some(c=>c.state==='provider_unavailable_or_invalid'))return {ok:false,error:'provider_validation',phase:'provider',dryRun,competitions};
+ const opened=await openVerifiedWriter(env);
+ if(!opened.ok)return {...opened,dryRun,competitions};
+ try{
+  for(const [index,{code,snapshot}] of prepared.entries()){
+   try{
+    const saved=dryRun?{state:'validated',rows:snapshot.rows.length}:await savePlayerSnapshot(opened.sql,snapshot);
+    competitions.push({code,season:snapshot.season,...saved,goals:snapshot.rows.filter(x=>x.goals>0).length,assists:snapshot.rows.filter(x=>x.assists>0).length});
+   }catch(e){
+    competitions.push({code,state:'write_outcome_unverified',phase:'transaction',sqlState:sqlState(e),transport:transport(e)});
+    for(const later of prepared.slice(index+1))competitions.push({code:later.code,state:'not_attempted'});
+    return {ok:false,error:'snapshot_write_failed',phase:'transaction',dryRun,attempts:opened.attempts,competitions};
+   }
+  }
+  return {ok:true,dryRun,attempts:opened.attempts,competitions};
+ }finally{await close(opened.sql);}
 }
 export default {
  async scheduled(controller,env){
@@ -99,8 +156,15 @@ export default {
   if(url.pathname!=='/__internal/player-stats-sync'||request.method!=='POST'||!await authorized(request,env))return new Response('Not found',{status:404});
   try{
    const body=await request.json();
-   if(!body||typeof body.dryRun!=='boolean'||!Object.hasOwn(COMPETITION_STATISTICS,body.competition||''))return reply({ok:false,error:'invalid_request'},400);
-   const result=await refresh(env,[body.competition],body.dryRun);
+   const codes=body?.competitions??(body?.competition?[body.competition]:null);
+   if(!validCodes(codes))return reply({ok:false,error:'invalid_request'},400);
+   if(body.mode==='inspect'){
+    if(typeof body.since!=='string'||!/^20\d{2}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(body.since)||!Number.isFinite(Date.parse(body.since))||Date.parse(body.since)>Date.now())return reply({ok:false,error:'invalid_inspection_cutoff'},400);
+    const result=await inspect(env,codes,body.since);
+    return reply(result,result.ok?200:503);
+   }
+   if(typeof body.dryRun!=='boolean'||body.mode!==undefined)return reply({ok:false,error:'invalid_request'},400);
+   const result=await refresh(env,codes,body.dryRun);
    return reply(result,result.ok?200:503);
   }catch(e){return reply({ok:false,error:'stats_sync_failed',sqlState:/^[A-Z0-9]{5}$/.test(String(e?.code||''))?e.code:null},503);}
  }
