@@ -11,8 +11,9 @@ export async function GET(request: Request) {
   const params = new URL(request.url).searchParams;
   const league = params.get('league') || 'PL';
   const stat = params.get('stat') || 'goals';
+  const edition = params.get('edition') ?? undefined;
 
-  if (!LEAGUE_CODES.has(league) || (stat !== 'goals' && stat !== 'assists')) {
+  if ((edition !== undefined && !/^(19|20|21)\d{2}$/.test(edition)) || !LEAGUE_CODES.has(league) || (stat !== 'goals' && stat !== 'assists')) {
     return NextResponse.json({ error: 'Invalid league or statistic' }, { status: 400, headers: { 'Cache-Control': 'no-store' } });
   }
 
@@ -23,7 +24,7 @@ export async function GET(request: Request) {
         status: 503, headers: { 'Cache-Control': 'no-store' },
       });
     }
-    const rows = await listCurrentCompetitionPlayerLeaders(league, stat, 5);
+    const rows = await listCurrentCompetitionPlayerLeaders(league, stat, 5, edition);
     const leaders = rows.map((row: any) => ({
       name: row.player_name,
       team: row.team_short_name || row.team_name,
