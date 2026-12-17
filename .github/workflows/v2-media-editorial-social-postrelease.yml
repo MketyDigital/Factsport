@@ -71,7 +71,7 @@ jobs:
           set -euo pipefail
           umask 077
           [[ "$CLOUDFLARE_ACCOUNT_ID" =~ ^[a-f0-9]{32}$ && -n "$CLOUDFLARE_API_TOKEN" ]]
-          [[ "$TEMP_WORKER" == "factsport-news-diagnostic-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" ]]
+          [[ "$TEMP_WORKER" == "factsport-m425-diagnostic-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" ]]
           tmp="$(mktemp -d)"
           mkdir -p "$RUNNER_TEMP/news-diagnostic"
           out="$RUNNER_TEMP/news-diagnostic"
