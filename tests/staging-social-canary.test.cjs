@@ -55,7 +55,7 @@ test('server scopes SQL and prevents broad claims or automatic news routing whil
  assert.match(claim,/publication_id=\$\{target\}::uuid/);
  const deliver=fs.readFileSync('app/api/internal/social/deliver/route.ts','utf8');
  assert.match(deliver,/!releasePrepared&&row.auto_article_kind!==null\)\|\|input.attemptNumber!==1/);
- assert.match(fs.readFileSync('app/admin/news/actions.ts','utf8'),/FACTSPORT_SOCIAL_CANARY_ONLY!==?\s*'true'/);
+ assert.match(fs.readFileSync('lib/media/queue-published-article-shares.ts','utf8'),/FACTSPORT_SOCIAL_CANARY_ONLY===\s*'true'/);
  const stage=fs.readFileSync('.github/workflows/v2-app-staging.yml','utf8');
  assert.match(stage,/prepare-staging-social-canary.cjs/);
  assert.match(stage,/verify-staging-social-canary.sh/);

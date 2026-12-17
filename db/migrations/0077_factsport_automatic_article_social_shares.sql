@@ -30,5 +30,20 @@ CREATE OR REPLACE VIEW public.public_social_article_release AS
  OR (a.origin='automated' AND a.review_status='pending' AND a.automatic_release_at IS NOT NULL AND a.automatic_release_at<=now()
  AND r.automatic_release_at IS NOT NULL AND r.automatic_release_policy='factsport-daily-auto-release-v1'
  AND EXISTS(SELECT 1 FROM public.media_ai_generation_runs g WHERE g.article_id=a.id AND g.revision_id=r.id AND g.status='draft_created' AND g.task IN ('editorial-preview','results-roundup') AND g.subject_key ~ '^daily-[0-9]{4}-[0-9]{2}-[0-9]{2}$' AND g.source_snapshot->>'automaticReleasePolicy'='factsport-daily-auto-release-v1' AND jsonb_array_length(g.claim_source_refs)>0)));
+CREATE VIEW public.public_automatic_daily_social_release AS
+ SELECT a.id AS article_id,r.id AS revision_id,
+ CASE WHEN g.task='editorial-preview' THEN 'morning_preview' ELSE 'evening_roundup' END AS kind
+ FROM public.editorial_articles a JOIN public.editorial_article_revisions r ON r.article_id=a.id
+ JOIN public.media_ai_generation_runs g ON g.article_id=a.id AND g.revision_id=r.id
+ WHERE a.status='published' AND a.origin='automated' AND a.review_status='pending'
+ AND a.published_at<=now() AND a.automatic_release_at IS NOT NULL AND a.automatic_release_at<=now()
+ AND r.workflow_status='published' AND r.published_at<=now() AND r.automatic_release_at IS NOT NULL AND r.automatic_release_policy='factsport-daily-auto-release-v1'
+ AND r.id=(SELECT latest.id FROM public.editorial_article_revisions latest WHERE latest.article_id=a.id AND latest.workflow_status='published' ORDER BY revision_number DESC LIMIT 1)
+ AND g.status='draft_created' AND g.task IN ('editorial-preview','results-roundup') AND g.subject_key ~ '^daily-[0-9]{4}-[0-9]{2}-[0-9]{2}
+COMMIT;
+
+ AND g.source_snapshot->>'automaticReleasePolicy'='factsport-daily-auto-release-v1' AND jsonb_array_length(g.claim_source_refs)>0;
+REVOKE ALL ON public.public_automatic_daily_social_release FROM PUBLIC,factsport_v2_reader;
+GRANT SELECT ON public.public_automatic_daily_social_release TO factsport_v2_editorial_writer,factsport_v2_social_dispatcher;
 -- No change to private Prediction destinations or social image eligibility.
 COMMIT;

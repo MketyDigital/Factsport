@@ -24,7 +24,10 @@ export async function queuePublishedArticleShares(tx:any,input:{articleId:string
  channels:channels.map((c:any)=>({...c,mediaReady:isFactsportSocialMediaProviderReady(c.provider as FactsportSocialProvider)})),routes,cover:cover?{id:String(cover.id),contentType:String(cover.content_type),byteSize:Number(cover.byte_size),eligible:true}:null,nowMs:Date.now()});
  let count=0;
  for(const job of plan){
-  if(!actorId&&job.kind==='news_article')continue;
+  if(!actorId){
+   const [system]=await tx`SELECT revision_id::text FROM public.public_automatic_daily_social_release WHERE article_id=${articleId}::uuid AND revision_id=${revisionId}::uuid AND kind=${job.kind}`;
+   if(!system)continue;
+  }
   if(!inspectPublicMediaArticle({title:job.contentText,canonical_url:job.linkUrl}).eligible)continue;
   const existing=await tx`SELECT id FROM public.media_social_publications WHERE article_id=${articleId}::uuid AND channel_id=${job.channelId}::uuid AND status IN ('scheduled','queued','publishing','published','failed') LIMIT 1`;
   if(existing.length)continue;

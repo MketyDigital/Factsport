@@ -37,6 +37,33 @@ BEGIN
  END;
 END
 $check$;
+INSERT INTO public.media_ai_generation_runs(run_key,task,subject_key,source_fingerprint,status,source_snapshot,claim_source_refs,article_id,revision_id,completed_at)
+ VALUES('media-ai:editorial-preview:daily-2026-12-01','editorial-preview','daily-2026-12-01',repeat('a',64),'draft_created','{"automaticReleasePolicy":"factsport-daily-auto-release-v1"}'::jsonb,'[{"paragraph":1}]'::jsonb,'c1000000-0000-4000-8000-000000000001','c1000000-0000-4000-8000-000000000002',now());
+DO $check$
+DECLARE channel uuid; publication uuid;
+BEGIN
+ SELECT id INTO channel FROM public.media_social_channels WHERE channel_key='buf_x1';
+ IF channel IS NULL THEN RAISE EXCEPTION 'Expected X slot absent'; END IF;
+ IF NOT EXISTS(SELECT 1 FROM public.public_automatic_daily_social_release WHERE article_id='c1000000-0000-4000-8000-000000000001' AND revision_id='c1000000-0000-4000-8000-000000000002' AND kind='morning_preview') THEN RAISE EXCEPTION 'Validated system release absent'; END IF;
+ BEGIN
+ INSERT INTO public.media_social_publications(article_id,article_revision_id,auto_article_kind,channel_id,content_text,status,scheduled_at,idempotency_key)
+ VALUES('c1000000-0000-4000-8000-000000000001','c1000000-0000-4000-8000-000000000002','morning_preview',channel,'No attestation','scheduled',now(),'ci-denied-unattested');
+ RAISE EXCEPTION 'Unattested social post accepted';
+ EXCEPTION WHEN check_violation THEN NULL;
+ END;
+ INSERT INTO public.media_social_publications(article_id,article_revision_id,auto_article_kind,channel_id,content_text,status,scheduled_at,idempotency_key,automatic_content_policy)
+ VALUES('c1000000-0000-4000-8000-000000000001','c1000000-0000-4000-8000-000000000002','morning_preview',channel,'Validated summary','scheduled',now(),'ci-system-share','factsport-daily-social-v1') RETURNING id INTO publication;
+ INSERT INTO public.media_social_outbox(publication_id,status,available_at) VALUES(publication,'pending',now());
+END
+$check$;
+RESET ROLE;
+SET LOCAL ROLE factsport_v2_social_dispatcher;
+DO $check$
+BEGIN
+ IF NOT EXISTS(SELECT 1 FROM public.public_automatic_daily_social_release WHERE article_id='c1000000-0000-4000-8000-000000000001' AND kind='morning_preview') THEN RAISE EXCEPTION 'Dispatcher cannot read system release'; END IF;
+ IF NOT EXISTS(SELECT 1 FROM public.media_social_publications WHERE idempotency_key='ci-system-share' AND automatic_content_policy='factsport-daily-social-v1' AND public_content_confirmed_by IS NULL) THEN RAISE EXCEPTION 'System share missing'; END IF;
+END
+$check$;
 RESET ROLE;
 SET LOCAL ROLE factsport_v2_reader;
 DO $check$

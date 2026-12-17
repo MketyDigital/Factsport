@@ -166,7 +166,7 @@ try{
   assert.ok(configuredRoute?.channel_id);
   await sql`RESET ROLE`;
   await sql`SET ROLE factsport_v2_social_dispatcher`;
-  assert.deepEqual(Array.from(await sql`SELECT kind,channel_id::text FROM public.public_social_article_route_enabled`,row=>({...row})),[{kind:'morning_preview',channel_id:configuredRoute.channel_id}]);
+  assert.deepEqual(Array.from(await sql`SELECT kind,channel_id::text FROM public.public_social_article_route_enabled ORDER BY kind`,row=>({...row})),[{kind:'morning_preview',channel_id:configuredRoute.channel_id},{kind:'news_article',channel_id:configuredRoute.channel_id}]);
   await sql`RESET ROLE`;
   await sql`SET ROLE factsport_v2_editorial_writer`;
   await sql`UPDATE public.media_social_article_routes SET is_enabled=false WHERE kind='morning_preview' AND channel_id=${configuredRoute.channel_id}::uuid`;

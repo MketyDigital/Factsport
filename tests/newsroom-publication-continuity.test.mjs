@@ -28,5 +28,6 @@ test('news list and article routes avoid stale publication and removal caches',(
  const actions=read('app/admin/news/actions.ts');
  assert.match(actions,/revalidateEditorial\(slugs\)/);
  assert.match(actions,/published_at=CASE WHEN origin='imported' THEN original_created_at/);
- assert.match(actions,/origin === 'automated'/);
+ assert.match(actions,/queuePublishedArticleShares/);
+ assert.match(actions,/origin='automated' THEN COALESCE\(original_created_at, created_at\)/);
 });
