@@ -169,10 +169,24 @@ jobs:
           done
           [[ "$ready" == 1 && "$(active)" == "$ACTIVE" ]]
           # Never replay a possibly committed apply request after a transport failure.
-          status="$(printf 'Authorization: Bearer %s\n' "$token" | curl -q -sS --max-time 90 --proto '=https' -H @- -X POST -H 'Content-Type: application/json' --data-binary @"$RUNNER_TEMP/m426-input.json" -o "$tmp/receipt.json" -w '%{http_code}' "$url")" || status=000
+          attempts=1
+          [[ "$MODE" != preview ]] || attempts=4
+          for i in $(seq 1 "$attempts"); do
+            rm -f "$tmp/receipt.json"
+            status="$(printf 'Authorization: Bearer %s\n' "$token" | curl -q -sS --max-time 90 --proto '=https' -H @- -X POST -H 'Content-Type: application/json' --data-binary @"$RUNNER_TEMP/m426-input.json" -o "$tmp/receipt.json" -w '%{http_code}' "$url")" || status=000
+            echo "Database $MODE attempt $i: HTTP $status"
+            if [[ "$status" == 200 ]]; then break; fi
+            if [[ -s "$tmp/receipt.json" ]]; then
+              jq -c '{ok,error,phase,kind,transport,sqlState}' "$tmp/receipt.json" || true
+            fi
+            [[ "$MODE" == preview && "$i" -lt "$attempts" ]] || break
+            if [[ "$status" == 000 ]] || { [[ "$status" == 409 ]] && jq -e '.error=="repair_failed" and (.transport=="timeout" or .transport=="connection")' "$tmp/receipt.json" >/dev/null 2>&1; }; then
+              sleep 8
+            else break; fi
+          done
           [[ "$status" != 000 ]] || { echo "::error::Unknown request outcome; reconcile before retrying"; exit 1; }
           jq --slurpfile evidence "$RUNNER_TEMP/m426-output/evidence.json" '.+{digest:$evidence[0].digest}' "$tmp/receipt.json" > "$RUNNER_TEMP/m426-output/receipt.json"
-          jq '{ok,mode,sourceRun,identityVerified,counts,error,sqlState}' "$tmp/receipt.json"
+          jq '{ok,mode,sourceRun,identityVerified,counts,error,phase,kind,transport,sqlState}' "$tmp/receipt.json"
           [[ "$(active)" == "$ACTIVE" && "$status" == 200 ]]
           jq -e --arg mode "$MODE" '.ok and .mode==$mode and .identityVerified and .counts.candidates==80 and .counts.notCurrent==0 and .counts.identityMismatch==0 and (if $mode=="preview" then .counts.updated==0 else .counts.updated==.counts.eligible end)' "$tmp/receipt.json" >/dev/null
           jq -r '.counts|to_entries[]|"- "+.key+": "+(.value|tostring)' "$tmp/receipt.json" >> "$GITHUB_STEP_SUMMARY"
