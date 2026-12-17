@@ -39,9 +39,7 @@ CREATE VIEW public.public_automatic_daily_social_release AS
  AND a.published_at<=now() AND a.automatic_release_at IS NOT NULL AND a.automatic_release_at<=now()
  AND r.workflow_status='published' AND r.published_at<=now() AND r.automatic_release_at IS NOT NULL AND r.automatic_release_policy='factsport-daily-auto-release-v1'
  AND r.id=(SELECT latest.id FROM public.editorial_article_revisions latest WHERE latest.article_id=a.id AND latest.workflow_status='published' ORDER BY revision_number DESC LIMIT 1)
- AND g.status='draft_created' AND g.task IN ('editorial-preview','results-roundup') AND g.subject_key ~ '^daily-[0-9]{4}-[0-9]{2}-[0-9]{2}
-COMMIT;
-
+ AND g.status='draft_created' AND g.task IN ('editorial-preview','results-roundup') AND g.subject_key ~ '^daily-[0-9]{4}-[0-9]{2}-[0-9]{2}$'
  AND g.source_snapshot->>'automaticReleasePolicy'='factsport-daily-auto-release-v1' AND jsonb_array_length(g.claim_source_refs)>0;
 REVOKE ALL ON public.public_automatic_daily_social_release FROM PUBLIC,factsport_v2_reader;
 GRANT SELECT ON public.public_automatic_daily_social_release TO factsport_v2_editorial_writer,factsport_v2_social_dispatcher;
