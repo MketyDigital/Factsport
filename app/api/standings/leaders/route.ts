@@ -5,7 +5,7 @@ import { listCurrentCompetitionPlayerLeaders } from '@/lib/adapters/postgres-hom
 export const runtime = 'edge';
 export const revalidate = 300;
 
-const LEAGUE_CODES = new Set(['PL', 'PD', 'BL1', 'SA', 'FL1']);
+import { STATISTICS_CODES as LEAGUE_CODES } from '@/lib/media/competition-statistics.mjs';
 
 export async function GET(request: Request) {
   const params = new URL(request.url).searchParams;
@@ -28,7 +28,10 @@ export async function GET(request: Request) {
       name: row.player_name,
       team: row.team_short_name || row.team_name,
       teamCrest: row.team_crest,
-      value: Number(row.value || 0),
+      value: Number(row.value),
+      season: row.season,
+      playerId: row.player_id,
+      appearances: row.appearances == null ? null : Number(row.appearances),
     })).filter(row => row.value > 0);
 
     return NextResponse.json(leaders, {
