@@ -9,7 +9,7 @@ const dailyEvents=new Set(['daily_fixtures','daily_results']);
 const events=new Set(['goals','lineups','kickoff','fulltime','halftime','var_overturn','penalty_awarded',...Array.from(dailyEvents)]);
 const dailyPlaceholders=new Set(['AI_TEXT','MATCH_LIST','LINK','DATE','COUNT']);
 const placeholders=new Set(['HOME','AWAY','H_SCORE','A_SCORE','LINK','TIME','SCORER','STATUS','HASHTAGS','STAKES','ROUND','GROUP','CTA','PRE_CTA']);
-const lineupChannels=new Set(['buf_x1','fb1','make1']);
+const lineupChannels=new Set(['buf_x1','buf_x2','fb1','make1']);
 type RouteInput={channelId:string;eventKey:string;enabled:boolean;template:string};
 export async function saveMatchEventRoute(input:RouteInput):Promise<{success:boolean;error?:string}>{
  const auth=await authorizeMediaEditorialAction('social_admin');
