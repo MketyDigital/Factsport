@@ -3,7 +3,7 @@
 import ViewerDateTime from '@/app/components/ViewerDateTime';
 import { useEffect, useMemo, useState, useTransition } from 'react';
 import {
-  addEditorialSource, attachExternalVideoToDraft, archiveEditorialArticle, approveEditorialRevision, rejectEditorialRevision, publishApprovedEditorial, restoreEditorialRevision, saveEditorialDraft, generateEditorialAiSuggestion,
+  acknowledgeAutomaticEditorialReview, addEditorialSource, attachExternalVideoToDraft, archiveEditorialArticle, approveEditorialRevision, rejectEditorialRevision, publishApprovedEditorial, restoreEditorialRevision, saveEditorialDraft, generateEditorialAiSuggestion,
   submitEditorialForReview,
 } from './actions';
 import { generateOriginalDraftCover, removeRevisionMedia, reviewRightsAndAttachMedia } from './media-actions';
@@ -29,6 +29,9 @@ type Article = {
   title: string;
   slug: string;
   published_slug?: string | null;
+  live_revision_id?: string|null;
+  automatic_release_at?: string|null;
+  automatic_review_pending?: boolean;
   published_at?: string | null;
   excerpt: string | null;
   body_markdown: string;
@@ -191,7 +194,7 @@ export default function NewsroomClient({ initialArticles, canRelease, canArchive
   const filtered = useMemo(() => articles.filter(article => {
     const matchesSearch = !search || article.title.toLowerCase().includes(search.toLowerCase()) ||
       article.slug.includes(search.toLowerCase());
-    return (collection==='legacy'?article.origin==='imported':article.origin!=='imported') && matchesSearch && (statusFilter === 'all' ? article.status!=='archived' : statusFilter==='approved' ? article.status!=='archived'&&article.revision_status==='approved' : statusFilter==='in_review' ? article.status!=='archived'&&article.revision_status==='in_review' : statusFilter==='draft' ? article.status!=='archived'&&['draft','rejected'].includes(article.revision_status||'') : article.status === statusFilter);
+    return (collection==='legacy'?article.origin==='imported':article.origin!=='imported') && matchesSearch && (statusFilter === 'all' ? article.status!=='archived' : statusFilter==='auto_review' ? article.status==='published'&&article.automatic_review_pending===true : statusFilter==='approved' ? article.status!=='archived'&&article.revision_status==='approved' : statusFilter==='in_review' ? article.status!=='archived'&&article.revision_status==='in_review' : statusFilter==='draft' ? article.status!=='archived'&&['draft','rejected'].includes(article.revision_status||'') : article.status === statusFilter);
   }), [articles, search, statusFilter,collection]);
 
   async function openRevisionHistory(articleId: string) {
@@ -819,9 +822,10 @@ export default function NewsroomClient({ initialArticles, canRelease, canArchive
         <div className="flex flex-col gap-3 border-b border-slate-100 p-4 md:flex-row">
           <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search headline or slug…" className="min-w-0 flex-1 rounded-xl border border-slate-200 px-3 py-2 text-sm" />
           <select value={statusFilter} onChange={e => setStatusFilter(e.target.value)} className="rounded-xl border border-slate-200 px-3 py-2 text-sm">
-            <option value="all">All active posts</option><option value="draft">Drafts / changes requested</option><option value="in_review">In review</option><option value="approved">Approved · ready to publish</option><option value="published">Published</option><option value="archived">Removed / archived</option>
+            <option value="all">All active posts</option><option value="auto_review">Auto-published · review needed</option><option value="draft">Drafts / changes requested</option><option value="in_review">In review</option><option value="approved">Approved · ready to publish</option><option value="published">Published</option><option value="archived">Removed / archived</option>
           </select>
         </div>
+        {articles.some(a=>a.status==='published'&&a.automatic_review_pending)&&<div role="status" className="bg-amber-50 border-b border-amber-200 p-4 text-sm text-amber-950"><b>{articles.filter(a=>a.status==='published'&&a.automatic_review_pending).length} automatically published stories need review.</b> <button className="underline" onClick={()=>{setCollection('current');setSearch('');setStatusFilter('auto_review');}}>Review published stories</button></div>}
         {listMessage&&<p role={listError?'alert':'status'} className={listError?'border-b border-red-200 bg-red-50 p-4 text-sm text-red-900':'border-b border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900'}>{listMessage}</p>}
         <div className="divide-y divide-slate-100">
           {filtered.map(article => (
@@ -837,6 +841,8 @@ export default function NewsroomClient({ initialArticles, canRelease, canArchive
                 <p className="mt-1 truncate text-xs text-slate-500">/{article.slug} · {article.origin==='imported'?<>Original date {article.original_created_at?<ViewerDateTime date={article.original_created_at} format="full" />:'unavailable'}</>:<>Updated <ViewerDateTime date={article.updated_at} format="full" /></>}</p>
               </div>
               <div className="flex shrink-0 flex-wrap gap-2">
+                {article.status==='published'&&article.automatic_review_pending&&<span className="rounded bg-amber-100 px-2 py-1 text-xs font-bold text-amber-900">Auto-published · review needed</span>}
+                {canRelease&&article.status==='published'&&article.automatic_review_pending&&article.live_revision_id&&<button type="button" disabled={isPending} onClick={()=>runAction(id=>acknowledgeAutomaticEditorialReview(id,article.live_revision_id!),article.id,'Post-publication review recorded.','published')} className="rounded border border-emerald-200 px-3 py-2 text-xs font-bold text-emerald-800">Mark reviewed</button>}
                 {article.status==='published'&&article.published_slug&&<a href={'/news/'+encodeURIComponent(article.published_slug)} target="_blank" rel="noopener noreferrer" className="rounded-lg border border-emerald-200 px-3 py-2 text-xs font-bold text-emerald-800">View public post</a>}
                 {article.origin==='imported'&&article.recovered_artwork?.length&&<details className="w-full max-w-sm rounded-lg border border-slate-200 p-2 text-xs"><summary className="cursor-pointer font-bold">Recovered original artwork ({article.recovered_artwork.length})</summary><p className="mt-1 text-slate-600">Original recovered artwork. Add optional credit details and verify team identity.</p>{article.recovered_artwork.map(asset=><div key={asset.id} className="mt-2 flex items-center gap-2"><img src={'/api/admin/media/'+encodeURIComponent(asset.id)} alt="Recovered legacy artwork" loading="lazy" className="h-12 w-16 object-contain"/><span>{asset.slot} · {asset.rights_status}</span>{canRelease&&article.revision_status==='draft'&&article.status!=='archived'&&!article.revision_media?.some(m=>m.media_id===asset.id&&!m.remove_media)&&!['rejected','expired'].includes(asset.rights_status)&&<button type="button" onClick={()=>{edit(article);setUploadedAsset({id:asset.id,object_key:asset.object_key,rights_status:asset.rights_status,source:'library'});setPlacement(asset.slot);setRightsStatus('pending');setRightsReference('');setAttributionText('');setAssetAltText('');setUsageExpiresAt('');setMessage('Original image recovered privately. Add optional rights or credit details if applicable.');}} className="rounded border border-blue-200 p-2 text-blue-800">Attach artwork</button>}</div>)}</details>}
                 {article.status!=='archived'&&<button onClick={() => edit(article)} className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-bold">Edit</button>}

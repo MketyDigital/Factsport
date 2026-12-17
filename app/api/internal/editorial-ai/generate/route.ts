@@ -9,6 +9,7 @@ import { withFactsportEditorialPostgres, withFactsportPostgres } from '@/lib/ada
 import { selectRoundupSubject, roundupResultHints } from '@/lib/media/roundup-recovery.mjs';
 import { buildAiEvidenceCatalog, fingerprintAiFacts } from '@/lib/media/ai-editorial-jobs.mjs';
 import { EDITORIAL_COMPETITIONS, digestHighlights, editorialDay, editorialDayWindow, localTimeMarkdown, renderDailyMatchCoverage, verifiedDigestResult } from '@/lib/media/daily-editorial.mjs';
+import {DAILY_AUTO_POLICY,publishScheduledDailyEditorial} from '@/lib/media/automatic-daily-editorial';
 import {validateNewsroomStory} from '@/lib/media/editorial-newsroom-story.mjs';
 import { competitionProgression } from '@/lib/media/competition-progression.mjs';
 import { editorialSeason, exactEditorialStanding } from '@/lib/media/editorial-standings.mjs';
@@ -107,7 +108,7 @@ async function selectFacts(task: Task, recheckSubject: string | null = null, dig
       const all = rows.map(row=>projectMatch(row as Record<string,unknown>));
       // Unverified result scores are never passed to AI or rendered as final.
       const safe = all.map(fact=>verifiedDigestResult(fact)?fact:{...fact,home_score:null,away_score:null});
-      const facts = digestHighlights(safe,task,8) as MatchFact[];
+      const facts = digestHighlights(safe,task,4) as MatchFact[];
       if (!facts.length) return null;
       // Keep only the public, stable coverage projection, not rich per-match data.
       const coverage = safe.map(fact=>({...fact,stats:{},match_events:[],event_count:0,version:0,source_updated_at:null,
@@ -460,6 +461,28 @@ export async function POST(request: Request) {
         createdAt:row.created_at, updatedAt:row.updated_at, hasArticle:row.has_article === true
       }))},{headers:{'Cache-Control':'private, no-store'}});
     }
+    // Resume only the current scheduled daily article, without another AI call.
+    // The private generation marker prevents retroactive release of old drafts.
+    const autoDaily=scheduler&&digest&&!dryRun&&(task==='editorial-preview'||task==='results-roundup');
+    if(autoDaily){
+      const day=editorialDay(task);
+      const [pending]=await withFactsportEditorialPostgres(sql=>sql`
+        SELECT g.article_id::text,g.revision_id::text,g.source_snapshot::text AS source,r.snapshot::text AS snapshot
+        FROM public.media_ai_generation_runs g JOIN public.editorial_articles a ON a.id=g.article_id
+        JOIN public.editorial_article_revisions r ON r.id=g.revision_id AND r.article_id=a.id
+        WHERE g.task=${task} AND g.subject_key=${'daily-'+day} AND g.status='draft_created'
+        AND g.source_snapshot->>'automaticReleasePolicy'=${DAILY_AUTO_POLICY}
+        AND a.origin='automated' AND a.status='draft' AND r.workflow_status='draft' AND r.revision_number=1
+        AND NOT EXISTS(SELECT 1 FROM public.editorial_article_revisions newer WHERE newer.article_id=a.id AND newer.revision_number>1)
+        LIMIT 1`);
+      if(pending){
+        const saved=jsonObject(pending.snapshot),facts=jsonArray(jsonObject(pending.source).facts);
+        const created={articleId:String(pending.article_id),revisionId:String(pending.revision_id)};
+        await createPrivateGeneratedCover({...created,data:{...saved,task,facts},automatedRecovery:true});
+        const released=await publishScheduledDailyEditorial({...created,task:task as 'editorial-preview'|'results-roundup',day});
+        return NextResponse.json({ok:true,task,status:released?'published':'draft_created',...created,adminReviewPending:released},{headers:{'Cache-Control':'private, no-store'}});
+      }
+    }
     diagnosticPhase = 'candidate_selection';
     const candidate = await findFacts(task, null, digest,recoverRoundup);
     if (!candidate) return NextResponse.json({ ok: true, dryRun, status: 'no_candidate' }, { headers: { 'Cache-Control': 'private, no-store' } });
@@ -527,7 +550,7 @@ export async function POST(request: Request) {
           (run_key, task, subject_key, source_fingerprint, status, source_snapshot, provider_id)
         VALUES (
           ${runKey}, ${task}, ${candidate.subjectKey}, ${sourceFingerprint}, 'generating',
-          ${JSON.stringify({ sourceIds, facts: candidate.facts, coverage: candidate.coverage, day:candidate.day })}::text::jsonb, ${selected.id}
+          ${JSON.stringify({ sourceIds, facts: candidate.facts, coverage: candidate.coverage, day:candidate.day, ...(autoDaily?{automaticReleasePolicy:DAILY_AUTO_POLICY}:{}) })}::text::jsonb, ${selected.id}
         )
       `;
       return { claimed: true, status: 'generating' };
@@ -541,11 +564,11 @@ export async function POST(request: Request) {
       const roundupHints=task==='results-roundup'?roundupResultHints(evidenceCatalog,candidate.facts):undefined;
       const generated = await selected.provider.generateDraft({
         task,
-        promptVersion: 'factsport-media-newsroom-v7',
+        promptVersion: 'factsport-media-newsroom-v8',
         sourceIds,
-        input: { jobRunKey: runKey, sourceIds, evidenceCatalog, ...(roundupHints?{roundupHints}:{}), outputContract: (task==='results-roundup'?outputContract.replace('1 to 8 integer IDs','1 to 12 integer IDs')+' For roundup, write one substantive result paragraph per roundupHints entry. Copy its four requiredRefs exactly into refs; add only directly supporting integer IDs for the same match (maximum 12 total). Each paragraph object must contain exactly text and refs; no nested claims, no string IDs, no repeated IDs. No separate overview is required. Include each highlighted result once.':outputContract) + (digest ? ' This is a single multi-match news article. Lead with the strongest supported story, then develop each selected match as a coherent editorial section. Each paragraph must cite only its own match. Do not output a fixture list or claim comprehensive coverage. The editorial matchday key is '+candidate.day+'. Do not repeat this key or a fixed timezone in the narrative.' : '') },
+        input: { jobRunKey: runKey, sourceIds, evidenceCatalog, ...(roundupHints?{roundupHints}:{}), outputContract: (task==='results-roundup'?outputContract.replace('1 to 8 integer IDs','1 to 12 integer IDs')+' For roundup, write one substantive result paragraph per roundupHints entry. Copy its four requiredRefs exactly into refs; add only directly supporting integer IDs for the same match (maximum 12 total). Each paragraph object must contain exactly text and refs; no nested claims, no string IDs, no repeated IDs. No separate overview is required. Include each highlighted result once.':outputContract) + (digest ? ' This is a single multi-match news article. Lead with the strongest supported story, then develop each selected match as a coherent editorial section. Each paragraph must cite only its own match. Do not output a fixture list or claim comprehensive coverage. Make each match section at least 45 words with two or more meaningful sentences. Explain why it matters: use recorded form, actual table context, competition stakes, verified events or statistics when present, and clearly qualify any inference. Cite those supporting evidence fields, not merely names, time, league and score. No repetitive kickoff sentences or fixture-list format. Give the lead the greatest editorial weight. The editorial matchday key is '+candidate.day+'. Do not repeat this key or a fixed timezone in the narrative.' : '') },
       });
-      const validated = validateNewsroomStory(generated.content, candidate.facts, task);
+      const validated = validateNewsroomStory(generated.content, candidate.facts, task,{daily:digest});
       const leadMatch = candidate.facts.find(f=>f.id===validated.leadMatchId)!;
       const current = await findFacts(task, candidate.subjectKey, digest,recoverRoundup);
       const currentCoverage = current?.coverage && current.day && task !== 'match-analysis' ? renderDailyMatchCoverage(current.coverage,task,current.day) : '';
@@ -588,6 +611,7 @@ export async function POST(request: Request) {
               seo_title: metadata.title, seo_description: metadata.excerpt,
               canonical_url: null, author_display_name: 'FactSport Desk',
               is_headline: false, is_breaking: false,
+              ...(autoDaily?{automatic_release_policy:DAILY_AUTO_POLICY}:{})
             })}::text::jsonb, 'Automated source-referenced draft; editorial review required.', 'draft'
           ) RETURNING id::text AS id
         `;
@@ -638,7 +662,11 @@ export async function POST(request: Request) {
       }));
       // The draft is already committed. Cover failure must not cause another paid text generation.
       const cover=await createPrivateGeneratedCover({...created,data:{...metadata,category:'Football',task,team_1_name:leadMatch.home_team,team_2_name:leadMatch.away_team,facts:[leadMatch,...candidate.facts.filter(f=>f.id!==leadMatch.id)]}});
-      return NextResponse.json({ ok: true, dryRun: false, task, status: 'draft_created', ...created, coverStatus:cover.status }, {
+      let released=false;
+      if(autoDaily&&candidate.day&&cover.status==='pending_review'){
+        try{released=await publishScheduledDailyEditorial({...created,task:task as 'editorial-preview'|'results-roundup',day:candidate.day});}catch{console.error('Scheduled daily publication remains a saved draft');}
+      }
+      return NextResponse.json({ ok: true, dryRun: false, task, status: released?'published':'draft_created', ...created, coverStatus:cover.status,adminReviewPending:released }, {
         headers: { 'Cache-Control': 'private, no-store' },
       });
     } catch (error) {

@@ -40,6 +40,8 @@ export async function loadAdminNewsroom() {
       SELECT a.id, a.origin, a.original_created_at::text AS original_created_at,
         CASE WHEN a.status='published' THEN a.slug ELSE NULL END AS published_slug,
         a.published_at::text AS published_at,
+        a.automatic_release_at::text AS automatic_release_at, a.automatic_review_pending,
+        published_revision.id AS live_revision_id,
         COALESCE(r.snapshot->>'title', a.title) AS title,
         COALESCE(r.snapshot->>'slug', a.slug) AS slug,
         CASE WHEN r.snapshot IS NULL THEN a.excerpt ELSE r.snapshot->>'excerpt' END AS excerpt,

@@ -441,6 +441,7 @@ export async function publishApprovedEditorial(articleId: string, publicContentC
           canonical_url=${snapshot.canonical_url}, author_display_name=${snapshot.author_display_name},
           is_headline=CASE WHEN origin='imported' THEN false ELSE ${Boolean(snapshot.is_headline)} END, is_breaking=CASE WHEN origin='imported' THEN false ELSE ${Boolean(snapshot.is_breaking)} END,
           status='published', review_status='approved', reviewed_by=${reviewerId}::uuid,
+          automatic_release_at=NULL, automatic_review_pending=false,
           reviewed_at=now(), published_at=CASE WHEN origin='imported' THEN original_created_at WHEN origin='automated' THEN COALESCE(original_created_at, created_at) ELSE COALESCE(published_at, now()) END,
           updated_by=${actorId}::uuid, updated_at=now()
         WHERE id=${articleId}::uuid
@@ -958,4 +959,22 @@ export async function attachExternalVideoToDraft(input: {
     console.error('External video draft attachment failed (sanitized)');
     return { success: false, error: safeEditorialError(error, 'Unable to attach external video.') };
   }
+}
+
+// Dismiss the persistent notice only after an editor checks the exact live revision.
+export async function acknowledgeAutomaticEditorialReview(articleId:string,expectedRevisionId:string):Promise<ActionResult>{
+ const auth=await authorizeMediaEditorialAction('review');
+ if(!auth.ok)return {success:false,error:auth.error};
+ if(!/^[a-f0-9-]{36}$/i.test(articleId)||!/^[a-f0-9-]{36}$/i.test(expectedRevisionId))return {success:false,error:'Invalid saved article.'};
+ try{
+  await withFactsportEditorialPostgres(sql=>sql.begin(async tx=>{
+   const [article]=await tx`SELECT id FROM public.editorial_articles WHERE id=${articleId}::uuid AND status='published' AND automatic_review_pending FOR UPDATE`;
+   if(!article)throw Error('Review notice is no longer active.');
+   const [revision]=await tx`SELECT id FROM public.editorial_article_revisions WHERE article_id=${articleId}::uuid AND workflow_status='published' ORDER BY revision_number DESC LIMIT 1`;
+   if(String(revision?.id)!==expectedRevisionId)throw Error('Live revision changed. Reopen it before confirming review.');
+   await tx`UPDATE public.editorial_articles SET automatic_review_pending=false,updated_at=now() WHERE id=${articleId}::uuid`;
+   await tx`INSERT INTO public.media_editorial_audit_events(actor_user_id,action,article_id,revision_id,details) VALUES(${auth.user.domainUserId}::uuid,'review_approved',${articleId}::uuid,${expectedRevisionId}::uuid,jsonb_build_object('postPublicationReview',true))`;
+  }));
+  revalidateEditorial();return {success:true};
+ }catch(e){return {success:false,error:safeEditorialError(e,'Unable to confirm review.')};}
 }
