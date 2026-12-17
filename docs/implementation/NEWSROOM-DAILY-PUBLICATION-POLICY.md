@@ -1,0 +1,11 @@
+# M414–M416 — Editorial owner policy
+
+Owner approved optional ownership, licence, source credit and usage-reference metadata for manual, imported and automated newsroom articles, including supported YouTube/Vimeo embeds and uploaded clips. Unknown rights are not automatically labelled owned. Withdrawal, expiry, content security, signed VOD, file validation and public attachment gates remain. Editorial website publication is independent of social-delivery authorization, which is unchanged. Third-party usage remains an editor responsibility; metadata optional does not establish a licence.
+
+Dates: imported articles retain original_created_at; automated articles use original_created_at or created_at for display and ordering; revision published_at and audit record the actual release time. No existing legacy reimport, retroactive auto-publication or historical date invention.
+
+Scheduled daily preview and roundup only: authenticated scheduler, digest mode, new policy-marked first revision; validated canonical facts and claim references, source fingerprint recheck, content-policy check, original generated cover stored and verified. No fake human reviewer; system release provenance in article/revision and audit. A persistent newsroom count/filter flags auto-published articles until an authorized editor marks the exact live revision reviewed. Individual AI analysis and old drafts retain manual review. If content/cover validation fails, do not publish; an already-saved current-day draft may resume without another paid text generation. No automatic social dispatch introduced. Existing scheduler times unchanged.
+
+Writing: four prioritized highlights, analytical paragraphs with at least 45 words and meaningful supporting context where available; no repetitive kickoff lines in daily articles, no fixture lists, no invented facts. The validation checks references/structure, not factual entailment in natural language; admins review after publication. A sparse snapshot may require manual editorial completion rather than automatically publishing thin material.
+
+Deployment pending: apply 0075 and 0076 only after source/disposable database CI and exact production rehearsal. Live validation requires actual scheduled content plus owner confirmation of newsroom controls. Sports provider evidence remains separate.

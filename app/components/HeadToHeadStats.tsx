@@ -1,4 +1,5 @@
 'use client';
+import { teamCrestUrl } from '@/lib/media/team-crest-source.mjs';
 import { useState, useMemo } from 'react';
 import ViewerDateTime from '@/app/components/ViewerDateTime';
 import { History, CalendarDays, ChevronDown, ChevronUp } from 'lucide-react';
@@ -112,7 +113,7 @@ export default function HeadToHeadStats({ dbData }: { dbData: any }) {
             {stats.hasOutcomeCounts ? <div className="flex items-center justify-between text-[11px] md:text-xs font-black px-1">
                 <div className="flex items-center justify-between w-[33%] pr-2">
                     <div className="flex items-center gap-1.5">
-                        {dbData?.home_logo && <img src={sanitizeUrl(dbData.home_logo) || undefined} className="w-4 h-4 md:w-5 md:h-5 object-contain" alt="" />}
+                        {dbData?.home_logo && <img src={teamCrestUrl(sanitizeUrl(dbData.home_logo) || undefined)} className="w-4 h-4 md:w-5 md:h-5 object-contain" alt="" />}
                         <span className="truncate text-slate-900">{homeTeamName.substring(0,3).toUpperCase()}</span>
                     </div>
                     <span className="text-blue-600 text-sm md:text-base"><span className="sr-only">{homeTeamName} wins: </span>{stats.h2hHomeWins}</span>
@@ -127,7 +128,7 @@ export default function HeadToHeadStats({ dbData }: { dbData: any }) {
                     <span className="text-red-500 text-sm md:text-base"><span className="sr-only">{awayTeamName} wins: </span>{stats.h2hAwayWins}</span>
                     <div className="flex items-center gap-1.5">
                         <span className="truncate text-slate-900">{awayTeamName.substring(0,3).toUpperCase()}</span>
-                        {dbData?.away_logo && <img src={sanitizeUrl(dbData.away_logo) || undefined} className="w-4 h-4 md:w-5 md:h-5 object-contain" alt="" />}
+                        {dbData?.away_logo && <img src={teamCrestUrl(sanitizeUrl(dbData.away_logo) || undefined)} className="w-4 h-4 md:w-5 md:h-5 object-contain" alt="" />}
                     </div>
                 </div>
             </div> : <p className="text-[10px] text-slate-500">Outcome totals unavailable.</p>}

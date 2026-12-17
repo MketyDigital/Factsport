@@ -34,7 +34,9 @@ export const fetchLiveMatchDeduplicated = async (_espnId: string | null, matchId
     return row ? {
         ...row,
         displayClock: row.display_clock || '',
-        events: row.match_events || [],
+        observedAt: row.source_updated_at || null,
+        // The batch endpoint intentionally has no commentary. Omit, not [].
+        ...(Array.isArray(row.match_events)?{events:row.match_events}:{}),
         source: 'postgres_snapshot',
         stale: true,
     } : { error: 'Match is not in the current public score snapshot.' };
@@ -46,7 +48,7 @@ export function fetchLiveScoreSnapshotDeduplicated() {
     if (activeScoreSnapshot) return activeScoreSnapshot;
 
     activeScoreSnapshot = fetch('/api/media/live-scores', {
-        cache: 'no-store', credentials: 'same-origin',
+        cache: 'no-store', credentials: 'same-origin', signal: AbortSignal.timeout(10000),
     }).then(async response => {
         if (!response.ok) return { error: 'Live score snapshot temporarily unavailable.' };
         const data = await response.json();
@@ -109,7 +111,8 @@ function connect(channel: LiveChannel) {
         try { socket.close(); } catch { /* close callback schedules recovery */ }
     };
     socket.onclose = () => {
-        if (channel.socket === socket) channel.socket = null;
+        if (channel.socket !== socket) return;
+        channel.socket = null;
         if (channel.listeners.size === 0) return;
         scheduleReconnect(channel);
     };
@@ -200,8 +203,24 @@ export function subscribeLiveMatch(
         if (channel!.reconnectTimer !== null) clearTimeout(channel!.reconnectTimer);
         channel!.reconnectTimer = null;
         document.removeEventListener('visibilitychange', channel!.onVisibilityChange);
-        channel!.socket?.close(1000, 'No active viewers');
+        const socket=channel!.socket;
         channel!.socket = null;
+        if(socket){socket.onopen=null;socket.onmessage=null;socket.onclose=null;socket.onerror=null;try{socket.close(1000,'No active viewers');}catch{}}
         liveChannels.delete(channelKey);
     };
+}
+
+// Full-detail recovery only when the shared room is unavailable. One in-flight
+// read per match per tab, with the canonical projection cached at the edge.
+const pendingDetails = new Map<string, Promise<any>>();
+export function fetchStoredMatchDetailDeduplicated(matchId?:string|null) {
+    if(!matchId || !MATCH_UUID.test(matchId))return Promise.resolve(null);
+    const pending=pendingDetails.get(matchId);
+    if(pending)return pending;
+    const request=fetch('/api/media/live/matches/'+encodeURIComponent(matchId)+ '?recovery=1',{
+        cache:'no-store',credentials:'same-origin',signal:AbortSignal.timeout(8000)
+    }).then(async response=>response.ok?await response.json():null)
+      .catch(()=>null).finally(()=>pendingDetails.delete(matchId));
+    pendingDetails.set(matchId,request);
+    return request;
 }

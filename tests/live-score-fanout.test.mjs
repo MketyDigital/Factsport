@@ -43,8 +43,12 @@ test('fan-out signature excludes fetch timestamps but includes match changes', (
   assert.equal(liveScoreFrameSignature(first), liveScoreFrameSignature(same));
   assert.equal(liveScorePulseSignature(first), liveScorePulseSignature(same));
   const clockOnlyChange = createLiveScoreFrame({ ...normalized, displayClock: "38'" }, 'match-1', 'espn-1');
-  assert.equal(liveScoreFrameSignature(first), liveScoreFrameSignature(clockOnlyChange));
-  assert.equal(liveScorePulseSignature(first), liveScorePulseSignature(clockOnlyChange));
+  assert.notEqual(liveScoreFrameSignature(first), liveScoreFrameSignature(clockOnlyChange));
+  assert.notEqual(liveScorePulseSignature(first), liveScorePulseSignature(clockOnlyChange));
+  const secondsA=createLiveScoreFrame({...normalized,displayClock:'37:01'},'match-1','espn-1');
+  const secondsB=createLiveScoreFrame({...normalized,displayClock:'37:25'},'match-1','espn-1');
+  assert.equal(liveScoreFrameSignature(secondsA),liveScoreFrameSignature(secondsB));
+  assert.equal(liveScorePulseSignature(secondsA),liveScorePulseSignature(secondsB));
   const eventOnlyChange = createLiveScoreFrame({ ...normalized, events: [{ id: 'goal-2' }] }, 'match-1', 'espn-1');
   assert.notEqual(liveScoreFrameSignature(first), liveScoreFrameSignature(eventOnlyChange));
   assert.equal(liveScorePulseSignature(first), liveScorePulseSignature(eventOnlyChange));
@@ -119,26 +123,27 @@ test('one room poll broadcasts a shared frame and suppresses unchanged ESPN payl
     displayClock = "38'";
     await room.alarm();
     assert.equal(providerReads, 3);
-    assert.deepEqual(sockets.map(socket => socket.frames.length), [1, 1]);
+    assert.deepEqual(sockets.map(socket => socket.frames.length), [2, 2]);
+    assert.equal(sockets[1].frames[1].data.displayClock,"38'");
 
     sockets[0].attachment.needsFreshSnapshot = true;
     await room.alarm();
     assert.equal(providerReads, 4);
-    assert.deepEqual(sockets.map(socket => socket.frames.length), [2, 1]);
-    assert.equal(sockets[0].frames[1].data.displayClock, "38'");
+    assert.deepEqual(sockets.map(socket => socket.frames.length), [3, 2]);
+    assert.equal(sockets[0].frames[2].data.displayClock, "38'");
     assert.equal(sockets[0].attachment.needsFreshSnapshot, false);
 
     homeScore = '2';
     await room.alarm();
     assert.equal(providerReads, 5);
-    assert.deepEqual(sockets.map(socket => socket.frames.length), [3, 2]);
-    assert.equal(sockets[0].frames[2].data.home_score, 2);
+    assert.deepEqual(sockets.map(socket => socket.frames.length), [4, 3]);
+    assert.equal(sockets[0].frames[3].data.home_score, 2);
   } finally {
     globalThis.fetch = originalFetch;
   }
 });
 
-test('ten thousand viewers share one ESPN poll and clock-only changes do not fan out', async () => {
+test('ten thousand viewers share one ESPN poll and receive one minute-change broadcast', async () => {
   const values = new Map();
   let scheduledAlarm = null;
   const storage = {
@@ -187,12 +192,12 @@ test('ten thousand viewers share one ESPN poll and clock-only changes do not fan
     displayClock = "38'";
     await room.alarm();
     assert.equal(providerReads, 2);
-    assert.equal(messagesSent, 10_000);
+    assert.equal(messagesSent, 20_000);
 
     homeScore = '2';
     await room.alarm();
     assert.equal(providerReads, 3);
-    assert.equal(messagesSent, 20_000);
+    assert.equal(messagesSent, 30_000);
   } finally {
     globalThis.fetch = originalFetch;
   }
@@ -342,5 +347,27 @@ test('Cloudflare deploy config creates one SQLite room class and the browser doe
   assert.match(home, /fetchLiveScoreSnapshotDeduplicated\(\)/);
   assert.match(home, /setInterval\(\(\) => void refresh\(\), 60_000\)/);
   assert.match(read('workers/factsport-live-match-fanout.mjs'), /at most every 30s/);
-  assert.match(provider, /pollInterval = isLive \|\| finalResultVerified \|\| finalResultCheckWindowComplete \? null/);
+  assert.match(provider, /pollInterval = finalResultVerified \|\| finalResultCheckWindowComplete \? null/);
+});
+
+test('native upgrade path returns the room response without Vinext serialization',()=>{
+ const worker=read('worker/index.ts');
+ assert.match(worker,/return liveStream\(request,\{params:\{id:match\[1\]\}\}\)/);
+ assert.match(worker,/publicHost&&request\.method==='GET'/);
+ const provider=read('app/providers/MatchLiveProvider.tsx');
+ assert.match(provider,/isLive \? \(await fetchStoredMatchDetailDeduplicated/);
+ const route=read('app/api/media/live/matches/[id]/route.ts');
+ assert.ok(route.indexOf('if (storedOnly)')<route.indexOf('const upstreamUrl'));
+});
+
+test('HTTP-only live viewers share one bounded room recovery poll and receive complete match detail',async()=>{
+ const values=new Map();let reads=0;
+ const storage={get:async k=>values.get(k),put:async(k,v)=>values.set(k,v)};
+ const room=new LiveMatchFanout({storage,getWebSockets:()=>[]});
+ room.fetchEspnSummary=async()=>{reads++;return {header:{competitions:[{id:'espn-1',competitors:[{homeAway:'home',score:'1',team:{id:'h'}},{homeAway:'away',score:'0',team:{id:'a'}}],status:{type:{state:'in',description:'In Progress'},displayClock:"38'"}}]}};};
+ const url='https://room.internal/snapshot?matchId=11111111-1111-4111-8111-111111111111&espnId=espn-1';
+ const responses=await Promise.all(Array.from({length:50},()=>room.fetch(new Request(url))));
+ assert.equal(reads,1);
+ for(const response of responses){assert.equal(response.status,200);const data=await response.json();assert.equal(data.displayClock,"38'");assert.equal(data.home_score,1);assert.ok(Array.isArray(data.events));}
+ await room.fetch(new Request(url));assert.equal(reads,1);
 });

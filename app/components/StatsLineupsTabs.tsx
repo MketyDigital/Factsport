@@ -7,14 +7,15 @@ import MatchTimeline from './MatchTimeline';
 import PlayerRatingsWidget from './PlayerRatingsWidget';
 import { useMatchLive } from '@/app/providers/MatchLiveProvider';
 
-export default function StatsLineupsTabs({ matchId, dbData }: { matchId: string, dbData?: any }) {
+export default function StatsLineupsTabs({ matchId, dbData, communityWrites = false, turnstileSiteKey = '' }: { matchId: string, dbData?: any, communityWrites?: boolean, turnstileSiteKey?: string }) {
   const [activeTab, setActiveTab] = useState<'stats' | 'lineups'>('stats');
   const tablistId = useId();
 
   const liveData = useMatchLive();
 
-  const stats = liveData?.stats || { home: {}, away: {} };
-  const lineups = liveData?.lineups || { home: [], away: [], formations: { home: null, away: null } };
+  const stats = liveData?.stats || dbData?.stats || { home: {}, away: {} };
+  const liveLineups = liveData?.lineups;
+  const lineups = liveLineups?.home?.length || liveLineups?.away?.length ? liveLineups : dbData?.lineups || { home: [], away: [], formations: { home: null, away: null } };
   const events = liveData?.match_events || liveData?.events || [];
 
   const getSafeShots = (teamStats: any): number | null => {
@@ -81,7 +82,7 @@ export default function StatsLineupsTabs({ matchId, dbData }: { matchId: string,
             <div className="motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-4 motion-safe:duration-500 -m-4">
                 <PitchLineup data={{ lineups: lineups }} dbData={dbData} />
                 <div className="p-4 bg-white border-t border-slate-100">
-                    <PlayerRatingsWidget matchId={matchId} lineups={lineups} status={liveData?.status} matchDate={dbData?.match_date} />
+                    <PlayerRatingsWidget communityWrites={communityWrites} turnstileSiteKey={turnstileSiteKey} matchId={matchId} lineups={lineups} status={liveData?.status || dbData?.status} matchDate={dbData?.match_date} />
                 </div>
             </div>
         )}

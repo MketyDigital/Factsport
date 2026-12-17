@@ -2,6 +2,7 @@ export const runtime = 'edge';
 export const revalidate = 300; 
 
 import Link from 'next/link';
+import {teamCrestUrl} from '@/lib/media/team-crest-source.mjs';
 import { Metadata } from 'next';
 import { ChevronLeft, BarChart2, AlertTriangle } from 'lucide-react';
 import { listCurrentCompetitionStandings } from '@/lib/adapters/postgres-homepage';
@@ -55,11 +56,11 @@ export async function generateMetadata({ searchParams }: { searchParams: Promise
 async function getStandings(leagueName: string) {
     const leagueCode = LEAGUE_MAP[leagueName];
     if (!leagueCode || process.env.FACTSPORT_COMPETITIONS_BACKEND !== 'postgres') {
-        return { error: 'V2 competition standings are not provisioned.', data: [] };
+        return { error: 'League tables are temporarily unavailable.', data: [] };
     }
     try {
         const dbStandings = await listCurrentCompetitionStandings(leagueCode);
-        if (dbStandings.length === 0) return { error: 'No standings data available yet.', data: [] };
+        if (dbStandings.length === 0) return { error: 'No league table has been published for this competition yet.', data: [] };
         const data = dbStandings.map((entry: any) => {
             const form = String(entry.form || '').split(',').filter((result: string) =>
                 ['W', 'D', 'L'].includes(result));
@@ -212,7 +213,7 @@ export default async function StandingsPage({ searchParams }: { searchParams: Pr
                                                             className="group flex items-center gap-1.5 rounded md:gap-2 hover:text-blue-600 motion-safe:transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 focus-visible:ring-offset-2"
                                                         >
                                                             {entry.team.crest ? (
-                                                                <img src={entry.team.crest} className="h-3.5 w-3.5 object-contain drop-shadow-sm motion-safe:transition-transform motion-safe:group-hover:scale-110 motion-reduce:transform-none motion-reduce:transition-none md:h-5 md:w-5" alt="" />
+                                                                <img src={teamCrestUrl(entry.team.crest)} className="h-3.5 w-3.5 object-contain drop-shadow-sm motion-safe:transition-transform motion-safe:group-hover:scale-110 motion-reduce:transform-none motion-reduce:transition-none md:h-5 md:w-5" alt="" />
                                                             ) : (
                                                                 <div className="w-3.5 h-3.5 md:w-5 md:h-5 bg-slate-200 rounded-full"></div>
                                                             )}

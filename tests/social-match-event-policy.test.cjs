@@ -13,7 +13,7 @@ const base = {
 test('goal transitions are deterministic and carry a stable event identity', () => {
   const result = detectMatchSocialEvent({
     oldMatch: base,
-    newMatch: { ...base, home_score: 1, match_events: [{ id: 'espn-goal-7', type: 'goal', player: 'Saka', time: '12' }] },
+    newMatch: { ...base, home_score: 1, match_events: [{ id: 'espn-goal-7', type: 'goal', player: 'Saka', team:'home', time: '12' }] },
     nowMs,
   });
   assert.equal(result.baseEventKey, 'goals');
@@ -26,7 +26,7 @@ test('goal transitions are deterministic and carry a stable event identity', () 
 test('missing or malformed scores never become an invented 0-0 or a goal event', () => {
   const result = detectMatchSocialEvent({
     oldMatch: base,
-    newMatch: { ...base, home_score: 1, away_score: null, match_events: [{ type: 'goal', player: 'Saka', time: '12' }] },
+    newMatch: { ...base, home_score: 1, away_score: null, match_events: [{ type: 'goal', player: 'Saka', team:'home', time: '12' }] },
     nowMs,
   });
   assert.equal(result, null);
@@ -91,7 +91,7 @@ test('lineup publication requires full elevens for both teams', () => {
 test('stale goal commentary and records without a canonical match ID are ignored', () => {
   const stale = detectMatchSocialEvent({
     oldMatch: base,
-    newMatch: { ...base, match_date: '2026-11-07T15:00:00.000Z', home_score: 1, match_events: [{ id: 'old-goal', type: 'goal', player: 'Saka', time: '1' }] },
+    newMatch: { ...base, match_date: '2026-11-07T15:00:00.000Z', home_score: 1, match_events: [{ id: 'old-goal', type: 'goal', player: 'Saka', team:'home', time: '1' }] },
     nowMs,
   });
   assert.equal(stale, null);
@@ -110,4 +110,17 @@ test('eleven distinct confirmed starters, not a full squad, determine lineup rea
  assert.equal(startingXI([...roster,{name:'Bench',is_starter:false}]).length,11);
  assert.equal(startingXI([...roster.slice(0,10),{name:'Bench',is_starter:false}]).length,0);
  assert.equal(startingXI([...roster.slice(0,10),roster[0]]).length,0);
+});
+
+test('goal attribution follows the changed score side and refuses unrelated or ambiguous scorers',()=>{
+ const goal={id:'g',type:'goal',player:'Player',team:'away',time:'12'};
+ const run=(match)=>detectMatchSocialEvent({oldMatch:base,newMatch:{...base,...match},nowMs});
+ const away=run({away_score:1,match_events:[goal]});
+ assert.equal(away.details.goalSide,'away');assert.match(away.details.scorer,/Chelsea.*Player/);
+ const wrong=run({home_score:1,match_events:[goal]});
+ assert.equal(wrong.details.goalSide,'home');assert.match(wrong.details.scorer,/Arsenal/);assert.doesNotMatch(wrong.details.scorer,/Player/);
+ const own=run({home_score:1,match_events:[{...goal,text:'Own Goal'}]});
+ assert.match(own.details.scorer,/Arsenal.*Player.*own goal/);
+ const both=run({home_score:1,away_score:1,match_events:[goal]});
+ assert.equal(both.details.goalSide,null);assert.doesNotMatch(both.details.scorer,/Player/);
 });

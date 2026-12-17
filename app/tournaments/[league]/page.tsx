@@ -158,7 +158,7 @@ export default async function TournamentDetailsPage({ params, searchParams }: { 
                         <div className="flex items-center gap-2 border-b border-white/5 pb-2">
                             <CalendarDays size={16} className="text-blue-500" />
                             <h3 className="text-xs font-black uppercase tracking-widest text-slate-300">
-                                Schedule & Bracket Hub
+                                Fixtures & results
                             </h3>
                         </div>
                         
@@ -184,7 +184,7 @@ export default async function TournamentDetailsPage({ params, searchParams }: { 
                             </h3>
                         </div>
 
-                        {PUBLIC_MEDIA_STANDINGS_NAMES.has(leagueName) ? (
+                        {(PUBLIC_MEDIA_STANDINGS_NAMES.has(leagueName) || competition.knockoutBracket) ? (
                             <div className="bg-[#0f1c3a]/80 backdrop-blur-md rounded-3xl shadow-2xl border border-white/5 overflow-hidden">
                                  <div className="p-4 border-b border-white/5 flex justify-between items-center bg-[#0a1428]/80">
                                      <h3 className="text-white font-black uppercase tracking-widest text-[10px] flex items-center gap-1.5">
@@ -198,7 +198,7 @@ export default async function TournamentDetailsPage({ params, searchParams }: { 
                                      </Link>
                                  </div>
                                  <div className="p-3">
-                                     <LiveStandings leagueName={leagueName} preferTable />
+                                     <LiveStandings key={`${leagueName}-${selectedEdition}`} edition={selectedEdition} leagueName={leagueName} preferTable={PUBLIC_MEDIA_STANDINGS_NAMES.has(leagueName)} />
                                  </div>
                             </div>
                         ) : (

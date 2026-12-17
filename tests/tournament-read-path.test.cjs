@@ -52,12 +52,12 @@ test('live standings obtains matches and standings from same-origin APIs without
   assert.match(liveStandings, /Date unavailable/);
   assert.match(liveStandings, /Venue unavailable/);
   assert.doesNotMatch(liveStandings, /Stadium Arena/);
-  assert.match(liveStandings, /\}, \[leagueName\]\);/);
+  assert.match(liveStandings, /\}, \[leagueName, edition\]\);/);
 });
 
 test('competition endpoints expose bounded, narrow public projections', () => {
   assert.ok(matchesRoute.includes('listPostgresLeagueMatches'));
-  assert.ok(matchesRoute.includes('listPostgresLeagueMatches(league, 1000)'));
+  assert.ok(matchesRoute.includes('listPostgresLeagueMatches(league, 1000, edition)'));
   assert.ok(!matchesRoute.toLowerCase().includes('supabase'));
   assert.ok(matchesAdapter.includes('SELECT id, api_id, espn_id, home_team'));
   assert.ok(standingsRoute.includes('listCurrentCompetitionStandings'));

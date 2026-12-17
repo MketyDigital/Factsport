@@ -1,9 +1,9 @@
 export const runtime = 'edge';
-export const revalidate = 3; 
+export const revalidate = 3;
 
 import { createClient } from '@supabase/supabase-js';
 import { listPublicEditorialArticles } from '@/lib/adapters/postgres-editorial';
-import { listPostgresMatchesWindow } from '@/lib/adapters/postgres-matches';
+import { listPostgresMatchesWindow, listPostgresHomepageLeagueMatches } from '@/lib/adapters/postgres-matches';
 import { listPublicFeaturedMatches, listPublicMatchHighlights } from '@/lib/adapters/postgres-homepage';
 import Link from "next/link";
 import { Metadata } from 'next';
@@ -11,12 +11,12 @@ import { headers } from 'next/headers';
 import { ArrowRight, Youtube, Newspaper, Award, Trophy } from "lucide-react";
 
 import HeadlinesSlider from '@/app/components/HeadlinesSlider';
-import InstallAppBanner from '@/app/components/InstallAppBanner'; 
-import NewsTicker from '@/app/components/NewsTicker'; 
-import LatestNewsList from '@/app/components/LatestNewsList'; 
-import HighlightsSlider from '@/app/components/HighlightsSlider'; 
-import MiniStandings from '@/app/components/MiniStandings'; 
-import HomeDashboardClient from '@/app/components/HomeDashboardClient'; 
+import InstallAppBanner from '@/app/components/InstallAppBanner';
+import NewsTicker from '@/app/components/NewsTicker';
+import LatestNewsList from '@/app/components/LatestNewsList';
+import HighlightsSlider from '@/app/components/HighlightsSlider';
+import MiniStandings from '@/app/components/MiniStandings';
+import HomeDashboardClient from '@/app/components/HomeDashboardClient';
 import { isFinishedMatchStatus, isLiveMatchStatus } from '@/lib/media/match-phase';
 
 async function isPrivateProductRequest(): Promise<boolean> {
@@ -66,8 +66,8 @@ const sortMatches = (matches: any[]) => {
     const timeA = new Date(a.match_date).getTime();
     const timeB = new Date(b.match_date).getTime();
 
-    if (isFinishedA && isFinishedB) return timeB - timeA; 
-    return timeA - timeB; 
+    if (isFinishedA && isFinishedB) return timeB - timeA;
+    return timeA - timeB;
   });
 };
 
@@ -132,13 +132,10 @@ async function getHomepageData(leagueFilter: string | undefined) {
   let matchDataUnavailable = false;
   if (usePostgresMatches) {
     try {
-      const rows = await listPostgresMatchesWindow({
-        from: wideWindowStart,
-        to: wideWindowEnd,
-      });
-      matches = sortMatches(leagueFilter
-        ? rows.filter((match: any) => String(match.league || '').toLowerCase().includes(leagueFilter.toLowerCase()))
-        : rows);
+      const rows = leagueFilter
+        ? await listPostgresHomepageLeagueMatches(leagueFilter, now)
+        : await listPostgresMatchesWindow({from:wideWindowStart,to:wideWindowEnd});
+      matches = sortMatches(rows);
     } catch {
       matchDataUnavailable = true;
     }
@@ -174,13 +171,15 @@ async function getHomepageData(leagueFilter: string | undefined) {
 }
 
 export default async function Home({ searchParams }: { searchParams: { league?: string } }) {
-  const resolvedParams = await searchParams;
+  const resolvedParams = (await searchParams) || {};
   if (await isPrivateProductRequest()) return <PredictionEntryPage />;
-  const selectedLeague = resolvedParams.league;
-    
+  const supportedLeagues = ['Premier League','La Liga','Bundesliga','Serie A','Champions League'];
+  const selectedLeague = typeof resolvedParams.league==='string'&&supportedLeagues.includes(resolvedParams.league)?resolvedParams.league:undefined;
+
   const { matches, news, highlights, featuredMatches, matchDataUnavailable } = await getHomepageData(selectedLeague);
 
-  const finalHeadlines = news.filter((n: any) => n.is_headline).slice(0, 3);
+  const promoted = news.filter((n: any) => n.is_headline).slice(0, 3);
+  const finalHeadlines = promoted.length ? promoted : news.slice(0, 1);
   const nonHeadlineNews = news.filter((n: any) => !finalHeadlines.some((h: any) => h.id === n.id));
   const latestNews = nonHeadlineNews.slice(0, 5);
   const rawTicker = nonHeadlineNews.slice(0, 20);
@@ -189,16 +188,16 @@ export default async function Home({ searchParams }: { searchParams: { league?: 
   return (
     <div className="min-h-screen bg-[#F0F2F5] text-slate-900 font-sans pb-0 overflow-x-hidden">
       <h1 className="sr-only">FactSport football news, live scores, fixtures and match analysis</h1>
-      
+
       <NewsTicker tickerNews={tickerNews} />
 
-      <HomeDashboardClient 
-          globalMatches={matches} 
-          featuredMatches={featuredMatches} 
+      <HomeDashboardClient
+          globalMatches={matches}
+          featuredMatches={featuredMatches}
           matchDataUnavailable={matchDataUnavailable}
-          selectedLeague={selectedLeague} 
-          
-          /* 🟢 ZERO MARGINS BETWEEN THESE THREE COMPONENTS */
+          selectedLeague={selectedLeague}
+
+          /* Newsroom content */
           headlinesNode={
               finalHeadlines.length > 0 ? (
                   <div className="w-full m-0 p-0"><HeadlinesSlider headlines={finalHeadlines} /></div>
@@ -210,7 +209,7 @@ export default async function Home({ searchParams }: { searchParams: { league?: 
           latestNewsNode={
               <div className="w-full m-0 p-0"><LatestNewsList latestNews={latestNews} /></div>
           }
-          miniStandingsNode={<MiniStandings leagueName={selectedLeague || 'Premier League'} />} 
+          miniStandingsNode={<MiniStandings leagueName={selectedLeague || 'Premier League'} />}
       />
 
       <div className="mt-8">

@@ -74,7 +74,13 @@ async function main() {
         let response;
         for (let attempt = 1; attempt <= 3; attempt++) {
           response = await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 30000 });
-          if (response?.status() === 200) break;
+          if (response?.status() === 200) {
+            if (route !== '/' && !route.startsWith('/match/')) break;
+            // SSR streaming or a transient edge challenge may delay the heading.
+            // Never treat HTTP 200 alone as proof the real Media page loaded.
+            const ready=await page.locator('h1').first().waitFor({state:'attached',timeout:10000}).then(()=>true,()=>false);
+            if(ready)break;
+          }
           if (attempt < 3) await page.waitForTimeout(1000 * attempt);
         }
         if (!response || response.status() !== 200) {
@@ -89,7 +95,8 @@ async function main() {
           title: document.title,
           heading: document.querySelector('h1')?.textContent?.trim() || null,
           documentLanguage: document.documentElement.lang,
-          frameworkError: Boolean(document.querySelector('#__next_error__')),
+          frameworkError: Boolean(document.querySelector('#__next_error__, [data-factsport-page-error]')),
+          publicMainText: document.querySelector('main')?.innerText?.slice(0,180)||null,
           imageCount: document.images.length,
           missingAltImages: [...document.images].filter((image) => !image.hasAttribute('alt')).length,
           reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches,
@@ -106,6 +113,11 @@ async function main() {
           throw new Error(`${route} is missing its accessible search input.`);
         }
         if ((route === '/' || route.startsWith('/match/')) && !layout.heading) {
+          const diagnostic={route,...viewport,status:response.status(),...layout,runtimeErrors:[...runtimeErrors],edgeChallenge:!!await page.locator('#challenge-form, #cf-challenge-running').count()};
+          report.pages.push(diagnostic);
+          await page.screenshot({path:path.join(outputDir,`${safeName(route)}-${viewport.width}-heading-error.png`),animations:'disabled'}).catch(()=>{});
+          await fs.writeFile(path.join(outputDir,'visual-audit.json'),JSON.stringify(report,null,2));
+          console.log('Missing Media heading: '+JSON.stringify(diagnostic));
           throw new Error(`${route} has no primary page heading at ${viewport.width}px.`);
         }
         if (route === '/about') {
@@ -187,18 +199,20 @@ async function main() {
 
         // Exercise the match center's in-page tabs in mobile and desktop layouts,
         // capturing their rendered states as part of the visual review package.
-        if (route.startsWith('/match/') && [375, 1440].includes(viewport.width)) {
+        if (route.startsWith('/match/') && [320, 375, 768, 1440].includes(viewport.width)) {
           for (const tabName of ['Stats & XI', 'Table', 'Live Chat']) {
-            const tab = page.getByRole('button', { name: new RegExp(tabName, 'i') }).first();
+            const tab = page.getByRole('tab', { name: tabName, exact:true }).first();
             if (await tab.count() && await tab.isVisible()) {
               await tab.click();
-              await page.waitForTimeout(500);
+              await page.waitForTimeout(tabName==='Live Chat'?1600:500);
               const tabLayout = await page.evaluate(() => ({
                 documentWidth: document.documentElement.scrollWidth,
+                bodyWidth: document.body.scrollWidth,
                 viewportWidth: window.innerWidth,
+                pageOffsetX: window.scrollX,
                 heading: document.querySelector('h1')?.textContent?.trim() || null,
               }));
-              if (tabLayout.documentWidth > tabLayout.viewportWidth) {
+              if (tabLayout.documentWidth > tabLayout.viewportWidth || tabLayout.bodyWidth > tabLayout.viewportWidth || tabLayout.pageOffsetX!==0) {
                 throw new Error(`${route} tab ${tabName} overflows at ${viewport.width}px (${tabLayout.documentWidth}px).`);
               }
               await page.screenshot({

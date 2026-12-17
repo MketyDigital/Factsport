@@ -1,5 +1,6 @@
 'use client';
 
+import { teamCrestUrl } from '@/lib/media/team-crest-source.mjs';
 import React, { useState, useEffect } from 'react';
 import { Trophy, Calendar, MapPin, Play, Tv, ChevronRight, Activity, Award, Star, Compass } from 'lucide-react';
 import Link from 'next/link';
@@ -197,7 +198,7 @@ export default function LeagueMatchGroup({ leagueName, matches: allMatches, edit
                                                     <div className="flex items-center justify-between">
                                                         <div className="flex items-center gap-2">
                                                             {m.home_logo ? (
-                                                                <img src={m.home_logo} className="w-4.5 h-4.5 object-contain" alt="" />
+                                                                <img src={teamCrestUrl(m.home_logo)} className="w-4.5 h-4.5 object-contain" alt="" />
                                                             ) : (
                                                                 <div className="w-4.5 h-4.5 bg-slate-100 rounded-full flex items-center justify-center text-[8px] font-black">H</div>
                                                             )}
@@ -211,7 +212,7 @@ export default function LeagueMatchGroup({ leagueName, matches: allMatches, edit
                                                     <div className="flex items-center justify-between">
                                                         <div className="flex items-center gap-2">
                                                             {m.away_logo ? (
-                                                                <img src={m.away_logo} className="w-4.5 h-4.5 object-contain" alt="" />
+                                                                <img src={teamCrestUrl(m.away_logo)} className="w-4.5 h-4.5 object-contain" alt="" />
                                                             ) : (
                                                                 <div className="w-4.5 h-4.5 bg-slate-100 rounded-full flex items-center justify-center text-[8px] font-black">A</div>
                                                             )}
@@ -307,7 +308,7 @@ function BracketMatchCard({ match, getWinnerBadge, isFinal }: { match: Match; ge
                 <div className="flex items-center justify-between">
                     <div className="flex items-center gap-1.5 truncate max-w-[80%]">
                         {match.home_logo ? (
-                            <img src={match.home_logo} className="w-4 h-4 object-contain" alt="" />
+                            <img src={teamCrestUrl(match.home_logo)} className="w-4 h-4 object-contain" alt="" />
                         ) : (
                             <div className="w-4 h-4 bg-slate-800 rounded-full flex items-center justify-center text-[6px] font-bold">H</div>
                         )}
@@ -324,7 +325,7 @@ function BracketMatchCard({ match, getWinnerBadge, isFinal }: { match: Match; ge
                 <div className="flex items-center justify-between">
                     <div className="flex items-center gap-1.5 truncate max-w-[80%]">
                         {match.away_logo ? (
-                            <img src={match.away_logo} className="w-4 h-4 object-contain" alt="" />
+                            <img src={teamCrestUrl(match.away_logo)} className="w-4 h-4 object-contain" alt="" />
                         ) : (
                             <div className="w-4 h-4 bg-slate-800 rounded-full flex items-center justify-center text-[6px] font-bold">A</div>
                         )}

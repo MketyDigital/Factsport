@@ -113,7 +113,7 @@ test('frontend uses batch canonical snapshots for slow status checks and never R
   const provider = read('app/providers/MatchLiveProvider.tsx');
   const label = read('app/components/LiveScoreLabel.tsx');
   const fetcher = read('app/utils/liveFetcher.ts');
-  assert.match(provider, /acceptedDatabaseFallback = data\?\.source === 'postgres_snapshot' && \(isUnlinkedFootballData \|\| !isLive\)/);
+  assert.match(provider, /acceptedDatabaseFallback = data\?\.source === 'postgres_snapshot'/);
   assert.match(label, /matchData\.source === 'postgres_snapshot' \|\| matchData\.stale !== true/);
   assert.match(fetcher, /source: 'postgres_snapshot'/);
   assert.doesNotMatch(fetcher, /\/api\/media\/live\/matches\/.*fetch\(/);
@@ -133,4 +133,10 @@ test('summary verifies identity and does not treat cancelled/postponed events as
  assert.equal(normalizeLegacyEspnSummary(data,'12345').status,'PEN');
  data.boxscore.teams.push({team:{id:'999'},statistics:[{name:'wonCorners',displayValue:'99'}]});
  assert.equal(normalizeLegacyEspnSummary(data,'12345').stats.away.corners,'3');
+});
+
+test('live match detail watchdog remains dormant while room frames are fresh',()=>{
+ const source=fs.readFileSync('app/providers/MatchLiveProvider.tsx','utf8');
+ assert.match(source,/Date\.now\(\)-lastFreshRoomAt\.current<65_000/);
+ assert.match(source,/isLive \? 30000 : 60000/);
 });

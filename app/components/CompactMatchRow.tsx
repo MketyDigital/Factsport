@@ -1,4 +1,5 @@
 'use client';
+import { teamCrestUrl } from '@/lib/media/team-crest-source.mjs';
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { Trophy } from 'lucide-react';
@@ -55,7 +56,7 @@ export default function CompactMatchRow({ match: initialMatch, disablePolling = 
                 <Link href={`/match/${match.id}`} className="flex-1 flex flex-col justify-center gap-0.5 min-w-0 pl-1.5 pr-0.5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600">
                     <div className="flex items-center justify-between">
                         <div className="flex items-center gap-1 min-w-0">
-                            {match.home_logo ? <img src={match.home_logo} className="w-3 h-3 object-contain shrink-0" alt=""/> : <div className="w-3 h-3 bg-slate-200 rounded-full shrink-0"/>}
+                            {match.home_logo ? <img src={teamCrestUrl(match.home_logo)} className="w-3 h-3 object-contain shrink-0" alt=""/> : <div className="w-3 h-3 bg-slate-200 rounded-full shrink-0"/>}
                             <span className={`text-[9px] md:text-[10px] font-bold truncate ${isFinished && match.home_score > match.away_score ? 'text-slate-900' : 'text-slate-600'}`}>{match.home_team}</span>
                         </div>
                         {(isLive || isFinished) && <span className={`text-[10px] font-black leading-none ${isFinished && match.home_score > match.away_score ? 'text-slate-900' : 'text-slate-500'}`}>{match.home_score ?? '–'}</span>}
@@ -63,7 +64,7 @@ export default function CompactMatchRow({ match: initialMatch, disablePolling = 
                     
                     <div className="flex items-center justify-between mt-0.5">
                         <div className="flex items-center gap-1 min-w-0">
-                            {match.away_logo ? <img src={match.away_logo} className="w-3 h-3 object-contain shrink-0" alt=""/> : <div className="w-3 h-3 bg-slate-200 rounded-full shrink-0"/>}
+                            {match.away_logo ? <img src={teamCrestUrl(match.away_logo)} className="w-3 h-3 object-contain shrink-0" alt=""/> : <div className="w-3 h-3 bg-slate-200 rounded-full shrink-0"/>}
                             <span className={`text-[9px] md:text-[10px] font-bold truncate ${isFinished && match.away_score > match.home_score ? 'text-slate-900' : 'text-slate-600'}`}>{match.away_team}</span>
                         </div>
                         {(isLive || isFinished) && <span className={`text-[10px] font-black leading-none ${isFinished && match.away_score > match.home_score ? 'text-slate-900' : 'text-slate-500'}`}>{match.away_score ?? '–'}</span>}

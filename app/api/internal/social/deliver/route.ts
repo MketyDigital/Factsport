@@ -40,7 +40,7 @@ export async function POST(request: Request) {
                o.lease_owner, o.lease_expires_at, o.attempts,
                p.idempotency_key, p.content_text, p.link_url, p.media_asset_ids, p.auto_article_kind,
                c.provider, c.channel_key, c.settings, c.supports_media, c.is_enabled,
-               c.surface_scope,p.distribution_scope,p.public_content_confirmed_by,p.public_content_confirmed_at,p.status AS publication_status,
+               c.surface_scope,p.distribution_scope,p.public_content_confirmed_by,p.public_content_confirmed_at,p.automatic_content_policy,(COALESCE(p.automatic_content_policy='factsport-daily-social-v1',false) AND EXISTS (SELECT 1 FROM public.public_automatic_daily_social_release ar WHERE ar.article_id=p.article_id AND ar.revision_id=p.article_revision_id AND ar.kind=p.auto_article_kind)) AS system_release_attested,p.status AS publication_status,
                attempt.id AS attempt_id, attempt.outcome, attempt.provider_started_at,
                attempt.provider_response->>'stagingCanary'='true' AS staging_canary,
                NOT (p.auto_article_kind IS NOT NULL AND p.scheduled_at < now()-interval '12 hours') AND NOT (p.article_id IS NOT NULL AND NOT EXISTS (
@@ -86,7 +86,7 @@ export async function POST(request: Request) {
       const decodedMedia=decodeDispatchMedia(row.expected_assets,row.media_assets);
       const media = decodedMedia||[];
       const mediaInvalid = !decodedMedia || (media.length>0 && !row.supports_media);
-      const channelInvalid = row.article_release_eligible!==true || row.is_enabled!==true || row.surface_scope!=='public_media' || row.distribution_scope!=='public_media' || row.publication_status!=='publishing' || !row.public_content_confirmed_by || !row.public_content_confirmed_at;
+      const channelInvalid = row.article_release_eligible!==true || row.is_enabled!==true || row.surface_scope!=='public_media' || row.distribution_scope!=='public_media' || row.publication_status!=='publishing' || (!(row.public_content_confirmed_by && row.public_content_confirmed_at) && row.system_release_attested!==true);
       const supportedProvider = ['meta', 'telegram', 'buffer', 'make'].includes(String(row.provider));
       await tx`
         UPDATE public.media_social_delivery_attempts

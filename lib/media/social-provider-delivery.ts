@@ -1,7 +1,7 @@
 import 'server-only';
 import {makeAdapterReceipt} from './make-adapter-receipt.mjs';
 import { env } from 'cloudflare:workers';
-import { BUFFER_ENDPOINT,BUFFER_UPLOAD_ENDPOINT,bufferTextRequest,bufferReceipt,metaTokenForChannel,bufferUploadMetadata,bufferUploadedImage,bufferPublicImageRequest,bufferXArtworkFallback } from './direct-social-provider-policy.mjs';
+import { BUFFER_ENDPOINT,BUFFER_UPLOAD_ENDPOINT,bufferTextRequest,bufferReceipt,metaTokenForChannel,bufferUploadMetadata,bufferUploadedImage,bufferPublicImageRequest,bufferXArtworkFallback,bufferAssetStatusRequest,bufferAssetStatus } from './direct-social-provider-policy.mjs';
 
 type MediaAsset = { id: string; url: string; content_type: string; byte_size: number; width: number | null; height: number | null; alt_text: string | null; attribution_text: string | null };
 
@@ -191,6 +191,8 @@ async function dispatchBufferDirect(job:any,token:string,organizationId:string):
     return {...receipt,responseSummary:{...receipt.responseSummary,provider:'buffer',artworkAttached:false,artworkFallback:reason}};
   };
   const mayFallback=bufferXArtworkFallback(job);
+  const requiredXImage=job.provider==='buffer'&&['buf_x1','buf_x2'].includes(job.channelKey)&&['lineups','kickoff'].includes(job.eventType);
+  if(requiredXImage&&!hasMedia)return providerError('permanent_failure','required_artwork_missing','X kickoff and lineup posts require artwork.');
   if(hasMedia){
     const metadata=bufferUploadMetadata(organizationId);
     if(!metadata)return mayFallback?fallback('buffer_organization_missing'):providerError('retryable_failure','buffer_organization_missing','Buffer media organization is not configured.');
@@ -206,7 +208,18 @@ async function dispatchBufferDirect(job:any,token:string,organizationId:string):
       for(const upload of uploads){
         const response=await fetch(upload.url,{method:'POST',headers:{Authorization:`Bearer ${token}`,...upload.headers},body:upload.body,redirect:'manual',cache:'no-store',signal:AbortSignal.timeout(15_000)});
         const data=await readJson(response);
-        const id=bufferUploadedImage(response.status,data);
+        let id=bufferUploadedImage(response.status,data);
+        if(!id&&response.status===202&&data?.status==='processing'){
+          const pendingId=data?.id,request=bufferAssetStatusRequest(organizationId,pendingId);
+          if(request)for(const wait of [5000,10000]){
+            await new Promise(resolve=>setTimeout(resolve,wait));
+            const poll=await fetch(BUFFER_ENDPOINT,{method:'POST',headers:{Authorization:`Bearer ${token}`,'Content-Type':'application/json'},body:JSON.stringify(request),redirect:'manual',cache:'no-store',signal:AbortSignal.timeout(10000)});
+            if(poll.status!==200)break;
+            const state=bufferAssetStatus(await readJson(poll),pendingId);
+            if(state==='ready'){id=pendingId;break;}
+            if(state!=='processing')break;
+          }
+        }
         if(!id){
           // No createPost request has been issued. An unattached asset is not a
           // published post; it may expire on Buffer. X slots may use text now.
@@ -227,7 +240,12 @@ async function dispatchBufferDirect(job:any,token:string,organizationId:string):
     });
     const data=await readJson(response);
     const receipt=bufferReceipt(response.status,data);
-    if(receipt.outcome==='succeeded')return {success:true,outcome:'succeeded' as const,providerPostId:receipt.providerPostId,responseSummary:{provider:'buffer',artworkAttached:assetIds.length>0}};
+    if(receipt.outcome==='succeeded'){
+      const returned=data?.data?.createPost?.post?.assets;
+      const attached=assetIds.length>0&&Array.isArray(returned)&&assetIds.every(id=>returned.some((asset:any)=>asset?.id===id));
+      if(requiredXImage&&!attached)return { ...providerError('unknown_result','buffer_post_artwork_unconfirmed','Buffer accepted the post but did not confirm its required image; do not replay.'),providerPostId:receipt.providerPostId,responseSummary:{provider:'buffer',artworkAttached:false}};
+      return {success:true,outcome:'succeeded' as const,providerPostId:receipt.providerPostId,responseSummary:{provider:'buffer',artworkAttached:attached}};
+    }
     return providerError(receipt.outcome as 'retryable_failure'|'permanent_failure'|'unknown_result',receipt.errorCode||'buffer_unconfirmed_response','Buffer did not return a confirmed post receipt; inspect the provider result before replaying.');
   }catch{return providerError('unknown_result','buffer_network_result_unknown','Buffer outcome requires reconciliation.');}
 }

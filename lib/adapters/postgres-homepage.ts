@@ -4,6 +4,7 @@
  * Each operation creates and closes its own request-scoped Hyperdrive client.
  */
 import 'server-only';
+import { hydrateMatchCrests, hydrateStandingCrests } from './postgres-match-crests';
 import { withFactsportPostgres } from '@/lib/adapters/postgres-client';
 
 export async function listPublicFeaturedMatches(input: { from: string; to: string; limit?: number }) {
@@ -15,7 +16,7 @@ export async function listPublicFeaturedMatches(input: { from: string; to: strin
   }
   if (!Number.isInteger(limit) || limit < 1 || limit > 20) throw new Error('Invalid featured match limit');
 
-  return withFactsportPostgres(sql => sql`
+  return withFactsportPostgres(async sql => hydrateMatchCrests(sql, await sql`
     SELECT id, league, home_team, away_team, home_score, away_score,
            match_date, status, home_logo, away_logo, venue, stage,
            match_group, espn_id, source, source_updated_at, version, is_admin_featured,
@@ -25,7 +26,7 @@ export async function listPublicFeaturedMatches(input: { from: string; to: strin
        OR is_admin_featured = true
     ORDER BY is_admin_featured DESC, featured_rank ASC, match_date ASC, id ASC
     LIMIT ${limit}
-  `);
+  `));
 }
 
 export async function listPublicMatchHighlights(limit = 5) {
@@ -73,7 +74,7 @@ export async function getPublicHomepageSettings() {
 
 export async function listCurrentCompetitionStandings(leagueCode: string) {
   if (!/^[A-Z0-9_-]{1,16}$/.test(leagueCode)) throw new Error('Invalid league code');
-  return withFactsportPostgres(sql => sql`
+  return withFactsportPostgres(async sql => hydrateStandingCrests(sql, await sql`
     SELECT league_code, league_name, season, match_group, team_id,
            team_name, team_short_name, team_crest, position,
            played_games, won, draw, lost, goals_for, goals_against,
@@ -81,7 +82,7 @@ export async function listCurrentCompetitionStandings(leagueCode: string) {
     FROM public.public_competition_standings
     WHERE league_code = ${leagueCode}
     ORDER BY match_group ASC, position ASC, team_id ASC
-  `);
+  `));
 }
 
 export async function listPublicHighlightLeagues() {

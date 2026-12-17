@@ -2,8 +2,8 @@
 
 import { createContext, useContext, useState, useRef, useEffect } from 'react';
 import { useSmartInterval } from '@/app/hooks/useSmartInterval';
-import { fetchLiveMatchDeduplicated, subscribeLiveMatch } from '@/app/utils/liveFetcher';
-import {normalizeMatchClock} from '@/lib/live/public-match-clock.mjs';
+import { fetchLiveMatchDeduplicated, fetchStoredMatchDetailDeduplicated, subscribeLiveMatch } from '@/app/utils/liveFetcher';
+import {mergePublicMatchDetail} from '@/lib/live/merge-public-match-detail.mjs';
 import { isFinishedMatchStatus, isLiveMatchStatus } from '@/lib/media/match-phase';
 
 const MatchLiveContext = createContext<any>(null);
@@ -12,7 +12,10 @@ export function MatchLiveProvider({ matchId, espnId, source, initialData, childr
     const [liveData, setLiveData] = useState(initialData);
     const [finalResultChecks, setFinalResultChecks] = useState(0);
     const isFetching = useRef(false);
-    
+    const lastFreshRoomAt = useRef(0);
+    const activeIdentity = useRef(matchId);
+    activeIdentity.current=matchId;
+
     const currentStatus = (liveData?.status || '').trim().toUpperCase();
     const isFinished = isFinishedMatchStatus(currentStatus);
     const isLive = isLiveMatchStatus(currentStatus);
@@ -23,50 +26,23 @@ export function MatchLiveProvider({ matchId, espnId, source, initialData, childr
     const footballDataPolling = isUnlinkedFootballData && !isTerminal;
 
     const fetchUpdates = async () => {
-        if ((!espnId && !isUnlinkedFootballData) || isFetching.current) return;
-        
+        if (document.hidden || (!espnId && !isUnlinkedFootballData) || isFetching.current) return;
+
+        const requestIdentity=matchId;
+        // Healthy shared room traffic needs no extra database reads.
+        if (isLive && espnId && Date.now()-lastFreshRoomAt.current<65_000) return;
         isFetching.current = true;
         try {
             // 🟢 USES THE GLOBAL DEDUPLICATOR
-            const data = await fetchLiveMatchDeduplicated(espnId, matchId);
-            
-            const acceptedDatabaseFallback = data?.source === 'postgres_snapshot' && (isUnlinkedFootballData || !isLive);
+            const data = isLive ? (await fetchStoredMatchDetailDeduplicated(matchId) || await fetchLiveMatchDeduplicated(espnId, matchId)) : await fetchLiveMatchDeduplicated(espnId, matchId);
+
+            if(activeIdentity.current!==requestIdentity)return;
+            const acceptedDatabaseFallback = data?.source === 'postgres_snapshot';
             if (data && !data.error && (data.stale !== true || acceptedDatabaseFallback)) {
                 if (isFinished && data.source === 'postgres_snapshot') {
                     setFinalResultChecks(count => Math.min(3, count + 1));
                 }
-                setLiveData((prev: any) => {
-                    const eventsChanged = (prev.events?.length || 0) !== (data.events?.length || 0);
-                    if (
-                        prev.status === data.status && 
-                        prev.home_score === data.home_score && 
-                        prev.away_score === data.away_score && 
-                        prev.displayClock === data.displayClock &&
-                        prev.observedAt === data.observedAt &&
-                        prev.final_result_provider === data.final_result_provider &&
-                        prev.final_result_verified_at === data.final_result_verified_at &&
-                        !eventsChanged
-                    ) {
-                        return prev;
-                    }
-                    
-                    return {
-                        ...prev,
-                        status: data.status,
-                        home_score: data.home_score,
-                        away_score: data.away_score,
-                        displayClock: normalizeMatchClock(data.displayClock),
-                        source: data.source,
-                        stale: data.stale === true,
-                        observedAt: data.observedAt || null,
-                        final_result_provider: data.final_result_provider ?? prev.final_result_provider ?? null,
-                        final_result_verified_at: data.final_result_verified_at ?? prev.final_result_verified_at ?? null,
-                        stats: data.stats || prev.stats,
-                        lineups: data.lineups?.home?.length > 0 ? data.lineups : prev.lineups,
-                        events: data.events || data.match_events || prev.events,
-                        match_events: data.events || data.match_events || prev.match_events
-                    };
-                });
+                setLiveData((prev: any) => mergePublicMatchDetail(prev,data));
             }
         } catch (e) {
             console.error("Live sync error", e);
@@ -78,43 +54,33 @@ export function MatchLiveProvider({ matchId, espnId, source, initialData, childr
     useEffect(() => {
         if (!espnId || !matchId || !isLive) return;
         return subscribeLiveMatch(matchId, espnId, data => {
-            if (!data || data.stale === true) return;
-            setLiveData((prev: any) => ({
-                ...prev,
-                status: data.status,
-                home_score: data.home_score,
-                away_score: data.away_score,
-                displayClock: normalizeMatchClock(data.displayClock),
-                source: data.source,
-                stale: false,
-                observedAt: data.observedAt || null,
-                stats: data.stats || prev.stats,
-                lineups: data.lineups?.home?.length > 0 ? data.lineups : prev.lineups,
-                events: data.events || data.match_events || prev.events,
-                match_events: data.events || data.match_events || prev.match_events,
-            }));
+            if (!data || data.stale === true || activeIdentity.current!==matchId) return;
+            const observed=Date.parse(data.observedAt||'');
+            if(Number.isFinite(observed)&&Math.abs(Date.now()-observed)<65_000)lastFreshRoomAt.current=Date.now();
+            setLiveData((prev: any) => mergePublicMatchDetail(prev,data));
         }, 'full');
     }, [espnId, matchId, isLive]);
 
     // 🟢 FIX 1: Sync if Next.js Router soft-navigates and provides newer server data
     useEffect(() => {
+        lastFreshRoomAt.current=0;
         setFinalResultChecks(0);
-        setLiveData(initialData);
+        setLiveData((prev: any) => prev?.id && initialData?.id && prev.id===initialData.id ? mergePublicMatchDetail(prev,initialData) : initialData);
     }, [matchId, initialData]);
 
     // 🟢 FIX 2: Force an immediate fetch on mount to overwrite stale Next.js cache
     useEffect(() => {
-        if (isUnlinkedFootballData || (espnId && !isLive)) {
+        if (isUnlinkedFootballData || espnId) {
             fetchUpdates();
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [espnId, source, isLive]);
+    }, [matchId, espnId, source, isLive]);
 
     let pollInterval = null;
     if (espnId) {
-        // Slow canonical snapshot checks discover kickoff and then wait for the
-        // verified final-result writer. All in-play fast data arrives by room.
-        pollInterval = isLive || finalResultVerified || finalResultCheckWindowComplete ? null : (isFinished ? 300000 : 60000);
+        // Shared, deduplicated canonical watchdog for lost/stalled room frames.
+        // It never polls ESPN per viewer and is skipped while the room is fresh.
+        pollInterval = finalResultVerified || finalResultCheckWindowComplete ? null : (isFinished ? 300000 : isLive ? 30000 : 60000);
     } else if (footballDataPolling) {
         pollInterval = 300000;
     }

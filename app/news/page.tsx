@@ -1,15 +1,16 @@
 export const runtime = 'edge';
-export const revalidate = 180;
+export const dynamic = 'force-dynamic';
+export const revalidate = 0;
 
 import ViewerDateTime from '@/app/components/ViewerDateTime';
 import { createClient } from '@supabase/supabase-js';
 import { listPublicEditorialArticles } from '@/lib/adapters/postgres-editorial';
-import { serializeJsonLd } from '@/lib/seo/json-ld'; 
+import { serializeJsonLd } from '@/lib/seo/json-ld';
 import Link from 'next/link';
 import { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { Calendar, ChevronRight, Zap, Trophy, Youtube, Newspaper, ArrowRight, Flame, Radio, BarChart2, ChevronLeft, Search } from 'lucide-react';
-import NewsArtwork from '@/app/components/NewsArtwork'; 
+import NewsArtwork from '@/app/components/NewsArtwork';
 
 const CATEGORIES = ['All', 'Football', 'Transfers', 'Sports Update', 'Champions League', 'Euros', 'World Cup', 'AFCON', 'Copa America'];
 const ITEMS_PER_PAGE = 12;
@@ -32,7 +33,7 @@ export const metadata: Metadata = {
 
 export default async function NewsListingPage({ searchParams }: { searchParams: { category?: string, page?: string } }) {
   const resolvedParams = await searchParams;
-  
+
   const requestedCategory = resolvedParams.category || 'All';
   const currentCategory = CATEGORIES.includes(requestedCategory) ? requestedCategory : 'All';
   const requestedPage = Number.parseInt(resolvedParams.page || '1', 10);
@@ -118,9 +119,9 @@ export default async function NewsListingPage({ searchParams }: { searchParams: 
       <div className="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-sm overflow-x-auto scrollbar-hide">
           <div className="max-w-7xl mx-auto flex px-4 py-3 space-x-2 min-w-max">
               {CATEGORIES.map((cat) => (
-                  <Link 
-                      key={cat} 
-                      href={`/news?category=${encodeURIComponent(cat)}&page=1`} 
+                  <Link
+                      key={cat}
+                      href={`/news?category=${encodeURIComponent(cat)}&page=1`}
                       scroll={false}
                       aria-current={currentCategory === cat ? 'page' : undefined}
                       className={`px-4 py-2 rounded-xl text-[10px] font-black uppercase tracking-widest transition-all focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 ${currentCategory === cat ? 'bg-blue-600 text-white shadow-md' : 'bg-slate-50 text-slate-500 hover:bg-slate-100 border border-slate-200'}`}
@@ -156,7 +157,7 @@ export default async function NewsListingPage({ searchParams }: { searchParams: 
         )}
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
-            
+
             {rest.map((item) => (
                 <Link key={item.id} href={`/news/${item.slug}`} className="group bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden fs-editorial-card flex flex-col h-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700 focus-visible:ring-offset-2">
                     <div className="aspect-[16/10] relative overflow-hidden bg-slate-900 border-b border-slate-100">
@@ -179,14 +180,14 @@ export default async function NewsListingPage({ searchParams }: { searchParams: 
 
         {totalPages > 1 && (
             <div className="flex items-center justify-between bg-white p-4 rounded-2xl shadow-sm border border-slate-200 mt-8">
-                <Link 
+                <Link
                     href={`/news?category=${encodeURIComponent(currentCategory)}&page=${currentPage - 1}`}
                     className={`px-4 py-2 flex items-center gap-2 rounded-xl text-xs font-black uppercase tracking-widest ${currentPage === 1 ? 'pointer-events-none opacity-30 bg-slate-100 text-slate-400' : 'bg-blue-50 text-blue-600 hover:bg-blue-600 hover:text-white transition'}`}
                 >
                     <ChevronLeft size={14}/> Prev
                 </Link>
                 <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Page {currentPage} of {totalPages}</span>
-                <Link 
+                <Link
                     href={`/news?category=${encodeURIComponent(currentCategory)}&page=${currentPage + 1}`}
                     className={`px-4 py-2 flex items-center gap-2 rounded-xl text-xs font-black uppercase tracking-widest ${currentPage === totalPages ? 'pointer-events-none opacity-30 bg-slate-100 text-slate-400' : 'bg-blue-50 text-blue-600 hover:bg-blue-600 hover:text-white transition'}`}
                 >

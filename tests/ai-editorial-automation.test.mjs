@@ -30,11 +30,13 @@ test('AI Logic App is disabled by default and HTTP inputs do not retry or log se
   }
 });
 
-test('AI generation only writes private review-required drafts from verified canonical facts', () => {
+test('AI generation persists private drafts first and delegates only scheduled daily releases', () => {
   assert.match(route, /final_result_verified_at >= now\(\) - interval '24 hours'/);
   assert.match(route, /'draft', 'pending', 'automated'/);
   assert.match(route, /'unpublished-review-required'/);
-  assert.doesNotMatch(route, /status\s*=\s*'published'/);
+  assert.match(route,/const autoDaily=scheduler&&digest&&!dryRun/);
+  assert.match(route,/publishScheduledDailyEditorial/);
+  assert.doesNotMatch(route,/UPDATE public\.editorial_articles SET status='published'/);
   assert.match(migration, /needs_reconciliation/);
   assert.match(migration, /REVOKE ALL ON public\.media_ai_generation_runs/);
 });

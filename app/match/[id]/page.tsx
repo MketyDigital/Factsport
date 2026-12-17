@@ -1,23 +1,25 @@
+import {buildVerifiedHeadToHead} from '@/lib/media/verified-h2h.mjs';
 export const runtime = 'edge';
-export const revalidate = 3; 
+export const revalidate = 3;
 
 import { createClient as createPublicClient } from '@supabase/supabase-js';
 import { env } from 'cloudflare:workers';
 import { getPostgresMatchById, getPostgresMatchPlaybackById, listPostgresMatchesWindow, getPostgresTeamForm } from '@/lib/adapters/postgres-matches';
 import { getPublicHomepageSettings } from '@/lib/adapters/postgres-homepage';
 import { getPostgresPublicMotmShareLeader } from '@/lib/adapters/postgres-community';
+import {mediaChatWritesEnabled} from '@/lib/media/community-chat-readiness';
 
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { Metadata, ResolvingMetadata } from 'next';
-import { cache } from 'react'; 
+import { cache } from 'react';
 import { ChevronLeft } from 'lucide-react';
 
 import SecureMatchPlayer from '@/app/components/SecureMatchPlayer';
 import MatchTemporarilyUnavailable from '@/app/components/MatchTemporarilyUnavailable';
 import ShareButton from '@/app/components/ShareButton';
-import MatchHeaderClient from '@/app/components/MatchHeaderClient'; 
-import MatchMobileHub from '@/app/components/MatchMobileHub'; 
+import MatchHeaderClient from '@/app/components/MatchHeaderClient';
+import MatchMobileHub from '@/app/components/MatchMobileHub';
 import ScoreAxisWidget from '@/app/components/ScoreAxisWidget';
 import { getPostgresVerifiedHeadToHead } from '@/lib/adapters/postgres-matches';
 import { getEspnEditorialSupplement } from '@/lib/adapters/espn-editorial-supplement';
@@ -111,14 +113,14 @@ export async function generateMetadata({ params, searchParams }: Props, parent: 
     }
     const match = matchResult.value;
     const playback = playbackResult.status === 'fulfilled' ? playbackResult.value : null;
-    
+
     if (!match) return { title: 'Match Not Found | FactSport' };
 
     const status = (match.status || '').trim().toUpperCase();
     const isLive = isLiveMatchStatus(status);
     const isFinished = isFinishedMatchStatus(status);
     const isStaleScheduled = isStaleScheduledMatch(status, match.match_date);
-    
+
     // Never contact the archived D1-capable external live Worker from V2.
     // SEO metadata uses the canonical PostgreSQL snapshot until a verified,
     // internally cached fast-read projection is available for server rendering.
@@ -223,12 +225,12 @@ export async function generateMetadata({ params, searchParams }: Props, parent: 
                 homeTla: match.home_team?.substring(0, 3).toUpperCase(),
                 awayTla: match.away_team?.substring(0, 3).toUpperCase()
             };
-    
+
     const jsonStr = JSON.stringify(ogDataObj);
     const bytes = new TextEncoder().encode(jsonStr);
     const binStr = Array.from(bytes, (byte) => String.fromCodePoint(byte)).join("");
     const encodedData = btoa(binStr).replace(/\+/g, '-',).replace(/\//g, '_').replace(/=+$/, '');
-    
+
     const appUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://factsport.com';
     const ogImageUrl = `${appUrl}/api/og?data=${encodedData}`;
 
@@ -240,46 +242,46 @@ export async function generateMetadata({ params, searchParams }: Props, parent: 
     const isPlayerShare = resolvedSearchParams?.embed === 'true' || resolvedSearchParams?.play === 'true';
 
     if (isPlayerShare && activeVideoUrl) {
-        return { 
-            title, 
-            description, 
-            openGraph: { 
-                title, 
-                description, 
-                type: 'video.other', 
+        return {
+            title,
+            description,
+            openGraph: {
+                title,
+                description,
+                type: 'video.other',
                 images: [ogImageUrl, ...previousImages],
                 videos: [{ url: activeVideoUrl, secureUrl: activeVideoUrl }]
-            }, 
-            twitter: { 
-                card: 'player', 
-                title, 
+            },
+            twitter: {
+                card: 'player',
+                title,
                 description,
                 images: [ogImageUrl],
                 players: [{
-                    playerUrl: `${appUrl}/embed/${match.id}`, 
+                    playerUrl: `${appUrl}/embed/${match.id}`,
                     streamUrl: activeVideoUrl,
                     width: 1280,
                     height: 720
                 }]
-            } 
+            }
         };
     }
 
-    return { 
-        title, 
-        description, 
-        openGraph: { 
-            title, 
-            description, 
-            type: 'website', 
-            images: [ogImageUrl, ...previousImages] 
-        }, 
-        twitter: { 
-            card: 'summary_large_image', 
-            title, 
+    return {
+        title,
+        description,
+        openGraph: {
+            title,
+            description,
+            type: 'website',
+            images: [ogImageUrl, ...previousImages]
+        },
+        twitter: {
+            card: 'summary_large_image',
+            title,
             description,
             images: [ogImageUrl]
-        } 
+        }
     };
 }
 
@@ -310,6 +312,9 @@ export default async function MatchDetailsPage({ params, searchParams }: Props) 
       api_id: dbData.api_id,
       espn_id: dbData.espn_id,
       source: dbData.source,
+      source_updated_at: dbData.source_updated_at,
+      final_result_provider: dbData.final_result_provider,
+      final_result_verified_at: dbData.final_result_verified_at,
       league: dbData.league,
       home_team: dbData.home_team,
       away_team: dbData.away_team,
@@ -342,21 +347,35 @@ export default async function MatchDetailsPage({ params, searchParams }: Props) 
   // Prediction probabilities belong to the separate private product and must not
   // be serialized through the public Media match page or its live context.
   delete data.predictor;
-  
+
   if (isPostgresMatchDetail()) {
+      const fixture={id:String(dbData.id),home_team:String(dbData.home_team),away_team:String(dbData.away_team),match_date:new Date(dbData.match_date).toISOString()};
+      data.h2h = null;
       try {
-          const fixture={id:String(dbData.id),home_team:String(dbData.home_team),away_team:String(dbData.away_team),match_date:new Date(dbData.match_date).toISOString()};
           data.h2h = await getPostgresVerifiedHeadToHead(fixture);
-          if ((!data.h2h || data.h2h.matches.length<5) && dbData.espn_id) {
-              const extra=await getEspnEditorialSupplement({...fixture,espn_id:String(dbData.espn_id)});
-              if(extra?.historicalRows.length) data.h2h=await getPostgresVerifiedHeadToHead(fixture,extra.historicalRows);
-          }
-          clientMatchData.h2h = data.h2h;
       } catch {
-          data.h2h = null;
-          clientMatchData.h2h = null;
           matchSupplementUnavailable = true;
       }
+      if (dbData.espn_id && ((!data.h2h || data.h2h.matches.length<5) || !Array.isArray(data.referees) || !data.referees.length)) {
+          try {
+              const extra=await getEspnEditorialSupplement({...fixture,espn_id:String(dbData.espn_id)});
+              if(extra?.historicalRows.length) {
+                  try {
+                      data.h2h=await getPostgresVerifiedHeadToHead(fixture,extra.historicalRows)||data.h2h;
+                  } catch {
+                      data.h2h=data.h2h||buildVerifiedHeadToHead(extra.historicalRows,fixture);
+                      matchSupplementUnavailable = true;
+                  }
+              }
+              if(extra?.referees.length && (!Array.isArray(data.referees) || !data.referees.length)) {
+                  data.referees=extra.referees;
+                  clientMatchData.referees=extra.referees;
+              }
+          } catch {
+              matchSupplementUnavailable = true;
+          }
+      }
+      clientMatchData.h2h = data.h2h;
       const [homeFormResult, awayFormResult] = await Promise.allSettled([
           getPostgresTeamForm(dbData.home_team),
           getPostgresTeamForm(dbData.away_team),
@@ -373,7 +392,7 @@ export default async function MatchDetailsPage({ params, searchParams }: Props) 
       data.away_form = awayFormResult.status === 'fulfilled' ? awayFormResult.value : [];
       if (homeFormResult.status === 'rejected' || awayFormResult.status === 'rejected') matchSupplementUnavailable = true;
   }
-  
+
   const currentStatus = (dbData.status || '').trim().toUpperCase();
   const isFinishedApi = isFinishedMatchStatus(currentStatus);
   const isLive = isLiveMatchStatus(currentStatus);
@@ -385,7 +404,7 @@ export default async function MatchDetailsPage({ params, searchParams }: Props) 
         : currentStatus === 'RESCHEDULED'
           ? 'EventRescheduled'
           : null;
-  
+
   // Raw media URLs remain server-side; the playback API enforces the unlock time.
   const isUniversallyFinished = isFinishedApi;
   const hasVideoSource = !isStaleScheduled && !!sanitizeUrl(isUniversallyFinished ? playback?.video_url : playback?.livestream_url);
@@ -396,7 +415,7 @@ export default async function MatchDetailsPage({ params, searchParams }: Props) 
   const matchStartDate = Number.isFinite(matchStartMs) ? new Date(matchStartMs).toISOString() : null;
   if (!matchStartDate) matchSupplementUnavailable = true;
 
-  const hasWidget = !!dbData.widget_id; 
+  const hasWidget = !!dbData.widget_id;
 
   const jsonLd = {
       '@context': 'https://schema.org',
@@ -415,7 +434,7 @@ export default async function MatchDetailsPage({ params, searchParams }: Props) 
   const now = new Date();
   const windowStart = new Date(now.getTime() - 24 * 60 * 60 * 1000).toISOString();
   const windowEnd = new Date(now.getTime() + 24 * 60 * 60 * 1000).toISOString();
-  
+
   let tickerMatches: any[] = [];
   if (isPostgresMatchDetail()) {
       try {
@@ -515,7 +534,7 @@ export default async function MatchDetailsPage({ params, searchParams }: Props) 
                   <ShareButton title={`${dbData.home_team} vs ${dbData.away_team} | FactSport Match Centre`} url={`https://factsport.com/match/${dbData.id}`} label="Share match" />
               </div>
               {!hasWidget ? (
-                  <MatchMobileHub matchId={dbData.id} espnId={dbData.espn_id} dbData={clientMatchData} chatEnabled={(env.FACTSPORT_MEDIA_COMMUNITY_BACKEND ?? process.env.FACTSPORT_MEDIA_COMMUNITY_BACKEND) === 'postgres'} />
+                  <MatchMobileHub matchId={dbData.id} espnId={dbData.espn_id} dbData={clientMatchData} chatWrites={mediaChatWritesEnabled()} communityWrites={env.FACTSPORT_MEDIA_COMMUNITY_WRITES === 'enabled' && Boolean(env.FACTSPORT_COMMUNITY_HYPERDRIVE?.connectionString)} turnstileSiteKey={env.FACTSPORT_MEDIA_TURNSTILE_SITE_KEY || ''} chatEnabled={(env.FACTSPORT_MEDIA_COMMUNITY_BACKEND ?? process.env.FACTSPORT_MEDIA_COMMUNITY_BACKEND) === 'postgres'} />
               ) : (
                   <ScoreAxisWidget matchId={dbData.widget_id} />
               )}

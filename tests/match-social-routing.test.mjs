@@ -209,3 +209,30 @@ test('provider limits reject oversized custom templates without rewriting them',
  assert.deepEqual(text.deliveries.map(d=>d.channelId),[tg.id]);
  assert.equal(text.deliveries[0].contentSnapshot.artworkSpec,null);
 });
+
+test('goal poster snapshot reconstructs with the scoring side and verified player, including custom captions',async()=>{
+ const {matchArtworkSpec}=await import('../lib/media/visual-artwork.mjs');
+ const p=planMatchSocialDeliveries({...input,templates:[{channel_id:meta,event_key:'goals',template_text:'[HOME] [H_SCORE] – [A_SCORE] [AWAY] [LINK]'}]});
+ const d=p.deliveries[0].contentSnapshot;
+ assert.deepEqual(d.artworkSpec.goal,{side:'home',player:'Player A',time:'12',ownGoal:false});
+ assert.deepEqual(d.artworkSpec,matchArtworkSpec('goals',p.event.eventPayload.match));
+ assert.match(d.contentText,/GOAL — Man City — Player A/);
+ assert.equal(matchArtworkSpec('goals',oldMatch).goal,undefined);
+});
+
+test('X posts use identity-safe team, competition and match tags and require lineup/kickoff artwork',async()=>{
+ const x={...channels[0],channel_key:'buf_x1',provider:'buffer'};
+ const before={...oldMatch,home_team:'Man City',away_team:'Liverpool',league:'Premier League',status:'SCHEDULED'};
+ const after={...before,status:'LIVE'};
+ const args={...input,oldMatch:before,newMatch:after,channels:[x],routes:[{channel_id:x.id,event_key:'kickoff',is_enabled:true}]};
+ const p=planMatchSocialDeliveries(args);
+ assert.equal(p.reason,'planned');
+ const post=p.deliveries[0].contentSnapshot;
+ assert.equal(post.artworkSpec.type,'kickoff');
+ for(const tag of ['#ManCity','#LFC','#PL','#MCILIV'])assert.ok(post.contentText.includes(tag),tag);
+ assert.ok(post.contentText.includes(post.linkUrl));
+ assert.equal(planMatchSocialDeliveries({...args,settings:{...settings,images_enabled:false}}).reason,'no_eligible_route');
+ const g=planMatchSocialDeliveries({...input,channels:[x],routes:[{channel_id:x.id,event_key:'goals',is_enabled:true}]});
+ assert.equal(g.deliveries[0].contentSnapshot.artworkSpec,null);
+ assert.match(g.deliveries[0].contentSnapshot.contentText,/#ManCity/);
+});

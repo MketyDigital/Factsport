@@ -8,13 +8,13 @@ test('player rating widget never uses legacy D1 endpoints, Supabase or localStor
   const ui = read('app/components/PlayerRatingsWidget.tsx');
   const tabs = read('app/components/StatsLineupsTabs.tsx');
   assert.doesNotMatch(ui, /fse\.mkpoikankes\.workers\.dev|live-api\.factsport\.com|D1Database|env\.DB|localStorage|supabase/);
-  assert.match(ui, /NEXT_PUBLIC_FACTSPORT_MEDIA_COMMUNITY_WRITES === 'enabled'/);
+  assert.match(ui, /communityWrites && Boolean\(turnstileSiteKey\)/);
   assert.match(ui, /\/api\/media\/ratings\?matchId=/);
   assert.match(ui, /\/api\/media\/ratings\/state\?matchId=/);
   assert.match(ui, /verify|Turnstile/);
   assert.match(ui, /if \(!response\.ok\)/);
   assert.match(ui, /turnstile\.current\?\.reset\(\)/);
-  assert.match(ui, /Account-free fan ratings will be available/);
+  assert.match(ui, /Fan ratings are temporarily unavailable/);
   assert.match(ui, /canRate && ready && TURNSTILE_SITE_KEY/);
   assert.match(ui, /isFinished && Number\.isFinite\(hoursSinceKickoff\)/);
   assert.match(tabs, /matchDate=\{dbData\?\.match_date\}/);

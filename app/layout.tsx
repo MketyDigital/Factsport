@@ -88,7 +88,7 @@ export default async function RootLayout({
   const isPrivateProductHost = !!configuredPrivateHost && requestHost === configuredPrivateHost;
 
   const publicMediaShell = (
-    <div className="flex min-h-screen w-full min-w-0 max-w-full flex-col">
+    <div className="fs-media-shell flex min-h-screen w-full min-w-0 max-w-full flex-col">
       <SiteHeader />
       <PublicMediaAnnouncement />
       <main className="w-full min-w-0 max-w-full flex-grow">{children}</main>

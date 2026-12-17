@@ -106,12 +106,12 @@ const TEAM_ABBREVIATIONS: Record<string, string> = {
 const getShortName = (name: string) => {
     if (!name) return 'TBA';
     const normalizedName = name.toLowerCase().trim();
-    
+
     // Check dictionary first
     if (TEAM_ABBREVIATIONS[normalizedName]) {
         return TEAM_ABBREVIATIONS[normalizedName];
     }
-    
+
     // Smart Fallback if not in dictionary
     return name.toUpperCase().replace(/[^A-Z]/g, '').substring(0, 3);
 };
@@ -143,12 +143,12 @@ function TickerItem({ initialMatch }: { initialMatch: any }) {
 
     return (
         <div className="flex items-center mx-3 md:mx-4 shrink-0">
-            <Link href={`/match/${match.id}`} className="flex items-center group hover:opacity-75 transition-opacity">
+            <Link href={`/match/${match.id}`} prefetch={false} className="flex items-center group hover:opacity-75 transition-opacity">
                 {isLive && <span className={`w-1 h-1 rounded-full mr-1.5 ${isCalmLiveStatus ? 'bg-amber-400' : 'bg-red-500 motion-safe:animate-pulse shadow-[0_0_5px_rgba(239,68,68,0.8)]'}`}></span>}
-                
+
                 <div className="flex items-center gap-1.5">
                     <span className="text-white font-bold text-[8px] md:text-[9px] uppercase tracking-wider">{getShortName(match.home_team)}</span>
-                    
+
                     {isScheduled ? (
                         <span className="text-slate-400 font-bold text-[7px] md:text-[8px] bg-white/10 px-1 py-0.5 rounded leading-none">
                             {new Date(match.match_date).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
@@ -164,7 +164,7 @@ function TickerItem({ initialMatch }: { initialMatch: any }) {
                     )}
 
                     <span className="text-white font-bold text-[8px] md:text-[9px] uppercase tracking-wider">{getShortName(match.away_team)}</span>
-                    
+
                     {isLive && <span className={`font-black text-[7px] md:text-[8px] ml-1 tracking-tighter ${isCalmLiveStatus ? 'text-amber-400' : 'text-red-400'}`}>{isHalfTime ? 'HT' : isPaused ? currentStatus : match.displayClock || 'LIVE'}</span>}
                     {isFinished && <span className="text-slate-300 font-black text-[7px] md:text-[8px] ml-1">FT</span>}
                 </div>
@@ -195,7 +195,7 @@ export default function GoalRushTicker({ allMatches, currentMatchId }: { allMatc
         const endOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999).getTime();
 
         let todaysMatches = allMatches.filter(m => {
-            if (m.id === currentMatchId) return false; 
+            if (m.id === currentMatchId) return false;
             const matchTime = new Date(m.match_date).getTime();
             const isLive = isLiveMatchStatus(m.status);
             return isLive || (matchTime >= startOfDay && matchTime <= endOfDay);
@@ -270,7 +270,7 @@ export default function GoalRushTicker({ allMatches, currentMatchId }: { allMatc
             >
                 {isPaused ? 'Play' : 'Pause'}
             </button>
-            
+
             <style dangerouslySetInnerHTML={{__html: `.scrollbar-hide::-webkit-scrollbar { display: none; } .scrollbar-hide { -ms-overflow-style: none; scrollbar-width: none; }`}} />
         </div>
     );

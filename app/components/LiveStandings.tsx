@@ -1,4 +1,5 @@
 'use client';
+import { teamCrestUrl } from '@/lib/media/team-crest-source.mjs';
 import { useEffect, useState, Fragment, useRef } from 'react';
 import { Trophy, ChevronUp, ChevronDown, Minus, Calendar, MapPin, Activity } from 'lucide-react';
 import Link from 'next/link';
@@ -63,7 +64,7 @@ const normalizeStage = (stage: string) => {
 
 const teamsMatch = (candidate:unknown,target:unknown)=>sameTeamIdentity(candidate,target);
 
-export default function LiveStandings({ leagueName, homeTeam, awayTeam, homeScore, awayScore, status, matchGroup, stage, preferTable=false }: any) {
+export default function LiveStandings({ leagueName, homeTeam, awayTeam, homeScore, awayScore, status, matchGroup, stage, preferTable=false, edition }: any) {
     const [standings, setStandings] = useState<any[]>([]);
     const [matches, setMatches] = useState<any[]>([]);
     const [isLoading, setIsLoading] = useState(true);
@@ -96,6 +97,7 @@ export default function LiveStandings({ leagueName, homeTeam, awayTeam, homeScor
     useEffect(() => {
         let isMounted = true;
         let requestInFlight = false;
+        setMatches([]); setStandings([]); setSelectedStage(''); selectedStageRef.current = '';
 
         if (selectedStageLeagueRef.current !== leagueName) {
             selectedStageLeagueRef.current = leagueName;
@@ -127,7 +129,7 @@ export default function LiveStandings({ leagueName, homeTeam, awayTeam, homeScor
 
             try {
                 const requests: Promise<Response>[] = [
-                    fetch(`/api/competitions/matches?league=${encodeURIComponent(cleanLeague)}`, { cache: 'no-store' }),
+                    fetch(`/api/competitions/matches?league=${encodeURIComponent(cleanLeague)}${edition ? '&edition='+encodeURIComponent(edition) : ''}`, { cache: 'no-store' }),
                 ];
                 if (leagueCode) {
                     requests.push(fetch(`/api/cache/standings?league=${encodeURIComponent(leagueCode)}`, { cache: 'no-store' }));
@@ -146,7 +148,7 @@ export default function LiveStandings({ leagueName, homeTeam, awayTeam, homeScor
                 const standingsResponse = responses[1];
                 if (standingsResponse?.ok) {
                     const standingsData = await standingsResponse.json();
-                    if (isMounted && Array.isArray(standingsData)) setStandings(standingsData);
+                    if (isMounted && Array.isArray(standingsData)) setStandings(edition ? standingsData.filter(row => String(row.season ?? row.season_year ?? '') === edition) : standingsData);
                 }
             } catch (error) {
                 console.error('Error fetching standings/matches:', error);
@@ -162,7 +164,7 @@ export default function LiveStandings({ leagueName, homeTeam, awayTeam, homeScor
             isMounted = false;
             clearInterval(refresh);
         };
-    }, [leagueName]);
+    }, [leagueName, edition]);
 
     if (isLoading) {
         return (
@@ -263,7 +265,7 @@ export default function LiveStandings({ leagueName, homeTeam, awayTeam, homeScor
                                         <div className="flex items-center justify-between">
                                             <div className="flex items-center gap-2">
                                                 {m.home_logo ? (
-                                                    <img src={m.home_logo} className="w-4 h-4 object-contain" alt="" />
+                                                    <img src={teamCrestUrl(m.home_logo)} className="w-4 h-4 object-contain" alt="" />
                                                 ) : (
                                                     <div className="w-4 h-4 bg-slate-200 rounded-full flex items-center justify-center text-[7px] font-black">H</div>
                                                 )}
@@ -277,7 +279,7 @@ export default function LiveStandings({ leagueName, homeTeam, awayTeam, homeScor
                                         <div className="flex items-center justify-between">
                                             <div className="flex items-center gap-2">
                                                 {m.away_logo ? (
-                                                    <img src={m.away_logo} className="w-4 h-4 object-contain" alt="" />
+                                                    <img src={teamCrestUrl(m.away_logo)} className="w-4 h-4 object-contain" alt="" />
                                                 ) : (
                                                     <div className="w-4 h-4 bg-slate-200 rounded-full flex items-center justify-center text-[7px] font-black">A</div>
                                                 )}
@@ -408,10 +410,10 @@ export default function LiveStandings({ leagueName, homeTeam, awayTeam, homeScor
                                 <span className="text-[10px] font-black text-slate-700 uppercase tracking-widest">{groupKey}</span>
                             </div>
                         )}
-                        <div className="overflow-x-auto scrollbar-hide">
+                        <div role="region" aria-label="Competition standings table" tabIndex={0} className="overflow-x-auto scrollbar-hide focus-visible:outline focus-visible:outline-2 focus-visible:outline-blue-600">
                             <table className="w-full text-left border-collapse min-w-[300px]">
                                 <thead>
-                                    <tr className="bg-slate-50 text-[9px] font-black text-slate-400 uppercase tracking-widest border-b border-slate-200">
+                                    <tr className="bg-slate-50 text-[9px] font-black text-slate-600 uppercase tracking-widest border-b border-slate-200">
                                         <th className="p-2.5 w-8 text-center">#</th>
                                         <th className="p-2.5">Team</th>
                                         <th className="p-2.5 text-center w-6">P</th>
@@ -449,7 +451,7 @@ export default function LiveStandings({ leagueName, homeTeam, awayTeam, homeScor
                                                     <td className="p-2.5">
                                                         <div className="flex items-center gap-2">
                                                             {team.team_crest ? (
-                                                                <img src={team.team_crest} alt="" className="w-4 h-4 object-contain" />
+                                                                <img src={teamCrestUrl(team.team_crest)} alt="" className="w-4 h-4 object-contain" />
                                                             ) : (
                                                                 <div className="w-4 h-4 bg-slate-200 rounded-full"></div>
                                                             )}

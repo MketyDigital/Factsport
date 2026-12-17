@@ -17,7 +17,7 @@ export async function GET(request: Request) {
   }
 
   if ((env.FACTSPORT_COMPETITIONS_BACKEND ?? process.env.FACTSPORT_COMPETITIONS_BACKEND) !== 'postgres') {
-    return NextResponse.json({ error: 'V2 standings reader is not provisioned.' }, {
+    return NextResponse.json({ error: 'Standings temporarily unavailable' }, {
       status: 503, headers: { 'Cache-Control': 'no-store' },
     });
   }

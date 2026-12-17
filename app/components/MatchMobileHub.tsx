@@ -3,12 +3,12 @@ import { useId, useState, useEffect, useRef } from 'react';
 import { MessageCircle, BarChart2, Table } from 'lucide-react';
 import FanZoneChat from '@/app/components/FanZoneChat';
 import StatsLineupsTabs from '@/app/components/StatsLineupsTabs';
-import LiveStandings from '@/app/components/LiveStandings';
-import MOTMVoteWidget from '@/app/components/MOTMVoteWidget'; 
+import MatchStandingSnippet from '@/app/components/MatchStandingSnippet';
+import MOTMVoteWidget from '@/app/components/MOTMVoteWidget';
 import { useMatchLive } from '@/app/providers/MatchLiveProvider';
 import { isFinishedMatchStatus } from '@/lib/media/match-phase';
 
-export default function MatchMobileHub({ matchId, espnId, dbData, chatEnabled = false }: any) {
+export default function MatchMobileHub({ matchId, espnId, dbData, chatEnabled = false, chatWrites = false, communityWrites = false, turnstileSiteKey = '' }: any) {
     const [activeTab, setActiveTab] = useState<'chat' | 'stats' | 'table'>('stats');
     const liveData = useMatchLive();
     const tablistId = useId();
@@ -55,8 +55,8 @@ export default function MatchMobileHub({ matchId, espnId, dbData, chatEnabled = 
     };
 
     return (
-        <div className="w-full flex flex-col bg-white shadow-md md:rounded-2xl overflow-hidden mb-4 border border-slate-200">
-            
+        <div className="w-full min-w-0 max-w-full flex flex-col bg-white shadow-md md:rounded-2xl overflow-hidden mb-4 border border-slate-200">
+
             <div id={tablistId} role="tablist" aria-label="Match details" aria-orientation="horizontal" className="flex overflow-x-auto scrollbar-hide border-b border-slate-200 bg-white sticky top-0 z-40 shadow-[0_2px_10px_rgba(0,0,0,0.05)]">
                 {availableTabs.map((tab) => {
                     const selected = visibleTab === tab;
@@ -73,7 +73,7 @@ export default function MatchMobileHub({ matchId, espnId, dbData, chatEnabled = 
                             onFocus={() => { focusedTabRef.current = tab; }}
                             onClick={() => setActiveTab(tab)}
                             onKeyDown={(event) => onTabKeyDown(event, tab)}
-                            className={`flex-1 py-3 px-3 min-w-max text-[10px] md:text-xs font-black uppercase tracking-wider flex items-center justify-center gap-1.5 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-600 ${selected ? 'text-blue-600 border-b-2 border-blue-600 bg-blue-50/30' : 'text-slate-500 hover:bg-slate-50'}`}
+                            className={`flex-1 min-w-0 py-3 px-1.5 md:px-3 text-[10px] md:text-xs font-black uppercase tracking-wider flex items-center justify-center gap-1.5 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-600 ${selected ? 'text-blue-600 border-b-2 border-blue-600 bg-blue-50/30' : 'text-slate-500 hover:bg-slate-50'}`}
                         >
                             <Icon size={14} className={tab === 'chat' && selected ? 'fill-blue-100' : ''} />
                             {tabLabel[tab]}
@@ -96,18 +96,18 @@ export default function MatchMobileHub({ matchId, espnId, dbData, chatEnabled = 
                             onFocusCapture={() => { focusedTabRef.current = tab; }}
                             className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-600"
                         >
-                            {tab === 'chat' && chatEnabled && (
-                                <div className="p-2 md:p-4 bg-white flex flex-col h-full">
-                                    <MOTMVoteWidget matchId={matchId} lineups={liveData?.lineups} />
-                                    <FanZoneChat matchId={matchId} espnId={espnId} />
+                            {selected && tab === 'chat' && chatEnabled && (
+                                <div className="p-2 md:p-4 bg-white flex flex-col h-full min-w-0 max-w-full">
+                                    <MOTMVoteWidget communityWrites={communityWrites} turnstileSiteKey={turnstileSiteKey} matchId={matchId} lineups={liveData?.lineups} />
+                                    <FanZoneChat communityWrites={chatWrites} turnstileSiteKey={turnstileSiteKey} matchId={matchId} espnId={espnId} />
                                 </div>
                             )}
 
-                            {tab === 'stats' && <div className="p-2 md:p-4 bg-white"><StatsLineupsTabs matchId={matchId} dbData={dbData} /></div>}
+                            {selected && tab === 'stats' && <div className="p-2 md:p-4 bg-white"><StatsLineupsTabs communityWrites={communityWrites} turnstileSiteKey={turnstileSiteKey} matchId={matchId} dbData={dbData} /></div>}
 
-                            {tab === 'table' && !isUniversallyFinished && (
+                            {selected && tab === 'table' && !isUniversallyFinished && (
                                 <div className="p-2 md:p-4 bg-white">
-                                    <LiveStandings leagueName={dbData.league} homeTeam={dbData.home_team} awayTeam={dbData.away_team} homeScore={liveData?.home_score} awayScore={liveData?.away_score} status={liveData?.status} />
+                                    <MatchStandingSnippet leagueName={dbData.league} homeTeam={dbData.home_team} awayTeam={dbData.away_team} />
                                 </div>
                             )}
                         </section>

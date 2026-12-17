@@ -3,7 +3,7 @@
 import ViewerDateTime from '@/app/components/ViewerDateTime';
 import { useEffect, useMemo, useState, useTransition } from 'react';
 import {
-  addEditorialSource, attachExternalVideoToDraft, archiveEditorialArticle, approveEditorialRevision, rejectEditorialRevision, publishApprovedEditorial, restoreEditorialRevision, saveEditorialDraft, generateEditorialAiSuggestion,
+  acknowledgeAutomaticEditorialReview, addEditorialSource, attachExternalVideoToDraft, archiveEditorialArticle, approveEditorialRevision, rejectEditorialRevision, publishApprovedEditorial, restoreEditorialRevision, saveEditorialDraft, generateEditorialAiSuggestion,
   submitEditorialForReview,
 } from './actions';
 import { generateOriginalDraftCover, removeRevisionMedia, reviewRightsAndAttachMedia } from './media-actions';
@@ -28,6 +28,11 @@ type Article = {
   id: string;
   title: string;
   slug: string;
+  published_slug?: string | null;
+  live_revision_id?: string|null;
+  automatic_release_at?: string|null;
+  automatic_review_pending?: boolean;
+  published_at?: string | null;
   excerpt: string | null;
   body_markdown: string;
   category: string;
@@ -36,6 +41,7 @@ type Article = {
   tags: string[];
   status: string;
   origin: string;
+  original_created_at?: string | null;
   review_status: string;
   revision_status: string | null;
   current_revision_id: string | null;
@@ -50,7 +56,8 @@ type Article = {
   updated_at: string;
   sources?: Array<{ id: string; source_title: string; publisher: string | null; canonical_url: string; attribution_text: string | null; rights_reference: string | null; accessed_at: string }>;
   revision_videos?: Array<{ position: number; video_id: string | null; remove_video: boolean; title: string | null; upload_status: string | null; rights_status: string | null; rights_reference: string | null; attribution_text: string | null; usage_expires_at: string | null; duration_seconds: number | null }>;
-  revision_media?: Array<{ placement: 'hero' | 'team_1' | 'team_2' | 'inline'; position: number; remove_media: boolean; media_id: string | null; object_key: string | null; content_type: string | null; width: number | null; height: number | null; rights_status: string | null; alt_text: string | null; attribution_text: string | null }>;
+  recovered_artwork?: Array<{id:string;object_key:string;source_url:string|null;rights_status:string;slot:'hero'|'team_1'|'team_2'}>;
+  revision_media?: Array<{ placement: 'hero' | 'team_1' | 'team_2' | 'inline'; position: number; remove_media: boolean; media_id: string | null; object_key: string | null; content_type: string | null; width: number | null; height: number | null; rights_status: string | null; alt_text: string | null; attribution_text: string | null; rights_ready?: boolean; rights_reference?: string | null; usage_expires_at?: string | null; source_url?: string | null }>;
 };
 
 const blank = {
@@ -90,11 +97,21 @@ function approvedExternalVideo(value: string): { embedUrl: string; sourceUrl: st
   } catch { return null; }
 }
 
-export default function NewsroomClient({ initialArticles, canRelease }: { initialArticles: Article[]; canRelease: boolean }) {
+export default function NewsroomClient({ initialArticles, canRelease, canArchive }: { initialArticles: Article[]; canRelease: boolean; canArchive: boolean }) {
   const [articles, setArticles] = useState(initialArticles);
   const [form, setForm] = useState(blank);
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
+  const [listMessage,setListMessage]=useState('');
+  const [listError,setListError]=useState(false);
+  const [removeTarget,setRemoveTarget]=useState<Article|null>(null);
+  const [rightsTarget,setRightsTarget]=useState<{article:Article;asset:NonNullable<Article['revision_media']>[number]}|null>(null);
+  const [rightsBasis,setRightsBasis]=useState<'owned'|'licensed'|'editorial_exception'|''>('');
+  const [rightsNote,setRightsNote]=useState('');
+  const [rightsCredit,setRightsCredit]=useState('');
+  const [rightsAlt,setRightsAlt]=useState('');
+  const [rightsExpiry,setRightsExpiry]=useState('');
+  const [collection,setCollection]=useState<'current'|'legacy'>('current');
   const [message, setMessage] = useState('');
   const [saveReceipt, setSaveReceipt] = useState(false);
   const [saveFailed, setSaveFailed] = useState(false);
@@ -134,7 +151,7 @@ export default function NewsroomClient({ initialArticles, canRelease }: { initia
   const [existingAssets, setExistingAssets] = useState<ReusableMediaAsset[]>([]);
   const [libraryPending, setLibraryPending] = useState(false);
   const [assetAltText, setAssetAltText] = useState('');
-  const [rightsStatus, setRightsStatus] = useState<'owned' | 'licensed' | 'editorial_exception'>('owned');
+  const [rightsStatus, setRightsStatus] = useState<'pending' | 'owned' | 'licensed' | 'editorial_exception'>('pending');
   const [rightsReference, setRightsReference] = useState('');
   const [attributionText, setAttributionText] = useState('');
   const [usageExpiresAt, setUsageExpiresAt] = useState('');
@@ -177,8 +194,8 @@ export default function NewsroomClient({ initialArticles, canRelease }: { initia
   const filtered = useMemo(() => articles.filter(article => {
     const matchesSearch = !search || article.title.toLowerCase().includes(search.toLowerCase()) ||
       article.slug.includes(search.toLowerCase());
-    return matchesSearch && (statusFilter === 'all' || article.status === statusFilter);
-  }), [articles, search, statusFilter]);
+    return (collection==='legacy'?article.origin==='imported':article.origin!=='imported') && matchesSearch && (statusFilter === 'all' ? article.status!=='archived' : statusFilter==='auto_review' ? article.status==='published'&&article.automatic_review_pending===true : statusFilter==='approved' ? article.status!=='archived'&&article.revision_status==='approved' : statusFilter==='in_review' ? article.status!=='archived'&&article.revision_status==='in_review' : statusFilter==='draft' ? article.status!=='archived'&&['draft','rejected'].includes(article.revision_status||'') : article.status === statusFilter);
+  }), [articles, search, statusFilter,collection]);
 
   async function openRevisionHistory(articleId: string) {
     setHistoryArticleId(articleId); setHistoryRecords([]); setHistorySelectedId(null); setHistoryPending(true);
@@ -225,7 +242,7 @@ export default function NewsroomClient({ initialArticles, canRelease }: { initia
       if (!response.ok || !data.success) throw new Error(data.error || 'Unable to search media library.');
       const now = Date.now();
       setExistingAssets((data.assets || []).filter((asset: ReusableMediaAsset) =>
-        ['owned', 'licensed', 'editorial_exception'].includes(asset.rights_status) &&
+        !['rejected','expired'].includes(asset.rights_status) &&
         (!asset.usage_expires_at || new Date(asset.usage_expires_at).valueOf() > now)
       ));
     } catch (error) {
@@ -275,11 +292,29 @@ export default function NewsroomClient({ initialArticles, canRelease }: { initia
     });
   }
 
-  function runAction(action: (id: string) => Promise<{ success: boolean; error?: string }>, id: string, successMessage: string) {
+  // Re-read committed state from the private API. Never reset the selected
+  // collection, and never imply that an approved revision is already public.
+  function runAction(action: (id: string) => Promise<{ success: boolean; error?: string }>, id: string, successMessage: string, next?: 'approved'|'published'|'archived') {
+    setListError(false);setListMessage('');
     startTransition(async () => {
-      const result = await action(id);
-      setMessage(result.success ? successMessage + ' Refreshing list…' : result.error || 'Action failed.');
-      if (result.success) window.location.reload();
+      try{
+        const result=await action(id);
+        if(!result.success){setListError(true);setListMessage(result.error||'Action failed.');return;}
+        setPublicPolicyConfirmed(current=>({...current,[id]:false}));
+        setRemoveTarget(null);setRightsTarget(null);
+        setListMessage(successMessage+' Reloading saved state…');
+        try{
+          const response=await fetch('/api/admin/news',{cache:'no-store',credentials:'same-origin',signal:AbortSignal.timeout(30000)});
+          const payload=await response.json();
+          if(!response.ok||payload.ok!==true||!Array.isArray(payload.articles))throw Error('Newsroom readback failed');
+          setArticles(payload.articles);
+          const refreshed:Article|undefined=payload.articles.find((a:Article)=>a.id===id);
+          if(!refreshed||(next==='approved'&&refreshed.revision_status!=='approved')||(next==='published'&&refreshed.status!=='published')||(next==='archived'&&refreshed.status!=='archived'))throw Error('Saved state not confirmed');
+          if(next){setCollection(refreshed.origin==='imported'?'legacy':'current');setStatusFilter(next);setSearch('');}
+          if(next==='archived'&&form.id===id){setForm(blank);setPreviewOpen(false);}
+          setListMessage(successMessage);
+        }catch{setListError(true);setListMessage('Action committed, but the refreshed state could not be confirmed. Reload the newsroom before retrying.');}
+      }catch{setListError(true);setListMessage('Action response unavailable. Check the saved state before retrying.');}
     });
   }
 
@@ -318,7 +353,7 @@ export default function NewsroomClient({ initialArticles, canRelease }: { initia
             </label>
             <div className="md:col-span-2 rounded-2xl border border-slate-200 bg-slate-50 p-4">
               <h3 className="font-black text-slate-800">Rights-aware media library</h3>
-              <p className="mt-1 text-xs text-slate-500">Upload JPEG, PNG or WebP files to private R2 storage. Every image stays private until its rights are reviewed and it is attached to a draft.</p>
+              <p className="mt-1 text-xs text-slate-500">Upload JPEG, PNG or WebP files to private R2 storage. Images stay private until the attached article is published. Ownership, attribution and licence notes are optional.</p>
               {!form.id || !canEditRevisionMedia ? <p className="mt-3 text-sm font-semibold text-amber-800">Save a new draft revision first to attach or remove media.</p> : <>
                 {currentRevisionMedia.filter(asset => !asset.remove_media && asset.media_id).length > 0 && <div className="mt-3 rounded-xl border border-slate-200 bg-white p-3">
                   <h4 className="text-xs font-black uppercase tracking-wide text-slate-700">Attached to this draft revision</h4>
@@ -356,7 +391,7 @@ export default function NewsroomClient({ initialArticles, canRelease }: { initia
                   if (!response.ok || !json.success) { setMessage(json.error || 'Image upload failed.'); return; }
                   setUploadedAsset({ ...json.asset, source: 'upload' });
                   setSelectedFile(null);
-                  setMessage('Image uploaded privately. Complete the rights review before attaching it.');
+                  setMessage('Image uploaded privately. Attach it, with optional rights details.');
                 })} className="mt-3 rounded-lg border border-slate-300 bg-white px-4 py-2 text-xs font-bold disabled:opacity-50">
                   {mediaPending ? 'Uploading…' : 'Upload image'}
                 </button>
@@ -368,7 +403,7 @@ export default function NewsroomClient({ initialArticles, canRelease }: { initia
                   {previewHero?.media_id && previewHero.rights_status==='pending' && previewHero.object_key?.startsWith('editorial/generated/') && <button type="button" disabled={mediaPending||!canEditRevisionMedia} onClick={()=>{setUploadedAsset({id:previewHero.media_id!,object_key:previewHero.object_key!,rights_status:'pending',source:'upload'});setPlacement('hero');setRightsStatus('owned');setRightsReference('factsport-original-illustration-v1');setAttributionText('');setAssetAltText(previewHero.alt_text||form.title);setUsageExpiresAt('');setMessage('Review this original illustration and approve it with the existing rights control below.');}} className="rounded-lg bg-blue-700 px-3 py-2 text-xs font-bold text-white disabled:opacity-50">Review generated cover</button>}
                 </div>
                 <div className="mt-4 rounded-xl border border-slate-200 bg-white p-3">
-                  <h4 className="text-xs font-black uppercase tracking-wide text-slate-700">Reuse an existing approved asset</h4>
+                  <h4 className="text-xs font-black uppercase tracking-wide text-slate-700">Reuse an existing asset</h4>
                   <div className="mt-2 flex flex-col gap-2 sm:flex-row">
                     <input value={assetSearch} onChange={event => setAssetSearch(event.target.value)} maxLength={100} placeholder="Search filename, alt text or attribution" className="min-w-0 flex-1 rounded-lg border border-slate-200 p-2 text-xs" />
                     <button type="button" disabled={libraryPending} onClick={() => void findReusableAssets()} className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-bold disabled:opacity-50">{libraryPending ? 'Searching…' : 'Find approved assets'}</button>
@@ -381,7 +416,7 @@ export default function NewsroomClient({ initialArticles, canRelease }: { initia
                       setAttributionText(asset.attribution_text || '');
                       setAssetAltText(asset.alt_text || '');
                       setUsageExpiresAt(asset.usage_expires_at ? new Date(asset.usage_expires_at).toISOString().slice(0, 16) : '');
-                      setMessage('Existing approved asset selected. Confirm its rights and attach it to this draft revision.');
+                      setMessage('Existing asset selected. Attach it to this draft revision.');
                     }} className="rounded-lg border border-slate-200 p-3 text-left hover:border-blue-400">
                       <span className="block truncate text-xs font-bold text-slate-800">{asset.object_key}</span>
                       <span className="mt-1 block text-[10px] font-semibold uppercase text-emerald-700">{asset.rights_status.replace('_', ' ')}</span>
@@ -389,7 +424,7 @@ export default function NewsroomClient({ initialArticles, canRelease }: { initia
                       {asset.attribution_text && <span className="mt-1 block truncate text-[10px] text-slate-500">{asset.attribution_text}</span>}
                     </button>)}
                   </div>}
-                  {existingAssets.length === 0 && <p className="mt-2 text-[11px] text-slate-500">Search to find reusable assets with approved rights and no expired usage window.</p>}
+                  {existingAssets.length === 0 && <p className="mt-2 text-[11px] text-slate-500">Search to find reusable assets that are not withdrawn or expired.</p>}
                 </div>
                 {uploadedAsset && <div className="mt-4 rounded-xl border border-blue-200 bg-white p-3">
                   <p className="text-xs font-bold text-slate-800">{uploadedAsset.source === 'library' ? 'Selected library asset: ' : 'Uploaded asset: '}{uploadedAsset.object_key}</p>
@@ -404,12 +439,12 @@ export default function NewsroomClient({ initialArticles, canRelease }: { initia
                     {placement === 'inline' && <label className="text-xs font-bold text-slate-600">Gallery order (0–100)
                       <input type="number" min={0} max={100} step={1} value={mediaPosition} onChange={event => setMediaPosition(Number(event.target.value))} className="mt-1 w-full rounded-lg border border-slate-200 p-2 text-sm" />
                     </label>}
-                    <label className="text-xs font-bold text-slate-600">Rights status
+                    <label className="text-xs font-bold text-slate-600">Rights status (optional)
                       <select value={rightsStatus} onChange={e => setRightsStatus(e.target.value as typeof rightsStatus)} className="mt-1 w-full rounded-lg border border-slate-200 p-2 text-sm">
-                        <option value="owned">Owned by FactSport</option><option value="licensed">Licensed</option><option value="editorial_exception">Editorial exception</option>
+                        <option value="pending">Not specified</option><option value="owned">Owned by FactSport</option><option value="licensed">Licensed</option><option value="editorial_exception">Editorial exception</option>
                       </select>
                     </label>
-                    <label className="text-xs font-bold text-slate-600 md:col-span-2">Rights reference (required for licensed / exception)
+                    <label className="text-xs font-bold text-slate-600 md:col-span-2">Rights reference (optional)
                       <input value={rightsReference} onChange={e => setRightsReference(e.target.value)} maxLength={2048} className="mt-1 w-full rounded-lg border border-slate-200 p-2 text-sm" />
                     </label>
                     <label className="text-xs font-bold text-slate-600">Attribution
@@ -427,10 +462,10 @@ export default function NewsroomClient({ initialArticles, canRelease }: { initia
                     });
                     if (!result.success) { setMessage(result.error || 'Media rights review failed.'); return; }
                     setUploadedAsset(null);
-                    setMessage('Rights review recorded and media attached to the draft.');
+                    setMessage('Media attached to the draft. Optional details saved.');
                     window.location.reload();
                   })} className="mt-3 rounded-lg bg-blue-700 px-4 py-2 text-xs font-bold text-white disabled:opacity-50">
-                    {mediaPending ? 'Reviewing…' : 'Approve rights & attach'}
+                    {mediaPending ? 'Saving…' : 'Attach image'}
                   </button>
                 </div>}
               </>}
@@ -459,7 +494,7 @@ export default function NewsroomClient({ initialArticles, canRelease }: { initia
                 <label className="text-xs font-bold text-slate-600">Attribution / citation note (when applicable)
                   <input value={sourceAttribution} onChange={event => setSourceAttribution(event.target.value)} maxLength={500} className="mt-1 w-full rounded-lg border border-slate-200 p-2 text-sm" />
                 </label>
-                <label className="text-xs font-bold text-slate-600">Private rights / licence reference
+                <label className="text-xs font-bold text-slate-600">Private rights / licence reference (optional)
                   <input value={sourceRightsReference} onChange={event => setSourceRightsReference(event.target.value)} maxLength={2048} className="mt-1 w-full rounded-lg border border-slate-200 p-2 text-sm" />
                 </label>
                 <div className="md:col-span-2">
@@ -478,7 +513,7 @@ export default function NewsroomClient({ initialArticles, canRelease }: { initia
             </section>
             <section className="md:col-span-2 rounded-2xl border border-slate-200 bg-white p-4">
               <h3 className="font-black text-slate-800">External editorial video</h3>
-              <p className="mt-1 text-xs text-slate-500">Use an authorized YouTube or Vimeo source. Factsport does not upload or transcode this video. The saved draft body must be current. The video embed, source and private rights reference are recorded together; reload if the draft changed.</p>
+              <p className="mt-1 text-xs text-slate-500">Embed a supported YouTube or Vimeo video. Credits and permission notes are optional. Factsport does not upload the external video. Save the draft first.</p>
               <div className="mt-3 grid gap-3 md:grid-cols-2">
                 <label className="text-xs font-bold text-slate-600">Video URL
                   <input type="url" value={externalVideoUrl} onChange={event => setExternalVideoUrl(event.target.value)} maxLength={2048} placeholder="https://www.youtube.com/watch?v=…" className="mt-1 w-full rounded-lg border border-slate-200 p-2 text-sm" />
@@ -489,12 +524,12 @@ export default function NewsroomClient({ initialArticles, canRelease }: { initia
                 <label className="text-xs font-bold text-slate-600">Public attribution
                   <input value={externalVideoAttribution} onChange={event => setExternalVideoAttribution(event.target.value)} maxLength={500} placeholder="Credit the original rights holder" className="mt-1 w-full rounded-lg border border-slate-200 p-2 text-sm" />
                 </label>
-                <label className="text-xs font-bold text-slate-600">Private rights / permission reference
+                <label className="text-xs font-bold text-slate-600">Private rights / permission reference (optional)
                   <input value={externalVideoRights} onChange={event => setExternalVideoRights(event.target.value)} maxLength={2048} placeholder="Licence, permission or documented editorial basis" className="mt-1 w-full rounded-lg border border-slate-200 p-2 text-sm" />
                 </label>
               </div>
               <button type="button" className="mt-3 rounded-lg bg-slate-900 px-4 py-2 text-xs font-bold text-white disabled:opacity-50"
-                disabled={isPending || !form.id || !currentRevisionId || !currentRevisionSnapshotEtag || !canEditRevisionMedia || hasUnsavedEditorialChanges || !approvedExternalVideo(externalVideoUrl) || externalVideoTitle.trim().length < 3 || !externalVideoAttribution.trim() || !externalVideoRights.trim()}
+                disabled={isPending || !form.id || !currentRevisionId || !currentRevisionSnapshotEtag || !canEditRevisionMedia || hasUnsavedEditorialChanges || !approvedExternalVideo(externalVideoUrl) || externalVideoTitle.trim().length < 3 }
                 onClick={() => startTransition(async () => {
                   const video = approvedExternalVideo(externalVideoUrl);
                   if (!video || !form.id || !currentRevisionId || !currentRevisionSnapshotEtag || !canEditRevisionMedia || hasUnsavedEditorialChanges) return;
@@ -510,7 +545,7 @@ export default function NewsroomClient({ initialArticles, canRelease }: { initia
                   setExternalVideoUrl(''); setExternalVideoTitle('');
                   setExternalVideoAttribution(''); setExternalVideoRights('');
                   window.location.reload();
-                })}>Attach video &amp; record rights atomically</button>
+                })}>Attach video</button>
               {hasUnsavedEditorialChanges && <p className="mt-2 text-xs text-amber-700">Save your article changes before attaching an external video, so no unsaved headline, SEO or body edits are lost.</p>}
               {!canEditRevisionMedia && <p className="mt-2 text-xs text-amber-700">Save a draft revision first. Reviewed and published revisions cannot be edited directly.</p>}
             </section>
@@ -657,8 +692,8 @@ export default function NewsroomClient({ initialArticles, canRelease }: { initia
             </label>
           </div>
           <div className="my-4 flex flex-wrap gap-5 text-sm">
-            <label className="flex items-center gap-2"><input type="checkbox" checked={form.isHeadline} onChange={e => setForm({ ...form, isHeadline: e.target.checked })} /> Homepage headline</label>
-            <label className="flex items-center gap-2"><input type="checkbox" checked={form.isBreaking} onChange={e => setForm({ ...form, isBreaking: e.target.checked })} /> Breaking news</label>
+            <label className="flex items-center gap-2"><input type="checkbox" checked={currentSavedArticle?.origin==='imported'?false:form.isHeadline} disabled={currentSavedArticle?.origin==='imported'} onChange={e => setForm({ ...form, isHeadline: e.target.checked })} /> Homepage headline</label>
+            <label className="flex items-center gap-2"><input type="checkbox" checked={currentSavedArticle?.origin==='imported'?false:form.isBreaking} disabled={currentSavedArticle?.origin==='imported'} onChange={e => setForm({ ...form, isBreaking: e.target.checked })} /> Breaking news</label>
           </div>
           <div className="flex flex-wrap gap-2">
             <button disabled={isPending} onClick={save} className="rounded-xl bg-slate-950 px-5 py-3 text-sm font-bold text-white disabled:opacity-50">{isPending ? 'Saving…' : 'Save draft'}</button>
@@ -680,14 +715,14 @@ export default function NewsroomClient({ initialArticles, canRelease }: { initia
               <li>Authorized editors can review and publish their own manual or AI-assisted drafts.</li>
               <li>Scheduled AI content requires explicit human approval before publication.</li>
               <li>Every save creates a revision snapshot.</li>
-              <li>Images require rights-reviewed media assets before public use.</li>
+              <li>Images may include optional ownership, licence and credit details. Withdrawn or expired media cannot be published.</li>
             </ul>
           </div>
           <div className="rounded-2xl border border-slate-200 bg-white p-5">
             <h3 className="font-black">Workflow</h3>
             <ol className="mt-3 space-y-3 text-sm text-slate-600">
               <li><b>1. Draft</b><br/>Write and save the article.</li>
-              <li><b>2. Check</b><br/>Verify facts, sources and media rights in the saved revision.</li>
+              <li><b>2. Check</b><br/>Verify the facts and optional source details in the saved revision.</li>
               <li><b>3. Publish</b><br/>Human-managed news: confirm and publish. Scheduled AI: explicitly approve first, then publish. No second administrator is required.</li>
             </ol>
           </div>
@@ -779,12 +814,19 @@ export default function NewsroomClient({ initialArticles, canRelease }: { initia
       </section>}
 
       <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+        <div className="flex flex-wrap gap-2 border-b border-slate-100 p-4">
+          <button type="button" aria-pressed={collection==='current'} onClick={()=>{setCollection('current');setStatusFilter('all');setSearch('');}} className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-bold aria-pressed:bg-slate-900 aria-pressed:text-white">Current newsroom</button>
+          <button type="button" aria-pressed={collection==='legacy'} onClick={()=>{setCollection('legacy');setStatusFilter('all');setSearch('');}} className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-bold aria-pressed:bg-slate-900 aria-pressed:text-white">Legacy archive ({articles.filter(a=>a.origin==='imported'&&a.status!=='archived').length})</button>
+        </div>
+        {collection==='legacy'&&<p className="border-b border-slate-100 bg-slate-50 p-4 text-sm text-slate-700">Imported articles are preserved for review. Publishing restores the original article date, not today’s date. No breaking or headline promotion.</p>}
         <div className="flex flex-col gap-3 border-b border-slate-100 p-4 md:flex-row">
           <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search headline or slug…" className="min-w-0 flex-1 rounded-xl border border-slate-200 px-3 py-2 text-sm" />
           <select value={statusFilter} onChange={e => setStatusFilter(e.target.value)} className="rounded-xl border border-slate-200 px-3 py-2 text-sm">
-            <option value="all">All statuses</option><option value="draft">Drafts</option><option value="in_review">In review</option><option value="published">Published</option><option value="archived">Archived</option>
+            <option value="all">All active posts</option><option value="auto_review">Auto-published · review needed</option><option value="draft">Drafts / changes requested</option><option value="in_review">In review</option><option value="approved">Approved · ready to publish</option><option value="published">Published</option><option value="archived">Removed / archived</option>
           </select>
         </div>
+        {articles.some(a=>a.status==='published'&&a.automatic_review_pending)&&<div role="status" className="bg-amber-50 border-b border-amber-200 p-4 text-sm text-amber-950"><b>{articles.filter(a=>a.status==='published'&&a.automatic_review_pending).length} automatically published stories need review.</b> <button className="underline" onClick={()=>{setCollection('current');setSearch('');setStatusFilter('auto_review');}}>Review published stories</button></div>}
+        {listMessage&&<p role={listError?'alert':'status'} className={listError?'border-b border-red-200 bg-red-50 p-4 text-sm text-red-900':'border-b border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-900'}>{listMessage}</p>}
         <div className="divide-y divide-slate-100">
           {filtered.map(article => (
             <article key={article.id} className="flex flex-col gap-3 p-4 md:flex-row md:items-center md:justify-between">
@@ -796,24 +838,43 @@ export default function NewsroomClient({ initialArticles, canRelease }: { initia
                   {article.is_headline && <span className="text-blue-700">Headline</span>}
                 </div>
                 <h3 className="truncate font-bold text-slate-900">{article.title}</h3>{article.revision_status === 'rejected' && article.review_comment && <p className="mt-1 text-xs text-amber-800">Review feedback: {article.review_comment}</p>}
-                <p className="mt-1 truncate text-xs text-slate-500">/{article.slug} · Updated <ViewerDateTime date={article.updated_at} format="full" /></p>
+                <p className="mt-1 truncate text-xs text-slate-500">/{article.slug} · {article.origin==='imported'?<>Original date {article.original_created_at?<ViewerDateTime date={article.original_created_at} format="full" />:'unavailable'}</>:<>Updated <ViewerDateTime date={article.updated_at} format="full" /></>}</p>
               </div>
               <div className="flex shrink-0 flex-wrap gap-2">
-                <button onClick={() => edit(article)} className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-bold">Edit</button>
+                {article.status==='published'&&article.automatic_review_pending&&<span className="rounded bg-amber-100 px-2 py-1 text-xs font-bold text-amber-900">Auto-published · review needed</span>}
+                {canRelease&&article.status==='published'&&article.automatic_review_pending&&article.live_revision_id&&<button type="button" disabled={isPending} onClick={()=>runAction(id=>acknowledgeAutomaticEditorialReview(id,article.live_revision_id!),article.id,'Post-publication review recorded.','published')} className="rounded border border-emerald-200 px-3 py-2 text-xs font-bold text-emerald-800">Mark reviewed</button>}
+                {article.status==='published'&&article.published_slug&&<a href={'/news/'+encodeURIComponent(article.published_slug)} target="_blank" rel="noopener noreferrer" className="rounded-lg border border-emerald-200 px-3 py-2 text-xs font-bold text-emerald-800">View public post</a>}
+                {article.origin==='imported'&&article.recovered_artwork?.length&&<details className="w-full max-w-sm rounded-lg border border-slate-200 p-2 text-xs"><summary className="cursor-pointer font-bold">Recovered original artwork ({article.recovered_artwork.length})</summary><p className="mt-1 text-slate-600">Original recovered artwork. Add optional credit details and verify team identity.</p>{article.recovered_artwork.map(asset=><div key={asset.id} className="mt-2 flex items-center gap-2"><img src={'/api/admin/media/'+encodeURIComponent(asset.id)} alt="Recovered legacy artwork" loading="lazy" className="h-12 w-16 object-contain"/><span>{asset.slot} · {asset.rights_status}</span>{canRelease&&article.revision_status==='draft'&&article.status!=='archived'&&!article.revision_media?.some(m=>m.media_id===asset.id&&!m.remove_media)&&!['rejected','expired'].includes(asset.rights_status)&&<button type="button" onClick={()=>{edit(article);setUploadedAsset({id:asset.id,object_key:asset.object_key,rights_status:asset.rights_status,source:'library'});setPlacement(asset.slot);setRightsStatus('pending');setRightsReference('');setAttributionText('');setAssetAltText('');setUsageExpiresAt('');setMessage('Original image recovered privately. Add optional rights or credit details if applicable.');}} className="rounded border border-blue-200 p-2 text-blue-800">Attach artwork</button>}</div>)}</details>}
+                {article.status!=='archived'&&<button onClick={() => edit(article)} className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-bold">Edit</button>}
                 <button onClick={() => void openRevisionHistory(article.id)} className="rounded-lg border border-slate-200 px-3 py-2 text-xs font-bold">History</button>
+                {canRelease&&article.status!=='archived'&&['draft','in_review','approved'].includes(article.revision_status||'')&&article.revision_media?.filter(asset=>asset.media_id&&!asset.remove_media&&!['rejected','expired'].includes(asset.rights_status||'')).map(asset=><button key={asset.placement+':'+asset.position} type="button" disabled={isPending} onClick={()=>{setRightsTarget({article,asset});setRightsBasis('');setRightsNote(asset.rights_reference||'');setRightsCredit(asset.attribution_text||'');setRightsAlt(asset.alt_text||'');setRightsExpiry('');}} className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-900">Edit {asset.placement==='hero'?'cover':asset.placement} details</button>)}
+                {rightsTarget?.article.id===article.id&&<div className="w-full max-w-sm space-y-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-xs text-slate-800">
+                  <p className="font-bold">Review the exact saved image</p>
+                  <img src={'/api/admin/media/'+encodeURIComponent(rightsTarget.asset.media_id!)} alt={rightsTarget.asset.alt_text||'Private image under review'} className="max-h-44 w-auto max-w-full object-contain"/>
+                  {rightsTarget.asset.source_url&&<p className="break-all">Original source: {rightsTarget.asset.source_url}</p>}
+                  <label className="block">Rights basis<select value={rightsBasis} onChange={e=>setRightsBasis(e.target.value as typeof rightsBasis)} className="block w-full rounded border p-2"><option value="">Not specified (optional)</option><option value="owned">Owned by Factsport</option><option value="licensed">Licensed</option><option value="editorial_exception">Editorial exception</option></select></label>
+                  <label className="block">Rights reference<input value={rightsNote} onChange={e=>setRightsNote(e.target.value)} className="block w-full rounded border p-2"/></label>
+                  <label className="block">Attribution<input value={rightsCredit} onChange={e=>setRightsCredit(e.target.value)} className="block w-full rounded border p-2"/></label>
+                  <label className="block">Descriptive alt text<input value={rightsAlt} onChange={e=>setRightsAlt(e.target.value)} className="block w-full rounded border p-2"/></label>
+                  <label className="block">Usage expiry (if applicable)<input type="datetime-local" value={rightsExpiry} onChange={e=>setRightsExpiry(e.target.value)} className="block w-full rounded border p-2"/></label>
+                  <button type="button" disabled={isPending} onClick={()=>{const target=rightsTarget;runAction(()=>reviewRightsAndAttachMedia({articleId:article.id,assetId:target.asset.media_id!,placement:target.asset.placement,position:target.asset.position,rightsStatus:rightsBasis||'pending',rightsReference:rightsNote,attributionText:rightsCredit,altText:rightsAlt,usageExpiresAt:rightsExpiry?new Date(rightsExpiry).toISOString():undefined,existingRevisionId:article.current_revision_id!,confirmRights:true}),article.id,'Optional image details saved. The saved article text and approval are unchanged.');}} className="rounded bg-blue-700 px-3 py-2 font-bold text-white disabled:opacity-50">Save optional image details</button>
+                  <button type="button" onClick={()=>setRightsTarget(null)} className="ml-2 rounded border px-3 py-2">Cancel</button>
+                </div>}
                 {canRelease && article.current_revision_id && article.status !== 'archived' &&
                   ['draft','in_review','approved'].includes(article.revision_status || '') && <div className="min-w-[230px] space-y-2">
                   <p className="text-xs font-bold text-slate-700">{isHumanManagedEditorial(article.origin) ? 'Human-managed article' : 'AI / imported content · human approval required'}</p>
                   <label className="flex items-start gap-2 text-xs leading-4 text-slate-600">
                     <input type="checkbox" checked={!!publicPolicyConfirmed[article.id]} onChange={e => setPublicPolicyConfirmed(current => ({ ...current, [article.id]: e.target.checked }))} className="mt-0.5" />
-                    <span>I have reviewed the saved revision, checked facts and source/media rights, and confirm it is suitable for public Media (no bookmaker/affiliate links, betting promotions, bonus codes, wagering CTAs or private Prediction offers).</span>
+                    <span>I have reviewed the saved revision, checked the facts, and confirm it is suitable for public Media (no bookmaker/affiliate links, betting promotions, bonus codes, wagering CTAs or private Prediction offers).</span>
                   </label>
+                  {article.revision_media?.some(asset=>asset.media_id&&!asset.remove_media&&!asset.rights_ready)&&<p className="text-xs font-bold text-amber-800">Publication blocked: an attached image is withdrawn or expired. Replace or remove it.</p>}
                   {!isHumanManagedEditorial(article.origin) && article.revision_status !== 'approved' ?
-                    <button disabled={isPending || !publicPolicyConfirmed[article.id] || (form.id === article.id && hasUnsavedEditorialChanges)} onClick={() => runAction(id => approveEditorialRevision(id, article.current_revision_id!, true, reviewComment), article.id, 'Human review approved. You can now publish.')} className="w-full rounded-lg bg-blue-700 px-3 py-2 text-xs font-bold text-white disabled:opacity-50">Review &amp; approve AI draft</button> :
-                    <button disabled={isPending || !publicPolicyConfirmed[article.id] || (form.id === article.id && hasUnsavedEditorialChanges)} onClick={() => runAction(id => publishApprovedEditorial(id, true, article.current_revision_id!), article.id, 'Article published.')} className="w-full rounded-lg bg-emerald-700 px-3 py-2 text-xs font-bold text-white disabled:opacity-50">Publish article</button>}
+                    <button disabled={isPending || !publicPolicyConfirmed[article.id] || (form.id === article.id && hasUnsavedEditorialChanges)} onClick={() => runAction(id => approveEditorialRevision(id, article.current_revision_id!, true, reviewComment), article.id, 'Human review approved. This is not public yet. Confirm the policy and publish the saved revision.', 'approved')} className="w-full rounded-lg bg-blue-700 px-3 py-2 text-xs font-bold text-white disabled:opacity-50">{article.origin==='imported'?'Review & approve legacy draft':'Review & approve AI draft'}</button> :
+                    <button disabled={isPending || !publicPolicyConfirmed[article.id] || article.revision_media?.some(asset=>asset.media_id&&!asset.remove_media&&!asset.rights_ready) || (form.id === article.id && hasUnsavedEditorialChanges)} onClick={() => runAction(id => publishApprovedEditorial(id, true, article.current_revision_id!), article.id, article.origin==='imported'?'Legacy article published at its original date.':'Article published.', 'published')} className="w-full rounded-lg bg-emerald-700 px-3 py-2 text-xs font-bold text-white disabled:opacity-50">{article.origin==='imported'?'Publish to archive':'Publish article'}</button>}
                 </div>}
                 {canRelease && article.current_revision_id && ['draft','in_review'].includes(article.revision_status || '') && !isHumanManagedEditorial(article.origin) && <button disabled={isPending || reviewComment.trim().length < 5} onClick={() => runAction(id => rejectEditorialRevision(id, reviewComment, article.current_revision_id!),article.id,'Changes requested. Edit and save a new revision.')} className="rounded-lg border border-amber-300 px-3 py-2 text-xs font-bold text-amber-900">Request changes</button>}
-                {article.status !== 'archived' && <button disabled={isPending} onClick={() => runAction(archiveEditorialArticle, article.id, 'Article archived.')} className="rounded-lg border border-red-200 px-3 py-2 text-xs font-bold text-red-700">Archive</button>}
+                {canArchive && article.status !== 'archived' && <button type="button" disabled={isPending} onClick={()=>setRemoveTarget(article)} className="rounded-lg border border-red-200 px-3 py-2 text-xs font-bold text-red-700">Remove post</button>}
+                {canArchive&&removeTarget?.id===article.id&&<div role="group" aria-label="Confirm removal" className="w-full rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-900"><p>Remove this post from the public website and active newsroom? Its private revision history will be preserved.</p><div className="mt-2 flex gap-2"><button type="button" disabled={isPending} onClick={()=>runAction(archiveEditorialArticle,article.id,'Post removed from public view and archived.','archived')} className="rounded bg-red-700 px-3 py-2 font-bold text-white">Confirm removal</button><button type="button" disabled={isPending} onClick={()=>setRemoveTarget(null)} className="rounded border border-red-200 bg-white px-3 py-2 font-bold">Cancel</button></div></div>}
               </div>
             </article>
           ))}

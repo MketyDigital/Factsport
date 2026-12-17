@@ -72,7 +72,8 @@ test('editorial lifecycle requires review before publication and records revisio
   assert.ok(actions.includes('reviewed_at'));
   assert.ok(ui.includes('Save draft'));
   assert.ok(ui.includes('Submit for review'));
-  assert.ok(ui.includes('Review &amp; approve AI draft'));
+  assert.ok(ui.includes('Review & approve AI draft'));
+  assert.ok(ui.includes('Review & approve legacy draft'));
   assert.ok(ui.includes('Publish article'));
 });
 
@@ -120,7 +121,7 @@ test('social scheduling is attributed and cancellation cannot race an active del
 });
 
 
-test('editorial media uploads are private, validated, hashed and rights-reviewed before attachment', () => {
+test('editorial media uploads remain private and validated with optional rights metadata', () => {
   assert.match(imageInspection, /MAX_EDITORIAL_IMAGE_BYTES = 8 \* 1024 \* 1024/i);
   assert.match(mediaUpload, /MAX_EDITORIAL_IMAGE_BYTES/);
   assert.match(imageInspection, /image\/jpeg[\s\S]*image\/png[\s\S]*image\/webp/i);
@@ -133,18 +134,18 @@ test('editorial media uploads are private, validated, hashed and rights-reviewed
   assert.match(mediaUpload, /isSameOriginRequest/);
   assert.match(mediaActions, /rights_reviewed_by/);
   assert.match(mediaActions, /rights_reviewed_at/);
-  assert.match(mediaActions, /Hero and inline images require descriptive alt text/);
-  assert.match(mediaActions, /workflow_status='draft'/);
+  assert.match(mediaActions, /rightsStatus\?: 'pending'/);
+  assert.match(mediaActions, /workflow_status!=='draft'/);
   assert.match(mediaActions, /editorial_article_revision_media/);
   assert.doesNotMatch(mediaActions.slice(0, mediaActions.indexOf('export async function revokeMediaRights')), /is_public=false/);
   assert.match(actions, /editorial_article_revision_media/);
   assert.match(actions, /is_public=true/);
-  assert.match(actions, /Hero and inline images require descriptive alt text before publication/);
+  assert.match(actions, /rights_status NOT IN \('rejected','expired'\)/);
   assert.match(actions, /team 1 logo requires the corresponding team name/);
   assert.match(revisionMediaSql, /CREATE TABLE IF NOT EXISTS public\.editorial_article_revision_media/i);
   assert.match(revisionMediaSql, /public_media_assets[\s\S]*EXISTS \([\s\S]*editorial_articles/i);
   assert.match(revisionMediaSql, /GRANT SELECT, INSERT, UPDATE ON public\.editorial_article_revision_media/i);
-  assert.match(ui, /Approve rights & attach/);
+  assert.match(ui, /Attach image/);
 });
 
 
@@ -247,12 +248,12 @@ test('editorial composer preview reuses the exact sanitized public Markdown rend
 });
 
 
-test('editorial composer can reuse only rights-approved, non-expired media assets', () => {
+test('editorial composer can reuse non-withdrawn, non-expired media assets without mandatory rights metadata', () => {
   const client = read('app/admin/news/NewsroomClient.tsx');
   const api = read('app/api/admin/media/route.ts');
-  assert.match(client, /Reuse an existing approved asset/);
+  assert.match(client, /Reuse an existing asset/);
   assert.match(client, /rights_status\) &&/);
-  assert.match(client, /owned', 'licensed', 'editorial_exception/);
+  assert.match(client, /!\['rejected','expired'\]\.includes\(asset\.rights_status\)/);
   assert.match(client, /usage_expires_at/);
   assert.match(client, /setUploadedAsset\(\{ id: asset\.id/);
   assert.match(client, /reviewRightsAndAttachMedia/);
@@ -527,7 +528,7 @@ test('editorial source provenance follows immutable revision lifecycle and publi
  assert.doesNotMatch(actions,/Add at least one recorded source before requesting an AI suggestion/);
  assert.match(actions,/Do not invent citations or sources/);
  assert.match(ui,/Original Factsport reporting and match-statistics articles need no invented external source/);
- assert.match(actions,/assertExternalVideoSourceRights/);
+ assert.doesNotMatch(actions,/assertExternalVideoSourceRights/);
  });
 
 

@@ -4,6 +4,7 @@
  * arbitration are not switched by this adapter.
  */
 import 'server-only';
+import { hydrateMatchCrests } from './postgres-match-crests';
 import { withFactsportPostgres } from '@/lib/adapters/postgres-client';
 import { historicalTeamNameVariants, sameTeamIdentity } from '@/lib/ingestion/factsport-team-identity.mjs';
 import { buildVerifiedHeadToHead } from '@/lib/media/verified-h2h.mjs';
@@ -36,7 +37,7 @@ export async function listPostgresMatchesWindow(input: {
         (predicate, pattern) => sql`${predicate} OR (home_team ILIKE ${pattern} OR away_team ILIKE ${pattern})`,
         sql`(home_team ILIKE ${firstPattern} OR away_team ILIKE ${firstPattern})`,
       );
-      return sql`
+      return hydrateMatchCrests(sql, await sql`
         SELECT id, api_id, espn_id, league, home_team, away_team, home_score, away_score,
                match_date, status, home_logo, away_logo, venue, stage, match_group,
                match_events, stats, lineups, h2h, referees, predictor, source,
@@ -45,9 +46,9 @@ export async function listPostgresMatchesWindow(input: {
         WHERE match_date >= ${from.toISOString()} AND match_date <= ${to.toISOString()}
           AND (${teamPredicate})
         ORDER BY match_date ASC, id ASC LIMIT 100
-      `;
+      `);
     }
-    return sql`
+    return hydrateMatchCrests(sql, await sql`
       SELECT id, api_id, espn_id, league, home_team, away_team, home_score, away_score,
              match_date, status, home_logo, away_logo, venue, stage, match_group,
              match_events, stats, lineups, h2h, referees, predictor, source,
@@ -55,7 +56,7 @@ export async function listPostgresMatchesWindow(input: {
       FROM public.matches
       WHERE match_date >= ${from.toISOString()} AND match_date <= ${to.toISOString()}
       ORDER BY match_date ASC, id ASC LIMIT 1500
-    `;
+    `);
   });
 }
 
@@ -105,7 +106,7 @@ export async function listPostgresMatches(input: {
 
   return withFactsportPostgres(async sql => {
     if (input.type === 'results') {
-      if (input.cursorId) return sql`
+      if (input.cursorId) return hydrateMatchCrests(sql, await sql`
         SELECT id, api_id, espn_id, league, home_team, away_team, home_score, away_score,
                match_date, status, home_logo, away_logo, venue, stage, match_group,
                match_events, stats, lineups, h2h, referees, predictor, source,
@@ -114,8 +115,8 @@ export async function listPostgresMatches(input: {
           AND status IN ('FT', 'FINISHED', 'POST', 'ENDED', 'FULL TIME', 'AET', 'PEN', 'AWARDED', 'ABD')
           AND (match_date, id) < (${cursor}::timestamptz, ${input.cursorId}::uuid)
         ORDER BY match_date DESC, id DESC LIMIT 15
-      `;
-      return sql`
+      `);
+      return hydrateMatchCrests(sql, await sql`
         SELECT id, api_id, espn_id, league, home_team, away_team, home_score, away_score,
                match_date, status, home_logo, away_logo, venue, stage, match_group,
                match_events, stats, lineups, h2h, referees, predictor, source,
@@ -125,9 +126,9 @@ export async function listPostgresMatches(input: {
           AND status IN ('FT', 'FINISHED', 'POST', 'ENDED', 'FULL TIME', 'AET', 'PEN', 'AWARDED', 'ABD')
           AND match_date < ${cursor}::timestamptz
         ORDER BY match_date DESC, id DESC LIMIT 15
-      `;
+      `);
     }
-    if (input.cursorId) return sql`
+    if (input.cursorId) return hydrateMatchCrests(sql, await sql`
       SELECT id, api_id, espn_id, league, home_team, away_team, home_score, away_score,
              match_date, status, home_logo, away_logo, venue, stage, match_group,
              match_events, stats, lineups, h2h, referees, predictor, source,
@@ -136,8 +137,8 @@ export async function listPostgresMatches(input: {
         AND status NOT IN ('FT', 'FINISHED', 'POST', 'ENDED', 'FULL TIME', 'AET', 'PEN', 'AWARDED', 'ABD')
         AND (match_date, id) > (${cursor}::timestamptz, ${input.cursorId}::uuid)
       ORDER BY match_date ASC, id ASC LIMIT 15
-    `;
-    return sql`
+    `);
+    return hydrateMatchCrests(sql, await sql`
       SELECT id, api_id, espn_id, league, home_team, away_team, home_score, away_score,
              match_date, status, home_logo, away_logo, venue, stage, match_group,
              match_events, stats, lineups, h2h, referees, predictor, source,
@@ -147,7 +148,7 @@ export async function listPostgresMatches(input: {
         AND status NOT IN ('FT', 'FINISHED', 'POST', 'ENDED', 'FULL TIME', 'AET', 'PEN', 'AWARDED', 'ABD')
         AND match_date > ${cursor}::timestamptz
       ORDER BY match_date ASC, id ASC LIMIT 15
-    `;
+    `);
   });
 }
 
@@ -182,8 +183,8 @@ export async function listPostgresLeagueEditions(league: string) {
 export async function listPostgresLeagueMatches(league: string, limit = 500, edition?: string) {
   if (!league || league.length > 100) throw new Error('Invalid league');
   if (!Number.isInteger(limit) || limit < 1 || limit > 1000) throw new Error('Invalid league match limit');
-  if (edition !== undefined && edition !== 'unknown' && !/^(19|20|21)\\d{2}$/.test(edition)) throw new Error('Invalid edition');
-  return withFactsportPostgres(sql => sql`
+  if (edition !== undefined && edition !== 'unknown' && !/^(19|20|21)[0-9]{2}$/.test(edition)) throw new Error('Invalid edition');
+  return withFactsportPostgres(async sql => hydrateMatchCrests(sql, await sql`
     SELECT id, api_id, espn_id, home_team, away_team, home_score, away_score,
            match_date, status, home_logo, away_logo, stage, match_group, venue,
            league, season, final_result_provider, final_result_verified_at
@@ -195,7 +196,7 @@ export async function listPostgresLeagueMatches(league: string, limit = 500, edi
           'unknown')
     ORDER BY match_date ASC, id ASC
     LIMIT ${limit}
-  `);
+  `));
 }
 
 
@@ -221,7 +222,7 @@ export async function getPostgresMatchById(matchId: string) {
       ORDER BY CASE WHEN m.id = ${matchId}::uuid THEN 0 ELSE 1 END
       LIMIT 1
     `;
-    return rows[0] ?? null;
+    return (await hydrateMatchCrests(sql,rows))[0] ?? null;
   });
 }
 
@@ -256,9 +257,9 @@ export async function getPostgresMatchPlaybackById(matchId: string) {
 export async function listPostgresLiveScoreSnapshot(now = new Date()) {
   const from = new Date(now.getTime() - 24 * 60 * 60 * 1000).toISOString();
   const to = new Date(now.getTime() + 48 * 60 * 60 * 1000).toISOString();
-  return withFactsportPostgres(sql => sql`
+  return withFactsportPostgres(async sql => hydrateMatchCrests(sql, await sql`
     SELECT id, league, home_team, away_team, home_score, away_score,
-           match_date, status, home_logo, away_logo, source_updated_at,
+           match_date, status, home_logo, away_logo, display_clock, source_updated_at,
            final_result_provider, final_result_verified_at,
            version, updated_at
     FROM public.matches
@@ -266,7 +267,7 @@ export async function listPostgresLiveScoreSnapshot(now = new Date()) {
       AND match_date <= ${to}::timestamptz
     ORDER BY match_date ASC, id ASC
     LIMIT 1500
-  `);
+  `));
 }
 
 
@@ -280,7 +281,7 @@ export async function listPostgresLiveCoverageWindow(input: { from: string; to: 
       to.getTime() - from.getTime() > 72 * 60 * 60 * 1000) {
     throw new Error('Invalid live coverage window');
   }
-  return withFactsportPostgres(sql => sql`
+  return withFactsportPostgres(async sql => hydrateMatchCrests(sql, await sql`
     SELECT m.id, m.api_id, m.espn_id, m.league, m.home_team, m.away_team,
            m.home_score, m.away_score, m.match_date, m.status,
            m.home_logo, m.away_logo, m.venue, m.stage, m.match_group,
@@ -293,7 +294,7 @@ export async function listPostgresLiveCoverageWindow(input: { from: string; to: 
       AND m.match_date <= ${to.toISOString()}::timestamptz
     ORDER BY m.match_date ASC, m.id ASC
     LIMIT 1500
-  `);
+  `));
 }
 
 /** Shared read path for Media match centre and editorial generation. No new provider calls or writes. */
@@ -302,14 +303,15 @@ export async function getPostgresVerifiedHeadToHead(fixture: {id:string; home_te
   if (!MATCH_UUID_PATTERN.test(fixture.id) || !Number.isFinite(cutoff.valueOf()) || !fixture.home_team || !fixture.away_team || sameTeamIdentity(fixture.home_team,fixture.away_team)) return null;
   const homeNames=historicalTeamNameVariants(fixture.home_team),awayNames=historicalTeamNameVariants(fixture.away_team);
   if(!homeNames.length||!awayNames.length)return null;
+  const homeJson=JSON.stringify(homeNames),awayJson=JSON.stringify(awayNames);
   return withFactsportPostgres(async sql => {
     const rows = await sql`
       SELECT id::text AS id, espn_id, league, home_team, away_team, home_score, away_score, status,
              match_date, final_result_provider, final_result_verified_at
       FROM public.matches
       WHERE id <> ${fixture.id}::uuid AND match_date < LEAST(${cutoff.toISOString()}::timestamptz, now())
-        AND ((lower(home_team) IN ${sql(homeNames)} AND lower(away_team) IN ${sql(awayNames)})
-          OR (lower(home_team) IN ${sql(awayNames)} AND lower(away_team) IN ${sql(homeNames)}))
+        AND ((lower(home_team) = ANY(ARRAY(SELECT jsonb_array_elements_text(${homeJson}::text::jsonb))) AND lower(away_team) = ANY(ARRAY(SELECT jsonb_array_elements_text(${awayJson}::text::jsonb))))
+          OR (lower(home_team) = ANY(ARRAY(SELECT jsonb_array_elements_text(${awayJson}::text::jsonb))) AND lower(away_team) = ANY(ARRAY(SELECT jsonb_array_elements_text(${homeJson}::text::jsonb)))))
         AND status IN ('FT','FINISHED','AET')
         AND final_result_provider IN ('espn','football-data') AND final_result_verified_at IS NOT NULL
         AND home_score IS NOT NULL AND away_score IS NOT NULL
@@ -320,4 +322,37 @@ export async function getPostgresVerifiedHeadToHead(fixture: {id:string; home_te
       final_result_verified_at: new Date(String(row.final_result_verified_at)).toISOString(),
     })), historicalRows), fixture);
   });
+}
+
+/** Homepage league tabs must not depend on the global 72-hour window.
+ * Three bounded, indexed read-only slices, independently ordered.
+ */
+export async function listPostgresHomepageLeagueMatches(league:string,now=new Date()){
+ if(!league||league.length>100||!Number.isFinite(now.valueOf()))throw Error('Invalid league home query');
+ const start=new Date(now.getTime()-24*60*60*1000).toISOString();
+ const end=new Date(now.getTime()+48*60*60*1000).toISOString();
+ const cursor=now.toISOString();
+ return withFactsportPostgres(async sql=>{
+  const rows=await sql`
+   WITH nearby AS (
+     SELECT id FROM public.matches WHERE league=${league} AND match_date>=${start}::timestamptz AND match_date<=${end}::timestamptz
+     ORDER BY match_date,id LIMIT 100
+   ), upcoming AS (
+     SELECT id FROM public.matches WHERE league=${league} AND match_date>=${cursor}::timestamptz
+     AND status IN ('PRE_MATCH','SCHEDULED','PRE','NS','UPCOMING','TBD','TIMED','DELAYED')
+     ORDER BY match_date,id LIMIT 15
+   ), results AS (
+     SELECT id FROM public.matches WHERE league=${league} AND match_date<${cursor}::timestamptz
+     AND status IN ('FT','FINISHED','POST','ENDED','FULL TIME','AET','PEN','AWARDED','ABD')
+     AND home_score IS NOT NULL AND away_score IS NOT NULL
+     ORDER BY match_date DESC,id DESC LIMIT 15
+   ), candidates AS (SELECT id FROM nearby UNION SELECT id FROM upcoming UNION SELECT id FROM results)
+   SELECT m.id,m.api_id,m.espn_id,m.league,m.home_team,m.away_team,m.home_score,m.away_score,
+          m.match_date,m.status,m.home_logo,m.away_logo,m.venue,m.stage,m.match_group,m.source,
+          m.source_updated_at,m.version,m.display_clock,m.final_result_provider,m.final_result_verified_at
+   FROM candidates c JOIN public.matches m ON m.id=c.id
+   ORDER BY m.match_date,m.id
+  `;
+  return hydrateMatchCrests(sql,rows);
+ });
 }

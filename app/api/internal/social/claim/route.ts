@@ -93,7 +93,7 @@ export async function POST(request: Request) {
             WHEN o.attempts >= ${MAX_ATTEMPTS} THEN 'max_attempts_reached'
             WHEN c.is_enabled=false THEN 'channel_disabled'
             WHEN c.surface_scope <> 'public_media' OR p.distribution_scope <> 'public_media' THEN 'invalid_distribution_scope'
-            WHEN p.public_content_confirmed_by IS NULL OR p.public_content_confirmed_at IS NULL THEN 'missing_public_content_attestation'
+            WHEN NOT ((p.public_content_confirmed_by IS NOT NULL AND p.public_content_confirmed_at IS NOT NULL) OR (COALESCE(p.automatic_content_policy='factsport-daily-social-v1',false) AND EXISTS (SELECT 1 FROM public.public_automatic_daily_social_release ar WHERE ar.article_id=p.article_id AND ar.revision_id=p.article_revision_id AND ar.kind=p.auto_article_kind))) THEN 'missing_public_content_attestation'
             WHEN p.auto_article_kind IS NOT NULL AND p.scheduled_at < now()-interval '12 hours' THEN 'auto_article_expired'
             WHEN (p.auto_article_kind IS NOT NULL AND NOT EXISTS (SELECT 1 FROM public.public_social_article_route_enabled route WHERE route.kind=p.auto_article_kind AND route.channel_id=p.channel_id)) THEN 'auto_article_route_disabled'
             WHEN (p.article_id IS NOT NULL AND NOT EXISTS (
@@ -115,8 +115,7 @@ export async function POST(request: Request) {
             OR c.is_enabled=false
             OR c.surface_scope <> 'public_media'
             OR p.distribution_scope <> 'public_media'
-            OR p.public_content_confirmed_by IS NULL
-            OR p.public_content_confirmed_at IS NULL
+            OR NOT ((p.public_content_confirmed_by IS NOT NULL AND p.public_content_confirmed_at IS NOT NULL) OR (COALESCE(p.automatic_content_policy='factsport-daily-social-v1',false) AND EXISTS (SELECT 1 FROM public.public_automatic_daily_social_release ar WHERE ar.article_id=p.article_id AND ar.revision_id=p.article_revision_id AND ar.kind=p.auto_article_kind)))
             OR (p.auto_article_kind IS NOT NULL AND p.scheduled_at < now()-interval '12 hours')
             OR (p.auto_article_kind IS NOT NULL AND NOT EXISTS (SELECT 1 FROM public.public_social_article_route_enabled route WHERE route.kind=p.auto_article_kind AND route.channel_id=p.channel_id))
             OR (p.article_id IS NOT NULL AND NOT EXISTS (
@@ -160,8 +159,7 @@ export async function POST(request: Request) {
             AND c.provider IN (SELECT jsonb_array_elements_text(${JSON.stringify(readyProviders)}::text::jsonb))
             AND (cardinality(p.media_asset_ids)=0 OR (c.supports_media=true AND c.provider IN (SELECT jsonb_array_elements_text(${JSON.stringify(mediaReadyProviders)}::text::jsonb))))
             AND p.distribution_scope='public_media'
-            AND p.public_content_confirmed_by IS NOT NULL
-            AND p.public_content_confirmed_at IS NOT NULL
+            AND ((p.public_content_confirmed_by IS NOT NULL AND p.public_content_confirmed_at IS NOT NULL) OR (COALESCE(p.automatic_content_policy='factsport-daily-social-v1',false) AND EXISTS (SELECT 1 FROM public.public_automatic_daily_social_release ar WHERE ar.article_id=p.article_id AND ar.revision_id=p.article_revision_id AND ar.kind=p.auto_article_kind)))
             AND NOT (p.auto_article_kind IS NOT NULL AND p.scheduled_at < now()-interval '12 hours')
             AND NOT (p.auto_article_kind IS NOT NULL AND NOT EXISTS (SELECT 1 FROM public.public_social_article_route_enabled route WHERE route.kind=p.auto_article_kind AND route.channel_id=p.channel_id))
             AND NOT (p.article_id IS NOT NULL AND NOT EXISTS (

@@ -3,7 +3,7 @@ import { useState,useTransition } from 'react';
 import {saveMatchEventRoute,saveMatchAutomationPolicy,saveMatchVip,restoreVerifiedLegacyMatchRoutes,saveDailySocialPolicy} from './match-automation-actions';
 import { LEGACY_RECEIPT,planLegacyMatchRouteRestore } from '@/lib/media/legacy-match-route-restore.mjs';
 const matchEvents=['goals','lineups','kickoff','fulltime','halftime','var_overturn','penalty_awarded'];
-const lineupChannels=new Set(['buf_x1','fb1','make1']);
+const lineupChannels=new Set(['buf_x1','buf_x2','fb1','make1']);
 type Channel={id:string;channel_key:string;display_name:string;provider:string;is_enabled:boolean};
 type Route={event_key:string;channel_id:string;is_enabled:boolean};
 type Template={event_key:string;channel_id:string;template_text:string};

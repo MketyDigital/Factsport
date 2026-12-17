@@ -16,6 +16,7 @@ const ESPN_ID = /^[a-zA-Z0-9_-]{1,32}$/;
 const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const MAX_SUMMARY_BYTES = 1_250_000;
 const POLL_INTERVAL_MS = 3_000;
+const RECOVERY_POLL_MS = 15_000;
 const AZURE_INITIAL_GRACE_MS = 5_000;
 // A one-minute Azure baseline keeps room-level Durable Object request volume
 // small; ESPN changes are still forwarded as soon as the 3-second poll sees them.
@@ -47,6 +48,7 @@ export class LiveMatchFanout {
   async fetch(request) {
     const url = new URL(request.url);
     if (url.pathname === '/ingest' && request.method === 'POST') return this.ingestAzureSnapshot(request);
+    if (url.pathname === '/snapshot' && request.method === 'GET') return this.recoverSnapshot(url);
 
     const requestedProtocols = (request.headers.get('sec-websocket-protocol') || '').split(',').map(value => value.trim());
     const roomIdentity = parseLiveScoreRoomProtocol(requestedProtocols.find(value => value.startsWith('factsport.match.')));
@@ -104,6 +106,48 @@ export class LiveMatchFanout {
       webSocket: client,
       headers: { 'Sec-WebSocket-Protocol': LIVE_SCORE_WS_PROTOCOL },
     });
+  }
+
+  // Only called through the application route after canonical match verification.
+  // An HTTP-only viewer must not create an independent ESPN polling loop.
+  async recoverSnapshot(url) {
+    const matchId=url.searchParams.get('matchId')||'';
+    const espnId=url.searchParams.get('espnId')||'';
+    const headers={'Cache-Control':'no-store'};
+    const unavailable=()=>Response.json({error:'Live snapshot temporarily unavailable.'},{status:503,headers});
+    if(!ROOM_MATCH_ID.test(matchId)||!ESPN_ID.test(espnId))return unavailable();
+    const read=async()=>{
+      const saved=await this.state.storage.get('latest');
+      const frame=saved?.frame;
+      if(frame?.data?.id!==matchId||frame.data.espn_id!==espnId)return null;
+      const observed=Date.parse(frame.data.observedAt||'');
+      const age=Date.now()-observed;
+      return Number.isFinite(age)&&age>=-5000&&age<=65_000?frame:null;
+    };
+    const cached=await read();
+    if(cached&&(Date.now()-Date.parse(cached.data.observedAt)<=RECOVERY_POLL_MS||this.state.getWebSockets().length>0))return Response.json(cached.data,{headers});
+    // An active room already owns the provider poll; let its alarm/Azure
+    // watchdog recover it, rather than issuing duplicate provider requests.
+    if(this.state.getWebSockets().length>0)return unavailable();
+    if(!this.recoveryPending){
+      this.recoveryPending=(async()=>{
+        const last=Number(await this.state.storage.get('recoveryAttemptAt')||0);
+        if(Date.now()-last<RECOVERY_POLL_MS)return await read();
+        await this.state.storage.put('recoveryAttemptAt',Date.now());
+        if(this.state.getWebSockets().length>0)return await read();
+        try{
+          const summary=await this.fetchEspnSummary(espnId);
+          const frame=createLiveScoreFrame(normalizeLegacyEspnSummary(summary,espnId),matchId,espnId,new Date().toISOString());
+          // Do not replace newer data that arrived during the provider call.
+          const current=await read();
+          if(current&&Date.parse(current.data.observedAt)>Date.parse(frame.data.observedAt))return current;
+          await this.state.storage.put('latest',{frame,signature:liveScoreFrameSignature(frame),scoreSignature:liveScorePulseSignature(frame)});
+          return frame;
+        }catch{return await read();}
+      })().finally(()=>{this.recoveryPending=null;});
+    }
+    const frame=await this.recoveryPending;
+    return frame?Response.json(frame.data,{headers}):unavailable();
   }
 
   async announceAzureRoom(action, identity, existingLeaseId = '') {

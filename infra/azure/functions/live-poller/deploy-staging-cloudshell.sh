@@ -162,6 +162,7 @@ mkdir -p "$PACKAGE_DIR/lib/live"
 cp "$FUNCTION_DIR/host.json" "$FUNCTION_DIR/package.json" "$FUNCTION_DIR/package-lock.json" "$PACKAGE_DIR/"
 cp -R "$FUNCTION_DIR/src" "$PACKAGE_DIR/src"
 cp "$FUNCTION_DIR/../../../../lib/live/legacy-espn-summary.mjs" "$PACKAGE_DIR/lib/live/legacy-espn-summary.mjs"
+cp "$FUNCTION_DIR/../../../../lib/live/public-match-clock.mjs" "$PACKAGE_DIR/lib/live/public-match-clock.mjs"
 grep -Fq "../../../../../lib/live/legacy-espn-summary.mjs" "$PACKAGE_DIR/src/live-poller.js" ||
   fail "The poller no longer imports the canonical ESPN summary normalizer at the expected path."
 sed -i "s#../../../../../lib/live/legacy-espn-summary.mjs#../lib/live/legacy-espn-summary.mjs#" "$PACKAGE_DIR/src/live-poller.js"
@@ -172,6 +173,7 @@ grep -Fq "../lib/live/legacy-espn-summary.mjs" "$PACKAGE_DIR/src/live-poller.js"
 # production dependencies instead of relying on deployment-side package installation.
 printf 'Installing poller runtime dependencies into the Flex package...\n'
 npm ci --omit=dev --prefix "$PACKAGE_DIR" --no-audit --no-fund
+(cd "$PACKAGE_DIR" && node --input-type=module -e "await import('./lib/live/legacy-espn-summary.mjs'); await import('./src/live-poller.js'); console.log('Packaged live poller imports verified.')")
 for dependency in @azure/functions @azure/data-tables @azure/storage-queue; do
   [[ -d "$PACKAGE_DIR/node_modules/$dependency" ]] ||
     fail "Poller runtime dependency was not installed: $dependency"

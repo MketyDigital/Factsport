@@ -49,19 +49,19 @@ test('Cloudflare Stream VOD is separate, signed, fail-closed and revision-scoped
   assert.match(articlePage, /MediaVideoPlayer/);
 });
 
-test('Video revisions preserve attachments and publication enforces current rights', () => {
+test('Video revisions preserve attachments and block unprocessed, withdrawn and expired clips', () => {
   const actions = read('app/admin/news/actions.ts');
   const mediaActions = read('app/admin/news/media-actions.ts');
   const newsroom = read('app/admin/news/EditorialVideoAttachments.tsx');
   const usage = read('app/api/admin/media/videos/[id]/usage/route.ts');
   assert.match(actions, /editorial_article_revision_videos/);
-  assert.match(actions, /A revision video is not processed or no longer has valid rights approval/);
+  assert.match(actions, /An attached video is not ready, has been withdrawn or has expired/);
   assert.match(actions, /isFactsportStreamVideoReady/);
   assert.match(actions, /editorial_article_videos/);
   assert.match(mediaActions, /reviewRightsAndAttachVideo/);
   assert.match(mediaActions, /removeEditorialVideoFromRevision/);
   assert.match(mediaActions, /revokeMediaVideoRights/);
-  assert.match(newsroom, /Review rights &amp; attach video/);
+  assert.match(newsroom, /Attach video/);
   assert.match(usage, /editorial_article_revision_videos/);
   assert.match(usage, /editorial_article_videos/);
 });

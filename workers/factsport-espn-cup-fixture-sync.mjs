@@ -4,6 +4,7 @@
  */
 import postgres from 'postgres';
 import { FACTSPORT_ESPN_CUP_COMPETITIONS } from '../lib/ingestion/factsport-espn-reconciliation.mjs';
+import { linkedCrestEvidence, verifiedCrest } from '../lib/ingestion/factsport-espn-crest-repair.mjs';
 import { planEspnCupFixtureImports } from '../lib/ingestion/factsport-espn-cup-fixtures.mjs';
 
 const DAYS_BEFORE = 3;
@@ -206,13 +207,14 @@ async function handle(request, env) {
       for (const item of parts) for (const event of item.events) unique.set(String(event.id), event);
       return { league, code, events: [...unique.values()], error: parts.some(item => item.error) };
     });
-    let fixturesScanned = 0, plannedInserts = 0, insertsApplied = 0;
+    let fixturesScanned = 0, plannedInserts = 0, insertsApplied = 0, crestRowsRepaired=0;
+    const crestCache=new Map();
     let matchedExisting = 0, alreadyLinked = 0, ambiguous = 0, ignoredStatus = 0, ignoredFake = 0, ignoredOutsideWindow = 0;
     for (const result of fetched) {
       if (result.error) continue;
       const fixtures = await sql`
         SELECT id::text, espn_id, source, league, home_team, away_team,
-          match_date, status, points_distributed
+          match_date, status, points_distributed, home_logo, away_logo
         FROM public.matches
         WHERE league = ${result.league}
           AND match_date >= ${from.toISOString()} AND match_date <= ${to.toISOString()}
@@ -233,8 +235,40 @@ async function handle(request, env) {
       ignoredOutsideWindow += plan.ignoredOutsideWindow;
       plannedInserts += plan.imports.length;
       if (!dryRun) {
+        // Metadata-only recovery for already linked scheduled rows, plus
+        // verified crest enrichment of newly imported fixtures.
+        const providerEvents=new Map();
+        for(const event of result.events){
+          const key=String(event.id);
+          providerEvents.set(key,providerEvents.has(key)?null:event);
+        }
+        const missing=rows=>rows.filter(f=>!f.home_logo||!f.away_logo);
+        const repairs=[];
+        for(const f of missing(fixtures).filter(f=>f.espn_id).slice(0,100)){
+          const evidence=linkedCrestEvidence(f,providerEvents.get(String(f.espn_id)));
+          if(!evidence)continue;
+          const home=f.home_logo?null:await verifiedCrest(evidence.home,crestCache);
+          const away=f.away_logo?null:await verifiedCrest(evidence.away,crestCache);
+          if(home||away)repairs.push({f,home,away});
+        }
+        for(const f of missing(plan.imports)){
+          const evidence=linkedCrestEvidence(f,providerEvents.get(String(f.espn_id)));
+          if(!evidence)continue;
+          if(!f.home_logo)f.home_logo=await verifiedCrest(evidence.home,crestCache);
+          if(!f.away_logo)f.away_logo=await verifiedCrest(evidence.away,crestCache);
+        }
         insertsApplied += await sql.begin(async tx => {
           let count = 0;
+          for(const {f,home,away} of repairs){
+            const updated=await tx`UPDATE public.matches SET
+              home_logo=coalesce(nullif(btrim(home_logo),''),${home}),
+              away_logo=coalesce(nullif(btrim(away_logo),''),${away})
+              WHERE id=${f.id}::uuid AND espn_id=${f.espn_id} AND league=${f.league}
+                AND home_team=${f.home_team} AND away_team=${f.away_team} AND match_date=${f.match_date}::timestamptz
+                AND ((nullif(btrim(home_logo),'') IS NULL AND ${home}::text IS NOT NULL)
+                  OR (nullif(btrim(away_logo),'') IS NULL AND ${away}::text IS NOT NULL)) RETURNING id`;
+            crestRowsRepaired+=updated.length;
+          }
           for (const fixture of plan.imports) {
             const inserted = await tx`
               INSERT INTO public.matches (
@@ -254,7 +288,7 @@ async function handle(request, env) {
       }
     }
     return Response.json({
-      ok: providerErrors.length === 0, dryRun, writesPerformed: dryRun ? 0 : insertsApplied,
+      ok: providerErrors.length === 0, dryRun, writesPerformed: dryRun ? 0 : insertsApplied+crestRowsRepaired, crestRowsRepaired,
       database: 'factsport_v2', role: 'factsport_v2_schedule_writer',
       dateFrom: from.toISOString(), dateTo: to.toISOString(), calendarYearsChecked: years,
       competitionsChecked: competitionEntries.length,

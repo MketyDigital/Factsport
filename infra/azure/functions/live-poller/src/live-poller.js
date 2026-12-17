@@ -98,6 +98,7 @@ export function summarySignature(summary, espnId) {
     status: normalized.status,
     home_score: normalized.home_score,
     away_score: normalized.away_score,
+    minute: String(normalized.displayClock||'').replace(/:\d{2}$/,"'"),
     stats: normalized.stats,
     lineups: normalized.lineups,
     events: normalized.events || normalized.match_events,

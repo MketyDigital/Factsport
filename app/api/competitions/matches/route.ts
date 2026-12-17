@@ -7,20 +7,23 @@ export const runtime = 'edge';
 export const revalidate = 15;
 
 export async function GET(request: Request) {
-  const league = new URL(request.url).searchParams.get('league') || '';
+  const query = new URL(request.url).searchParams;
+  const league = query.get('league') || '';
+  const edition = query.get('edition') ?? undefined;
+  if (edition !== undefined && edition !== 'unknown' && !/^(19|20|21)\d{2}$/.test(edition)) return NextResponse.json({error:'Invalid edition'}, {status:400});
   if (!PUBLIC_MEDIA_COMPETITION_NAMES.has(league)) {
     return NextResponse.json({ error: 'Invalid league' }, {
       status: 400, headers: { 'Cache-Control': 'no-store' },
     });
   }
   if ((env.FACTSPORT_MATCHES_BACKEND ?? process.env.FACTSPORT_MATCHES_BACKEND) !== 'postgres') {
-    return NextResponse.json({ error: 'V2 PostgreSQL competition reader is not provisioned.' }, {
+    return NextResponse.json({ error: 'Competition matches temporarily unavailable' }, {
       status: 503, headers: { 'Cache-Control': 'no-store' },
     });
   }
 
   try {
-    const matches = await listPostgresLeagueMatches(league, 1000);
+    const matches = await listPostgresLeagueMatches(league, 1000, edition);
     const staging = env.FACTSPORT_ENVIRONMENT === 'staging';
     return NextResponse.json(matches, {
       headers: {

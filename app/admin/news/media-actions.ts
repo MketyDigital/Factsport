@@ -7,8 +7,9 @@ import { authorizeMediaEditorialAction } from '@/app/lib/admin/v2-editorial-auth
 
 type MediaReviewInput = {
   articleId: string; assetId: string; placement: 'hero' | 'team_1' | 'team_2' | 'inline'; position?: number;
-  rightsStatus: 'owned' | 'licensed' | 'editorial_exception';
+  rightsStatus?: 'pending' | 'owned' | 'licensed' | 'editorial_exception';
   rightsReference?: string; attributionText?: string; altText?: string; usageExpiresAt?: string;
+  existingRevisionId?: string; confirmRights?: boolean;
 };
 
 export async function reviewRightsAndAttachMedia(input: MediaReviewInput) {
@@ -18,7 +19,7 @@ export async function reviewRightsAndAttachMedia(input: MediaReviewInput) {
     return { success: false, error: 'Invalid article or media asset identifier.' };
   }
   if (!['hero', 'team_1', 'team_2', 'inline'].includes(input.placement) ||
-      !['owned', 'licensed', 'editorial_exception'].includes(input.rightsStatus)) {
+      (input.rightsStatus!==undefined&&!['pending','owned','licensed','editorial_exception'].includes(input.rightsStatus))) {
     return { success: false, error: 'Invalid media placement or rights status.' };
   }
   const position = input.placement === 'inline' && Number.isInteger(input.position) ? Math.max(0, Math.min(input.position!, 100)) : 0;
@@ -27,12 +28,6 @@ export async function reviewRightsAndAttachMedia(input: MediaReviewInput) {
   }
   const rightsReference = typeof input.rightsReference === 'string' ? input.rightsReference.trim().slice(0, 2048) : '';
   const altText = typeof input.altText === 'string' ? input.altText.trim().slice(0, 240) : '';
-  if ((input.placement === 'hero' || input.placement === 'inline') && altText.length < 3) {
-    return { success: false, error: 'Hero and inline images require descriptive alt text.' };
-  }
-  if (input.rightsStatus !== 'owned' && !rightsReference) {
-    return { success: false, error: 'Licensed and editorial-exception media require a rights reference.' };
-  }
   const expiry = input.usageExpiresAt ? new Date(input.usageExpiresAt) : null;
   if (expiry && (!Number.isFinite(expiry.valueOf()) || expiry.valueOf() <= Date.now())) {
     return { success: false, error: 'Media usage expiry must be a future date.' };
@@ -49,11 +44,16 @@ export async function reviewRightsAndAttachMedia(input: MediaReviewInput) {
       if (!articles.length || articles[0].status === 'archived') throw new Error('Article was not found or has been archived.');
 
       const revisions = await tx`
-        SELECT id FROM public.editorial_article_revisions
-        WHERE article_id=${input.articleId}::uuid AND workflow_status='draft'
+        SELECT id,workflow_status FROM public.editorial_article_revisions
+        WHERE article_id=${input.articleId}::uuid
         ORDER BY revision_number DESC LIMIT 1 FOR UPDATE
       `;
       if (!revisions.length) throw new Error('Save a draft revision before attaching or replacing media.');
+      if (input.existingRevisionId) {
+        if(input.confirmRights!==true||String(revisions[0].id)!==input.existingRevisionId||!['draft','in_review','approved'].includes(revisions[0].workflow_status))throw new Error('Confirm rights for the exact current saved revision.');
+        const attached=await tx`SELECT media_id FROM public.editorial_article_revision_media WHERE revision_id=${input.existingRevisionId}::uuid AND placement=${input.placement} AND position=${position} AND NOT remove_media FOR UPDATE`;
+        if(attached.length!==1||String(attached[0].media_id)!==input.assetId)throw new Error('The attached image changed. Reopen the saved article.');
+      } else if(revisions[0].workflow_status!=='draft')throw new Error('Save a draft revision before attaching or replacing media.');
 
       const assets = await tx`
         SELECT id, media_kind, rights_status FROM public.media_assets
@@ -66,18 +66,18 @@ export async function reviewRightsAndAttachMedia(input: MediaReviewInput) {
 
       await tx`
         UPDATE public.media_assets SET
-          rights_status=${input.rightsStatus},
-          rights_reference=${rightsReference || null},
-          attribution_text=${typeof input.attributionText === 'string' ? input.attributionText.trim().slice(0, 500) || null : null},
-          alt_text=${altText || null},
-          usage_expires_at=${expiry ? expiry.toISOString() : null}::timestamptz,
-          rights_reviewed_by=${actorId}::uuid,
-          rights_reviewed_at=now(),
+          rights_status=CASE WHEN ${input.rightsStatus??'pending'}='pending' THEN rights_status ELSE ${input.rightsStatus??'pending'} END,
+          rights_reference=COALESCE(${rightsReference || null},rights_reference),
+          attribution_text=COALESCE(${typeof input.attributionText === 'string' ? input.attributionText.trim().slice(0, 500) || null : null},attribution_text),
+          alt_text=COALESCE(${altText || null},alt_text),
+          usage_expires_at=COALESCE(${expiry ? expiry.toISOString() : null}::timestamptz,usage_expires_at),
+          rights_reviewed_by=CASE WHEN ${input.rightsStatus??'pending'}='pending' THEN rights_reviewed_by ELSE ${actorId}::uuid END,
+          rights_reviewed_at=CASE WHEN ${input.rightsStatus??'pending'}='pending' THEN rights_reviewed_at ELSE now() END,
           updated_at=now()
         WHERE id=${input.assetId}::uuid
       `;
 
-      await tx`
+      if(!input.existingRevisionId) await tx`
         INSERT INTO public.editorial_article_revision_media
           (revision_id, placement, position, media_id, remove_media, updated_at)
         VALUES (${revisions[0].id}::uuid, ${input.placement}, ${position}, ${input.assetId}::uuid, false, now())
@@ -230,13 +230,13 @@ export async function revokeMediaRights(input: { assetId: string; reason: string
 
 export async function reviewRightsAndAttachVideo(input: {
   articleId: string; videoId: string; position?: number;
-  rightsStatus: 'owned' | 'licensed' | 'editorial_exception';
+  rightsStatus?: 'pending' | 'owned' | 'licensed' | 'editorial_exception';
   rightsReference?: string; attributionText?: string; usageExpiresAt?: string;
 }) {
   const authorization = await authorizeMediaEditorialAction('media');
   if (!authorization.ok) return { success: false, error: authorization.error };
   if (!/^[0-9a-f-]{36}$/i.test(input?.articleId || '') || !/^[0-9a-f-]{36}$/i.test(input?.videoId || '') ||
-      !['owned','licensed','editorial_exception'].includes(input.rightsStatus)) {
+      (input.rightsStatus!==undefined&&!['pending','owned','licensed','editorial_exception'].includes(input.rightsStatus))) {
     return { success: false, error: 'Invalid article, video or rights status.' };
   }
   const position = input.position ?? 0;
@@ -244,9 +244,6 @@ export async function reviewRightsAndAttachVideo(input: {
     return { success: false, error: 'Video position must be a whole number from 0 to 100.' };
   }
   const rightsReference = typeof input.rightsReference === 'string' ? input.rightsReference.trim().slice(0, 2048) : '';
-  if (input.rightsStatus !== 'owned' && !rightsReference) {
-    return { success: false, error: 'Licensed and editorial-exception videos require a rights reference.' };
-  }
   const expiry = input.usageExpiresAt ? new Date(input.usageExpiresAt) : null;
   if (expiry && (!Number.isFinite(expiry.valueOf()) || expiry.valueOf() <= Date.now())) {
     return { success: false, error: 'Video usage expiry must be a future date.' };
@@ -276,12 +273,12 @@ export async function reviewRightsAndAttachVideo(input: {
       }
       await tx`
         UPDATE public.media_video_assets SET
-          rights_status=${input.rightsStatus},
-          rights_reference=${rightsReference || null},
-          attribution_text=${typeof input.attributionText === 'string' ? input.attributionText.trim().slice(0, 500) || null : null},
-          usage_expires_at=${expiry ? expiry.toISOString() : null}::timestamptz,
-          rights_reviewed_by=${authorization.user.domainUserId}::uuid,
-          rights_reviewed_at=now(), updated_at=now()
+          rights_status=CASE WHEN ${input.rightsStatus??'pending'}='pending' THEN rights_status ELSE ${input.rightsStatus??'pending'} END,
+          rights_reference=COALESCE(${rightsReference || null},rights_reference),
+          attribution_text=COALESCE(${typeof input.attributionText === 'string' ? input.attributionText.trim().slice(0, 500) || null : null},attribution_text),
+          usage_expires_at=COALESCE(${expiry ? expiry.toISOString() : null}::timestamptz,usage_expires_at),
+          rights_reviewed_by=CASE WHEN ${input.rightsStatus??'pending'}='pending' THEN rights_reviewed_by ELSE ${authorization.user.domainUserId}::uuid END,
+          rights_reviewed_at=CASE WHEN ${input.rightsStatus??'pending'}='pending' THEN rights_reviewed_at ELSE now() END, updated_at=now()
         WHERE id=${input.videoId}::uuid
       `;
       await tx`

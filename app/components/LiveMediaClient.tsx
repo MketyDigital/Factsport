@@ -1,5 +1,6 @@
 'use client';
 import { useState, useEffect } from 'react';
+import { teamCrestUrl } from '@/lib/media/team-crest-source.mjs';
 import Link from 'next/link';
 import { Video, Mic, Calendar, Trophy, Activity, PlayCircle, ArrowRight } from 'lucide-react';
 import LiveScoreLabel from '@/app/components/LiveScoreLabel'; 
@@ -36,7 +37,7 @@ export default function LiveMediaClient({ matches }: { matches: any[] }) {
                         const previous = existing.get(id);
                         existing.set(id, previous
                             ? { ...previous, status: update.status, home_score: update.home_score,
-                                away_score: update.away_score, source_updated_at: update.source_updated_at,
+                                away_score: update.away_score, home_logo: update.home_logo || previous.home_logo, away_logo: update.away_logo || previous.away_logo, source_updated_at: update.source_updated_at,
                                 version: update.version, updated_at: update.updated_at }
                             : update);
                     }
@@ -198,7 +199,7 @@ function MatchCard({ match, hasCoverage }: { match: any, hasCoverage: boolean })
                     <Link href={`/match/${match.id}`} className="flex-1 flex flex-col justify-center gap-0.5 min-w-0">
                         <div className="flex items-center justify-between">
                             <div className="flex items-center gap-1 min-w-0 pr-1">
-                                {match.home_logo ? <img src={match.home_logo} className="w-3 h-3 object-contain shrink-0" alt=""/> : <div className="w-3 h-3 bg-white/10 rounded-full shrink-0 flex items-center justify-center text-[5px] font-bold text-white">H</div>}
+                                {match.home_logo ? <img src={teamCrestUrl(match.home_logo)} className="w-3 h-3 object-contain shrink-0" alt=""/> : <div className="w-3 h-3 bg-white/10 rounded-full shrink-0 flex items-center justify-center text-[5px] font-bold text-white">H</div>}
                                 <span className="text-[9px] md:text-[10px] font-bold text-white truncate">{match.home_team}</span>
                             </div>
                             {(isLive || isFinished) && <span className={`text-[10px] font-black leading-none ${isLive ? 'text-yellow-400' : 'text-white'}`}>{match.home_score ?? '–'}</span>}
@@ -206,7 +207,7 @@ function MatchCard({ match, hasCoverage }: { match: any, hasCoverage: boolean })
                         
                         <div className="flex items-center justify-between mt-0.5">
                             <div className="flex items-center gap-1 min-w-0 pr-1">
-                                {match.away_logo ? <img src={match.away_logo} className="w-3 h-3 object-contain shrink-0" alt=""/> : <div className="w-3 h-3 bg-white/10 rounded-full shrink-0 flex items-center justify-center text-[5px] font-bold text-white">A</div>}
+                                {match.away_logo ? <img src={teamCrestUrl(match.away_logo)} className="w-3 h-3 object-contain shrink-0" alt=""/> : <div className="w-3 h-3 bg-white/10 rounded-full shrink-0 flex items-center justify-center text-[5px] font-bold text-white">A</div>}
                                 <span className="text-[9px] md:text-[10px] font-bold text-white truncate">{match.away_team}</span>
                             </div>
                             {(isLive || isFinished) && <span className={`text-[10px] font-black leading-none ${isLive ? 'text-yellow-400' : 'text-white'}`}>{match.away_score ?? '–'}</span>}

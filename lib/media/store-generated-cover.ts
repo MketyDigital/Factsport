@@ -2,16 +2,19 @@ import 'server-only';
 import { withFactsportEditorialPostgres } from '@/lib/adapters/postgres-client';
 import { factsportMediaBucket } from '@/lib/adapters/factsport-cloudflare-bindings';
 import { imageDimensions,validImageSignature,MAX_EDITORIAL_IMAGE_BYTES } from '@/lib/media/image-inspection';
-import { ARTWORK_VERSION,editorialArtworkSpec } from '@/lib/media/visual-artwork.mjs';
-import { renderFactsportArtwork } from '@/lib/media/render-factsport-artwork';
+import { ARTWORK_VERSION,editorialArtworkSpec,editorialLeadMatch } from '@/lib/media/visual-artwork.mjs';
+import { renderFactsportArtwork,renderEditorialCover } from '@/lib/media/render-factsport-artwork';
+import {loadMatchPosterAssets} from '@/lib/media/match-poster-assets';
 
 // The caller supplies a server-loaded saved revision or already-validated AI
 // snapshot. No browser URLs or arbitrary external artwork may enter this path.
 export async function createPrivateGeneratedCover(input:{articleId:string;revisionId:string;data:any;actorId?:string|null;automatedRecovery?:boolean}){
  let key:string|null=null;
  try{
-   const spec=editorialArtworkSpec(input.data);
-   const response=renderFactsportArtwork(spec);
+   const lead=editorialLeadMatch(input.data);
+   const data=lead?{...input.data,facts:[lead,...input.data.facts.filter((f:any)=>f.id!==lead.id)]}:input.data;
+   const spec=editorialArtworkSpec(data);
+   const response=lead?renderEditorialCover(spec,await loadMatchPosterAssets(lead),lead):renderFactsportArtwork(spec);
    const bytes=new Uint8Array(await response.arrayBuffer());
    if(bytes.byteLength>MAX_EDITORIAL_IMAGE_BYTES||!validImageSignature('image/png',bytes))throw new Error('invalid_generated_png');
    const dimensions=imageDimensions('image/png',bytes);

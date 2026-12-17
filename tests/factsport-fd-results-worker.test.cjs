@@ -128,7 +128,7 @@ test('competition snapshots refresh every half hour and live ESPN polling is sha
   assert.match(fastRoute, /if \(isLiveMatchStatus\(status\)\) return 3/);
   assert.match(streamRoute, /getRoomMatch\(request, params\.id\)/);
   assert.match(fanout, /const POLL_INTERVAL_MS = 3_000/);
-  assert.match(provider, /pollInterval = isLive \|\| finalResultVerified \|\| finalResultCheckWindowComplete \? null/);
+  assert.match(provider, /pollInterval = finalResultVerified \|\| finalResultCheckWindowComplete \? null : \(isFinished \? 300000 : isLive \? 30000 : 60000\)/);
   assert.match(badge, /pollInterval = isLiveNow \|\| finalResultVerified \? null/);
   assert.match(provider, /if \(espnId\) \{/);
   assert.match(badge, /!disablePolling && espnId && !isLiveMatchStatus\(currentDataStatus\)\) fetchLiveScore\(\)/);
@@ -166,4 +166,10 @@ test('unlinked final update rechecks settlement state atomically at write time',
   assert.ok(start >= 0 && end > start);
   const finalUpdate = worker.slice(start, end);
   assert.match(finalUpdate, /AND source = 'football-data' AND espn_id IS NULL AND points_distributed = false/);
+});
+
+test('live match detail watchdog remains dormant while room frames are fresh',()=>{
+ const source=fs.readFileSync('app/providers/MatchLiveProvider.tsx','utf8');
+ assert.match(source,/Date\.now\(\)-lastFreshRoomAt\.current<65_000/);
+ assert.match(source,/isLive \? 30000 : 60000/);
 });

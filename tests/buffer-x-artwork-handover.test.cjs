@@ -28,7 +28,7 @@ test('only X slots may fallback; the receipt never exposes raw provider data',as
 test('image fallback precedes createPost and ambiguous mutation outcomes never trigger a second send',()=>{
  const source=fs.readFileSync('lib/media/social-provider-delivery.ts','utf8');
  const body=source.slice(source.indexOf('async function dispatchBufferDirect'),source.indexOf('async function dispatchLogicApps'));
- const post=body.indexOf('fetch(BUFFER_ENDPOINT');
+ const post=body.indexOf('fetch(BUFFER_ENDPOINT',body.indexOf('const payload=bufferTextRequest(job,assetIds)'));
  assert.ok(post>0);assert.ok(body.indexOf("fallback('buffer_image_not_ready')")<post);
  assert.ok(body.indexOf("fallback('buffer_image_upload_unconfirmed')")<post);
  assert.doesNotMatch(body.slice(post),/fallback\(/);

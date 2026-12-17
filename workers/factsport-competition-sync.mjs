@@ -119,14 +119,14 @@ async function saveStandings(tx, snapshot) {
           source, source_updated_at, updated_at
         ) VALUES (
           ${row.league_code}, ${row.league_name}, ${row.season}, ${row.match_group},
-          ${row.team_id}, ${row.team_name}, ${row.team_short_name}, NULL,
+          ${row.team_id}, ${row.team_name}, ${row.team_short_name}, ${row.team_crest},
           ${row.position}, ${row.played_games}, ${row.won}, ${row.draw}, ${row.lost},
           ${row.goals_for}, ${row.goals_against}, ${row.goal_difference}, ${row.points},
           ${row.form}, true, ${snapshot.source || row.source || 'football-data'}, now(), now()
         )
         ON CONFLICT (league_code, season, match_group, team_id) DO UPDATE SET
           league_name = excluded.league_name, team_name = excluded.team_name,
-          team_short_name = excluded.team_short_name, team_crest = NULL,
+          team_short_name = excluded.team_short_name, team_crest = COALESCE(excluded.team_crest,public.competition_standings.team_crest),
           position = excluded.position, played_games = excluded.played_games,
           won = excluded.won, draw = excluded.draw, lost = excluded.lost,
           goals_for = excluded.goals_for, goals_against = excluded.goals_against,

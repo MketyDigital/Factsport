@@ -14,15 +14,17 @@ export function useSmartInterval(callback: () => void, delay: number | null) {
     useEffect(() => {
         if (delay === null) return;
 
-        let intervalId: NodeJS.Timeout;
-        const tick = () => savedCallback.current();
+        let intervalId: ReturnType<typeof setInterval> | undefined;
+        const tick = () => { if (!document.hidden) savedCallback.current(); };
 
         const startPolling = () => {
+            stopPolling();
             intervalId = setInterval(tick, delay);
         };
 
         const stopPolling = () => {
-            if (intervalId) clearInterval(intervalId);
+            if (intervalId !== undefined) clearInterval(intervalId);
+            intervalId = undefined;
         };
 
         const handleVisibilityChange = () => {

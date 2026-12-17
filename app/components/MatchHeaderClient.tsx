@@ -1,23 +1,25 @@
 // @ts-nocheck
 'use client';
+import { teamCrestUrl } from '@/lib/media/team-crest-source.mjs';
 import ViewerDateTime from '@/app/components/ViewerDateTime';
 import { useEffect, useState, useRef } from 'react';
 import Link from 'next/link';
-import ScoreAxisWidget from '@/app/components/ScoreAxisWidget'; 
+import ScoreAxisWidget from '@/app/components/ScoreAxisWidget';
 import { getLeagueAssets } from '@/app/lib/league-assets';
 import {usePublicMatchClock} from '@/app/hooks/usePublicMatchClock';
 import MatchTime from '@/app/components/MatchTime';
 import { MapPin, Trophy, Calendar, Flag, Zap } from 'lucide-react';
-import { useMatchLive } from '@/app/providers/MatchLiveProvider'; 
+import { useMatchLive } from '@/app/providers/MatchLiveProvider';
+import goalPolicy from '@/lib/social-match-event-policy.cjs';
 import { isFinishedMatchStatus, isHalfTimeMatchStatus, isLiveMatchStatus, isPausedMatchStatus, isScheduledMatchStatus, isStaleScheduledMatch } from '@/lib/media/match-phase';
 
 const formatGoals = (goals: any[]) => {
     const grouped: Record<string, string[]> = {};
     goals.forEach(g => {
-        let cleanName = (g.player || 'Unknown Player').split('(')[0].trim(); 
-        if (cleanName === 'Goal Confirmed') cleanName = 'Unknown Player';
+        let cleanName = (typeof g.player==='string'&&g.player.trim()?g.player:'Scorer unconfirmed').split('(')[0].trim();
+        if (/^(goal confirmed|goal|unknown player)$/i.test(cleanName)) cleanName = 'Scorer unconfirmed';
 
-        let cleanTime = g.time?.replace("'", "") || ""; 
+        let cleanTime = String(g.time ?? '').replace(/['’′]/g, '');
         if (g.text === 'Own Goal') cleanTime += ' (OG)';
         if (g.text === 'Penalty Goal') cleanTime += ' (PEN)';
 
@@ -31,7 +33,7 @@ export default function MatchHeaderClient({ dbData }: any) {
   const liveData = useMatchLive();
   const hasPremiumWidget = !!dbData?.widget_id;
   const matchHeading = `${dbData?.home_team || 'Home'} vs ${dbData?.away_team || 'Away'} match center`;
-  
+
   const [homeFlash, setHomeFlash] = useState(false);
   const [awayFlash, setAwayFlash] = useState(false);
   const prevHomeScore = useRef(liveData?.home_score || 0);
@@ -49,7 +51,7 @@ export default function MatchHeaderClient({ dbData }: any) {
   }, [liveData?.home_score, liveData?.away_score]);
 
   const currentStatus = String(liveData?.status || dbData?.status || '').trim().toUpperCase();
-  const liveClock = usePublicMatchClock(liveData?.displayClock ?? dbData?.displayClock,currentStatus,liveData?.observedAt,liveData?.stale===true);
+  const liveClock = usePublicMatchClock(liveData?.displayClock ?? dbData?.displayClock,currentStatus,liveData?.clockObservedAt??liveData?.observedAt,liveData?.stale===true);
   if (hasPremiumWidget) return <><h1 className="sr-only">{matchHeading}</h1><ScoreAxisWidget matchId={dbData.widget_id} /></>;
 
   const isHT = isHalfTimeMatchStatus(currentStatus);
@@ -66,18 +68,18 @@ export default function MatchHeaderClient({ dbData }: any) {
   const homeScore = liveData?.home_score ?? dbData?.home_score ?? null;
   const awayScore = liveData?.away_score ?? dbData?.away_score ?? null;
   const formattedDate = dbData?.match_date ? <ViewerDateTime date={dbData.match_date} format="date" /> : null;
-  
-  let refName = null;
-  if (liveData?.referees && liveData.referees.length > 0) {
-      refName = typeof liveData.referees[0] === 'string' ? liveData.referees[0] : liveData.referees[0].name;
-  }
+
+  const officials = Array.isArray(liveData?.referees) && liveData.referees.length ? liveData.referees : Array.isArray(dbData?.referees) ? dbData.referees : [];
+  const officialNames = officials.map((official: any) => typeof official === 'string' ? official : official?.name || official?.displayName || official?.fullName).filter((name: unknown): name is string => typeof name === 'string' && !!name.trim());
+  const refName = officialNames[0] || null;
 
   const homeForm = liveData?.home_form || [];
   const awayForm = liveData?.away_form || [];
-  
-  const events = liveData?.match_events || liveData?.events || [];
-  const homeGoals = events.filter((e: any) => e.type === 'goal' && (e.team === 'home' || (e.player && e.player.toLowerCase().includes(homeTeamName.toLowerCase()))));
-  const awayGoals = events.filter((e: any) => e.type === 'goal' && (e.team === 'away' || (e.player && e.player.toLowerCase().includes(awayTeamName.toLowerCase()))));
+
+  const events = liveData?.match_events ?? liveData?.events ?? dbData?.match_events ?? [];
+  const goals = goalPolicy.goalsOf(events);
+  const homeGoals = goals.filter((e: any) => goalPolicy.creditedGoalSide(e) === 'home');
+  const awayGoals = goals.filter((e: any) => goalPolicy.creditedGoalSide(e) === 'away');
 
   const stats = liveData?.stats || { home: {}, away: {} };
   const homePens = stats?.home_penalties;
@@ -109,7 +111,7 @@ export default function MatchHeaderClient({ dbData }: any) {
                   <div className="flex min-w-0 flex-col items-center">
                       <Link href={`/matches?team=${encodeURIComponent(homeTeamName.replace(/['"]/g, ''))}`} className="group flex w-full flex-col items-center rounded-2xl p-2 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 active:scale-[.98]">
                           <div className="mb-2 flex h-14 w-14 items-center justify-center rounded-2xl border border-white/15 bg-white/10 p-2 shadow-lg backdrop-blur-sm md:h-20 md:w-20 md:p-3">
-                              {dbData?.home_logo && <img src={dbData.home_logo} className="h-full w-full object-contain drop-shadow-md" alt={`${homeTeamName} crest`} />}
+                              {dbData?.home_logo && <img src={teamCrestUrl(dbData.home_logo)} className="h-full w-full object-contain drop-shadow-md" alt={`${homeTeamName} crest`} />}
                           </div>
                           <h2 className="line-clamp-2 min-h-10 text-center text-sm font-extrabold leading-tight text-white drop-shadow-md md:min-h-12 md:text-lg">{homeTeamName}</h2>
                           {homeForm.length > 0 && (
@@ -130,7 +132,7 @@ export default function MatchHeaderClient({ dbData }: any) {
                           </div>
                       )}
                   </div>
-                  
+
                   <div className="flex min-w-[112px] flex-col items-center justify-start pt-1 drop-shadow-lg md:min-w-[190px]">
                       {isLive && (
                           <div className="mb-2 flex flex-wrap items-center justify-center gap-2">
@@ -161,7 +163,7 @@ export default function MatchHeaderClient({ dbData }: any) {
                                   <span className="text-2xl font-semibold text-white/35 md:text-4xl">:</span>
                                   <span className={`tabular-nums transition-all duration-300 ${awayFlash ? 'scale-110 text-green-400' : 'text-white'}`}>{awayScore ?? '–'}</span>
                               </div>
-                              
+
                               {hasHT && (
                                   <span className="mt-2 text-[10px] font-bold text-slate-300 drop-shadow-md md:text-xs">
                                       (HT: {homeHT}-{awayHT})
@@ -184,7 +186,7 @@ export default function MatchHeaderClient({ dbData }: any) {
                   <div className="flex min-w-0 flex-col items-center">
                       <Link href={`/matches?team=${encodeURIComponent(awayTeamName.replace(/['"]/g, ''))}`} className="group flex w-full flex-col items-center rounded-2xl p-2 transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/80 active:scale-[.98]">
                           <div className="mb-2 flex h-14 w-14 items-center justify-center rounded-2xl border border-white/15 bg-white/10 p-2 shadow-lg backdrop-blur-sm md:h-20 md:w-20 md:p-3">
-                              {dbData?.away_logo && <img src={dbData.away_logo} className="h-full w-full object-contain drop-shadow-md" alt={`${awayTeamName} crest`} />}
+                              {dbData?.away_logo && <img src={teamCrestUrl(dbData.away_logo)} className="h-full w-full object-contain drop-shadow-md" alt={`${awayTeamName} crest`} />}
                           </div>
                           <h2 className="line-clamp-2 min-h-10 text-center text-sm font-extrabold leading-tight text-white drop-shadow-md md:min-h-12 md:text-lg">{awayTeamName}</h2>
                           {awayForm.length > 0 && (

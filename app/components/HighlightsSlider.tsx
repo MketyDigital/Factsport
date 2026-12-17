@@ -1,4 +1,5 @@
 'use client';
+import { teamCrestUrl } from '@/lib/media/team-crest-source.mjs';
 import Link from "next/link";
 import { PlayCircle } from "lucide-react";
 
@@ -32,11 +33,11 @@ export default function HighlightsSlider({ highlights }: { highlights: any[] }) 
                             <div className="absolute inset-0 bg-gradient-to-tr from-slate-950/90 via-slate-900/45 to-slate-800/30"></div>
                             <div className="absolute inset-0 flex items-center justify-between px-6 opacity-80 motion-safe:group-hover:opacity-40 motion-safe:transition-opacity motion-safe:duration-500">
                                 <div className="w-12 h-12 flex items-center justify-center">
-                                    {item.home_logo ? <img src={item.home_logo} alt="" aria-hidden="true" className="w-full h-full object-contain drop-shadow-md"/> : <div aria-hidden="true" className="w-8 h-8 bg-white/10 rounded-full"></div>}
+                                    {item.home_logo ? <img src={teamCrestUrl(item.home_logo)} alt="" aria-hidden="true" className="w-full h-full object-contain drop-shadow-md"/> : <div aria-hidden="true" className="w-8 h-8 bg-white/10 rounded-full"></div>}
                                 </div>
                                 <span className="text-slate-500 font-black italic text-lg drop-shadow-md">VS</span>
                                 <div className="w-12 h-12 flex items-center justify-center">
-                                    {item.away_logo ? <img src={item.away_logo} alt="" aria-hidden="true" className="w-full h-full object-contain drop-shadow-md"/> : <div aria-hidden="true" className="w-8 h-8 bg-white/10 rounded-full"></div>}
+                                    {item.away_logo ? <img src={teamCrestUrl(item.away_logo)} alt="" aria-hidden="true" className="w-full h-full object-contain drop-shadow-md"/> : <div aria-hidden="true" className="w-8 h-8 bg-white/10 rounded-full"></div>}
                                 </div>
                             </div>
                             

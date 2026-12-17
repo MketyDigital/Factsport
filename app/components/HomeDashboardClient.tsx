@@ -4,6 +4,7 @@ import Link from "next/link";
 import { ArrowRight, TrendingUp, Calendar, Info, BarChart2 } from "lucide-react";
 import HeroMatchCards from '@/app/components/HeroMatchCards'; 
 import CompactMatchRow from '@/app/components/CompactMatchRow';
+import { selectLeagueHomeMatches } from '@/lib/media/home-league-matches.mjs';
 import { fetchLiveScoreSnapshotDeduplicated } from '@/app/utils/liveFetcher';
 import { isFinishedMatchStatus, isLiveMatchStatus } from '@/lib/media/match-phase';
 
@@ -49,20 +50,12 @@ export default function HomeDashboardClient({
         const endOfLocalDay = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59, 999).getTime();
 
         let displayPool = [];
-        let fallbackTriggered = false;
+        let fallbackMode = 'today';
 
         if (selectedLeague) {
-            const todayLeagueMatches = globalMatches.filter(m => {
-                const matchTime = new Date(m.match_date).getTime();
-                const isLive = isLiveMatchStatus(m.status);
-                return isLive || (matchTime >= startOfLocalDay && matchTime <= endOfLocalDay);
-            });
-            if (todayLeagueMatches.length > 0) {
-                displayPool = todayLeagueMatches.slice(0, 5); 
-            } else {
-                displayPool = globalMatches.slice(0, 5);
-                fallbackTriggered = true;
-            }
+            const selection=selectLeagueHomeMatches(globalMatches,selectedLeague,now);
+            displayPool=selection.rows;
+            fallbackMode=selection.mode;
         } else {
             let localTodayMatches = globalMatches.filter(m => {
                 const matchTime = new Date(m.match_date).getTime();
@@ -106,7 +99,7 @@ export default function HomeDashboardClient({
 
         let computedHero: any[] = [...featuredMatches.filter(m => {
             const t = new Date(m.match_date).getTime();
-            return m.is_admin_featured === true || (t >= startOfLocalDay && t <= endOfLocalDay);
+            return (!selectedLeague || m.league===selectedLeague) && (m.is_admin_featured === true || (t >= startOfLocalDay && t <= endOfLocalDay));
         })];
         
         const todayMedia = globalMatches.filter(m => {
@@ -130,7 +123,7 @@ export default function HomeDashboardClient({
         if (computedHero.length === 0) computedHero = todayMedia.slice(0, 5); 
         computedHero = computedHero.slice(0, 5);
 
-        let remainingMatches = displayPool.filter(m => !computedHero.some(h => h.id === m.id));
+        let remainingMatches = selectedLeague ? displayPool : displayPool.filter(m => !computedHero.some(h => h.id === m.id));
         
         if (remainingMatches.length === 0 && displayPool.length > 0) {
             remainingMatches = displayPool;
@@ -138,12 +131,13 @@ export default function HomeDashboardClient({
 
         const grouped: Record<string, any[]> = {};
         remainingMatches.forEach(m => {
-            const dateKey = new Date(m.match_date).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+            const dateLabel = new Date(m.match_date).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', ...(selectedLeague&&fallbackMode!=='today'?{year:'numeric'}:{}) });
+            const dateKey=selectedLeague&&fallbackMode!=='today'?(isFinishedMatchStatus(m.status)?'Recent results · ':'Upcoming fixtures · ')+dateLabel:dateLabel;
             if (!grouped[dateKey]) grouped[dateKey] = [];
             grouped[dateKey].push(m);
         });
 
-        setLocalData({ heroMatches: computedHero, groupedMatches: grouped, fallbackTriggered });
+        setLocalData({ heroMatches: computedHero, groupedMatches: grouped, fallbackMode });
     }, [globalMatches, featuredMatches, selectedLeague]);
 
     // One slow canonical-row check for the home page. It detects a kickoff
@@ -189,10 +183,10 @@ export default function HomeDashboardClient({
                     const merge = (match: any) => {
                         const update = updates.get(String(match.id));
                         if (!update || (match.status === update.status && match.home_score === update.home_score &&
-                            match.away_score === update.away_score)) return match;
+                            match.away_score === update.away_score && (!update.home_logo || match.home_logo===update.home_logo) && (!update.away_logo || match.away_logo===update.away_logo))) return match;
                         changed = true;
                         return { ...match, status: update.status, home_score: update.home_score,
-                            away_score: update.away_score, source_updated_at: update.source_updated_at,
+                            away_score: update.away_score, home_logo: update.home_logo || match.home_logo, away_logo: update.away_logo || match.away_logo, source_updated_at: update.source_updated_at,
                             updated_at: update.updated_at };
                     };
                     const heroMatches = previous.heroMatches.map(merge);
@@ -254,13 +248,15 @@ export default function HomeDashboardClient({
         <>
             {!selectedLeague && localData.heroMatches.length > 0 && <HeroMatchCards heroMatches={localData.heroMatches} />}
 
-            {headlinesNode}
+            <div className="fs-newsroom-grid mx-auto max-w-7xl px-3 sm:px-5 py-5">
+                <div className="min-w-0">{headlinesNode}</div>
+                <div className="min-w-0 fs-newsroom-rail">{latestNewsNode}</div>
+            </div>
             {installBannerNode}
-            {latestNewsNode}
 
             <section className="mt-6 max-w-6xl mx-auto" aria-labelledby={matchCenterHeadingId}>
                 <div className="px-4 flex justify-between items-center mb-3">
-                    <h3 id={matchCenterHeadingId} className="text-xs font-black uppercase text-slate-700 tracking-wider flex items-center gap-2"><TrendingUp aria-hidden="true" className="text-red-600" size={14}/> Match Center</h3>
+                    <h3 id={matchCenterHeadingId} className="text-lg font-black uppercase text-slate-900 tracking-tight flex items-center gap-2"><TrendingUp aria-hidden="true" className="text-red-600" size={14}/> Match Center</h3>
                     <Link href="/matches" className="text-[10px] font-black bg-[#0a1428] text-white px-4 py-2 rounded-lg flex items-center gap-1 shadow-md active:scale-95 transition hover:bg-slate-900">
                         All Fixtures <ArrowRight size={10} />
                     </Link>
@@ -268,7 +264,7 @@ export default function HomeDashboardClient({
                 
                 <nav aria-label="Match center leagues" className="bg-white border-y border-slate-200 sticky top-0 z-30 overflow-x-auto scrollbar-hide py-2 shadow-sm mb-3">
                     <div className="flex px-3 space-x-2 min-w-max">
-                        <Link href="/" scroll={false} aria-current={!selectedLeague ? 'page' : undefined} className={`px-4 py-1.5 rounded-full text-[10px] font-bold uppercase tracking-wide transition-all motion-reduce:transition-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 ${!selectedLeague ? 'bg-[#0a1428] text-white shadow-md' : 'bg-slate-50 text-slate-500 border border-slate-200 hover:bg-slate-100'}`}>For You</Link>
+                        <Link href="/" scroll={false} aria-current={!selectedLeague ? 'page' : undefined} className={`px-4 py-1.5 rounded-full text-[10px] font-bold uppercase tracking-wide transition-all motion-reduce:transition-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 ${!selectedLeague ? 'bg-[#0a1428] text-white shadow-md' : 'bg-slate-50 text-slate-500 border border-slate-200 hover:bg-slate-100'}`}>All Football</Link>
                         {['Premier League', 'La Liga', 'Bundesliga', 'Serie A', 'Champions League'].map((league) => (
                             <Link key={league} href={`/?league=${league}`} scroll={false} aria-current={selectedLeague === league ? 'page' : undefined} className={`px-4 py-1.5 rounded-full text-[10px] font-bold uppercase tracking-wide transition-all motion-reduce:transition-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-700 ${selectedLeague === league ? 'bg-[#0a1428] text-white shadow-md' : 'bg-slate-50 text-slate-500 border border-slate-200 hover:bg-slate-100'}`}>{league === 'Premier League' ? 'EPL' : league}</Link>
                         ))}
@@ -287,9 +283,9 @@ export default function HomeDashboardClient({
                         <div id={selectedLeague ? matchesPanelId : undefined} role={selectedLeague ? 'tabpanel' : undefined} aria-labelledby={selectedLeague ? matchesTabId : undefined} tabIndex={selectedLeague ? 0 : undefined} hidden={Boolean(selectedLeague && leagueTab !== 'matches')}>
                             {(!selectedLeague || leagueTab === 'matches') && (
                             <>
-                                {selectedLeague && localData.fallbackTriggered && (
+                                {selectedLeague && ['both','upcoming','results'].includes(localData.fallbackMode) && (
                                     <div className="mb-3 bg-amber-50 border border-amber-200 rounded-lg p-2.5 shadow-sm">
-                                        <p className="text-[10px] text-amber-800 font-bold flex items-center gap-1.5"><Info size={14} className="text-amber-600" /> No upcoming fixtures. Showing nearest results.</p>
+                                        <p className="text-[10px] text-amber-800 font-bold flex items-center gap-1.5"><Info size={14} className="text-amber-600" /> {localData.fallbackMode==='both'?'No matches today. Upcoming fixtures and recent results.':localData.fallbackMode==='upcoming'?'No matches today. Upcoming fixtures.':'No matches today. Recent results.'}</p>
                                     </div>
                                 )}
 
@@ -301,7 +297,7 @@ export default function HomeDashboardClient({
                                                 <Calendar size={10} className="text-slate-400"/>
                                                 <span className="text-[9px] font-black text-slate-600 uppercase tracking-wider">{dateKey}</span>
                                             </div>
-                                            <div className="grid grid-cols-2 gap-1 p-1 bg-[#f8fafc]">
+                                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 p-2 bg-[#f8fafc]">
                                                 {localData.groupedMatches[dateKey].map((match: any) => (
                                                     <div key={match.id}>
                                                         <CompactMatchRow match={match} disablePolling={false} showLeague={!selectedLeague} />

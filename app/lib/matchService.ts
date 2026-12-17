@@ -80,6 +80,8 @@ export interface UnifiedMatchData {
   home: { name: string; logo: string; score: number | string | null; id: string };
   away: { name: string; logo: string; score: number | string | null; id: string };
   goals: any[];
+  events?: any[];
+  match_events?: any[];
   commentary: any[];
   stats: any;
   lineups: { home: any[]; away: any[]; formations?: { home: string, away: string } };
@@ -112,7 +114,7 @@ export async function getExternalData(dbData: any): Promise<UnifiedMatchData> {
 
   const lineups = espnLive?.lineups || dbData.lineups || { home: [], away: [], formations: { home: null, away: null } };
   const stats = espnLive?.stats || dbData.stats || { home: {}, away: {} };
-  const events = espnLive?.events || dbData.match_events || [];
+  const events = Array.isArray(espnLive?.events)&&espnLive.events.length?espnLive.events:Array.isArray(dbData.match_events)?dbData.match_events:[];
   
   const hasLineups = lineups.home?.length > 0 || lineups.away?.length > 0;
   const hasStats = Object.keys(stats.home || {}).length > 0;
@@ -143,6 +145,8 @@ export async function getExternalData(dbData: any): Promise<UnifiedMatchData> {
     home: { name: dbData.home_team, logo: dbData.home_logo, score: dbData.home_score ?? null, id: 'home' },
     away: { name: dbData.away_team, logo: dbData.away_logo, score: dbData.away_score ?? null, id: 'away' },
     
+    events,
+    match_events: events,
     goals: events, 
     commentary: [], 
     stats: stats,  
@@ -152,7 +156,7 @@ export async function getExternalData(dbData: any): Promise<UnifiedMatchData> {
     widget_id: dbData.widget_id,
     
     venue: espnLive?.venue || dbData.venue || null,
-    referees: espnLive?.referees || dbData.referees || [],
+    referees: Array.isArray(espnLive?.referees) && espnLive.referees.length ? espnLive.referees : dbData.referees || [],
     predictor: finalPredictor, 
     
     stage: dbData.stage || null,

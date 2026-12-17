@@ -2,6 +2,7 @@
 import { useState, useEffect, useRef, useMemo } from 'react';
 import { Send, MessageCircle, ShieldAlert, Zap, Reply, X, ArrowDown, Pin, Settings, Megaphone } from 'lucide-react';
 import Link from 'next/link';
+import { normalizeChatEmail } from '@/lib/media/chat-email.mjs';
 import { Turnstile } from '@marsidev/react-turnstile';
 import type { TurnstileInstance } from '@marsidev/react-turnstile';
 
@@ -11,19 +12,38 @@ import { useMatchLive } from '@/app/providers/MatchLiveProvider';
 import { isFinishedMatchStatus, isLiveMatchStatus } from '@/lib/media/match-phase';
 
 const ADMIN_EMAILS = [
-    'mkposcosunday@gmail.com', 
-    'factsportlive@gmail.com', 
+    'mkposcosunday@gmail.com',
+    'factsportlive@gmail.com',
     'fact@factsport.com'
 ];
 
 // V2 community writes are fail-closed until authenticated PostgreSQL
 // identity, moderation and rate limiting are fully verified.
-const COMMUNITY_WRITES_ENABLED = process.env.NEXT_PUBLIC_FACTSPORT_MEDIA_COMMUNITY_WRITES === 'enabled';
-const COMMUNITY_TURNSTILE_SITE_KEY = process.env.NEXT_PUBLIC_FACTSPORT_MEDIA_TURNSTILE_SITE_KEY || '';
 
-export default function FanZoneChat({ matchId, espnId }: { matchId: string, espnId?: string }) {
+export default function FanZoneChat({ matchId, espnId, communityWrites = false, turnstileSiteKey = '' }: { matchId: string, espnId?: string, communityWrites?: boolean, turnstileSiteKey?: string }) {
+    const COMMUNITY_WRITES_ENABLED = communityWrites && Boolean(turnstileSiteKey);
+    const COMMUNITY_TURNSTILE_SITE_KEY = turnstileSiteKey;
     const [messages, setMessages] = useState<any[]>([]);
     const [newMessage, setNewMessage] = useState("");
+    const [email,setEmail]=useState("");
+    const [marketingConsent,setMarketingConsent]=useState(false);
+    const [chatSession,setChatSession]=useState<"checking"|"join"|"active"|"blocked"|"unavailable">("checking");
+    const joined=chatSession==="active";
+    const refreshSession=async(signal?:AbortSignal)=>{
+        try{
+            const response=await fetch(`/api/media/chat/messages?match_id=${encodeURIComponent(matchId)}&session=1`,{cache:"no-store",credentials:"same-origin",signal});
+            if(!response.ok)throw Error("Session unavailable");
+            const data=await response.json();
+            if(!signal?.aborted)setChatSession(data.session==="active"||data.session==="blocked"?data.session:"join");
+        }catch{if(!signal?.aborted)setChatSession("unavailable");}
+    };
+    useEffect(()=>{
+        if(!COMMUNITY_WRITES_ENABLED)return;
+        const controller=new AbortController();
+        setChatSession("checking");
+        void refreshSession(controller.signal);
+        return ()=>controller.abort();
+    },[matchId,COMMUNITY_WRITES_ENABLED]);
     const [isSending, setIsSending] = useState(false);
     const [submissionError, setSubmissionError] = useState<string | null>(null);
     const [turnstileToken, setTurnstileToken] = useState('');
@@ -31,7 +51,7 @@ export default function FanZoneChat({ matchId, espnId }: { matchId: string, espn
     const [replyTo, setReplyTo] = useState<{id: string, user: string, text: string} | null>(null);
     const [showScrollBottom, setShowScrollBottom] = useState(false);
     // Anonymous Media participants never need fan, editor or Prediction accounts.
-    const [lastMsgTime, setLastMsgTime] = useState(0); 
+    const [lastMsgTime, setLastMsgTime] = useState(0);
     const [pinnedMessage, setPinnedMessage] = useState<{text: string, link: string | null} | null>(null);
 
 
@@ -39,16 +59,16 @@ export default function FanZoneChat({ matchId, espnId }: { matchId: string, espn
 
 
     const scrollContainerRef = useRef<HTMLDivElement>(null);
-    const CHAT_WORKER_URL = '/api/media/chat'; 
+    const CHAT_WORKER_URL = '/api/media/chat';
 
     const liveData = useMatchLive();
-    
+
     // 🟢 DYNAMIC STATUS TRACKING
     const currentStatus = (liveData?.status || '').toUpperCase();
     const isFinished = isFinishedMatchStatus(currentStatus);
     const isLive = isLiveMatchStatus(currentStatus);
     const isUniversallyFinished = isFinished;
-    
+
     const officialEvents = useMemo(() => {
         const rawEvents = liveData?.match_events || liveData?.events || [];
         return rawEvents.map((e: any, index: number) => ({
@@ -58,12 +78,12 @@ export default function FanZoneChat({ matchId, espnId }: { matchId: string, espn
              type: e.type,
              text: e.text,
              player: e.player,
-             created_at: new Date(Date.now() - (index * 60000)).toISOString() 
+             created_at: new Date(Date.now() - (index * 60000)).toISOString()
         }));
     }, [liveData?.match_events, liveData?.events]);
 
     const fetchPin = async () => {
-        if (document.hidden) return; 
+        if (document.hidden) return;
         try {
             const res = await fetch(`/api/match/pin?match_id=${matchId}`);
             if (res.ok) {
@@ -79,21 +99,21 @@ export default function FanZoneChat({ matchId, espnId }: { matchId: string, espn
     useEffect(() => { fetchPin(); }, [matchId]);
 
     const fetchChat = async () => {
-        if (document.hidden) return; 
+        if (document.hidden) return;
         try {
             // 🟢 Pass the status to the worker so it knows how long to cache!
             const res = await fetch(`${CHAT_WORKER_URL}/messages?match_id=${matchId}&status=${currentStatus}`, { cache: 'no-store' });
             if (res.ok) {
                 const data = await res.json();
-                
+
                 // Only update state if we actually have new data to prevent unnecessary re-renders
                 setMessages((prev) => {
-                    const latestNewId = data.messages?.[data.messages.length - 1]?.id;
-                    const latestOldId = prev[prev.length - 1]?.id;
-                    if (latestNewId === latestOldId) return prev;
-                    return data.messages || [];
+                    const next=Array.isArray(data.messages)?data.messages:[];
+                    // Moderation can remove an older message without changing the newest ID.
+                    if(prev.length===next.length&&prev.every((message,index)=>message.id===next[index].id&&message.message===next[index].message))return prev;
+                    return next;
                 });
-                
+
                 setTimeout(() => scrollToBottom(false), 100);
             }
         } catch (e) {}
@@ -103,14 +123,14 @@ export default function FanZoneChat({ matchId, espnId }: { matchId: string, espn
     // 🟢 DYNAMIC POLLING INTERVALS (Saves Battery & API Limits)
     let chatPollInterval = null;
     let pinPollInterval = null;
-    
+
     if (!isUniversallyFinished && matchId) {
         chatPollInterval = isLive ? 3000 : 60000; // 3s Live, 60s Scheduled
         pinPollInterval = isLive ? 15000 : 60000; // 15s Live, 60s Scheduled (Saves DB reads)
     }
 
     useSmartInterval(fetchChat, chatPollInterval);
-    useSmartInterval(fetchPin, pinPollInterval); 
+    useSmartInterval(fetchPin, pinPollInterval);
 
     const handleScroll = () => {
         if (scrollContainerRef.current) {
@@ -132,7 +152,9 @@ export default function FanZoneChat({ matchId, espnId }: { matchId: string, espn
     const handleSendMessage = async (e: React.FormEvent) => {
         e.preventDefault();
         let messageText = newMessage.trim();
-        if (!COMMUNITY_WRITES_ENABLED || !turnstileToken || !messageText || isSending) return;
+        if (!COMMUNITY_WRITES_ENABLED || !turnstileToken || !messageText || isSending || (!joined&&chatSession!=='join')) return;
+        const validEmail=joined?null:normalizeChatEmail(email);
+        if(!joined&&!validEmail){setSubmissionError('Enter a valid email address to join the chat.');return;}
 
         {
             const urlRegex = /(https?:\/\/[^\s]+)|(www\.[^\s]+)/i;
@@ -147,10 +169,10 @@ export default function FanZoneChat({ matchId, espnId }: { matchId: string, espn
         }
         setSubmissionError(null);
         setIsSending(true);
-        
+
         messageText = messageText.replace(/</g, "&lt;").replace(/>/g, "&gt;");
         let finalMessageStr = messageText;
-        
+
         // Replies are separate server-validated references; never user-supplied moderator markup.
 
         // 🟢 OPTIMISTIC UPDATE: Instantly show message to the user
@@ -164,7 +186,7 @@ export default function FanZoneChat({ matchId, espnId }: { matchId: string, espn
 
         setMessages(prev => [...prev, tempMsg]);
         setNewMessage("");
-        setReplyTo(null); 
+        setReplyTo(null);
 
         setTimeout(() => scrollToBottom(true), 50);
 
@@ -175,9 +197,16 @@ export default function FanZoneChat({ matchId, espnId }: { matchId: string, espn
                 method: 'POST',
                 credentials: 'same-origin',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ match_id: matchId, message: tempMsg.message, reply_to_id: replyTo?.id || null, turnstileToken })
+                body: JSON.stringify({ match_id: matchId, message: tempMsg.message, reply_to_id: replyTo?.id || null, turnstileToken, ...(joined?{session:true}:{email:validEmail, marketingConsent}) })
             });
-            if (!response.ok) throw new Error('Message was not accepted.');
+            if (!response.ok) {
+                const data=await response.json().catch(()=>null);
+                if(data?.sessionRequired===true){setChatSession('join');setEmail('');setMarketingConsent(false);}
+                else if(response.status===403&&joined)void refreshSession();
+                throw new Error('Message was not accepted.');
+            }
+            setChatSession('active');
+            setEmail('');setMarketingConsent(false);
             setLastMsgTime(Date.now());
             void fetchChat();
         } catch {
@@ -203,8 +232,8 @@ export default function FanZoneChat({ matchId, espnId }: { matchId: string, espn
         return total;
     };
 
-    const latestEvent = officialEvents.length > 0 
-        ? [...officialEvents].sort((a, b) => getMinute(b.time) - getMinute(a.time))[0] 
+    const latestEvent = officialEvents.length > 0
+        ? [...officialEvents].sort((a, b) => getMinute(b.time) - getMinute(a.time))[0]
         : null;
 
     const renderMessageContent = (text: string) => {
@@ -224,8 +253,8 @@ export default function FanZoneChat({ matchId, espnId }: { matchId: string, espn
     };
 
     return (
-        <div className="w-full bg-white flex flex-col h-[65vh] min-h-[450px] border-t border-slate-200 relative">
-            
+        <div className="w-full min-w-0 max-w-full overflow-hidden bg-white flex flex-col h-[65vh] min-h-[450px] border-t border-slate-200 relative">
+
             {pinnedMessage && (
                 <div className="bg-[#0a1428] px-3 py-2.5 flex flex-col sm:flex-row items-start sm:items-center justify-between border-b border-blue-900 shrink-0 shadow-lg relative z-20 gap-3">
                     <div className="flex items-center gap-2 overflow-hidden w-full">
@@ -236,7 +265,7 @@ export default function FanZoneChat({ matchId, espnId }: { matchId: string, espn
                             {pinnedMessage.text}
                         </span>
                     </div>
-                    
+
                     {pinnedMessage.link && /^https:\/\//i.test(pinnedMessage.link) && (
                         <a href={pinnedMessage.link} target="_blank" rel="noopener noreferrer" className="text-white bg-blue-600 rounded-lg px-4 py-2 text-xs">View pinned link</a>
                     )}
@@ -256,11 +285,11 @@ export default function FanZoneChat({ matchId, espnId }: { matchId: string, espn
             )}
 
 
-            <div ref={scrollContainerRef} onScroll={handleScroll} className="flex-1 overflow-y-auto p-3 md:p-4 space-y-4 bg-[#F0F2F5] scrollbar-hide scroll-smooth relative">
+            <div ref={scrollContainerRef} onScroll={handleScroll} className="flex-1 min-w-0 min-h-0 overflow-y-auto overflow-x-hidden overscroll-y-contain p-3 md:p-4 space-y-4 bg-[#F0F2F5] scrollbar-hide scroll-smooth relative">
                 {combinedFeed.length === 0 ? (
-                    <div className="h-full flex flex-col items-center justify-center opacity-40">
+                    <div className="h-full flex flex-col items-center justify-center">
                         <MessageCircle size={32} className="mb-2 text-slate-400" />
-                        <p className="text-[10px] md:text-xs font-bold text-slate-500 uppercase tracking-widest">Chat loading...</p>
+                        <p className="text-[10px] md:text-xs font-bold text-slate-700 uppercase tracking-widest">{chatSession==='checking'?'Loading chat…':'No messages yet'}</p>
                     </div>
                 ) : (
                     combinedFeed.map((msg) => {
@@ -293,7 +322,7 @@ export default function FanZoneChat({ matchId, espnId }: { matchId: string, espn
                                         {isAlert ? <ShieldAlert size={12} className="text-white"/> : <span className="text-white font-black text-[9px] md:text-[10px]">{msg.username.charAt(0).toUpperCase()}</span>}
                                     </div>
                                 )}
-                                <div className="max-w-full flex flex-col items-start">
+                                <div className="min-w-0 max-w-full flex flex-col items-start">
                                     <div className="flex items-center gap-2 mb-0.5">
                                         <span className={`text-[9px] md:text-[10px] font-black truncate ${isAlert ? 'text-red-600' : 'text-slate-800'}`}>
                                             {msg.username} {isAlert && '(Admin)'}
@@ -304,15 +333,15 @@ export default function FanZoneChat({ matchId, espnId }: { matchId: string, espn
                                             </button>
                                         )}
                                     </div>
-                                    
+
                                     {msg.reply_to_id && (
                                         <div className="mb-1 text-[10px] text-slate-500 border-l-2 border-blue-300 pl-2">
                                             Reply to {messages.find((item: any) => item.id === msg.reply_to_id)?.username || 'earlier message'}
                                         </div>
                                     )}
-                                    <div className={`text-[11px] md:text-xs font-medium leading-relaxed px-3 py-2 rounded-2xl rounded-tl-sm border shadow-sm break-words ${
-                                        isAlert 
-                                        ? 'bg-red-50 text-red-900 border-red-200 shadow-[0_4px_15px_rgba(239,68,68,0.2)] font-bold' 
+                                    <div className={`text-[11px] md:text-xs font-medium leading-relaxed px-3 py-2 rounded-2xl rounded-tl-sm border shadow-sm max-w-full [overflow-wrap:anywhere] ${
+                                        isAlert
+                                        ? 'bg-red-50 text-red-900 border-red-200 shadow-[0_4px_15px_rgba(239,68,68,0.2)] font-bold'
                                         : 'bg-white text-slate-700 border-slate-200'
                                     }`}>
                                         {renderMessageContent(displayMessage)}
@@ -340,38 +369,53 @@ export default function FanZoneChat({ matchId, espnId }: { matchId: string, espn
                         <button onClick={() => setReplyTo(null)} className="text-slate-400 hover:text-red-500 p-1"><X size={14}/></button>
                     </div>
                 )}
-                
+
                 <div className="p-2 md:p-3 flex items-center gap-2">
 
-                    <div className="flex-1">
+                    <div className="flex-1 min-w-0">
                         {isUniversallyFinished ? (
-                            <div className="w-full text-center bg-slate-50 border border-slate-200 text-slate-400 text-[10px] font-black uppercase tracking-widest py-3 rounded-full shadow-inner">
+                            <div className="w-full text-center bg-slate-50 border border-slate-200 text-slate-600 text-[10px] font-black uppercase tracking-widest py-3 rounded-full shadow-inner">
                                 Match Ended. Chat is Closed.
                             </div>
                         ) : !COMMUNITY_WRITES_ENABLED ? (
                             <div role="status" className="w-full text-center rounded-xl bg-amber-50 border border-amber-200 py-2 px-3 text-[10px] font-bold text-amber-900">Guest chat is temporarily unavailable.</div>
-                            
+
+                        ) : chatSession==="checking" ? (
+                            <p role="status" className="text-xs text-slate-600">Opening chat…</p>
+                        ) : chatSession==="blocked" ? (
+                            <p role="status" className="text-xs text-slate-700">Chat participation is restricted. Contact Factsport if you believe this is an error.</p>
+                        ) : chatSession==="unavailable" ? (
+                            <button type="button" onClick={()=>{setChatSession("checking");void refreshSession();}} className="text-sm font-bold text-blue-700">Retry chat connection</button>
                         ) : (
                             <div>
                             {submissionError && <p role="alert" className="mb-2 text-xs text-red-700">{submissionError}</p>}
-                            <p className="mb-1 text-[10px] text-slate-500">No account or email needed. Chat messages are public; a secure visitor cookie and bot verification help prevent abuse.</p>
+                            {!joined&&<p className="mb-1 text-[10px] text-slate-600">No account needed. Your email is private; messages appear under a generated fan name.</p>}
                             {COMMUNITY_TURNSTILE_SITE_KEY ? (
                                 <Turnstile ref={turnstileRef} siteKey={COMMUNITY_TURNSTILE_SITE_KEY}
-                                    options={{ action: 'media-chat' }}
-                                    onSuccess={setTurnstileToken} onExpire={() => setTurnstileToken('')} />
+                                    options={{ action: 'media-chat', size: 'flexible', appearance: joined?'interaction-only':'always' }}
+                                    onSuccess={setTurnstileToken} onExpire={() => setTurnstileToken('')} onError={()=>{setTurnstileToken('');setSubmissionError('Bot verification temporarily unavailable. Please try again.');}} />
                             ) : <p role="status" className="text-xs text-amber-700">Guest chat is temporarily unavailable.</p>}
-                            <form onSubmit={handleSendMessage} className="relative flex items-center">
-                                <input 
-                                    type="text" 
-                                    value={newMessage} 
-                                    onChange={(e) => setNewMessage(e.target.value)} 
-                                    placeholder="Join the chat without an account..." 
-                                    className="w-full border rounded-full pl-4 pr-12 py-2 md:py-2.5 text-xs font-medium bg-[#F0F2F5] border-slate-200" 
-                                    maxLength={200} 
+                            <form onSubmit={handleSendMessage} className="space-y-2">
+                                {!joined&&<>
+                                <label className="block text-xs font-semibold text-slate-700">Email address
+                                  <input type="email" required autoComplete="email" maxLength={254} value={email} onChange={e=>{setEmail(e.target.value);setMarketingConsent(false);}} placeholder="you@example.com" className="mt-1 w-full min-w-0 rounded-lg border border-slate-300 px-3 py-2 text-base md:text-sm" />
+                                </label>
+                                <label className="flex items-start gap-2 text-xs text-slate-700"><input type="checkbox" checked={marketingConsent} onChange={e=>setMarketingConsent(e.target.checked)} className="mt-0.5" /> <span>Send me Factsport news and marketing emails (optional).</span></label>
+                                <p className="text-xs text-slate-600">By posting, you agree to our <Link href="/terms" className="underline">Terms</Link> and acknowledge our <Link href="/privacy-policy" className="underline">Privacy Policy</Link>. Marketing is optional.</p>
+                                </>}
+                                <div className="relative flex items-center">
+                                <input
+                                    type="text"
+                                    value={newMessage}
+                                    onChange={(e) => setNewMessage(e.target.value)}
+                                    placeholder={joined?"Write your message...":"Join the chat without an account..."}
+                                    className="w-full min-w-0 border rounded-full pl-4 pr-12 py-2 md:py-2.5 text-base md:text-xs font-medium bg-[#F0F2F5] border-slate-200"
+                                    maxLength={200}
                                 />
-                                <button type="submit" disabled={!COMMUNITY_TURNSTILE_SITE_KEY || !turnstileToken || !newMessage.trim() || isSending} className="absolute right-1 p-1.5 text-white rounded-full disabled:opacity-50 bg-blue-600">
+                                <button type="submit" aria-label="Send message" disabled={!COMMUNITY_TURNSTILE_SITE_KEY || !turnstileToken || (!joined&&!normalizeChatEmail(email)) || !newMessage.trim() || isSending} className="absolute right-1 p-1.5 text-white rounded-full disabled:opacity-50 bg-blue-600">
                                     <Send size={14} />
                                 </button>
+                                </div>
                             </form>
                             </div>
                         )}

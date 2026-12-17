@@ -16,7 +16,7 @@ export function adminReadErrorCode(error: unknown, phase='workspace_read'): stri
 
 export function buildAdminNewsroomPayload(articles: Awaited<ReturnType<typeof loadAdminNewsroom>>,roles: string[]) {
   if (!Array.isArray(roles) || !Array.isArray(articles)) throw new TypeError('Invalid workspace data');
-  return {ok:true,articles,canRelease:canReleaseEditorial(roles)};
+  return {ok:true,articles,canRelease:canReleaseEditorial(roles),canArchive:roles.some(role=>['publisher','media_admin'].includes(role))};
 }
 
 /** Staging diagnostic: fixed synthetic roles only, no user identities or grants. */
@@ -37,7 +37,11 @@ export async function verifyAdminNewsroomPayload() {
 export async function loadAdminNewsroom() {
   return await withFactsportEditorialPostgres(async sql => {
       const rows = await sql`
-      SELECT a.id, a.origin,
+      SELECT a.id, a.origin, a.original_created_at::text AS original_created_at,
+        CASE WHEN a.status='published' THEN a.slug ELSE NULL END AS published_slug,
+        a.published_at::text AS published_at,
+        a.automatic_release_at::text AS automatic_release_at, a.automatic_review_pending,
+        published_revision.id AS live_revision_id,
         COALESCE(r.snapshot->>'title', a.title) AS title,
         COALESCE(r.snapshot->>'slug', a.slug) AS slug,
         CASE WHEN r.snapshot IS NULL THEN a.excerpt ELSE r.snapshot->>'excerpt' END AS excerpt,
@@ -52,6 +56,7 @@ export async function loadAdminNewsroom() {
         COALESCE(r.id, published_revision.id) AS current_revision_id,
         CASE WHEN r.workflow_status='draft' THEN md5(r.snapshot::text) ELSE NULL END AS current_revision_snapshot_etag,
         COALESCE(revision_media.items, '[]'::jsonb) AS revision_media,
+        COALESCE(recovered_artwork.items,'[]'::jsonb) AS recovered_artwork,
         COALESCE(article_sources.items, '[]'::jsonb) AS sources,
         r.review_comment,
         COALESCE((r.snapshot->>'is_headline')::boolean, a.is_headline) AS is_headline,
@@ -84,6 +89,10 @@ export async function loadAdminNewsroom() {
           'width', m.width,
           'height', m.height,
           'rights_status', m.rights_status,
+          'rights_reference', m.rights_reference,
+          'usage_expires_at', m.usage_expires_at,
+          'source_url', m.source_url,
+          'rights_ready', COALESCE(m.rights_status NOT IN ('rejected','expired') AND (m.usage_expires_at IS NULL OR m.usage_expires_at>now()),false),
           'alt_text', m.alt_text,
           'attribution_text', m.attribution_text
         ) ORDER BY rm.placement, rm.position) AS items
@@ -91,6 +100,10 @@ export async function loadAdminNewsroom() {
         LEFT JOIN public.media_assets m ON m.id = rm.media_id
         WHERE rm.revision_id = COALESCE(r.id, published_revision.id)
       ) revision_media ON true
+      LEFT JOIN LATERAL (
+        SELECT jsonb_agg(jsonb_build_object('id',m.id,'object_key',m.object_key,'source_url',m.source_url,'rights_status',m.rights_status,'slot',split_part(m.object_key,'/',4)) ORDER BY m.object_key) AS items
+        FROM public.media_assets m WHERE a.origin='imported' AND m.object_key LIKE 'editorial/legacy/'||replace(a.id::text,'-','')||'/%'
+      ) recovered_artwork ON true
       LEFT JOIN LATERAL (
         SELECT jsonb_agg(jsonb_build_object(
           'id', s.id,
@@ -104,8 +117,9 @@ export async function loadAdminNewsroom() {
         FROM public.editorial_article_sources s
         WHERE s.article_id=a.id AND s.revision_id=COALESCE(r.id, published_revision.id)
       ) article_sources ON true
-      ORDER BY GREATEST(a.updated_at, COALESCE(r.created_at, a.updated_at)) DESC
-      LIMIT 200
+      ORDER BY CASE WHEN a.origin='imported' THEN 1 ELSE 0 END,
+        CASE WHEN a.origin='imported' THEN a.original_created_at ELSE GREATEST(a.updated_at, COALESCE(r.created_at, a.updated_at)) END DESC NULLS LAST
+      LIMIT 400
       `;
       if (!isFactsportMediaVideoSchemaReady() || rows.length === 0) {
         return rows.map(article => ({ ...article, revision_videos: [] }));

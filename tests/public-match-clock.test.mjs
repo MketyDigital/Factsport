@@ -25,6 +25,7 @@ test('match centre initial and shared live paths use actual clock observations',
  const read=p=>fs.readFileSync(p,'utf8');
  assert.match(read('app/lib/matchService.ts'),/displayClock: detailedClock \|\| normalizeMatchClock/);
  assert.match(read('app/components/MatchHeaderClient.tsx'),/usePublicMatchClock\(liveData\?\.displayClock/);
- assert.match(read('app/providers/MatchLiveProvider.tsx'),/prev\.observedAt === data\.observedAt/);
+ assert.match(read('app/providers/MatchLiveProvider.tsx'),/mergePublicMatchDetail\(prev,data\)/);
+ assert.match(read('lib/live/merge-public-match-detail.mjs'),/observedAt:incoming\.observedAt\?\?incoming\.source_updated_at\?\?previous\.observedAt/);
  assert.match(read('app/components/LiveScoreLabel.tsx'),/usePublicMatchClock\(data\.clock/);
 });
