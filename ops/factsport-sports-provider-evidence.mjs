@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import {FACTSPORT_ESPN_SOCCER_COMPETITIONS as espn,normalizeEspnScoreboardEvent} from './lib/ingestion/factsport-espn-reconciliation.mjs';
 import {sameTeamIdentity} from './lib/ingestion/factsport-team-identity.mjs';
 import {approvedCrestSource,teamCrestUrl} from './lib/media/team-crest-source.mjs';
-import {readCrestProvider,crestCandidates,verifiedCrest,summaryCrestEvidence} from './lib/ingestion/factsport-espn-crest-repair.mjs';
+import {crestCandidates,verifiedCrest,summaryCrestEvidence} from './lib/ingestion/factsport-espn-crest-repair.mjs';
 import {verifyEspnHistoricalMeeting} from './lib/media/espn-editorial-supplement.mjs';
 const [input,output]=process.argv.slice(2),audit=JSON.parse(fs.readFileSync(input,'utf8'));
 if(audit.summary?.fixtures?.missing!==42||audit.summary?.standings?.missing!==80||audit.h2h?.length!==15)throw Error('unexpected baseline coverage receipt');
@@ -42,7 +42,10 @@ const exact=(t,name,short)=>teamNames(t).some(n=>sameTeamIdentity(n,name)||(shor
 async function roster(league){
  if(!rosters.has(league)){
   const res=await get('espn','/apis/site/v2/sports/soccer/'+league+'/teams?limit=500');
-  const teams=(res.data?.sports||[]).flatMap(s=>(s.leagues||[]).flatMap(l=>l.abbreviation===league||l.slug===league||l.name?l.teams||[]:[])).map(t=>t.team).filter(t=>id(t?.id)&&teamNames(t).length);
+  const sections=(Array.isArray(res.data?.sports)?res.data.sports:[]).flatMap(s=>Array.isArray(s.leagues)?s.leagues:[]);
+  const explicit=sections.filter(l=>[l.slug,l.abbreviation].some(x=>String(x||'').toLowerCase()===league.toLowerCase()));
+  const chosen=explicit.length===1?explicit[0]:sections.length===1&&explicit.length===0?sections[0]:null;
+  const teams=(Array.isArray(chosen?.teams)?chosen.teams:[]).map(t=>t.team).filter(t=>id(t?.id)&&teamNames(t).length);
   // Source endpoint is league-scoped; no global search or name-only guessing.
   rosters.set(league,{teams,error:res.error||(!teams.length?'empty_roster':null)});
  }
@@ -116,7 +119,6 @@ for(const league of new Set(audit.h2h.map(h=>h.league))){
  }
 }
 const finalScore=x=>Number.isSafeInteger(x)&&x>=0&&x<=99;
-const namesMatch=(a,b)=>sameTeamIdentity(a,b);
 function fdMeetings(data,f,current){
  const rows=[],seen=new Set(),h=id(current.homeTeam?.id),a=id(current.awayTeam?.id);
  if(!h||!a||h===a||!Array.isArray(data?.matches))return rows;
