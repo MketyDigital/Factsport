@@ -18,7 +18,7 @@ interface Leader {
     appearances?: number | null;
 }
 
-export default function LeagueLeaders({ leagueName, edition }: { leagueName: string; edition?: string }) {
+export default function LeagueLeaders({ leagueName, edition, compact = false }: { leagueName: string; edition?: string; compact?: boolean }) {
     const [leadersType, setLeadersType] = useState<'goals' | 'assists'>('goals');
     const [activeList, setActiveList] = useState<Leader[]>([]);
     const [isLoading, setIsLoading] = useState(true);
@@ -64,11 +64,11 @@ export default function LeagueLeaders({ leagueName, edition }: { leagueName: str
     }, [leagueName, leadersType, edition]);
 
     return (
-        <div className="bg-white rounded-2xl shadow-xl border border-slate-200 overflow-hidden mt-6">
+        <div className={`bg-white rounded-2xl border border-slate-200 overflow-hidden ${compact ? "h-full shadow-sm" : "mt-6 shadow-xl"}`}>
             <div className="p-4 bg-slate-50 border-b border-slate-200 flex justify-between items-center flex-wrap gap-2">
                 <div className="flex items-center gap-2">
                     <TrendingUp size={16} className="text-blue-600" />
-                    <h3 className="font-black text-slate-800 uppercase tracking-widest text-[10px] md:text-xs">
+                    <h3 className="font-black text-slate-800 uppercase tracking-widest text-xs md:text-sm">
                         {leagueName} Stats Leaders
                     </h3>
                     {!isLoading && activeList[0]?.season && <span className="text-[10px] font-semibold text-slate-500">Edition {activeList[0].season}</span>}
