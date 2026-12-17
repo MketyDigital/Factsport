@@ -75,12 +75,15 @@ async function refresh(env,codes,dryRun){
    try{
     const response=await get('https://site.api.espn.com/apis/site/v2/sports/soccer/'+slug+'/statistics');
     const snapshot=response.ok?normalizeEspnPlayerLeaders(response.payload,code):null;
-    if(!snapshot){competitions.push({code,state:'provider_unavailable_or_invalid',http:response.status});continue;}
+    if(!snapshot){
+     const knownUnavailable=code==='CDF'&&response.ok&&response.payload?.league?.slug===slug&&(!Array.isArray(response.payload.stats)||response.payload.stats.length===0);
+     competitions.push({code,state:knownUnavailable?'provider_no_leaderboards':'provider_unavailable_or_invalid',http:response.status});continue;
+    }
     const saved=dryRun?{state:'validated',rows:snapshot.rows.length}:await savePlayerSnapshot(sql,snapshot);
     competitions.push({code,season:snapshot.season,...saved,goals:snapshot.rows.filter(x=>x.goals>0).length,assists:snapshot.rows.filter(x=>x.assists>0).length});
    }catch(e){competitions.push({code,state:'failed',sqlState:/^[A-Z0-9]{5}$/.test(String(e?.code||''))?e.code:null});}
   }
-  return {ok:!competitions.some(c=>c.state==='failed'),dryRun,competitions};
+  return {ok:!competitions.some(c=>['failed','provider_unavailable_or_invalid'].includes(c.state)),dryRun,competitions};
  }finally{if(sql)await sql.end({timeout:1}).catch(()=>{});}
 }
 export default {
