@@ -1,0 +1,843 @@
+name: Factsport Media - M431 statistics preflight (disposable and read only)
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/v2-media-player-statistics-preflight.yml'
+      - 'ops/factsport-player-statistics-preflight.mjs'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  migration-chain:
+    if: github.repository == 'MketyDigital/Factsport' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_DB: factsport_v2
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: factsport-ci-only-password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d factsport_v2"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      PGPASSWORD: factsport-ci-only-password
+      DATABASE_URL: postgresql://postgres:factsport-ci-only-password@127.0.0.1:5432/factsport_v2
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 5407bfef8eb74aadecd9701011939b61b0db02cb
+          persist-credentials: false
+      - name: Verify pinned source
+        run: test "$(git rev-parse HEAD)" = 5407bfef8eb74aadecd9701011939b61b0db02cb
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+      - name: Seed isolated runtime roles
+        run: |
+          set -euo pipefail
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          DO $$
+          DECLARE role_name text;
+          BEGIN
+            FOREACH role_name IN ARRAY ARRAY[
+              'factsport_v2_reader',
+              'factsport_v2_schedule_writer',
+              'factsport_v2_espn_writer',
+              'factsport_v2_editorial_writer',
+              'factsport_v2_media_automation_writer',
+              'factsport_v2_social_dispatcher',
+              'factsport_v2_media_broadcast_admin',
+              'factsport_v2_broadcast_token_issuer',
+              'factsport_v2_media_access_admin',
+              'factsport_v2_prediction_api',
+              'factsport_v2_competition_writer'
+            ] LOOP
+              IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = role_name) THEN
+                EXECUTE format('CREATE ROLE %I NOLOGIN', role_name);
+              END IF;
+            END LOOP;
+          END
+          $$;
+          SQL
+      - name: Apply every migration in sequence to disposable PostgreSQL
+        run: |
+          set -euo pipefail
+          count=0
+          expected_version=0
+          for migration in db/migrations/[0-9][0-9][0-9][0-9]_*.sql; do
+            filename="${migration##*/}"
+            version="${filename%%_*}"
+            expected="$(printf '%04d' "$expected_version")"
+            [ "$version" = "$expected" ] || {
+              echo "::error::Migration sequence gap: expected $expected, found $version ($filename)."
+              exit 1
+            }
+            echo "::group::Applying $filename"
+            psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f "$migration"
+            checksum="$(sha256sum "$migration" | cut -d' ' -f1)"
+            psql "$DATABASE_URL" -v ON_ERROR_STOP=1 \
+              -v version="$expected_version" -v filename="$filename" -v checksum="$checksum" <<'SQL'
+          INSERT INTO public.factsport_schema_migrations (version, filename, checksum_sha256)
+          VALUES (:'version'::integer, :'filename', :'checksum')
+          ON CONFLICT (version) DO NOTHING;
+          SQL
+            recorded="$(psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -Atc \
+              "SELECT checksum_sha256 FROM public.factsport_schema_migrations WHERE version=$expected_version")"
+            [ "$recorded" = "$checksum" ] || {
+              echo "::error::Migration ledger checksum mismatch for $filename."
+              exit 1
+            }
+            echo "::endgroup::"
+            count=$((count + 1))
+            expected_version=$((expected_version + 1))
+          done
+          [ "$count" -gt 0 ] || { echo "::error::No ordered SQL migrations found."; exit 1; }
+          ledger_count="$(psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -Atc \
+            "SELECT count(*) FROM public.factsport_schema_migrations")"
+          [ "$ledger_count" = "$count" ] || {
+            echo "::error::Migration ledger has $ledger_count rows for $count migrations."
+            exit 1
+          }
+          echo "Applied and checksummed $count ordered migrations in PostgreSQL 18 disposable CI."
+
+      - name: Verify automatic daily website publication and optional media metadata (disposable only)
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/sql/editorial-daily-release-acceptance.sql
+
+      - name: Verify private chat email and separate marketing consent (disposable only)
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/sql/media-chat-email-acceptance.sql
+
+      - name: Verify message attribution and moderation (disposable only)
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/sql/media-chat-moderation-acceptance.sql
+
+      - name: Verify returning chat session and retained consent (disposable only)
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/sql/media-chat-session-acceptance.sql
+
+      - name: Verify committed Media social transition capture (disposable only)
+        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f scripts/verify-media-social-capture.sql
+
+      - name: Exercise Media staff grants, identity separation and revocation on disposable PostgreSQL
+        run: |
+          set -euo pipefail
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          BEGIN;
+          INSERT INTO public.app_users(id) VALUES
+            ('10000000-0000-4000-8000-000000000001'),
+            ('10000000-0000-4000-8000-000000000002');
+          INSERT INTO public.media_editorial_memberships(user_id,role_key,granted_by,grant_reason)
+            VALUES ('10000000-0000-4000-8000-000000000001','media_admin','10000000-0000-4000-8000-000000000001','Disposable CI bootstrap');
+          DO $check$
+          BEGIN
+            IF has_function_privilege('factsport_v2_reader','public.media_staff_grant(uuid,text,text,text,boolean,text,bigint)','EXECUTE')
+              OR has_function_privilege('factsport_v2_prediction_api','public.media_staff_roster(uuid)','EXECUTE')
+              OR has_table_privilege('factsport_v2_editorial_writer','public.external_identities','INSERT,UPDATE,DELETE')
+              OR has_table_privilege('factsport_v2_editorial_writer','public.media_editorial_memberships','INSERT,UPDATE,DELETE') THEN
+              RAISE EXCEPTION 'Media access privilege boundary failed';
+            END IF;
+          END $check$;
+          SET ROLE factsport_v2_editorial_writer;
+          DO $check$
+          DECLARE
+            owner_id uuid := '10000000-0000-4000-8000-000000000001';
+            non_admin uuid := '10000000-0000-4000-8000-000000000002';
+            staff_id uuid;
+            other_id uuid;
+            issued bigint := floor(extract(epoch FROM now()))::bigint;
+          BEGIN
+            BEGIN
+              PERFORM public.media_staff_grant(non_admin,'https://ci.example.invalid','denied',NULL,false,'media_admin',issued);
+              RAISE EXCEPTION 'Unprivileged actor was allowed to grant';
+            EXCEPTION WHEN insufficient_privilege THEN NULL;
+            END;
+            staff_id := public.media_staff_grant(owner_id,'https://ci.example.invalid','subject-one','same@example.invalid',false,'writer',issued);
+            other_id := public.media_staff_grant(owner_id,'https://ci.example.invalid','subject-two','same@example.invalid',false,'media_admin',issued);
+            IF staff_id=other_id OR staff_id=owner_id OR other_id=owner_id THEN
+              RAISE EXCEPTION 'Exact issuer/subject did not preserve independent identities';
+            END IF;
+            IF public.media_staff_grant(owner_id,'https://ci.example.invalid','subject-one','same@example.invalid',false,'writer',issued) IS DISTINCT FROM staff_id THEN
+              RAISE EXCEPTION 'Duplicate approval was not idempotent';
+            END IF;
+            IF (SELECT count(*) FROM public.media_staff_roster(owner_id))<>3 THEN RAISE EXCEPTION 'Unexpected staff roster'; END IF;
+            BEGIN
+              PERFORM public.media_staff_roster(staff_id);
+              RAISE EXCEPTION 'Writer could read staff roster';
+            EXCEPTION WHEN insufficient_privilege THEN NULL;
+            END;
+            BEGIN
+              PERFORM public.media_staff_revoke(owner_id,owner_id,'media_admin','CI self revoke');
+              RAISE EXCEPTION 'Self revocation succeeded';
+            EXCEPTION WHEN insufficient_privilege THEN NULL;
+            END;
+            IF NOT public.media_staff_revoke(owner_id,staff_id,'writer','CI role revoke') THEN RAISE EXCEPTION 'Role not revoked'; END IF;
+            BEGIN
+              PERFORM public.media_staff_grant(owner_id,'https://ci.example.invalid','subject-one','same@example.invalid',false,'writer',issued);
+              RAISE EXCEPTION 'Old enrollment proof re-granted a revoked role';
+            EXCEPTION WHEN insufficient_privilege THEN NULL;
+            END;
+            IF NOT public.media_staff_revoke(owner_id,other_id,'media_admin','CI second admin revoke') THEN RAISE EXCEPTION 'Admin role not revoked'; END IF;
+            IF (SELECT count(*) FROM public.media_staff_roster(owner_id))<>1 THEN RAISE EXCEPTION 'Revoked roles remain active'; END IF;
+          END $check$;
+          RESET ROLE;
+          DO $check$
+          BEGIN
+            IF (SELECT count(*) FROM public.media_editorial_audit_events WHERE action='membership_granted' AND details->>'method'='verified_entra_enrollment')<>2
+              OR (SELECT count(*) FROM public.media_editorial_audit_events WHERE action='membership_revoked' AND details->>'reason' LIKE 'CI %')<>2 THEN
+              RAISE EXCEPTION 'Media access audit receipts incomplete';
+            END IF;
+          END $check$;
+          ROLLBACK;
+          SQL
+
+      - name: Verify Prediction submission function and least-privilege boundary
+        run: |
+          set -euo pipefail
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          DO $verify$
+          DECLARE
+            function_oid regprocedure;
+          BEGIN
+            function_oid := to_regprocedure(
+              'public.submit_public_prediction(text,text,text,uuid,text,text,text,boolean,text,text,integer,integer)'
+            );
+            IF function_oid IS NULL THEN
+              RAISE EXCEPTION 'Prediction submission function is missing';
+            END IF;
+            IF to_regprocedure('public.get_public_prediction_visitor_state(text)') IS NULL
+              OR NOT has_function_privilege(
+                'factsport_v2_prediction_api',
+                'public.get_public_prediction_visitor_state(text)',
+                'EXECUTE'
+              ) THEN
+              RAISE EXCEPTION 'Prediction visitor-state function/EXECUTE grant is missing';
+            END IF;
+            IF to_regclass('public.prediction_submission_rate_limits') IS NULL
+              OR to_regprocedure('public.consume_public_prediction_rate_limit(text,text,integer,integer)') IS NULL
+              OR NOT has_function_privilege(
+                'factsport_v2_prediction_api',
+                'public.consume_public_prediction_rate_limit(text,text,integer,integer)',
+                'EXECUTE'
+              ) THEN
+              RAISE EXCEPTION 'Prediction rate-limit table/function/EXECUTE grant is missing';
+            END IF;
+            IF NOT has_function_privilege(
+              'factsport_v2_prediction_api', function_oid, 'EXECUTE'
+            ) THEN
+              RAISE EXCEPTION 'Prediction API role cannot execute the submission function';
+            END IF;
+            IF EXISTS (
+              SELECT 1
+              FROM pg_proc AS proc,
+                   LATERAL aclexplode(COALESCE(
+                     proc.proacl,
+                     pg_catalog.acldefault('f', proc.proowner)
+                   )) AS privilege
+              WHERE proc.oid = function_oid
+                AND privilege.grantee = 0
+                AND privilege.privilege_type = 'EXECUTE'
+            ) THEN
+              RAISE EXCEPTION 'PUBLIC must not execute the Prediction submission function';
+            END IF;
+            IF NOT EXISTS (
+              SELECT 1 FROM pg_proc
+              WHERE oid = function_oid AND prosecdef = true
+                AND proconfig @> ARRAY['search_path=pg_catalog, public']
+            ) OR EXISTS (
+              SELECT 1
+              FROM pg_proc AS proc,
+                   LATERAL aclexplode(COALESCE(
+                     proc.proacl,
+                     pg_catalog.acldefault('f', proc.proowner)
+                   )) AS privilege
+              WHERE proc.oid IN (
+                'public.get_public_prediction_visitor_state(text)'::regprocedure,
+                'public.consume_public_prediction_rate_limit(text,text,integer,integer)'::regprocedure
+              )
+                AND (
+                  NOT proc.prosecdef
+                  OR NOT (proc.proconfig @> ARRAY['search_path=pg_catalog, public'])
+                  OR (privilege.grantee = 0 AND privilege.privilege_type = 'EXECUTE')
+                )
+            ) THEN
+              RAISE EXCEPTION 'Prediction functions must be SECURITY DEFINER, search_path-pinned and closed to PUBLIC';
+            END IF;
+            IF EXISTS (
+              SELECT 1 FROM information_schema.role_table_grants
+              WHERE grantee = 'factsport_v2_prediction_api'
+                AND table_schema = 'public'
+            ) THEN
+              RAISE EXCEPTION 'Prediction API role must have zero direct public-schema table grants';
+            END IF;
+            IF has_table_privilege('factsport_v2_prediction_api', 'public.matches', 'SELECT')
+              OR has_table_privilege('factsport_v2_prediction_api', 'public.prediction_contacts', 'SELECT,INSERT,UPDATE,DELETE')
+              OR has_table_privilege('factsport_v2_prediction_api', 'public.prediction_participants', 'SELECT,INSERT,UPDATE,DELETE')
+              OR has_table_privilege('factsport_v2_prediction_api', 'public.predictions', 'SELECT,INSERT,UPDATE,DELETE')
+              OR has_table_privilege('factsport_v2_prediction_api', 'public.marketing_subscriptions', 'SELECT,INSERT,UPDATE,DELETE')
+              OR has_table_privilege('factsport_v2_prediction_api', 'public.marketing_consent_events', 'SELECT,INSERT,UPDATE,DELETE')
+              OR has_table_privilege('factsport_v2_prediction_api', 'public.prediction_participant_claims', 'SELECT,INSERT,UPDATE,DELETE')
+              OR has_table_privilege('factsport_v2_prediction_api', 'public.prediction_claim_conflicts', 'SELECT,INSERT,UPDATE,DELETE')
+              OR has_table_privilege('factsport_v2_prediction_api', 'public.prediction_rule_acceptances', 'SELECT,INSERT,UPDATE,DELETE')
+              OR has_table_privilege('factsport_v2_prediction_api', 'public.prediction_submission_rate_limits', 'SELECT,INSERT,UPDATE,DELETE') THEN
+              RAISE EXCEPTION 'Prediction API role has direct table access; only function execution is allowed';
+            END IF;
+          END
+          $verify$;
+
+          INSERT INTO public.matches (
+            id, league, home_team, away_team, match_date, status
+          ) VALUES
+            ('00000000-0000-4000-8000-000000000043',
+             'CI', 'Home', 'Away', '2099-01-01T12:00:00Z', 'SCHEDULED'),
+            ('00000000-0000-4000-8000-000000000044',
+             'CI', 'Home 2', 'Away 2', '2099-01-02T12:00:00Z', 'SCHEDULED'),
+            ('00000000-0000-4000-8000-000000000045',
+             'CI', 'Home 3', 'Away 3', '2099-01-03T12:00:00Z', 'LIVE'),
+            ('00000000-0000-4000-8000-000000000046',
+             'CI', 'Home 4', 'Away 4', '2099-01-04T12:00:00Z', 'UNRECOGNIZED'),
+            ('00000000-0000-4000-8000-000000000047',
+             'CI', 'Home 5', 'Away 5', transaction_timestamp(), 'SCHEDULED'),
+            ('00000000-0000-4000-8000-000000000048',
+             'CI', 'Race Home', 'Race Away', '2099-01-08T12:00:00Z', 'SCHEDULED');
+
+          BEGIN;
+          UPDATE public.matches
+             SET match_date=transaction_timestamp()
+           WHERE id='00000000-0000-4000-8000-000000000047';
+          SET ROLE factsport_v2_prediction_api;
+          DO $verify$
+          DECLARE
+            first_result record;
+            retry_result record;
+            consent_result record;
+            second_browser_result record;
+            rate_first boolean;
+            rate_second boolean;
+            visitor_known boolean;
+          BEGIN
+            visitor_known := public.get_public_prediction_visitor_state(
+              'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
+            );
+            IF visitor_known IS NOT FALSE THEN
+              RAISE EXCEPTION 'New visitor unexpectedly exists before first submission';
+            END IF;
+            SELECT * INTO first_result FROM public.submit_public_prediction(
+              'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+              'ci-prediction@example.test',
+              'CI Visitor',
+              '00000000-0000-4000-8000-000000000043',
+              'home', 'free-prediction-v1', 'I have read and accept the Factsport free prediction rules and privacy notice.', false, NULL, NULL, 2, 1
+            );
+            SELECT * INTO retry_result FROM public.submit_public_prediction(
+              'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+              NULL, NULL,
+              '00000000-0000-4000-8000-000000000043',
+              'away', 'free-prediction-v1', 'I have read and accept the Factsport free prediction rules and privacy notice.', false, NULL, NULL, 0, 1
+            );
+            IF first_result.prediction_id IS NULL OR first_result.duplicate IS NOT FALSE THEN
+              RAISE EXCEPTION 'First Prediction submission did not create one prediction';
+            END IF;
+            IF retry_result.prediction_id IS DISTINCT FROM first_result.prediction_id
+              OR retry_result.duplicate IS NOT TRUE THEN
+              RAISE EXCEPTION 'Prediction retry was not idempotently recognized';
+            END IF;
+            SELECT * INTO consent_result FROM public.submit_public_prediction(
+              'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+              NULL, NULL,
+              '00000000-0000-4000-8000-000000000043',
+              'draw', 'free-prediction-v1', 'I have read and accept the Factsport free prediction rules and privacy notice.',
+              true, 'factsport-email-marketing-v1',
+              'Yes, email me Factsport product updates and offers. I understand I can unsubscribe at any time.',
+              1, 1
+            );
+            IF consent_result.prediction_id IS DISTINCT FROM first_result.prediction_id
+              OR consent_result.duplicate IS NOT TRUE THEN
+              RAISE EXCEPTION 'Marketing consent retry must not create a second prediction';
+            END IF;
+            visitor_known := public.get_public_prediction_visitor_state(
+              'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
+            );
+            IF visitor_known IS NOT TRUE THEN
+              RAISE EXCEPTION 'Visitor state lookup did not recognize the submitted participant';
+            END IF;
+            rate_first := public.consume_public_prediction_rate_limit(
+              'visitor',
+              'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
+              60, 1
+            );
+            rate_second := public.consume_public_prediction_rate_limit(
+              'visitor',
+              'bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb',
+              60, 1
+            );
+            IF rate_first IS NOT TRUE OR rate_second IS NOT FALSE THEN
+              RAISE EXCEPTION 'Prediction rate-limit counter did not enforce the configured threshold';
+            END IF;
+            SELECT * INTO second_browser_result FROM public.submit_public_prediction(
+              'cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc',
+              'ci-prediction@example.test',
+              'Other Browser',
+              '00000000-0000-4000-8000-000000000044',
+              'draw', 'free-prediction-v1', 'I have read and accept the Factsport free prediction rules and privacy notice.',
+              false, NULL, NULL, 1, 1
+            );
+            IF second_browser_result.prediction_id IS NULL
+              OR second_browser_result.duplicate IS NOT FALSE THEN
+              RAISE EXCEPTION 'A second browser sharing the email did not get an independent participant/prediction';
+            END IF;
+
+            BEGIN
+              PERFORM * FROM public.submit_public_prediction(
+                'dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd',
+                'live@example.test', 'Live Check',
+                '00000000-0000-4000-8000-000000000045',
+                'home', 'free-prediction-v1', 'I have read and accept the Factsport free prediction rules and privacy notice.',
+                false, NULL, NULL, 1, 0
+              );
+              RAISE EXCEPTION 'Live match was incorrectly accepted';
+            EXCEPTION WHEN SQLSTATE '55000' THEN NULL;
+            END;
+
+            BEGIN
+              PERFORM * FROM public.submit_public_prediction(
+                'eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee',
+                'unknown@example.test', 'Unknown Check',
+                '00000000-0000-4000-8000-000000000046',
+                'home', 'free-prediction-v1', 'I have read and accept the Factsport free prediction rules and privacy notice.',
+                false, NULL, NULL, 1, 0
+              );
+              RAISE EXCEPTION 'Unknown match status was incorrectly accepted';
+            EXCEPTION WHEN SQLSTATE '55000' THEN NULL;
+            END;
+
+            BEGIN
+              PERFORM * FROM public.submit_public_prediction(
+                'ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff',
+                'past@example.test', 'Kickoff Check',
+                '00000000-0000-4000-8000-000000000047',
+                'home', 'free-prediction-v1', 'I have read and accept the Factsport free prediction rules and privacy notice.',
+                false, NULL, NULL, 1, 0
+              );
+              RAISE EXCEPTION 'Kickoff equality was incorrectly accepted';
+            EXCEPTION WHEN SQLSTATE '55000' THEN NULL;
+            END;
+          END
+          $verify$;
+          RESET ROLE;
+          COMMIT;
+
+          SQL
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "SET ROLE factsport_v2_prediction_api; SELECT * FROM public.submit_public_prediction('9999999999999999999999999999999999999999999999999999999999999999', 'race@example.test', 'Race Visitor', '00000000-0000-4000-8000-000000000048', 'home', 'free-prediction-v1', 'I have read and accept the Factsport free prediction rules and privacy notice.', false, NULL, NULL, 1, 0);" > /tmp/prediction-race-1.log &
+          race_pid_1=$!
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c "SET ROLE factsport_v2_prediction_api; SELECT * FROM public.submit_public_prediction('9999999999999999999999999999999999999999999999999999999999999999', 'race@example.test', 'Race Visitor', '00000000-0000-4000-8000-000000000048', 'away', 'free-prediction-v1', 'I have read and accept the Factsport free prediction rules and privacy notice.', false, NULL, NULL, 0, 1);" > /tmp/prediction-race-2.log &
+          race_pid_2=$!
+          wait "$race_pid_1"
+          wait "$race_pid_2"
+
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          DO $verify$
+          BEGIN
+            IF (SELECT count(*) FROM public.predictions) <> 3
+              OR (SELECT count(*) FROM public.prediction_participants) <> 3
+              OR (SELECT count(*) FROM public.prediction_contacts) <> 2
+              OR (SELECT count(*) FROM public.prediction_rule_acceptances) <> 3
+              OR (SELECT count(*) FROM public.predictions
+                  WHERE match_id='00000000-0000-4000-8000-000000000048') <> 1
+              OR (SELECT count(*) FROM public.prediction_participants
+                  WHERE visitor_token_hash='9999999999999999999999999999999999999999999999999999999999999999') <> 1 THEN
+              RAISE EXCEPTION 'Prediction and versioned rules acceptance were not persisted atomically';
+            END IF;
+            IF (SELECT count(*) FROM public.marketing_subscriptions
+                WHERE status='pending_confirmation') <> 1
+              OR (SELECT count(*) FROM public.marketing_consent_events
+                  WHERE event_type='opt_in') <> 1 THEN
+              RAISE EXCEPTION 'Explicit marketing opt-in was not stored as pending confirmation with evidence';
+            END IF;
+          END
+          $verify$;
+          SQL
+          echo "Prediction API role is EXECUTE-only; submission, rules acceptance, optional pending marketing consent and rate limits verified."
+
+      - name: Verify Media, VOD and least-privilege database contracts
+        run: |
+          set -euo pipefail
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          DO $$
+          BEGIN
+            IF to_regclass('public.media_assets') IS NULL
+              OR to_regclass('public.media_asset_derivatives') IS NULL
+              OR to_regclass('public.media_video_assets') IS NULL
+              OR to_regclass('public.editorial_article_revision_videos') IS NULL
+              OR to_regclass('public.public_editorial_article_videos') IS NULL
+              OR to_regclass('public.public_editorial_article_video_tokens') IS NULL
+              OR to_regclass('public.media_social_delivery_attempts') IS NULL
+              OR to_regclass('public.media_social_outbox') IS NULL
+              OR to_regclass('public.media_social_operator_reconciliation') IS NULL THEN
+              RAISE EXCEPTION 'Required Media/VOD/social objects are missing after migration apply';
+            END IF;
+
+            IF NOT EXISTS (
+              SELECT 1 FROM information_schema.columns
+              WHERE table_schema='public' AND table_name='media_video_assets'
+                AND column_name='upload_protocol' AND data_type='text'
+            ) OR NOT EXISTS (
+              SELECT 1 FROM information_schema.columns
+              WHERE table_schema='public' AND table_name='media_video_assets'
+                AND column_name='upload_expected_size_bytes' AND data_type='bigint'
+            ) THEN
+              RAISE EXCEPTION 'VOD upload protocol/expected-size columns are missing';
+            END IF;
+            IF NOT EXISTS (
+              SELECT 1 FROM pg_constraint
+              WHERE conrelid='public.media_video_assets'::regclass
+                AND contype='c'
+                AND pg_get_constraintdef(oid) LIKE '%upload_expected_size_bytes%30000000000%'
+            ) THEN
+              RAISE EXCEPTION 'VOD expected-size database limit is missing';
+            END IF;
+            IF NOT has_column_privilege(
+              'factsport_v2_editorial_writer',
+              'public.media_video_assets',
+              'upload_expected_size_bytes',
+              'INSERT'
+            ) OR NOT has_column_privilege(
+              'factsport_v2_editorial_writer',
+              'public.media_video_assets',
+              'upload_protocol',
+              'INSERT'
+            ) THEN
+              RAISE EXCEPTION 'Editorial writer cannot record VOD upload protocol and expected size';
+            END IF;
+
+            IF NOT has_column_privilege(
+              'factsport_v2_editorial_writer',
+              'public.media_video_assets',
+              'rights_status',
+              'UPDATE'
+            ) THEN
+              RAISE EXCEPTION 'Editorial writer cannot perform the approved video rights workflow';
+            END IF;
+
+            IF has_column_privilege(
+              'factsport_v2_editorial_writer',
+              'public.media_video_assets',
+              'provider_video_id',
+              'UPDATE'
+            ) THEN
+              RAISE EXCEPTION 'Editorial writer must not rewrite the provider video identity';
+            END IF;
+
+            IF NOT has_column_privilege(
+              'factsport_v2_social_dispatcher',
+              'public.media_social_delivery_attempts',
+              'provider_started_at',
+              'UPDATE'
+            ) THEN
+              RAISE EXCEPTION 'Dispatcher lacks the single-provider-call lock permission';
+            END IF;
+
+            IF has_column_privilege(
+              'factsport_v2_social_dispatcher',
+              'public.media_social_delivery_attempts',
+              'started_at',
+              'UPDATE'
+            ) THEN
+              RAISE EXCEPTION 'Dispatcher must not rewrite immutable attempt start time';
+            END IF;
+
+            IF NOT EXISTS (
+              SELECT 1
+              FROM information_schema.columns
+              WHERE table_schema='public'
+                AND table_name='media_video_assets'
+                AND column_name='signed_playback_required'
+                AND column_default LIKE '%true%'
+            ) THEN
+              RAISE EXCEPTION 'VOD signed-playback default is missing';
+            END IF;
+
+
+            IF NOT has_table_privilege(
+              'factsport_v2_editorial_writer',
+              'public.media_social_operator_reconciliation',
+              'SELECT'
+            ) THEN
+              RAISE EXCEPTION 'Editorial writer cannot inspect the private reconciliation queue';
+            END IF;
+
+            IF has_table_privilege(
+              'factsport_v2_reader',
+              'public.media_social_operator_reconciliation',
+              'SELECT'
+            ) OR has_table_privilege(
+              'factsport_v2_social_dispatcher',
+              'public.media_social_operator_reconciliation',
+              'SELECT'
+            ) THEN
+              RAISE EXCEPTION 'Reconciliation queue must remain private to the editorial operator';
+            END IF;
+
+            IF NOT EXISTS (
+              SELECT 1 FROM pg_constraint
+              WHERE conrelid='public.media_editorial_audit_events'::regclass
+                AND conname='media_editorial_audit_events_action_check'
+                AND pg_get_constraintdef(oid) LIKE '%social_delivery_reconciled_published%'
+            ) THEN
+              RAISE EXCEPTION 'Social reconciliation audit actions are not registered';
+            END IF;
+
+            IF NOT EXISTS (
+              SELECT 1 FROM pg_constraint
+              WHERE conrelid='public.media_video_assets'::regclass
+                AND conname='media_video_public_requires_ready_rights'
+            ) THEN
+              RAISE EXCEPTION 'VOD public-read rights constraint is missing';
+            END IF;
+
+            IF NOT has_table_privilege(
+              'factsport_v2_competition_writer',
+              'public.competition_standings',
+              'INSERT'
+            ) OR NOT has_table_privilege(
+              'factsport_v2_competition_writer',
+              'public.competition_player_stats',
+              'UPDATE'
+            ) THEN
+              RAISE EXCEPTION 'Competition writer lacks its narrow snapshot permissions';
+            END IF;
+
+            IF has_table_privilege(
+              'factsport_v2_competition_writer',
+              'public.matches',
+              'UPDATE'
+            ) OR has_table_privilege(
+              'factsport_v2_competition_writer',
+              'public.competition_standings',
+              'DELETE'
+            ) OR has_table_privilege(
+              'factsport_v2_competition_writer',
+              'public.competition_player_stats',
+              'DELETE'
+            ) THEN
+              RAISE EXCEPTION 'Competition writer exceeds its restricted role';
+            END IF;
+
+            IF NOT EXISTS (
+              SELECT 1 FROM pg_roles
+              WHERE rolname='factsport_v2_competition_writer'
+                AND rolcanlogin=false AND rolsuper=false
+                AND rolcreatedb=false AND rolcreaterole=false
+                AND rolreplication=false AND rolbypassrls=false
+                AND rolinherit=false
+            ) THEN
+              RAISE EXCEPTION 'Competition capability role is not restricted NOLOGIN';
+            END IF;
+
+            IF to_regclass('public.competition_one_current_season_idx') IS NOT NULL
+              OR to_regclass('public.competition_player_stats_one_current_season_idx') IS NOT NULL
+              OR NOT EXISTS (
+                SELECT 1 FROM pg_index
+                WHERE indexrelid = 'public.competition_standings_current_snapshot_idx'::regclass
+                  AND indisunique = false
+              )
+              OR NOT EXISTS (
+                SELECT 1 FROM pg_index
+                WHERE indexrelid = 'public.competition_player_stats_current_snapshot_idx'::regclass
+                  AND indisunique = false
+              ) THEN
+              RAISE EXCEPTION 'Current competition snapshot indexes must support multiple rows per league/group';
+            END IF;
+
+            IF NOT EXISTS (
+              SELECT 1 FROM information_schema.columns
+              WHERE table_schema='public' AND table_name='competition_standings'
+                AND column_name='form'
+            ) THEN
+              RAISE EXCEPTION 'Provider-sourced standings form column is missing';
+            END IF;
+
+            IF NOT EXISTS (
+              SELECT 1 FROM information_schema.columns
+              WHERE table_schema='public' AND table_name='competition_player_stats'
+                AND column_name='assists' AND is_nullable='YES'
+            ) THEN
+              RAISE EXCEPTION 'Unknown provider assists must remain nullable';
+            END IF;
+
+          END
+          $$;
+          SQL
+          test -s db/migrations/0051_factsport_tv_episode_workflow.sql
+          grep -q "CREATE TABLE IF NOT EXISTS public.factsport_tv_episodes" db/migrations/0051_factsport_tv_episode_workflow.sql
+          grep -q "factsport_tv_enforce_publish_guard" db/migrations/0052_factsport_tv_publish_approval_guard.sql
+          test -s db/migrations/0053_factsport_tv_model_asset_library.sql
+          grep -q "CREATE TABLE IF NOT EXISTS public.factsport_tv_asset_library" db/migrations/0053_factsport_tv_model_asset_library.sql
+          grep -q "asset_kind IN ('stadium_environment', 'generic_player', 'football')" db/migrations/0053_factsport_tv_model_asset_library.sql
+          grep -q "rights_status text NOT NULL DEFAULT 'pending'" db/migrations/0053_factsport_tv_model_asset_library.sql
+          test -s db/migrations/0054_factsport_tv_resumable_model_uploads.sql
+          grep -q "CREATE TABLE IF NOT EXISTS public.factsport_tv_model_upload_sessions" db/migrations/0054_factsport_tv_resumable_model_uploads.sql
+          grep -q "expected_part_count BETWEEN 1 AND 32" db/migrations/0054_factsport_tv_resumable_model_uploads.sql
+          test -s db/migrations/0055_factsport_match_result_verification.sql
+          grep -q "CREATE TABLE IF NOT EXISTS public.match_result_verification_cases" db/migrations/0055_factsport_match_result_verification.sql
+          grep -q "GRANT SELECT, INSERT, UPDATE ON public.match_result_verification_cases" db/migrations/0055_factsport_match_result_verification.sql
+          echo "Disposable PostgreSQL migrations 0000–0055 and Media/competition/VOD/social/TV/match-review privilege assertions passed."
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install committed Node dependencies for actual SQL role exercise
+        run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Verify match capture-to-receipt runtime on disposable PostgreSQL
+        env:
+          FACTSPORT_DISPOSABLE_SOCIAL_TEST: '1'
+        run: node scripts/verify-match-social-runtime.mjs
+
+      - uses: actions/checkout@v4
+        with:
+          path: control-m431
+          persist-credentials: false
+      - name: Verify actual player snapshot writer on disposable PostgreSQL
+        env:
+          FACTSPORT_DISPOSABLE_STATS_TEST: '1'
+        run: |
+          set -euo pipefail
+          cp control-m431/ops/factsport-player-statistics-preflight.mjs .factsport-player-statistics-preflight.mjs
+          mkdir -p "$RUNNER_TEMP/m431-disposable"
+          node .factsport-player-statistics-preflight.mjs disposable "$RUNNER_TEMP/m431-disposable/receipt.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: m431-disposable-database-receipt
+          path: ${{ runner.temp }}/m431-disposable
+          if-no-files-found: warn
+  provider:
+    if: github.repository == 'MketyDigital/Factsport' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 5407bfef8eb74aadecd9701011939b61b0db02cb
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          path: control-m431
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify actual provider normalization across the 30 competitions
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = 5407bfef8eb74aadecd9701011939b61b0db02cb
+          npm ci --ignore-scripts --no-audit --no-fund
+          cp control-m431/ops/factsport-player-statistics-preflight.mjs .factsport-player-statistics-preflight.mjs
+          mkdir -p "$RUNNER_TEMP/m431-provider"
+          node .factsport-player-statistics-preflight.mjs provider "$RUNNER_TEMP/m431-provider/receipt.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: m431-provider-normalization-receipt
+          path: ${{ runner.temp }}/m431-provider
+          if-no-files-found: warn
+  rehearse:
+    if: github.repository == 'MketyDigital/Factsport' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      EXPECTED_SHA: 5407bfef8eb74aadecd9701011939b61b0db02cb
+      NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: placeholder_for_build_only
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Extract the exact release uploader
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import pathlib, os
+          s=pathlib.Path('.github/workflows/v2-media-editorial-policy-release.yml').read_text()
+          a=s.index("          import fs from 'node:fs';",s.index("          # cf beta.32"))
+          b=s.index("\n          NODE",a)
+          code='\n'.join(line[10:] for line in s[a:b].splitlines())+'\n'
+          code=code.replace('4e91dc23-0763-4cce-adc0-cfc378aa292c','b2491976-226d-4f20-9cc6-865eeaaa5a2e')
+          assert 'FACTSPORT_UPLOAD_REHEARSAL' in code and 'Full package transport rehearsal passed' in code
+          pathlib.Path(os.environ['RUNNER_TEMP'],'uploader.mjs').write_text(code)
+          PY
+          node --check "$RUNNER_TEMP/uploader.mjs"
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.EXPECTED_SHA }}
+          persist-credentials: false
+          clean: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Read active configuration without changing any Cloudflare resource
+        shell: bash
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_2 || secrets.CLOUDFLARE_KEY }}
+        run: |
+          set -euo pipefail
+          umask 077
+          [[ "$CLOUDFLARE_ACCOUNT_ID" =~ ^[a-f0-9]{32}$ && -n "$CLOUDFLARE_API_TOKEN" ]]
+          root="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID"
+          worker=factsport-v2-staging
+          old=b2491976-226d-4f20-9cc6-865eeaaa5a2e
+          get(){
+            printf 'Authorization: Bearer %s\n' "$CLOUDFLARE_API_TOKEN" | curl -q -fsS --max-time 40 --proto '=https' -H @- "$root/$1" > "$2"
+            jq -e '.success==true' "$2" >/dev/null
+          }
+          get "workers/scripts/$worker/deployments" "$RUNNER_TEMP/deployments.json"
+          jq -e --arg old "$old" '.result.deployments[0].versions | length==1 and .[0].percentage==100 and .[0].version_id==$old' "$RUNNER_TEMP/deployments.json" >/dev/null
+          get "workers/scripts/$worker/versions?per_page=10" "$RUNNER_TEMP/versions.json"
+          jq -e --arg old "$old" '(.result.items|max_by(.number)|.id)==$old' "$RUNNER_TEMP/versions.json" >/dev/null
+          get "workers/scripts/$worker/versions/$old" "$RUNNER_TEMP/old.json"
+          get "workers/workers/$worker/versions/$old" "$RUNNER_TEMP/live.json"
+          jq -e --arg old "$old" '.result.id==$old' "$RUNNER_TEMP/live.json" >/dev/null
+          jq --slurpfile live "$RUNNER_TEMP/live.json" '.result.rehearsalLive=$live[0].result' "$RUNNER_TEMP/old.json" > "$RUNNER_TEMP/rehearsal.json"
+          binding(){ jq -r --arg n "$1" '.result.resources.bindings[]|select(.name==$n)|'"$2" "$RUNNER_TEMP/old.json"; }
+          for name in FACTSPORT_SOCIAL_DISPATCHER_HYPERDRIVE FACTSPORT_MEDIA_AUTOMATION_HYPERDRIVE FACTSPORT_COMMUNITY_HYPERDRIVE; do
+            value="$(binding "$name" '.id // empty')"
+            if [[ -n "$value" ]]; then
+              [[ "$value" =~ ^[a-f0-9]{32}$ ]]
+              echo "::add-mask::$value"
+              printf '%s_ID=%s\n' "$name" "$value" >> "$GITHUB_ENV"
+            elif [[ "$name" != FACTSPORT_COMMUNITY_HYPERDRIVE ]]; then exit 1; fi
+          done
+          primary="$(binding FACTSPORT_LIVE_AZURE_PRIMARY '.text // empty')"
+          url="$(binding FACTSPORT_LIVE_POLL_ROOM_URL '.text // empty')"
+          [[ "$primary" == true || "$primary" == false ]]
+          [[ "$url" =~ ^https://factsportv2stg[a-z0-9]+\.azurewebsites\.net/api/media/live-room$ ]]
+          echo "::add-mask::$url"
+          printf 'FACTSPORT_LIVE_AZURE_PRIMARY=%s\nFACTSPORT_LIVE_POLL_ROOM_URL=%s\n' "$primary" "$url" >> "$GITHUB_ENV"
+          echo "Exact production baseline and readable configuration confirmed. GET requests only."
+      - name: Build locked package without Cloudflare credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$(git rev-parse HEAD)" == "$EXPECTED_SHA" ]]
+          npm ci --ignore-scripts --no-audit --no-fund
+          if ! npx --no-install cf build --mode production > "$RUNNER_TEMP/build.log" 2>&1; then
+            echo "::error::Cloudflare build failed."
+            exit 1
+          fi
+      - name: Rehearse every asset and module upload using the real package and mocked API
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp "$RUNNER_TEMP/uploader.mjs" .factsport-rehearsal.mjs
+          trap 'rm -f .factsport-rehearsal.mjs "$RUNNER_TEMP/rehearsal.json" "$RUNNER_TEMP/old.json" "$RUNNER_TEMP/live.json" "$RUNNER_TEMP/build.log"' EXIT
+          FACTSPORT_UPLOAD_REHEARSAL=1 CLOUDFLARE_API_TOKEN=rehearsal-only CLOUDFLARE_ACCOUNT_ID=00000000000000000000000000000000 node .factsport-rehearsal.mjs "$RUNNER_TEMP/rehearsal.json" "$RUNNER_TEMP/rehearsal-receipt.json" > "$RUNNER_TEMP/rehearsal.log" 2>&1 || { sed -n '/^{"source":/p; /^Error: /p' "$RUNNER_TEMP/rehearsal.log"; exit 1; }
+          sed -n '/^{"source":/p; /^Full package transport rehearsal passed/p' "$RUNNER_TEMP/rehearsal.log"
+          grep -F 'Full package transport rehearsal passed; zero external writes.' "$RUNNER_TEMP/rehearsal.log" >/dev/null
+          echo 'Exact release uploader and generated package rehearsed; no Cloudflare write or deployment requested.' >> "$GITHUB_STEP_SUMMARY"
