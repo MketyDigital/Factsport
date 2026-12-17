@@ -1,0 +1,374 @@
+name: Factsport Media - M433 durable standings crest restoration
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/v2-media-standings-crest-persistence-release.yml'
+permissions:
+  contents: read
+  actions: read
+  pull-requests: read
+concurrency:
+  group: factsport-production-worker-version
+  cancel-in-progress: false
+jobs:
+  migrate:
+    if: github.repository == 'MketyDigital/Factsport' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      GH_TOKEN: ${{ github.token }}
+      EXPECTED_SHA: 6f3d059385d8a4ec0e6f95e33510b71fe70eca0f
+
+      MIGRATOR: factsport-m433-migrate-${{ github.run_id }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_2 || secrets.CLOUDFLARE_KEY }}
+    steps:
+      - name: Validate Cloudflare credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api repos/MketyDigital/Factsport/pulls/419 | jq -e --arg sha "$EXPECTED_SHA" '.state=="open" and .head.sha==$sha and .base.sha=="5407bfef8eb74aadecd9701011939b61b0db02cb"' >/dev/null
+          gh api "repos/MketyDigital/Factsport/compare/5407bfef8eb74aadecd9701011939b61b0db02cb...$EXPECTED_SHA" | jq -e '.ahead_by==2 and .behind_by==0 and ([.files[].filename]|sort)==["db/migrations/0079_factsport_preserve_standings_crest.sql","tests/sql/standings-crest-persistence.sql"]' >/dev/null
+          gh api repos/MketyDigital/Factsport/actions/runs/50023153118 | jq -e --arg sha "$EXPECTED_SHA" '.head_sha==$sha and .conclusion=="success"' >/dev/null
+          for run in 50023420776 50023422474; do
+            gh api "repos/MketyDigital/Factsport/actions/runs/$run" | jq -e '.head_sha=="b5aa95056a0fa8d0c98fd99b3bfeb789871d7e64" and .conclusion=="success" and .head_branch=="main"' >/dev/null
+          done
+          [ -n "$CLOUDFLARE_ACCOUNT_ID" ] && [ -n "$CLOUDFLARE_API_TOKEN" ] || {
+            echo "::error::Cloudflare repository credentials are unavailable."
+            exit 1
+          }
+      - uses: actions/checkout@v4
+        with:
+          ref: 6f3d059385d8a4ec0e6f95e33510b71fe70eca0f
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install dependencies and generate the checked-in migration bundle
+        run: |
+          set -euo pipefail
+          npm ci --ignore-scripts --no-audit --no-fund
+          node scripts/generate-factsport-migration-chain.cjs
+          node <<'NODE'
+          const fs=require('node:fs');
+          const path='workers/factsport-db-migrate.ts';
+          let source=fs.readFileSync(path,'utf8');
+          const marker='      if (ledgerRows.length === 0) {';
+          if(!source.includes(marker))throw Error('Missing migration guard insertion point');
+          source=source.replace(marker,`      if (![79,80].includes(ledgerRows.length)) {
+            return Response.json({ok:false,error:'expected_production_ledger_0078_to_0079',ledgerCount:ledgerRows.length},{status:409});
+          }
+          `+marker);
+          fs.writeFileSync(path,source);
+          // Authenticated probe exits before any database connection.
+          const authMarker="    if (FACTSPORT_MIGRATIONS.length === 0 ||";
+          if(!source.includes(authMarker))throw Error('Missing authenticated probe insertion point');
+          source=source.replace(authMarker,`    if (new URL(request.url).searchParams.get('probe') === '1') {
+              return Response.json({ok:true, readinessOnly:true, databaseConnected:false}, {headers:{'Cache-Control':'no-store'}});
+            }
+
+          `+authMarker);
+          fs.writeFileSync(path,source);
+          const configPath='wrangler.factsport-db-migrate.jsonc';
+          const config=JSON.parse(fs.readFileSync(configPath,'utf8'));
+          config.name=process.env.MIGRATOR;
+          fs.writeFileSync(configPath,JSON.stringify(config,null,2));
+          NODE
+          npm run typecheck
+      - name: Verify exact Azure PostgreSQL admin Hyperdrive
+        shell: bash
+        run: |
+          set -euo pipefail
+          HTTP="$(curl -sS -o /tmp/factsport-migrate-admin-hd.json -w '%{http_code}' \
+            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/hyperdrive/configs/08cee41a81be4c3980450be9563af5e2")"
+          [ "$HTTP" = "200" ] && jq -e \
+            '.success == true and .result.name == "factsport-v2-postgres" and
+             .result.origin.database == "factsport_v2" and
+             .result.origin.user == "mketydbadmin" and
+             .result.mtls.sslmode == "require"' \
+            /tmp/factsport-migrate-admin-hd.json >/dev/null || {
+              echo "::error::Refusing migration: admin Hyperdrive identity/TLS did not match factsport_v2."
+              exit 1
+            }
+      - name: Deploy temporary guarded migration Worker
+        id: deploy
+        shell: bash
+        run: |
+          set -euo pipefail
+          # 4.171.0 includes Cloudflare's fix for the first-deploy 404/10007
+          # after a successful upload of a newly named Worker.
+          npx --yes wrangler@4.171.0 deploy --config wrangler.factsport-db-migrate.jsonc
+          printf 'name=%s\n' "$MIGRATOR" >> "$GITHUB_OUTPUT"
+      - name: Install one-run migration token
+        shell: bash
+        run: |
+          set -euo pipefail
+          TOKEN="$(openssl rand -hex 32)"
+          echo "::add-mask::$TOKEN"
+          printf '%s' "$TOKEN" | npx --yes wrangler@4.171.0 secret put FACTSPORT_MIGRATE_TOKEN \
+            --name "${{ steps.deploy.outputs.name }}" --config wrangler.factsport-db-migrate.jsonc
+          printf 'FACTSPORT_MIGRATE_TOKEN=%s\n' "$TOKEN" >> "$GITHUB_ENV"
+      - name: Confirm temporary migration route and handler readiness
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          [[ "$MIGRATOR" == "factsport-m433-migrate-$GITHUB_RUN_ID" ]]
+          account="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID"
+          route="$account/workers/scripts/$MIGRATOR/subdomain"
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          cf() { printf 'Authorization: Bearer %s\n' "$CLOUDFLARE_API_TOKEN" | curl -q -fsS --max-time 30 --proto '=https' -H @- "$@"; }
+          cf "$route" > "$tmp/route.json"
+          jq -e '.success==true and (.result.enabled|type=="boolean")' "$tmp/route.json" >/dev/null
+          if ! jq -e '.result.enabled==true' "$tmp/route.json" >/dev/null; then
+            # Only this run's temporary, token-protected migration Worker.
+            # Never alter the account-wide subdomain or production Worker.
+            cf -X POST -H 'Content-Type: application/json' --data '{"enabled":true,"previews_enabled":false}' "$route" > "$tmp/enable.json"
+            jq -e '.success==true and .result.enabled==true' "$tmp/enable.json" >/dev/null
+          fi
+          cf "$route" | jq -e '.success==true and .result.enabled==true' >/dev/null
+          domain="$(cf "$account/workers/subdomain" | jq -er '.result.subdomain')"
+          [[ "$domain" =~ ^[a-z0-9-]+$ ]]
+          url="https://$MIGRATOR.$domain.workers.dev/__internal/factsport-migrate"
+          ready=0
+          for attempt in $(seq 1 24); do
+            # Exercise the same HTTP method and token as the migration request.
+            # Probe exits after authentication, before opening a database connection.
+            code="$(printf 'Authorization: Bearer %s\n' "$FACTSPORT_MIGRATE_TOKEN" | curl -q -sS --max-time 15 --proto '=https' -H @- -X POST -o "$tmp/body" -w '%{http_code}' "$url?probe=1")" || code=000
+            if [[ "$code" == 200 ]] && jq -e '.ok==true and .readinessOnly==true and .databaseConnected==false' "$tmp/body" >/dev/null 2>&1; then
+              ready=$((ready+1))
+              if [[ "$ready" == 3 ]]; then break; fi
+            else
+              ready=0
+            fi
+            echo "Authenticated migration readiness attempt $attempt: HTTP $code, consecutive confirmations $ready"
+            sleep 5
+          done
+          [[ "$ready" == 3 ]] || { echo "::error::Temporary authenticated Worker readiness not confirmed. No migration request sent."; exit 1; }
+          echo 'Temporary authenticated migration handler verified three times; no database connection opened by readiness checks.'
+      - name: Apply forward migrations and record checksums
+        shell: bash
+        run: |
+          set -euo pipefail
+          active="$(printf 'Authorization: Bearer %s\n' "$CLOUDFLARE_API_TOKEN" | curl -q -fsS --max-time 40 --proto '=https' -H @- "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/factsport-v2-staging/deployments" | jq -er '.result.deployments[0].versions|select(length==1 and .[0].percentage==100)|.[0].version_id')"
+          [[ "$active" == 117fc7f6-b29f-4614-957a-bb191437f898 ]] || { echo "::error::Production version drift; no migration."; exit 1; }
+          DOMAIN="$(curl -sS --fail-with-body \
+            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain" | jq -r '.result.subdomain // empty')"
+          [ -n "$DOMAIN" ] || { echo "::error::Missing Cloudflare Workers subdomain"; exit 1; }
+          URL="https://${{ steps.deploy.outputs.name }}.$DOMAIN.workers.dev/__internal/factsport-migrate"
+          # Retry only the exact edge 1042 response seen in the failed run.
+          # Never retry an ambiguous transport failure or an application error.
+          for attempt in $(seq 1 8); do
+            HTTP="$(printf 'Authorization: Bearer %s\n' "$FACTSPORT_MIGRATE_TOKEN" | curl -q -sS --max-time 180 --proto '=https' -H @- -o /tmp/factsport-v2-migrate-result.json -w '%{http_code}' -X POST "$URL")"
+            if [[ "$HTTP" == 404 && "$(cat /tmp/factsport-v2-migrate-result.json)" == "error code: 1042" ]]; then
+              echo "Temporary edge routing response 1042 on attempt $attempt; checking again."
+              sleep 5
+              continue
+            fi
+            break
+          done
+          if [ "$HTTP" != "200" ]; then
+            echo "::error::V2 migration apply failed with HTTP $HTTP."
+            jq -c '{ok,error,ledgerCount,failedVersion,phase,sqlState}' /tmp/factsport-v2-migrate-result.json 2>/dev/null || true
+            if ! jq -e . /tmp/factsport-v2-migrate-result.json >/dev/null 2>&1; then
+              head -c 200 /tmp/factsport-v2-migrate-result.json | tr -cd '[:print:]' || true
+            fi
+            exit 1
+          fi
+          TOTAL_MIGRATIONS="$(grep -c '^    "version":' workers/generated-factsport-migration-chain.ts)"
+          [[ "$TOTAL_MIGRATIONS" == 80 ]]
+          [ "$TOTAL_MIGRATIONS" -gt 0 ] || { echo "::error::Generated migration bundle is empty."; exit 1; }
+          LAST_MIGRATION_VERSION=$((TOTAL_MIGRATIONS - 1))
+          jq -e \
+            --argjson total "$TOTAL_MIGRATIONS" --argjson last "$LAST_MIGRATION_VERSION" \
+            '.ok == true and .database == "factsport_v2" and .connectedAs == "mketydbadmin" and
+             .totalMigrations == $total and .firstVersion == 0 and .lastVersion == $last and (.appliedCount>=0 and .appliedCount<=1)' \
+            /tmp/factsport-v2-migrate-result.json >/dev/null || {
+              echo "::error::Migration Worker returned an incomplete or unexpected ledger."
+              jq -c '{ok,error,appliedCount,totalMigrations,firstVersion,lastVersion}' /tmp/factsport-v2-migrate-result.json
+              exit 1
+            }
+          {
+            echo "## Factsport standings crest persistence migration 0079"
+            echo "Database: factsport_v2 via verified admin Hyperdrive; no legacy data imported."
+            jq -S '{database,connectedAs,appliedCount,totalMigrations,firstVersion,lastVersion}' \
+              /tmp/factsport-v2-migrate-result.json
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Delete temporary migration Worker
+        if: always() && steps.deploy.outcome == 'success'
+        shell: bash
+        run: |
+          set -euo pipefail
+          HTTP="$(curl -sS -o /tmp/factsport-migrate-delete.json -w '%{http_code}' -X DELETE \
+            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
+            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/${{ steps.deploy.outputs.name }}")"
+          [ "$HTTP" = "200" ] && jq -e '.success == true' /tmp/factsport-migrate-delete.json >/dev/null || {
+            echo "::error::Temporary migration Worker cleanup failed; delete only the run-scoped temporary migrator named in the job output."
+            exit 1
+          }
+          echo "Temporary migration Worker deleted."
+  restore:
+    needs: migrate
+    if: github.repository == 'MketyDigital/Factsport' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+      EXPECTED_SHA: 6f3d059385d8a4ec0e6f95e33510b71fe70eca0f
+      ACTIVE: 117fc7f6-b29f-4614-957a-bb191437f898
+      HD: 997af5a47d204b4fadf8f669bd7287c0
+      TEMP_WORKER: factsport-m433-restore-${{ github.run_id }}-${{ github.run_attempt }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_2 || secrets.CLOUDFLARE_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          path: control
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.EXPECTED_SHA }}
+          persist-credentials: false
+          path: v2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify exact source and retained provider evidence
+        id: guard
+        working-directory: v2
+        run: |
+          set -euo pipefail
+          [[ "$(git rev-parse HEAD)" == "$EXPECTED_SHA" ]]
+          mode=apply
+          echo "mode=$mode" >> "$GITHUB_OUTPUT"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/49962272628" | jq -e '.head_branch=="main" and .head_sha=="a5acd860d85d18697ad360637b8ddb57f508ebf6" and .conclusion=="success"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/49962272628/artifacts" | jq -e '.artifacts|any(.id==17073819298 and .name=="factsport-sports-provider-evidence" and .expired==false)' >/dev/null
+          gh api repos/MketyDigital/Factsport/actions/runs/50023420776/artifacts | jq -e 'any(.artifacts[];.id==17100537029 and .name=="factsport-m433-standings-persistence-audit" and .expired==false)' >/dev/null
+          cp ../control/ops/factsport-verified-standings-crest-repair.mjs workers/factsport-verified-standings-crest-repair.mjs
+          node --check workers/factsport-verified-standings-crest-repair.mjs
+          npm ci --ignore-scripts --no-audit --no-fund
+      - uses: actions/download-artifact@v4
+        with:
+          name: factsport-sports-provider-evidence
+          run-id: 49962272628
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/m426-source
+      - uses: actions/download-artifact@v4
+        with:
+          name: factsport-m433-standings-persistence-audit
+          run-id: 50023420776
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/m426-preview
+      - name: Validate evidence and recheck approved crest image URLs
+        working-directory: v2
+        env:
+          MODE: ${{ steps.guard.outputs.mode }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/m426-output"
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          import {createHash} from 'node:crypto';
+          import {verifiedCrest} from './lib/ingestion/factsport-espn-crest-repair.mjs';
+          const root=process.env.RUNNER_TEMP;
+          const r=JSON.parse(fs.readFileSync(root+'/m426-source/receipt.json','utf8'));
+          if(r.summary?.standingsCandidates!==80||r.summary?.errors!==0)throw Error('Unexpected source receipt');
+          const candidates=r.standings.filter(c=>c.state==='verified_candidate');
+          if(candidates.length!==80)throw Error('Unexpected candidate count');
+          const digest=createHash('sha256').update(JSON.stringify(candidates)).digest('hex');
+          const cache=new Map();
+          for(let i=0;i<candidates.length;i+=6){
+           const group=candidates.slice(i,i+6);
+           const result=await Promise.all(group.map(c=>verifiedCrest([c.crest],cache)));
+           if(result.some((u,j)=>u!==group[j].crest))throw Error('A verified image is no longer available; no writes');
+          }
+          if(process.env.MODE==='apply'){
+           const p=JSON.parse(fs.readFileSync(root+'/m426-preview/receipt.json','utf8'));
+           if(p.mode!=='preview'||p.ok!==true||p.sourceRun!==49962272628||p.digest!==digest||p.counts?.updated!==0||p.counts?.notCurrent!==0||p.counts?.identityMismatch!==0)throw Error('Preview not eligible for apply');
+          }
+          fs.writeFileSync(root+'/m426-input.json',JSON.stringify({mode:process.env.MODE,sourceRun:49962272628,candidates}),{mode:0o600});
+          fs.writeFileSync(root+'/m426-output/evidence.json',JSON.stringify({digest,verifiedImages:80,sourceRun:49962272628}));
+          console.log(JSON.stringify({verifiedImages:80,digest}));
+          NODE
+      - name: Preview or apply only verified missing standings crests
+        working-directory: v2
+        env:
+          MODE: ${{ steps.guard.outputs.mode }}
+        run: |
+          set -euo pipefail
+          umask 077
+          [[ "$CLOUDFLARE_ACCOUNT_ID" =~ ^[a-f0-9]{32}$ && -n "$CLOUDFLARE_API_TOKEN" ]]
+          [[ "$TEMP_WORKER" == "factsport-m433-restore-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" ]]
+          tmp="$(mktemp -d)"
+          account="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID"
+          prod="$account/workers/scripts/factsport-v2-staging"
+          api="$account/workers/scripts/$TEMP_WORKER"
+          cf(){ printf 'Authorization: Bearer %s\n' "$CLOUDFLARE_API_TOKEN" | curl -q -fsS --max-time 40 --proto '=https' -H @- "$@"; }
+          active(){ cf "$prod/deployments" | jq -er '.result.deployments[0].versions|select(length==1 and .[0].percentage==100)|.[0].version_id'; }
+          [[ "$(active)" == "$ACTIVE" ]]
+          cf "$account/hyperdrive/configs/$HD" | jq -e '.success and .result.origin.database=="factsport_v2" and .result.origin.user=="factsport_v2_competition_app" and .result.mtls.sslmode=="require"' >/dev/null
+          attempted=0
+          cleanup(){
+            rc=$?
+            trap - EXIT
+            if [[ "$attempted" == 1 ]]; then
+              if ! cf -X DELETE "$api" > "$tmp/delete.json" || ! jq -e '.success' "$tmp/delete.json" >/dev/null; then
+                echo "::error::Check temporary Worker $TEMP_WORKER"; rc=1
+              fi
+            fi
+            rm -rf "$tmp"
+            exit "$rc"
+          }
+          trap cleanup EXIT
+          jq -n --arg name "$TEMP_WORKER" --arg main "$PWD/workers/factsport-verified-standings-crest-repair.mjs" --arg hd "$HD" --arg mode "$MODE" '{name:$name,main:$main,compatibility_date:"2026-11-03",compatibility_flags:["nodejs_compat"],workers_dev:true,preview_urls:false,observability:{enabled:false},hyperdrive:[{binding:"FACTSPORT_HYPERDRIVE",id:$hd}],vars:{REPAIR_MODE:$mode}}' > "$tmp/wrangler.json"
+          token="$(openssl rand -hex 32)"
+          echo "::add-mask::$token"
+          attempted=1
+          npx --yes wrangler@4.171.0 deploy --config "$tmp/wrangler.json"
+          printf '%s' "$token" | npx --yes wrangler@4.171.0 secret put REPAIR_TOKEN --config "$tmp/wrangler.json"
+          if ! cf "$api/subdomain" | jq -e '.success and .result.enabled==true' >/dev/null; then
+            cf -X POST -H 'Content-Type: application/json' --data '{"enabled":true,"previews_enabled":false}' "$api/subdomain" >/dev/null
+          fi
+          domain="$(cf "$account/workers/subdomain" | jq -er '.result.subdomain')"
+          [[ "$domain" == dry-glitter-7e16 ]]
+          url="https://$TEMP_WORKER.$domain.workers.dev/repair"
+          # Readiness never supplies valid candidates, so no database operation can occur.
+          ready=0
+          for i in $(seq 1 12); do
+            code="$(printf 'Authorization: Bearer %s\n' "$token" | curl -q -sS --max-time 20 --proto '=https' -H @- -X POST -H 'Content-Type: application/json' --data '{}' -o "$tmp/ready.json" -w '%{http_code}' "$url")" || code=000
+            if [[ "$code" == 400 ]] && jq -e '.error=="evidence_bound"' "$tmp/ready.json" >/dev/null; then ready=1; break; fi
+            sleep 5
+          done
+          [[ "$ready" == 1 && "$(active)" == "$ACTIVE" ]]
+          # Never replay a possibly committed apply request after a transport failure.
+          attempts=1
+          [[ "$MODE" != preview ]] || attempts=4
+          for i in $(seq 1 "$attempts"); do
+            rm -f "$tmp/receipt.json"
+            status="$(printf 'Authorization: Bearer %s\n' "$token" | curl -q -sS --max-time 90 --proto '=https' -H @- -X POST -H 'Content-Type: application/json' --data-binary @"$RUNNER_TEMP/m426-input.json" -o "$tmp/receipt.json" -w '%{http_code}' "$url")" || status=000
+            echo "Database $MODE attempt $i: HTTP $status"
+            if [[ "$status" == 200 ]]; then break; fi
+            if [[ -s "$tmp/receipt.json" ]]; then
+              jq -c '{ok,error,phase,kind,transport,sqlState}' "$tmp/receipt.json" || true
+            fi
+            [[ "$MODE" == preview && "$i" -lt "$attempts" ]] || break
+            if [[ "$status" == 000 ]] || { [[ "$status" == 409 ]] && jq -e '.error=="repair_failed" and (.transport=="timeout" or .transport=="connection")' "$tmp/receipt.json" >/dev/null 2>&1; }; then
+              sleep 8
+            else break; fi
+          done
+          [[ "$status" != 000 ]] || { echo "::error::Unknown request outcome; reconcile before retrying"; exit 1; }
+          jq --slurpfile evidence "$RUNNER_TEMP/m426-output/evidence.json" '.+{digest:$evidence[0].digest}' "$tmp/receipt.json" > "$RUNNER_TEMP/m426-output/receipt.json"
+          jq '{ok,mode,sourceRun,identityVerified,counts,error,phase,kind,transport,sqlState}' "$tmp/receipt.json"
+          [[ "$(active)" == "$ACTIVE" && "$status" == 200 ]]
+          jq -e --arg mode "$MODE" '.ok and .mode==$mode and .identityVerified and .counts.candidates==80 and .counts.notCurrent==0 and .counts.identityMismatch==0 and (if $mode=="preview" then .counts.updated==0 else .counts.updated==.counts.eligible end)' "$tmp/receipt.json" >/dev/null
+          jq -r '.counts|to_entries[]|"- "+.key+": "+(.value|tostring)' "$tmp/receipt.json" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: factsport-m433-restored-standings
+          path: ${{ runner.temp }}/m426-output
+          retention-days: 14
