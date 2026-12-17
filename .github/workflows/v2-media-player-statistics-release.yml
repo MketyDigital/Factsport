@@ -17,206 +17,40 @@ jobs:
   migrate:
     if: github.repository == 'MketyDigital/Factsport' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 8
     env:
       GH_TOKEN: ${{ github.token }}
       EXPECTED_SHA: 5407bfef8eb74aadecd9701011939b61b0db02cb
-
-      MIGRATOR: factsport-stats-migrate-${{ github.run_id }}
-      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ID }}
-      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_2 || secrets.CLOUDFLARE_KEY }}
     steps:
-      - name: Validate Cloudflare credentials
+      - name: Verify previous migration completion and failed preview-only receipt
         shell: bash
         run: |
           set -euo pipefail
-          gh api repos/MketyDigital/Factsport/pulls/411 | jq -e --arg sha "$EXPECTED_SHA" --arg base "27af8e1bcdfc6feff53c16ee9c304a3a22dea3f2" '.state=="open" and .head.sha==$sha and .base.sha==$base and .head.repo.full_name=="MketyDigital/Factsport"' >/dev/null
-          gh api "repos/MketyDigital/Factsport/compare/27af8e1bcdfc6feff53c16ee9c304a3a22dea3f2...$EXPECTED_SHA" | jq -e '.ahead_by==34 and .behind_by==0 and ([.files[].filename]|sort)==["app/api/cache/leaders/route.ts","app/api/logos/crest/route.ts","app/api/standings/leaders/route.ts","app/components/LeagueLeaders.tsx","app/components/StatsLineupsTabs.tsx","app/lib/espn.ts","app/lib/matchService.ts","app/tournaments/[league]/page.tsx","db/migrations/0078_factsport_independent_player_leaders.sql","lib/adapters/postgres-homepage.ts","lib/ingestion/factsport-player-leaders.mjs","lib/live/legacy-espn-summary.mjs","lib/live/match-statistics.mjs","lib/live/merge-public-match-detail.mjs","lib/media/competition-statistics.mjs","lib/media/tournament-explorer.mjs","tests/factsport-match-statistics.test.mjs","tests/factsport-player-leaders.test.mjs","tests/factsport-tournament-statistics.test.mjs","tests/media-visual-system.test.cjs","tests/standings-read-path.test.cjs","workers/factsport-espn-live-sync.mjs","workers/factsport-player-stats-sync.mjs","wrangler.factsport-player-stats-sync.jsonc"]' >/dev/null
-          gh api repos/MketyDigital/Factsport/actions/runs/50000589852 | jq -e --arg sha "$EXPECTED_SHA" '.head_sha==$sha and .status=="completed" and .conclusion=="success"' >/dev/null
-          gh api repos/MketyDigital/Factsport/actions/runs/50003186081 | jq -e '.head_sha=="6d236213612423cedf373c1bfff93db6ecc4e27c" and .status=="completed" and .conclusion=="success" and .path==".github/workflows/v2-media-player-statistics-preflight.yml"' >/dev/null
-          gh api repos/MketyDigital/Factsport/actions/runs/50003186081/jobs | jq -e '([.jobs[]|select(.conclusion=="success")|.name]|sort)==["migration-chain","provider","rehearse"]' >/dev/null
-          [ -n "$CLOUDFLARE_ACCOUNT_ID" ] && [ -n "$CLOUDFLARE_API_TOKEN" ] || {
-            echo "::error::Cloudflare repository credentials are unavailable."
-            exit 1
-          }
-      - uses: actions/checkout@v4
+          gh api repos/MketyDigital/Factsport/pulls/411 | jq -e --arg sha "$EXPECTED_SHA" '.state=="open" and .head.sha==$sha and .base.sha=="27af8e1bcdfc6feff53c16ee9c304a3a22dea3f2" and .head.repo.full_name=="MketyDigital/Factsport"' >/dev/null
+          gh api repos/MketyDigital/Factsport/actions/runs/50008475956 | jq -e '.head_sha=="e16a39e735f7669d85c8691e250adb5cc5903ecd" and .head_branch=="main" and .status=="completed" and .conclusion=="failure" and .path==".github/workflows/v2-media-player-statistics-release.yml"' >/dev/null
+          gh api repos/MketyDigital/Factsport/actions/runs/50008475956/jobs | jq -e 'any(.jobs[];.id==154151775301 and .name=="migrate" and .conclusion=="success") and any(.jobs[];.id==154152407603 and .name=="seed" and .conclusion=="failure") and all(.jobs[]|select(.name=="release" or .name=="schedule");.conclusion=="skipped")' >/dev/null
+          gh api repos/MketyDigital/Factsport/actions/runs/50008475956/artifacts | jq -e 'any(.artifacts[];.id==17093673925 and .name=="factsport-m431-seed-receipt" and .expired==false)' >/dev/null
+          gh api repos/MketyDigital/Factsport/actions/runs/50000589852 | jq -e --arg sha "$EXPECTED_SHA" '.head_sha==$sha and .conclusion=="success"' >/dev/null
+          gh api repos/MketyDigital/Factsport/actions/runs/50003186081 | jq -e '.head_sha=="6d236213612423cedf373c1bfff93db6ecc4e27c" and .conclusion=="success"' >/dev/null
+      - uses: actions/download-artifact@v4
         with:
-          ref: 5407bfef8eb74aadecd9701011939b61b0db02cb
-          persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-      - name: Install dependencies and generate the checked-in migration bundle
+          name: factsport-m431-seed-receipt
+          run-id: 50008475956
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/m431-previous
+      - name: Confirm no prior apply phase and preserve completed migration
         run: |
           set -euo pipefail
-          npm ci --ignore-scripts --no-audit --no-fund
-          node scripts/generate-factsport-migration-chain.cjs
-          node <<'NODE'
-          const fs=require('node:fs');
-          const path='workers/factsport-db-migrate.ts';
-          let source=fs.readFileSync(path,'utf8');
-          const marker='      if (ledgerRows.length === 0) {';
-          if(!source.includes(marker))throw Error('Missing migration guard insertion point');
-          source=source.replace(marker,`      if (![78,79].includes(ledgerRows.length)) {
-            return Response.json({ok:false,error:'expected_production_ledger_0077_to_0078',ledgerCount:ledgerRows.length},{status:409});
-          }
-          `+marker);
-          fs.writeFileSync(path,source);
-          // Authenticated probe exits before any database connection.
-          const authMarker="    if (FACTSPORT_MIGRATIONS.length === 0 ||";
-          if(!source.includes(authMarker))throw Error('Missing authenticated probe insertion point');
-          source=source.replace(authMarker,`    if (new URL(request.url).searchParams.get('probe') === '1') {
-              return Response.json({ok:true, readinessOnly:true, databaseConnected:false}, {headers:{'Cache-Control':'no-store'}});
-            }
-
-          `+authMarker);
-          fs.writeFileSync(path,source);
-          const configPath='wrangler.factsport-db-migrate.jsonc';
-          const config=JSON.parse(fs.readFileSync(configPath,'utf8'));
-          config.name=process.env.MIGRATOR;
-          fs.writeFileSync(configPath,JSON.stringify(config,null,2));
-          NODE
-          npm run typecheck
-      - name: Verify exact Azure PostgreSQL admin Hyperdrive
-        shell: bash
-        run: |
-          set -euo pipefail
-          HTTP="$(curl -sS -o /tmp/factsport-migrate-admin-hd.json -w '%{http_code}' \
-            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
-            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/hyperdrive/configs/08cee41a81be4c3980450be9563af5e2")"
-          [ "$HTTP" = "200" ] && jq -e \
-            '.success == true and .result.name == "factsport-v2-postgres" and
-             .result.origin.database == "factsport_v2" and
-             .result.origin.user == "mketydbadmin" and
-             .result.mtls.sslmode == "require"' \
-            /tmp/factsport-migrate-admin-hd.json >/dev/null || {
-              echo "::error::Refusing migration: admin Hyperdrive identity/TLS did not match factsport_v2."
-              exit 1
-            }
-      - name: Deploy temporary guarded migration Worker
-        id: deploy
-        shell: bash
-        run: |
-          set -euo pipefail
-          # 4.171.0 includes Cloudflare's fix for the first-deploy 404/10007
-          # after a successful upload of a newly named Worker.
-          npx --yes wrangler@4.171.0 deploy --config wrangler.factsport-db-migrate.jsonc
-          printf 'name=%s\n' "$MIGRATOR" >> "$GITHUB_OUTPUT"
-      - name: Install one-run migration token
-        shell: bash
-        run: |
-          set -euo pipefail
-          TOKEN="$(openssl rand -hex 32)"
-          echo "::add-mask::$TOKEN"
-          printf '%s' "$TOKEN" | npx --yes wrangler@4.171.0 secret put FACTSPORT_MIGRATE_TOKEN \
-            --name "${{ steps.deploy.outputs.name }}" --config wrangler.factsport-db-migrate.jsonc
-          printf 'FACTSPORT_MIGRATE_TOKEN=%s\n' "$TOKEN" >> "$GITHUB_ENV"
-      - name: Confirm temporary migration route and handler readiness
-        shell: bash
-        run: |
-          set -euo pipefail
-          umask 077
-          [[ "$MIGRATOR" == "factsport-stats-migrate-$GITHUB_RUN_ID" ]]
-          account="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID"
-          route="$account/workers/scripts/$MIGRATOR/subdomain"
-          tmp="$(mktemp -d)"
-          trap 'rm -rf "$tmp"' EXIT
-          cf() { printf 'Authorization: Bearer %s\n' "$CLOUDFLARE_API_TOKEN" | curl -q -fsS --max-time 30 --proto '=https' -H @- "$@"; }
-          cf "$route" > "$tmp/route.json"
-          jq -e '.success==true and (.result.enabled|type=="boolean")' "$tmp/route.json" >/dev/null
-          if ! jq -e '.result.enabled==true' "$tmp/route.json" >/dev/null; then
-            # Only this run's temporary, token-protected migration Worker.
-            # Never alter the account-wide subdomain or production Worker.
-            cf -X POST -H 'Content-Type: application/json' --data '{"enabled":true,"previews_enabled":false}' "$route" > "$tmp/enable.json"
-            jq -e '.success==true and .result.enabled==true' "$tmp/enable.json" >/dev/null
-          fi
-          cf "$route" | jq -e '.success==true and .result.enabled==true' >/dev/null
-          domain="$(cf "$account/workers/subdomain" | jq -er '.result.subdomain')"
-          [[ "$domain" =~ ^[a-z0-9-]+$ ]]
-          url="https://$MIGRATOR.$domain.workers.dev/__internal/factsport-migrate"
-          ready=0
-          for attempt in $(seq 1 24); do
-            # Exercise the same HTTP method and token as the migration request.
-            # Probe exits after authentication, before opening a database connection.
-            code="$(printf 'Authorization: Bearer %s\n' "$FACTSPORT_MIGRATE_TOKEN" | curl -q -sS --max-time 15 --proto '=https' -H @- -X POST -o "$tmp/body" -w '%{http_code}' "$url?probe=1")" || code=000
-            if [[ "$code" == 200 ]] && jq -e '.ok==true and .readinessOnly==true and .databaseConnected==false' "$tmp/body" >/dev/null 2>&1; then
-              ready=$((ready+1))
-              if [[ "$ready" == 3 ]]; then break; fi
-            else
-              ready=0
-            fi
-            echo "Authenticated migration readiness attempt $attempt: HTTP $code, consecutive confirmations $ready"
-            sleep 5
-          done
-          [[ "$ready" == 3 ]] || { echo "::error::Temporary authenticated Worker readiness not confirmed. No migration request sent."; exit 1; }
-          echo 'Temporary authenticated migration handler verified three times; no database connection opened by readiness checks.'
-      - name: Apply forward migrations and record checksums
-        shell: bash
-        run: |
-          set -euo pipefail
-          active="$(printf 'Authorization: Bearer %s\n' "$CLOUDFLARE_API_TOKEN" | curl -q -fsS --max-time 40 --proto '=https' -H @- "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/factsport-v2-staging/deployments" | jq -er '.result.deployments[0].versions|select(length==1 and .[0].percentage==100)|.[0].version_id')"
-          [[ "$active" == b2491976-226d-4f20-9cc6-865eeaaa5a2e ]] || { echo "::error::Production version drift; no migration."; exit 1; }
-          DOMAIN="$(curl -sS --fail-with-body \
-            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
-            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain" | jq -r '.result.subdomain // empty')"
-          [ -n "$DOMAIN" ] || { echo "::error::Missing Cloudflare Workers subdomain"; exit 1; }
-          URL="https://${{ steps.deploy.outputs.name }}.$DOMAIN.workers.dev/__internal/factsport-migrate"
-          # Retry only the exact edge 1042 response seen in the failed run.
-          # Never retry an ambiguous transport failure or an application error.
-          for attempt in $(seq 1 8); do
-            HTTP="$(printf 'Authorization: Bearer %s\n' "$FACTSPORT_MIGRATE_TOKEN" | curl -q -sS --max-time 180 --proto '=https' -H @- -o /tmp/factsport-v2-migrate-result.json -w '%{http_code}' -X POST "$URL")"
-            if [[ "$HTTP" == 404 && "$(cat /tmp/factsport-v2-migrate-result.json)" == "error code: 1042" ]]; then
-              echo "Temporary edge routing response 1042 on attempt $attempt; checking again."
-              sleep 5
-              continue
-            fi
-            break
-          done
-          if [ "$HTTP" != "200" ]; then
-            echo "::error::V2 migration apply failed with HTTP $HTTP."
-            jq -c '{ok,error,ledgerCount,failedVersion,phase,sqlState}' /tmp/factsport-v2-migrate-result.json 2>/dev/null || true
-            if ! jq -e . /tmp/factsport-v2-migrate-result.json >/dev/null 2>&1; then
-              head -c 200 /tmp/factsport-v2-migrate-result.json | tr -cd '[:print:]' || true
-            fi
-            exit 1
-          fi
-          TOTAL_MIGRATIONS="$(grep -c '^    "version":' workers/generated-factsport-migration-chain.ts)"
-          [[ "$TOTAL_MIGRATIONS" == 79 ]]
-          [ "$TOTAL_MIGRATIONS" -gt 0 ] || { echo "::error::Generated migration bundle is empty."; exit 1; }
-          LAST_MIGRATION_VERSION=$((TOTAL_MIGRATIONS - 1))
-          jq -e \
-            --argjson total "$TOTAL_MIGRATIONS" --argjson last "$LAST_MIGRATION_VERSION" \
-            '.ok == true and .database == "factsport_v2" and .connectedAs == "mketydbadmin" and
-             .totalMigrations == $total and .firstVersion == 0 and .lastVersion == $last and (.appliedCount>=0 and .appliedCount<=1)' \
-            /tmp/factsport-v2-migrate-result.json >/dev/null || {
-              echo "::error::Migration Worker returned an incomplete or unexpected ledger."
-              jq -c '{ok,error,appliedCount,totalMigrations,firstVersion,lastVersion}' /tmp/factsport-v2-migrate-result.json
-              exit 1
-            }
-          {
-            echo "## Factsport player statistics migration 0078"
-            echo "Database: factsport_v2 via verified admin Hyperdrive; no legacy data imported."
-            jq -S '{database,connectedAs,appliedCount,totalMigrations,firstVersion,lastVersion}' \
-              /tmp/factsport-v2-migrate-result.json
-          } | tee -a "$GITHUB_STEP_SUMMARY"
-      - name: Delete temporary migration Worker
-        if: always() && steps.deploy.outcome == 'success'
-        shell: bash
-        run: |
-          set -euo pipefail
-          HTTP="$(curl -sS -o /tmp/factsport-migrate-delete.json -w '%{http_code}' -X DELETE \
-            -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" \
-            "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/${{ steps.deploy.outputs.name }}")"
-          [ "$HTTP" = "200" ] && jq -e '.success == true' /tmp/factsport-migrate-delete.json >/dev/null || {
-            echo "::error::Temporary migration Worker cleanup failed; delete only the run-scoped temporary migrator named in the job output."
-            exit 1
-          }
-          echo "Temporary migration Worker deleted."
+          dir="$RUNNER_TEMP/m431-previous"
+          test -f "$dir/preview-DED.json"
+          jq -e '.ok==false and .error=="stats_sync_failed" and .sqlState==null' "$dir/preview-DED.json" >/dev/null
+          test -z "$(find "$dir" -type f \( -name 'apply-*' -o -name applied.json -o -name receipt.json \) -print)"
+          echo 'Prior migration succeeded; all previous seed requests were previews. No migration repeated.' >> "$GITHUB_STEP_SUMMARY"
   seed:
     needs: migrate
     if: github.repository == 'MketyDigital/Factsport' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 55
     env:
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ID }}
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_2 || secrets.CLOUDFLARE_KEY }}
@@ -230,7 +64,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - name: Verify restricted binding and provision new unscheduled statistics Worker
+      - name: Verify restricted binding and resume existing unscheduled statistics Worker
         shell: bash
         run: |
           set -euo pipefail
@@ -241,11 +75,16 @@ jobs:
           cf(){ printf 'Authorization: Bearer %s\n' "$CLOUDFLARE_API_TOKEN" | curl -q -fsS --max-time 40 --proto '=https' -H @- "$@"; }
           cf "$root/hyperdrive/configs/997af5a47d204b4fadf8f669bd7287c0" | jq -e '.success and .result.name=="factsport-v2-competition-postgres" and .result.origin.database=="factsport_v2" and .result.origin.user=="factsport_v2_competition_app" and .result.mtls.sslmode=="require"' >/dev/null
           cf "$root/workers/scripts/factsport-v2-staging/deployments" | jq -e '.result.deployments[0].versions|length==1 and .[0].percentage==100 and .[0].version_id=="b2491976-226d-4f20-9cc6-865eeaaa5a2e"' >/dev/null
-          # Require an unused exact script name, not a generic 404 from a proxy.
-          cf "$root/workers/scripts" | jq -e '.success==true and (.result|type=="array") and all(.result[];.id!="factsport-v2-player-stats-sync")' >/dev/null
+          # Only the previously provisioned, still unscheduled Worker may resume.
+          script="$root/workers/scripts/$WORKER"
+          initial=26503056-f582-468e-b058-949eb9e726bf
+          cf "$script/schedules" | jq -e '.success and (.result.schedules|length==0)' >/dev/null
+          version="$(cf "$script/deployments" | jq -er '.result.deployments[0].versions|select(length==1 and .[0].percentage==100)|.[0].version_id')"
+          cf "$script/versions?per_page=10" | jq -e --arg first "$initial" --arg active "$version" '.success and (.result.items|length>=1 and length<=2) and (.result.items|min_by(.number)|.id)==$first and (.result.items|max_by(.number)|.id)==$active' >/dev/null
+          cf "$script/versions/$version" | jq -e '.success and ([.result.resources.bindings[].name]|sort)==["FACTSPORT_HYPERDRIVE","FACTSPORT_PLAYER_STATS_SYNC_TOKEN"] and any(.result.resources.bindings[];.name=="FACTSPORT_HYPERDRIVE" and .id=="997af5a47d204b4fadf8f669bd7287c0") and any(.result.resources.bindings[];.name=="FACTSPORT_PLAYER_STATS_SYNC_TOKEN" and .type=="secret_text")' >/dev/null
           env -u CLOUDFLARE_API_TOKEN npm ci --ignore-scripts --no-audit --no-fund
           jq 'del(.triggers)' wrangler.factsport-player-stats-sync.jsonc > wrangler.m431-unscheduled.json
-          npx --yes wrangler@4.171.0 deploy --config wrangler.m431-unscheduled.json
+          # Only this new Worker's one-run credential is renewed; code is unchanged.
           token="$(openssl rand -hex 32)"
           echo "::add-mask::$token"
           printf '%s' "$token" | npx --yes wrangler@4.171.0 secret put FACTSPORT_PLAYER_STATS_SYNC_TOKEN --config wrangler.m431-unscheduled.json
@@ -274,6 +113,7 @@ jobs:
             local comp="$1" dry="$2" out="$3" http
             http="$(printf 'Authorization: Bearer %s\n' "$FACTSPORT_PLAYER_STATS_SYNC_TOKEN" | curl -q -sS --max-time 90 --proto '=https' -H @- -H 'Content-Type: application/json' -d "$(jq -cn --arg c "$comp" --argjson d "$dry" '{competition:$c,dryRun:$d}')" -o "$out" -w '%{http_code}' "$STATS_URL")" || http=000
             echo "Competition $comp dryRun=$dry HTTP $http"
+            if [[ "$http" != 200 ]]; then jq -c '{ok,error,sqlState,competitions:[.competitions[]?|{code,state,sqlState}]}' "$out" 2>/dev/null || true; fi
             [[ "$http" == 200 ]] && jq -e --arg c "$comp" --argjson d "$dry" '.ok==true and .dryRun==$d and (.competitions|length==1) and .competitions[0].code==$c' "$out" >/dev/null
           }
           ready=0
@@ -284,13 +124,13 @@ jobs:
           [[ "$ready" == 1 ]]
           while IFS= read -r code; do
             verified=0
-            for attempt in 1 2 3; do
+            for attempt in 1 2 3 4 5 6; do
               if request "$code" true "$work/preview-$code.json"; then verified=1;break;fi
-              sleep 6
+              sleep $((12*attempt))
             done
             [[ "$verified" == 1 ]]
             jq -e --arg c "$code" '.competitions[0]|if $c=="CDF" then .state=="provider_no_leaderboards" else .state=="validated" and .rows>0 and .goals>0 and .assists>0 and (.season|test("^20[0-9]{2}$")) end' "$work/preview-$code.json" >/dev/null
-            sleep 2
+            sleep 8
           done < "$work/codes"
           # All 30 previews must pass before the first mutation. Never repeat an ambiguous apply.
           while IFS= read -r code; do
@@ -298,7 +138,7 @@ jobs:
             request "$code" false "$work/apply-$code.json"
             season="$(jq -er '.competitions[0].season' "$work/preview-$code.json")"
             jq -e --arg s "$season" '.competitions[0]|.state=="updated" and .season==$s and .rows>0 and .goals>0 and .assists>0' "$work/apply-$code.json" >/dev/null
-            sleep 2
+            sleep 8
           done < "$work/codes"
           jq -s '[.[].competitions[0]]' "$work"/apply-*.json > "$work/applied.json"
           jq -e 'length==29' "$work/applied.json" >/dev/null
