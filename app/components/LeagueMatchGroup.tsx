@@ -5,6 +5,7 @@ import React, { useState, useEffect } from 'react';
 import { Trophy, Calendar, MapPin, Play, Tv, ChevronRight, Activity, Award, Star, Compass } from 'lucide-react';
 import Link from 'next/link';
 import ViewerDateTime from '@/app/components/ViewerDateTime';
+import { formatInitialUtcDate } from '@/lib/media/initial-utc-date.mjs';
 import { isFinishedMatchStatus, isHalfTimeMatchStatus, isLiveMatchStatus, isPausedMatchStatus, isScheduledMatchStatus } from '@/lib/media/match-phase';
 import { KNOCKOUT_STAGE_ORDER, STAGE_LABELS, normalizeCompetitionStage, recordedEdition, recordedMatchWinner } from '@/lib/media/tournament-explorer.mjs';
 import { hasPublicMediaKnockoutBracket } from '@/lib/media/competition-catalog';
@@ -83,7 +84,7 @@ export default function LeagueMatchGroup({ leagueName, matches: allMatches, edit
     const groupedFixtures: Record<string, Match[]> = {};
     groupStageMatches.forEach(m => {
         // Use group name or date as key
-        const key = m.match_group || (m.match_date ? new Date(m.match_date).toLocaleDateString(viewerReady?undefined:'en-GB', { weekday: 'long', month: 'short', day: 'numeric', year:'numeric', ...(!viewerReady?{timeZone:'UTC'}:{}) }) : 'Scheduled Matches');
+        const key = m.match_group || (m.match_date ? (viewerReady ? new Date(m.match_date).toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric', year:'numeric' }) : formatInitialUtcDate(m.match_date,'weekday','Scheduled Matches')) : 'Scheduled Matches');
         if (!groupedFixtures[key]) groupedFixtures[key] = [];
         groupedFixtures[key].push(m);
     });
@@ -198,7 +199,7 @@ export default function LeagueMatchGroup({ leagueName, matches: allMatches, edit
                                                     <div className="flex items-center justify-between">
                                                         <div className="flex items-center gap-2">
                                                             {m.home_logo ? (
-                                                                <img src={teamCrestUrl(m.home_logo)} className="w-4.5 h-4.5 object-contain" alt="" />
+                                                                <img src={teamCrestUrl(m.home_logo)} className="w-4.5 h-4.5 object-contain" alt="" loading="lazy" decoding="async" />
                                                             ) : (
                                                                 <div className="w-4.5 h-4.5 bg-slate-100 rounded-full flex items-center justify-center text-[8px] font-black">H</div>
                                                             )}
@@ -212,7 +213,7 @@ export default function LeagueMatchGroup({ leagueName, matches: allMatches, edit
                                                     <div className="flex items-center justify-between">
                                                         <div className="flex items-center gap-2">
                                                             {m.away_logo ? (
-                                                                <img src={teamCrestUrl(m.away_logo)} className="w-4.5 h-4.5 object-contain" alt="" />
+                                                                <img src={teamCrestUrl(m.away_logo)} className="w-4.5 h-4.5 object-contain" alt="" loading="lazy" decoding="async" />
                                                             ) : (
                                                                 <div className="w-4.5 h-4.5 bg-slate-100 rounded-full flex items-center justify-center text-[8px] font-black">A</div>
                                                             )}
@@ -230,7 +231,7 @@ export default function LeagueMatchGroup({ leagueName, matches: allMatches, edit
                                                     </span>
                                                     <div className="flex gap-1.5">
                                                         <Link 
-                                                            href={`/match/${m.id}`}
+                                                            href={`/match/${m.id}`} prefetch={false}
                                                             className="text-[9px] font-black uppercase text-blue-600 hover:text-blue-700 flex items-center gap-0.5 group-hover:translate-x-1 transition-transform"
                                                         >
                                                             Details <ChevronRight size={10} />
@@ -308,7 +309,7 @@ function BracketMatchCard({ match, getWinnerBadge, isFinal }: { match: Match; ge
                 <div className="flex items-center justify-between">
                     <div className="flex items-center gap-1.5 truncate max-w-[80%]">
                         {match.home_logo ? (
-                            <img src={teamCrestUrl(match.home_logo)} className="w-4 h-4 object-contain" alt="" />
+                            <img src={teamCrestUrl(match.home_logo)} className="w-4 h-4 object-contain" alt="" loading="lazy" decoding="async" />
                         ) : (
                             <div className="w-4 h-4 bg-slate-800 rounded-full flex items-center justify-center text-[6px] font-bold">H</div>
                         )}
@@ -325,7 +326,7 @@ function BracketMatchCard({ match, getWinnerBadge, isFinal }: { match: Match; ge
                 <div className="flex items-center justify-between">
                     <div className="flex items-center gap-1.5 truncate max-w-[80%]">
                         {match.away_logo ? (
-                            <img src={teamCrestUrl(match.away_logo)} className="w-4 h-4 object-contain" alt="" />
+                            <img src={teamCrestUrl(match.away_logo)} className="w-4 h-4 object-contain" alt="" loading="lazy" decoding="async" />
                         ) : (
                             <div className="w-4 h-4 bg-slate-800 rounded-full flex items-center justify-center text-[6px] font-bold">A</div>
                         )}
@@ -345,7 +346,7 @@ function BracketMatchCard({ match, getWinnerBadge, isFinal }: { match: Match; ge
                     {match.venue || 'Venue unavailable'}
                 </span>
                 <Link 
-                    href={`/match/${match.id}`}
+                    href={`/match/${match.id}`} prefetch={false}
                     className="text-[7px] font-black uppercase text-blue-400 hover:text-blue-300 flex items-center gap-0.5"
                 >
                     Match <ChevronRight size={8} />
