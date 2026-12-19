@@ -29,5 +29,5 @@ test('first-paint format is shared and viewer localization runs after mount',()=
  assert.match(tournament,/formatInitialUtcDate\(m\.match_date,'weekday'/);
  assert.match(home,/utc \? formatInitialUtcDate\(m\.match_date/);
  assert.match(tournament,/loading="lazy" decoding="async"/);
- assert.match(tournament,/href=\{`/match/\$\{m\.id\}`\} prefetch=\{false\}/);
+ assert.ok(tournament.includes('href={`/match/${m.id}`} prefetch={false}'));
 });
