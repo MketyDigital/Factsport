@@ -30,7 +30,7 @@ write('server.tsx',"import React from 'react';import {renderToString} from 'reac
 write('client.tsx',"import React from 'react';import {hydrateRoot} from 'react-dom/client';import {Fixture} from './fixture';window.__recoverable=[];hydrateRoot(document.getElementById('root')!,<Fixture/>,{onRecoverableError:(e,info)=>window.__recoverable.push({message:String(e.message),stack:info.componentStack})});");
 const config={configFile:false,root,plugins:[react()],resolve:{alias:{'@':root,'next/link':path.join(dir,'Link.tsx')}},logLevel:'warn'};
 await build({...config,build:{ssr:path.join(dir,'server.tsx'),outDir:path.join(dir,'ssr'),emptyOutDir:true,rollupOptions:{output:{entryFileNames:'server.mjs'}}}});
-await build({...config,build:{outDir:path.join(dir,'client'),emptyOutDir:true,lib:{entry:path.join(dir,'client.tsx'),formats:['es'],fileName:()=> 'client.js'}}}});
+await build({...config,build:{outDir:path.join(dir,'client'),emptyOutDir:true,lib:{entry:path.join(dir,'client.tsx'),formats:['es'],fileName:()=> 'client.js'}}});
 const {markup}=await import(pathToFileURL(path.join(dir,'ssr','server.mjs')).href);
 const html='<!doctype html><html lang="en"><head><meta charset="utf-8"></head><body><div id="root">'+markup()+'</div><script type="module" src="/client.js"></script></body></html>';
 assert.ok(html.includes('23:30 UTC')&&html.includes('Saturday, 19 Dec 2026')&&html.includes('Goal Leader'),'expected first-paint markup missing');
