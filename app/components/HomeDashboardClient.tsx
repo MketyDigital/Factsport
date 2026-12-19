@@ -5,6 +5,7 @@ import { ArrowRight, TrendingUp, Calendar, Info, BarChart2 } from "lucide-react"
 import HeroMatchCards from '@/app/components/HeroMatchCards';
 import CompactMatchRow from '@/app/components/CompactMatchRow';
 import { selectLeagueHomeMatches } from '@/lib/media/home-league-matches.mjs';
+import { formatInitialUtcDate } from '@/lib/media/initial-utc-date.mjs';
 import { fetchLiveScoreSnapshotDeduplicated } from '@/app/utils/liveFetcher';
 import { isFinishedMatchStatus, isLiveMatchStatus } from '@/lib/media/match-phase';
 
@@ -94,7 +95,7 @@ function buildDashboard(globalMatches: any[], featuredMatches: any[], selectedLe
 
         const grouped: Record<string, any[]> = {};
         remainingMatches.forEach(m => {
-            const dateLabel = new Date(m.match_date).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', ...(utc ? {timeZone:'UTC'} : {}), ...(selectedLeague&&fallbackMode!=='today'?{year:'numeric'}:{}) });
+            const dateLabel = utc ? formatInitialUtcDate(m.match_date, selectedLeague&&fallbackMode!=='today'?'group-year':'group-short') : new Date(m.match_date).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', ...(selectedLeague&&fallbackMode!=='today'?{year:'numeric'}:{}) });
             const dateKey=selectedLeague&&fallbackMode!=='today'?(isFinishedMatchStatus(m.status)?'Recent results · ':'Upcoming fixtures · ')+dateLabel:dateLabel;
             if (!grouped[dateKey]) grouped[dateKey] = [];
             grouped[dateKey].push(m);
