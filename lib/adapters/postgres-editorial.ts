@@ -73,6 +73,21 @@ export async function listPublicEditorialArticles(input: {
   });
 }
 
+// Explicitly tagged published analysis, kept separate from the general news feed.
+export async function listPublicHomepageAnalysis(now: Date) {
+  if (!Number.isFinite(now.getTime())) throw new Error('Invalid homepage analysis date');
+  return withFactsportPostgres(async sql => sql`
+    SELECT id, slug, title, excerpt, to_jsonb(tags) AS tags, published_at,
+           hero_media_key, team_1_logo_key, team_2_logo_key, original_created_at
+    FROM public.public_editorial_articles
+    WHERE 'Match analysis' = ANY(tags)
+      AND published_at >= ${new Date(now.getTime()-7*86400000).toISOString()}
+      AND published_at <= ${now.toISOString()}
+    ORDER BY published_at DESC, id DESC
+    LIMIT 8
+  `);
+}
+
 export async function searchPublicEditorialArticles(input: {
   query: string; limit?: number; offset?: number;
 }) {
