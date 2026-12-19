@@ -28,9 +28,9 @@ export function Fixture(){return <main><section id="dates"><ViewerDateTime date=
 `);
 write('server.tsx',"import React from 'react';import {renderToString} from 'react-dom/server';import {Fixture} from './fixture';export const markup=()=>renderToString(<Fixture/>);");
 write('client.tsx',"import React from 'react';import {hydrateRoot} from 'react-dom/client';import {Fixture} from './fixture';window.__recoverable=[];hydrateRoot(document.getElementById('root')!,<Fixture/>,{onRecoverableError:(e,info)=>window.__recoverable.push({message:String(e.message),stack:info.componentStack})});");
-const config={configFile:false,root,plugins:[react()],resolve:{alias:{'@':root,'next/link':path.join(dir,'Link.tsx')}},logLevel:'warn'};
+const config={configFile:false,root,plugins:[react()],resolve:{alias:{'@':root,'next/link':path.join(dir,'Link.tsx')}},logLevel:'warn',define:{'process.env.NODE_ENV':JSON.stringify('production')}};
 await build({...config,build:{ssr:path.join(dir,'server.tsx'),outDir:path.join(dir,'ssr'),emptyOutDir:true,rollupOptions:{output:{entryFileNames:'server.mjs'}}}});
-await build({...config,build:{outDir:path.join(dir,'client'),emptyOutDir:true,lib:{entry:path.join(dir,'client.tsx'),formats:['es'],fileName:()=> 'client.js'}}});
+await build({...config,build:{outDir:path.join(dir,'client'),emptyOutDir:true,rollupOptions:{input:path.join(dir,'client.tsx'),output:{entryFileNames:'client.js',chunkFileNames:'chunk-[hash].js'}}}});
 const {markup}=await import(pathToFileURL(path.join(dir,'ssr','server.mjs')).href);
 const html='<!doctype html><html lang="en"><head><meta charset="utf-8"></head><body><div id="root">'+markup()+'</div><script type="module" src="/client.js"></script></body></html>';
 assert.ok(html.includes('23:30 UTC')&&html.includes('Saturday, 19 Dec 2026')&&html.includes('Goal Leader'),'expected first-paint markup missing');
@@ -46,11 +46,21 @@ await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
 const {chromium}=await import(pathToFileURL(playwright).href);
 const browser=await chromium.launch({headless:true});
 const results=[];
+fs.writeFileSync(path.join(out,'first-paint.html'),html);
+fs.writeFileSync(path.join(out,'bundle-files.json'),JSON.stringify(fs.readdirSync(path.join(dir,'client'))));
+assert.ok(fs.existsSync(path.join(dir,'client','client.js')),'Browser entry was not emitted');
 try{
  for(const [timezoneId,locale,viewport] of [['Africa/Lagos','en-GB',{width:390,height:844}],['America/Los_Angeles','en-US',{width:1440,height:960}],['Pacific/Auckland','en-NZ',{width:390,height:844}]]){
   const ctx=await browser.newContext({timezoneId,locale,viewport}),page=await ctx.newPage(),errors=[],requests=[];
-  page.on('pageerror',e=>errors.push(String(e.message)));
+  const diagnostics={timezoneId,locale,errors,console:[],network:[]};
+  const save=()=>fs.writeFileSync(path.join(out,timezoneId.replaceAll('/','-')+'-diagnostics.json'),JSON.stringify(diagnostics,null,2));
+  page.on('pageerror',e=>{errors.push(String(e.stack||e.message));save();});
+  page.on('console',m=>{if(['error','warning'].includes(m.type())){diagnostics.console.push(m.text().slice(0,1500));save();}});
+  page.on('response',r=>{if(r.status()>=400||r.request().resourceType()==='script'){diagnostics.network.push({url:r.url(),status:r.status()});save();}});
+  page.on('requestfailed',r=>{diagnostics.network.push({url:r.url(),failure:r.failure()?.errorText});save();});
+  save();
   page.on('request',r=>{if(new URL(r.url()).pathname.startsWith('/api/'))requests.push(r.url());});
+  try{
   await page.goto('http://127.0.0.1:'+server.address().port+'/',{waitUntil:'load'});
   await page.waitForFunction(()=>Array.isArray(window.__recoverable)&&!document.querySelector('#dates time')?.textContent?.includes('UTC'));
   await page.getByRole('button',{name:'Assists',exact:true}).click();
@@ -64,7 +74,8 @@ try{
   const result={timezoneId,locale,localized,errors,recovered,apiRequests:requests.length,filters:true,statSwitch:true};
   results.push(result);fs.writeFileSync(path.join(out,'receipt.json'),JSON.stringify({results},null,2));
   assert.deepEqual(errors,[]);assert.deepEqual(recovered,[]);assert.equal(requests.length,0);
-  await ctx.close();
+  }catch(e){diagnostics.failure=String(e.message);diagnostics.pageState=await page.evaluate(()=>({bootstrapped:Array.isArray(window.__recoverable),recoverable:window.__recoverable||[],dates:[...document.querySelectorAll('#dates time')].map(x=>x.textContent),scripts:[...document.scripts].map(s=>s.src)})).catch(()=>null);save();console.log(JSON.stringify(diagnostics));await page.screenshot({path:path.join(out,timezoneId.replaceAll('/','-')+'-failure.png')}).catch(()=>{});throw e;}
+  finally{await ctx.close();}
  }
  console.log(JSON.stringify({ok:true,isolatedComponentHarness:true,results}));
 }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
