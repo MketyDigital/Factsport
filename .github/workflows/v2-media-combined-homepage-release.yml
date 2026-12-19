@@ -18,7 +18,7 @@ jobs:
     timeout-minutes: 100
     env:
       GH_TOKEN: ${{ github.token }}
-      EXPECTED_SHA: b18d4ce8330a13176dd98104e667410d909a5fc3
+      EXPECTED_SHA: de766c962927af5e5b9a4fc21eff235268a00ef3
 
       WORKER: factsport-v2-staging
       NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
@@ -28,10 +28,12 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          gh api repos/MketyDigital/Factsport/pulls/429 | jq -e --arg sha "$EXPECTED_SHA" '.state=="open" and .head.sha==$sha and .base.sha=="8d7ecbd13a20610f8e1e4188d9d49245a71b7085" and .head.repo.full_name=="MketyDigital/Factsport"' >/dev/null
-          gh api "repos/MketyDigital/Factsport/compare/5407bfef8eb74aadecd9701011939b61b0db02cb...$EXPECTED_SHA" | jq -e '.ahead_by==27 and .behind_by==0 and ([.files[].filename]|sort)==["app/components/HeadlinesSlider.tsx","app/components/HomeCompetitionInsights.tsx","app/components/HomeDailyBriefing.tsx","app/components/HomeDashboardClient.tsx","app/components/LatestNewsList.tsx","app/components/LeagueLeaders.tsx","app/components/MiniStandings.tsx","app/components/ServerLeagueLeaders.tsx","app/page.tsx","app/tournaments/[league]/page.tsx","lib/adapters/postgres-homepage.ts","lib/media/home-daily-briefing.mjs","lib/media/home-league-matches.mjs","tests/home-daily-briefing.test.mjs","tests/homepage-read-path.test.cjs","tests/premium-homepage.test.mjs","tests/server-leaderboard-snapshot.test.mjs"]' >/dev/null
-          gh api repos/MketyDigital/Factsport/actions/runs/50097443957 | jq -e --arg sha "$EXPECTED_SHA" '.head_sha==$sha and .conclusion=="success" and .status=="completed"' >/dev/null
+          gh api repos/MketyDigital/Factsport/pulls/433 | jq -e --arg sha "$EXPECTED_SHA" '.state=="open" and .head.sha==$sha and .base.sha=="b18d4ce8330a13176dd98104e667410d909a5fc3" and .head.repo.full_name=="MketyDigital/Factsport"' >/dev/null
+          gh api "repos/MketyDigital/Factsport/compare/5407bfef8eb74aadecd9701011939b61b0db02cb...$EXPECTED_SHA" | jq -e '.ahead_by==33 and .behind_by==0 and ([.files[].filename]|sort)==["app/components/HeadlinesSlider.tsx","app/components/HomeCompetitionInsights.tsx","app/components/HomeDailyBriefing.tsx","app/components/HomeDashboardClient.tsx","app/components/LatestNewsList.tsx","app/components/LeagueLeaders.tsx","app/components/LeagueMatchGroup.tsx","app/components/MiniStandings.tsx","app/components/ServerLeagueLeaders.tsx","app/components/ViewerDateTime.tsx","app/page.tsx","app/tournaments/[league]/page.tsx","lib/adapters/postgres-homepage.ts","lib/media/home-daily-briefing.mjs","lib/media/home-league-matches.mjs","lib/media/initial-utc-date.mjs","tests/home-daily-briefing.test.mjs","tests/homepage-read-path.test.cjs","tests/initial-utc-date.test.mjs","tests/premium-homepage.test.mjs","tests/server-leaderboard-snapshot.test.mjs"]' >/dev/null
+          gh api repos/MketyDigital/Factsport/actions/runs/50451927440 | jq -e --arg sha "$EXPECTED_SHA" '.head_sha==$sha and .conclusion=="success" and .status=="completed"' >/dev/null
           gh api repos/MketyDigital/Factsport/actions/runs/50099115901 | jq -e '.head_sha=="4e118db8c51bd133e479fc3703fc71ef3c22c536" and .conclusion=="success" and .path==".github/workflows/v2-media-combined-homepage-preflight.yml"' >/dev/null
+          gh api repos/MketyDigital/Factsport/actions/runs/50454518192 | jq -e '.head_sha=="5b7a4a1f556f768e11d8311d968f2f68bc9df0f6" and .conclusion=="success" and .path==".github/workflows/v2-media-hydration-preflight.yml"' >/dev/null
+          gh api repos/MketyDigital/Factsport/actions/runs/50454518192/jobs | jq -e '([.jobs[]|select(.conclusion=="success")|.name]|sort)==["hydration","rehearse"]' >/dev/null
           gh api repos/MketyDigital/Factsport/actions/runs/50099115901/jobs | jq -e '([.jobs[]|select(.conclusion=="success")|.name]|sort)==["rehearse","snapshot-database"]' >/dev/null
           gh api repos/MketyDigital/Factsport/actions/runs/50089981874 | jq -e '.head_sha=="d10e1ac9ba9a0a4179f8aa9900ecbcd174b27a07" and .conclusion=="success"' >/dev/null
           gh api repos/MketyDigital/Factsport/actions/runs/50086699242 | jq -e '.head_sha=="9e22d4b21626fdd5efa5c827c269487693e44ecc" and .conclusion=="failure"' >/dev/null
@@ -129,8 +131,8 @@ jobs:
           echo "Latest uploaded version: $initial_latest"
           [[ "$old" == 117fc7f6-b29f-4614-957a-bb191437f898 ]] || { echo "::error::The last confirmed Media production version is not active; stop for reconciliation."; exit 1; }
           # Stop on an unrecognized inactive upload; never activate or delete it.
-          [[ "$initial_latest" == af54d3b4-2d4b-4bd0-abd1-71a2b943b76c ]] || { echo "::error::Unrecognized inactive version; stop for reconciliation."; exit 1; }
-          printf 'Authorization: Bearer %s\n' "$CLOUDFLARE_API_TOKEN" | curl -q -fsS --max-time 40 --proto '=https' -H @- "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/workers/$WORKER/versions/$initial_latest" | jq -e --arg id "$initial_latest" '.success and .result.id==$id and .result.annotations["workers/tag"]=="media-a06857ad73b01f881eceb898c1ab2ba5d4fe32ce"' >/dev/null
+          [[ "$initial_latest" == 900abd00-633b-47a2-b4e4-c31d6f9ce6ef ]] || { echo "::error::Unrecognized inactive version; stop for reconciliation."; exit 1; }
+          printf 'Authorization: Bearer %s\n' "$CLOUDFLARE_API_TOKEN" | curl -q -fsS --max-time 40 --proto '=https' -H @- "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/workers/$WORKER/versions/$initial_latest" | jq -e --arg id "$initial_latest" '.success and .result.id==$id and .result.annotations["workers/tag"]=="media-b18d4ce8330a13176dd98104e667410d909a5fc3"' >/dev/null
           get "versions/$old" "$tmp/old.json"
           jq -e '.result.resources.bindings | type=="array" and length>0' "$tmp/old.json" >/dev/null
           # Never print binding values or secret material. The active version is
@@ -247,7 +249,7 @@ jobs:
            const [d,v]=await Promise.all([request(legacy+'/deployments'),request(legacy+'/versions?per_page=10')]);
            const current=d.deployments?.[0]?.versions;
            gate(current?.length===1&&current[0].percentage===100&&current[0].version_id===old.id,'active version drift');
-           gate(v.items?.length&&v.items.reduce((a,b)=>a.number>b.number?a:b).id===(rehearsal?old.id:'af54d3b4-2d4b-4bd0-abd1-71a2b943b76c'),'latest version drift');
+           gate(v.items?.length&&v.items.reduce((a,b)=>a.number>b.number?a:b).id===(rehearsal?old.id:'900abd00-633b-47a2-b4e4-c31d6f9ce6ef'),'latest version drift');
           }
           function walk(dir,base=dir){
            return fs.readdirSync(dir,{withFileTypes:true}).flatMap(e=>{
