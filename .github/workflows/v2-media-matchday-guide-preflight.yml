@@ -39,10 +39,10 @@ jobs:
         run: cp ops/factsport-m438-analysis-query-preflight.mjs "$RUNNER_TEMP/m438-analysis.mjs"
       - uses: actions/checkout@v4
         with:
-          ref: 0da72daedc964361028a9823b5d4bf42d64a175a
+          ref: f2a23d88a28f4759ac1951402d8fe484e12c5728
           persist-credentials: false
       - name: Verify pinned source
-        run: test "$(git rev-parse HEAD)" = 0da72daedc964361028a9823b5d4bf42d64a175a
+        run: test "$(git rev-parse HEAD)" = f2a23d88a28f4759ac1951402d8fe484e12c5728
       - name: Install PostgreSQL client
         run: |
           sudo apt-get update
@@ -139,7 +139,7 @@ jobs:
         run: cp ops/factsport-m438-guide-harness.mjs "$RUNNER_TEMP/m438-harness.mjs"
       - uses: actions/checkout@v4
         with:
-          ref: 0da72daedc964361028a9823b5d4bf42d64a175a
+          ref: f2a23d88a28f4759ac1951402d8fe484e12c5728
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -147,7 +147,7 @@ jobs:
       - name: Install exact candidate dependencies and isolated Chromium
         run: |
           set -euo pipefail
-          [[ "$(git rev-parse HEAD)" == "0da72daedc964361028a9823b5d4bf42d64a175a" ]]
+          [[ "$(git rev-parse HEAD)" == "f2a23d88a28f4759ac1951402d8fe484e12c5728" ]]
           npm ci --ignore-scripts --no-audit --no-fund
           mkdir -p "$RUNNER_TEMP/m438-browser"
           npm install --prefix "$RUNNER_TEMP/m438-browser" --no-audit --no-fund --save-exact playwright@1.51.1
@@ -170,7 +170,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
-      EXPECTED_SHA: 0da72daedc964361028a9823b5d4bf42d64a175a
+      EXPECTED_SHA: f2a23d88a28f4759ac1951402d8fe484e12c5728
       NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
       NEXT_PUBLIC_SUPABASE_ANON_KEY: placeholder_for_build_only
     steps:
