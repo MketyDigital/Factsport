@@ -13,7 +13,10 @@ test('homepage starts with match content rather than a hydration-only placeholde
  const dashboard=read('app/components/HomeDashboardClient.tsx'),page=read('app/page.tsx');
  assert.match(dashboard,/useState<any>\(\(\) => buildDashboard\(globalMatches, featuredMatches, selectedLeague, new Date\(initialNow\), true\)\)/);
  assert.doesNotMatch(dashboard,/aria-label="Loading match center"/);
- assert.match(page,/initialNow=\{new Date\(\)\.toISOString\(\)\}/);
+ assert.match(page,/const now = new Date\(\);/);
+ assert.match(page,/initialNow=\{now\.toISOString\(\)\}/);
+ assert.match(page,/selectMatchdayGuide\(matches, featuredMatches, now, selectedLeague\)/);
+ assert.match(page,/selectDailyBriefing\(news, now\)/);
  assert.match(dashboard,/\{installBannerNode\}/);
  assert.match(dashboard,/fetchLiveScoreSnapshotDeduplicated/);
  assert.match(page,/showStandings=\{!selectedLeague\}/);
