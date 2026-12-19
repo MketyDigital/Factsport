@@ -106,11 +106,11 @@ function buildDashboard(globalMatches: any[], featuredMatches: any[], selectedLe
 
 
 export default function HomeDashboardClient({
-    globalMatches, featuredMatches, selectedLeague, initialNow, matchDataUnavailable = false, headlinesNode, installBannerNode, latestNewsNode, miniStandingsNode, competitionInsightsNode, dailyBriefingNode
+    globalMatches, featuredMatches, selectedLeague, initialNow, matchDataUnavailable = false, headlinesNode, installBannerNode, latestNewsNode, miniStandingsNode, competitionInsightsNode, dailyBriefingNode, matchdayGuideNode
 }: {
     globalMatches: any[], featuredMatches: any[], selectedLeague?: string, initialNow: string,
     matchDataUnavailable?: boolean,
-    headlinesNode: React.ReactNode, installBannerNode: React.ReactNode, latestNewsNode: React.ReactNode, miniStandingsNode: React.ReactNode, competitionInsightsNode: React.ReactNode, dailyBriefingNode?: React.ReactNode
+    headlinesNode: React.ReactNode, installBannerNode: React.ReactNode, latestNewsNode: React.ReactNode, miniStandingsNode: React.ReactNode, competitionInsightsNode: React.ReactNode, dailyBriefingNode?: React.ReactNode, matchdayGuideNode?: React.ReactNode
 }) {
     const [localData, setLocalData] = useState<any>(() => buildDashboard(globalMatches, featuredMatches, selectedLeague, new Date(initialNow), true));
     const [leagueTab, setLeagueTab] = useState<'matches'|'table'>('matches');
@@ -337,6 +337,7 @@ export default function HomeDashboardClient({
                     </div>
                 </div>
             </section>
+            {matchdayGuideNode && <div className="mx-auto max-w-7xl px-3 sm:px-5 pt-5">{matchdayGuideNode}</div>}
             <div className="mx-auto max-w-7xl px-3 sm:px-5 py-6">{competitionInsightsNode}</div>
 
         </>
