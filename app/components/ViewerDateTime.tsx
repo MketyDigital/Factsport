@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
+import { formatInitialUtcDate } from '@/lib/media/initial-utc-date.mjs';
 type Format = 'time'|'date'|'short'|'daytime'|'relative-date'|'weekday'|'full';
 export default function ViewerDateTime({ date, format='daytime', fallback='—' }: {date: string | Date | null | undefined; format?: Format; fallback?: string}) {
   const [mounted,setMounted]=useState(false);
@@ -16,6 +17,6 @@ export default function ViewerDateTime({ date, format='daytime', fallback='—' 
     {weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'};
   // UTC fallback is explicit and identical on server and initial hydration.
   const label = mounted && format==='relative-date' && value.toDateString()===new Date().toDateString() ? 'Today' :
-    new Intl.DateTimeFormat(mounted?undefined:'en-GB',{...opts,...(!mounted?{timeZone:'UTC',timeZoneName:'short'}:{})}).format(value);
+    mounted ? new Intl.DateTimeFormat(undefined,opts).format(value) : formatInitialUtcDate(value,format,fallback);
   return <time dateTime={iso}>{label}</time>;
 }
