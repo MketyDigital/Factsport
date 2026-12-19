@@ -1,0 +1,265 @@
+name: Factsport Media - M438 matchday guide and analysis preflight
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/v2-media-matchday-guide-preflight.yml'
+      - 'ops/factsport-m438-guide-harness.mjs'
+      - 'ops/factsport-m438-analysis-query-preflight.mjs'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  analysis-database:
+    if: github.repository == 'MketyDigital/Factsport' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_DB: factsport_v2
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: factsport-ci-only-password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d factsport_v2"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      PGPASSWORD: factsport-ci-only-password
+      DATABASE_URL: postgresql://postgres:factsport-ci-only-password@127.0.0.1:5432/factsport_v2
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Retain exact SQL regression script
+        run: cp ops/factsport-m438-analysis-query-preflight.mjs "$RUNNER_TEMP/m438-analysis.mjs"
+      - uses: actions/checkout@v4
+        with:
+          ref: 0da72daedc964361028a9823b5d4bf42d64a175a
+          persist-credentials: false
+      - name: Verify pinned source
+        run: test "$(git rev-parse HEAD)" = 0da72daedc964361028a9823b5d4bf42d64a175a
+      - name: Install PostgreSQL client
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+      - name: Seed isolated runtime roles
+        run: |
+          set -euo pipefail
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
+          DO $
+          DECLARE role_name text;
+          BEGIN
+            FOREACH role_name IN ARRAY ARRAY[
+              'factsport_v2_reader',
+              'factsport_v2_schedule_writer',
+              'factsport_v2_espn_writer',
+              'factsport_v2_editorial_writer',
+              'factsport_v2_media_automation_writer',
+              'factsport_v2_social_dispatcher',
+              'factsport_v2_media_broadcast_admin',
+              'factsport_v2_broadcast_token_issuer',
+              'factsport_v2_media_access_admin',
+              'factsport_v2_prediction_api',
+              'factsport_v2_competition_writer'
+            ] LOOP
+              IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = role_name) THEN
+                EXECUTE format('CREATE ROLE %I NOLOGIN', role_name);
+              END IF;
+            END LOOP;
+          END
+          $;
+          SQL
+      - name: Apply every migration in sequence to disposable PostgreSQL
+        run: |
+          set -euo pipefail
+          count=0
+          expected_version=0
+          for migration in db/migrations/[0-9][0-9][0-9][0-9]_*.sql; do
+            filename="${migration##*/}"
+            version="${filename%%_*}"
+            expected="$(printf '%04d' "$expected_version")"
+            [ "$version" = "$expected" ] || {
+              echo "::error::Migration sequence gap: expected $expected, found $version ($filename)."
+              exit 1
+            }
+            echo "::group::Applying $filename"
+            psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f "$migration"
+            checksum="$(sha256sum "$migration" | cut -d' ' -f1)"
+            psql "$DATABASE_URL" -v ON_ERROR_STOP=1 \
+              -v version="$expected_version" -v filename="$filename" -v checksum="$checksum" <<'SQL'
+          INSERT INTO public.factsport_schema_migrations (version, filename, checksum_sha256)
+          VALUES (:'version'::integer, :'filename', :'checksum')
+          ON CONFLICT (version) DO NOTHING;
+          SQL
+            recorded="$(psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -Atc \
+              "SELECT checksum_sha256 FROM public.factsport_schema_migrations WHERE version=$expected_version")"
+            [ "$recorded" = "$checksum" ] || {
+              echo "::error::Migration ledger checksum mismatch for $filename."
+              exit 1
+            }
+            echo "::endgroup::"
+            count=$((count + 1))
+            expected_version=$((expected_version + 1))
+          done
+          [ "$count" -gt 0 ] || { echo "::error::No ordered SQL migrations found."; exit 1; }
+          ledger_count="$(psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -Atc \
+            "SELECT count(*) FROM public.factsport_schema_migrations")"
+          [ "$ledger_count" = "$count" ] || {
+            echo "::error::Migration ledger has $ledger_count rows for $count migrations."
+            exit 1
+          }
+          echo "Applied and checksummed $count ordered migrations in PostgreSQL 18 disposable CI."
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Exercise exact server query as restricted public reader
+        run: |
+          set -euo pipefail
+          npm ci --ignore-scripts --no-audit --no-fund
+          cp "$RUNNER_TEMP/m438-analysis.mjs" .m438-analysis.mjs
+          node .m438-analysis.mjs
+  hydration:
+    if: github.repository == 'MketyDigital/Factsport' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      TZ: UTC
+      LANG: en_GB.UTF-8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Retain reviewed isolated harness
+        run: cp ops/factsport-m438-guide-harness.mjs "$RUNNER_TEMP/m438-harness.mjs"
+      - uses: actions/checkout@v4
+        with:
+          ref: 0da72daedc964361028a9823b5d4bf42d64a175a
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install exact candidate dependencies and isolated Chromium
+        run: |
+          set -euo pipefail
+          [[ "$(git rev-parse HEAD)" == "0da72daedc964361028a9823b5d4bf42d64a175a" ]]
+          npm ci --ignore-scripts --no-audit --no-fund
+          mkdir -p "$RUNNER_TEMP/m438-browser"
+          npm install --prefix "$RUNNER_TEMP/m438-browser" --no-audit --no-fund --save-exact playwright@1.51.1
+          "$RUNNER_TEMP/m438-browser/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Exercise server rendering and real Chromium hydration in three timezones
+        run: |
+          set -euo pipefail
+          cp "$RUNNER_TEMP/m438-harness.mjs" .m438-harness.mjs
+          node --check .m438-harness.mjs
+          node .m438-harness.mjs "$RUNNER_TEMP/m438-receipt" "$RUNNER_TEMP/m438-browser/node_modules/playwright/index.mjs"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: factsport-m438-isolated-hydration
+          path: ${{ runner.temp }}/m438-receipt
+          if-no-files-found: warn
+          retention-days: 14
+  rehearse:
+    if: github.repository == 'MketyDigital/Factsport' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      EXPECTED_SHA: 0da72daedc964361028a9823b5d4bf42d64a175a
+      NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: placeholder_for_build_only
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Extract the exact release uploader
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import pathlib, os
+          s=pathlib.Path('.github/workflows/v2-media-editorial-policy-release.yml').read_text()
+          a=s.index("          import fs from 'node:fs';",s.index("          # cf beta.32"))
+          b=s.index("\n          NODE",a)
+          code='\n'.join(line[10:] for line in s[a:b].splitlines())+'\n'
+          code=code.replace('4e91dc23-0763-4cce-adc0-cfc378aa292c','ec50c0d2-4878-4090-ba75-7e2ef887077c')
+          assert 'FACTSPORT_UPLOAD_REHEARSAL' in code and 'Full package transport rehearsal passed' in code
+          pathlib.Path(os.environ['RUNNER_TEMP'],'uploader.mjs').write_text(code)
+          PY
+          node --check "$RUNNER_TEMP/uploader.mjs"
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.EXPECTED_SHA }}
+          persist-credentials: false
+          clean: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Read active configuration without changing any Cloudflare resource
+        shell: bash
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_2 || secrets.CLOUDFLARE_KEY }}
+        run: |
+          set -euo pipefail
+          umask 077
+          [[ "$CLOUDFLARE_ACCOUNT_ID" =~ ^[a-f0-9]{32}$ && -n "$CLOUDFLARE_API_TOKEN" ]]
+          root="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID"
+          worker=factsport-v2-staging
+          old=ec50c0d2-4878-4090-ba75-7e2ef887077c
+          get(){
+            printf 'Authorization: Bearer %s\n' "$CLOUDFLARE_API_TOKEN" | curl -q -fsS --max-time 40 --proto '=https' -H @- "$root/$1" > "$2"
+            jq -e '.success==true' "$2" >/dev/null
+          }
+          get "workers/scripts/$worker/deployments" "$RUNNER_TEMP/deployments.json"
+          jq -e --arg old "$old" '.result.deployments[0].versions | length==1 and .[0].percentage==100 and .[0].version_id==$old' "$RUNNER_TEMP/deployments.json" >/dev/null
+          get "workers/scripts/$worker/versions?per_page=10" "$RUNNER_TEMP/versions.json"
+          jq -e '(.result.items|max_by(.number)|.id)=="ec50c0d2-4878-4090-ba75-7e2ef887077c"' "$RUNNER_TEMP/versions.json" >/dev/null
+          get "workers/workers/$worker/versions/ec50c0d2-4878-4090-ba75-7e2ef887077c" "$RUNNER_TEMP/inactive.json"
+          jq -e '.result.id=="ec50c0d2-4878-4090-ba75-7e2ef887077c" and .result.annotations["workers/tag"]=="media-de766c962927af5e5b9a4fc21eff235268a00ef3"' "$RUNNER_TEMP/inactive.json" >/dev/null
+          get "workers/scripts/$worker/versions/$old" "$RUNNER_TEMP/old.json"
+          get "workers/workers/$worker/versions/$old" "$RUNNER_TEMP/live.json"
+          jq -e --arg old "$old" '.result.id==$old' "$RUNNER_TEMP/live.json" >/dev/null
+          jq --slurpfile live "$RUNNER_TEMP/live.json" '.result.rehearsalLive=$live[0].result' "$RUNNER_TEMP/old.json" > "$RUNNER_TEMP/rehearsal.json"
+          binding(){ jq -r --arg n "$1" '.result.resources.bindings[]|select(.name==$n)|'"$2" "$RUNNER_TEMP/old.json"; }
+          for name in FACTSPORT_SOCIAL_DISPATCHER_HYPERDRIVE FACTSPORT_MEDIA_AUTOMATION_HYPERDRIVE FACTSPORT_COMMUNITY_HYPERDRIVE; do
+            value="$(binding "$name" '.id // empty')"
+            if [[ -n "$value" ]]; then
+              [[ "$value" =~ ^[a-f0-9]{32}$ ]]
+              echo "::add-mask::$value"
+              printf '%s_ID=%s\n' "$name" "$value" >> "$GITHUB_ENV"
+            elif [[ "$name" != FACTSPORT_COMMUNITY_HYPERDRIVE ]]; then exit 1; fi
+          done
+          primary="$(binding FACTSPORT_LIVE_AZURE_PRIMARY '.text // empty')"
+          url="$(binding FACTSPORT_LIVE_POLL_ROOM_URL '.text // empty')"
+          [[ "$primary" == true || "$primary" == false ]]
+          [[ "$url" =~ ^https://factsportv2stg[a-z0-9]+\.azurewebsites\.net/api/media/live-room$ ]]
+          echo "::add-mask::$url"
+          printf 'FACTSPORT_LIVE_AZURE_PRIMARY=%s\nFACTSPORT_LIVE_POLL_ROOM_URL=%s\n' "$primary" "$url" >> "$GITHUB_ENV"
+          echo "Exact production baseline and readable configuration confirmed. GET requests only."
+      - name: Build locked package without Cloudflare credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$(git rev-parse HEAD)" == "$EXPECTED_SHA" ]]
+          npm ci --ignore-scripts --no-audit --no-fund
+          if ! npx --no-install cf build --mode production > "$RUNNER_TEMP/build.log" 2>&1; then
+            echo "::error::Cloudflare build failed."
+            exit 1
+          fi
+      - name: Rehearse every asset and module upload using the real package and mocked API
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp "$RUNNER_TEMP/uploader.mjs" .factsport-rehearsal.mjs
+          trap 'rm -f .factsport-rehearsal.mjs "$RUNNER_TEMP/rehearsal.json" "$RUNNER_TEMP/old.json" "$RUNNER_TEMP/live.json" "$RUNNER_TEMP/build.log"' EXIT
+          FACTSPORT_UPLOAD_REHEARSAL=1 CLOUDFLARE_API_TOKEN=rehearsal-only CLOUDFLARE_ACCOUNT_ID=00000000000000000000000000000000 node .factsport-rehearsal.mjs "$RUNNER_TEMP/rehearsal.json" "$RUNNER_TEMP/rehearsal-receipt.json" > "$RUNNER_TEMP/rehearsal.log" 2>&1 || { sed -n '/^{"source":/p; /^Error: /p' "$RUNNER_TEMP/rehearsal.log"; exit 1; }
+          sed -n '/^{"source":/p; /^Full package transport rehearsal passed/p' "$RUNNER_TEMP/rehearsal.log"
+          grep -F 'Full package transport rehearsal passed; zero external writes.' "$RUNNER_TEMP/rehearsal.log" >/dev/null
+          echo 'Exact release uploader and generated package rehearsed; no Cloudflare write or deployment requested.' >> "$GITHUB_STEP_SUMMARY"
+
