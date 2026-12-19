@@ -192,7 +192,7 @@ export default async function Home({ searchParams }: { searchParams: { league?: 
   const nonHeadlineNews = news.filter((n: any) => !finalHeadlines.some((h: any) => h.id === n.id));
   const dailyBriefings = selectedLeague ? [] : selectDailyBriefing(news, now);
   const briefingSlugs = new Set(dailyBriefings.map(entry => entry.article.slug));
-  const featuredAnalysis = selectFeaturedAnalysis(analysisRows, [...briefingSlugs,...finalHeadlines.map((article:any)=>article.slug)], now);
+  const featuredAnalysis = selectFeaturedAnalysis(analysisRows, [...Array.from(briefingSlugs),...finalHeadlines.map((article:any)=>article.slug)], now);
   const analysisSlugs = new Set(featuredAnalysis.map((article:any)=>article.slug));
   const guideFixtures = matchDataUnavailable ? [] : selectMatchdayGuide(matches, featuredMatches, now, selectedLeague);
   const latestNews = nonHeadlineNews.filter((article: any) => !briefingSlugs.has(article.slug)&&!analysisSlugs.has(article.slug)).slice(0, 5);
