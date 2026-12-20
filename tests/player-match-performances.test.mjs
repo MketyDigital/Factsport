@@ -44,7 +44,7 @@ test('public projection remains separate from live polling, fan ratings and seas
  const adapter=fs.readFileSync(new URL('../lib/adapters/espn-editorial-supplement.ts',import.meta.url),'utf8');
  const ui=fs.readFileSync(new URL('../app/components/PlayerMatchPerformancesPanel.tsx',import.meta.url),'utf8');
  assert.match(page,/completedForPerformances && extra\?\.playerPerformances\?\.eventId===String\(dbData\.espn_id\)/);
- assert.match(page,/<MatchMobileHub playerPerformances=\{playerPerformances\}/);
+ assert.match(page,/<MatchMobileHub matchId=\{dbData\.id\} espnId=\{dbData\.espn_id\} dbData=\{clientMatchData\} playerPerformances=\{playerPerformances\}/);
  assert.match(adapter,/editorial-espn-v4/);
  assert.match(ui,/Separate from fan ratings/);
  assert.match(ui,/player\.stats\[key\]\?\?'—'/);
