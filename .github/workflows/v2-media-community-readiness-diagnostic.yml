@@ -83,7 +83,6 @@ jobs:
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_2 || secrets.CLOUDFLARE_KEY }}
-          PROCESS_TOKEN: ${{ secrets.FACTSPORT_MEDIA_AUTOMATION_TOKEN }}
           TEMP_WORKER: factsport-m440-chat-${{ github.run_id }}-${{ github.run_attempt }}
         run: |
           set -euo pipefail
@@ -114,12 +113,6 @@ jobs:
             exit "$rc"
           }
           trap cleanup EXIT
-          production_probe(){
-            local code
-            code="$(printf 'Authorization: Bearer %s\n' "$PROCESS_TOKEN" | curl -q -sS --max-time 40 --proto '=https' -H @- -X POST 'https://factsport.com/api/internal/community/chat-readiness' -o "$tmp/prod.json" -w '%{http_code}')" || code=000
-            jq -c --arg http "$code" '{http:$http,configured,databaseVerified,writesEnabled,readinessOnly}' "$tmp/prod.json" 2>/dev/null || jq -cn --arg http "$code" '{http:$http}'
-          }
-          production_probe | tee "$out/production-before.json"
           jq -n --arg name "$TEMP_WORKER" --arg main "$PWD/workers/factsport-m440-community-readiness-audit.mjs" --arg hd "$hd" '{name:$name,main:$main,compatibility_date:"2026-11-03",compatibility_flags:["nodejs_compat"],workers_dev:true,preview_urls:false,observability:{enabled:false},hyperdrive:[{binding:"COMMUNITY",id:$hd}]}' > "$tmp/wrangler.json"
           token="$(openssl rand -hex 32)"
           echo "::add-mask::$token"
@@ -146,7 +139,6 @@ jobs:
             if [[ "$code" == 200 ]] && jq -e '.ok and .readOnly' "$out/audit-$i.json" >/dev/null; then break; fi
             sleep 8
           done
-          production_probe | tee "$out/production-after.json"
           [[ "$(active)" == "$OLD" ]]
           echo 'Read-only diagnostic complete; no production activation, credential rotation, grants, messages or votes.'
       - uses: actions/upload-artifact@v4
