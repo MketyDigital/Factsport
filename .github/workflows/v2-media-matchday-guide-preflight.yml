@@ -51,7 +51,7 @@ jobs:
         run: |
           set -euo pipefail
           psql "$DATABASE_URL" -v ON_ERROR_STOP=1 <<'SQL'
-          DO $
+          DO $roles$
           DECLARE role_name text;
           BEGIN
             FOREACH role_name IN ARRAY ARRAY[
@@ -72,7 +72,7 @@ jobs:
               END IF;
             END LOOP;
           END
-          $;
+          $roles$;
           SQL
       - name: Apply every migration in sequence to disposable PostgreSQL
         run: |
