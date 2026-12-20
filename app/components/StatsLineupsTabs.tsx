@@ -1,6 +1,8 @@
 'use client';
 import { useId, useState } from 'react';
 import { BarChart2, Users } from 'lucide-react';
+import PlayerMatchPerformancesPanel from './PlayerMatchPerformancesPanel';
+import type {PlayerMatchPerformances} from '@/lib/media/player-match-performances.mjs';
 import PitchLineup from './PitchLineup';
 import VisualStatCompare, { parseVisualStat } from './VisualStatCompare';
 import { MATCH_STAT_DEFINITIONS, mergeMatchStats } from '@/lib/live/match-statistics.mjs';
@@ -8,7 +10,7 @@ import MatchTimeline from './MatchTimeline';
 import PlayerRatingsWidget from './PlayerRatingsWidget';
 import { useMatchLive } from '@/app/providers/MatchLiveProvider';
 
-export default function StatsLineupsTabs({ matchId, dbData, communityWrites = false, turnstileSiteKey = '' }: { matchId: string, dbData?: any, communityWrites?: boolean, turnstileSiteKey?: string }) {
+export default function StatsLineupsTabs({ matchId, dbData, playerPerformances, communityWrites = false, turnstileSiteKey = '' }: { matchId: string, dbData?: any, playerPerformances?:PlayerMatchPerformances|null, communityWrites?: boolean, turnstileSiteKey?: string }) {
   const [activeTab, setActiveTab] = useState<'stats' | 'lineups'>('stats');
   const tablistId = useId();
 
@@ -87,6 +89,7 @@ export default function StatsLineupsTabs({ matchId, dbData, communityWrites = fa
                     </section>)}
                 </>}
                 <div className="col-span-full"><MatchTimeline events={events} /></div>
+                {playerPerformances && ['FT','FINISHED','AET','PEN'].includes(matchStatus) && <div className="col-span-full min-w-0"><PlayerMatchPerformancesPanel performances={playerPerformances} homeTeam={homeTeam} awayTeam={awayTeam} /></div>}
             </div>
         )}
       </div>
