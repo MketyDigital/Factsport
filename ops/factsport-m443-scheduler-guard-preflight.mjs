@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import postgres from 'postgres';
 const source=fs.readFileSync('app/api/internal/editorial-ai/generate/route.ts','utf8');
-const queries=[...source.matchAll(/SELECT 1 FROM public\.media_ai_generation_runs WHERE task=\$\{task\}\s+AND status IN \('generating','needs_reconciliation'\)[\s\S]*?LIMIT 1/g)].map(m=>m[0]);
+const queries=[...source.matchAll(/SELECT 1 FROM public\.media_ai_generation_runs WHERE task=\$\{task\}\s+AND status IN \('generating','needs_reconciliation'\)[\s\S]*?LIMIT 1/g)].map(m=>m[0].replace(/\s+/g,' '));
 assert.equal(queries.length,2);assert.equal(queries[0],queries[1]);
 const query=queries[0].replace('$'+'{task}','$1').replace('$'+'{scheduler}','$2').replace('$'+'{candidate.subjectKey}','$3');
 assert.ok(!query.includes('$'+'{'));
