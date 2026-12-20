@@ -98,8 +98,17 @@ jobs:
           [[ "$(active)" == "$OLD" ]]
           cf "$account/workers/workers/factsport-v2-staging/versions/$OLD" > "$tmp/active.json"
           jq -e --arg v "$OLD" '.success and .result.id==$v and .result.annotations["workers/tag"]=="media-de766c962927af5e5b9a4fc21eff235268a00ef3"' "$tmp/active.json" >/dev/null
-          hd="$(jq -er '.result.resources.bindings[]|select(.name=="FACTSPORT_COMMUNITY_HYPERDRIVE" and .type=="hyperdrive")|.id|select(test("^[a-f0-9]{32}$"))' "$tmp/active.json")"
-          cf "$account/hyperdrive/configs/$hd" | jq -e '.success and .result.name=="factsport-v2-community-postgres" and .result.origin.database=="factsport_v2" and .result.origin.user=="factsport_v2_community_app" and .result.mtls.sslmode=="require" and .result.caching.disabled==true' >/dev/null
+          # The v2 version endpoint supplies result.bindings; the scripts version
+          # endpoint supplies result.resources.bindings. Require both to agree.
+          cf "$prod/versions/$OLD" > "$tmp/script-version.json"
+          jq -e --arg v "$OLD" '.success and .result.id==$v and (.result.resources.bindings|type=="array")' "$tmp/script-version.json" >/dev/null
+          jq -e '.result.bindings|type=="array"' "$tmp/active.json" >/dev/null
+          hd="$(jq -er '[.result.resources.bindings[]|select(.name=="FACTSPORT_COMMUNITY_HYPERDRIVE" and .type=="hyperdrive")]|select(length==1)|.[0].id|select(test("^[a-f0-9]{32}$"))' "$tmp/script-version.json")"
+          jq -e --arg hd "$hd" '[.result.bindings[]|select(.name=="FACTSPORT_COMMUNITY_HYPERDRIVE" and .type=="hyperdrive" and .id==$hd)]|length==1' "$tmp/active.json" >/dev/null
+          echo 'Exact active community binding confirmed in both version API views.'
+          cf "$account/hyperdrive/configs/$hd" > "$tmp/hd.json"
+          jq -e '.success and .result.name=="factsport-v2-community-postgres" and .result.origin.database=="factsport_v2" and .result.origin.user=="factsport_v2_community_app" and .result.mtls.sslmode=="require" and .result.caching.disabled==true' "$tmp/hd.json" >/dev/null
+          echo 'Restricted community Hyperdrive identity, TLS and uncached reads confirmed.'
           attempted=0
           cleanup(){
             rc=$?
@@ -140,6 +149,7 @@ jobs:
             sleep 8
           done
           [[ "$(active)" == "$OLD" ]]
+          jq -es 'any(.[];.http=="200" and .ok==true and .readOnly==true)' "$out"/audit-*.json >/dev/null || { echo "::error::No successful database diagnostic receipt; inspect sanitized failures."; exit 1; }
           echo 'Read-only diagnostic complete; no production activation, credential rotation, grants, messages or votes.'
       - uses: actions/upload-artifact@v4
         if: always()
