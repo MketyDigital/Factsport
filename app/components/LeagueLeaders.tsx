@@ -4,6 +4,7 @@ import React, { useState, useEffect } from 'react';
 import { Shield, TrendingUp, Activity } from 'lucide-react';
 
 import { STATISTICS_LEAGUE_CODES } from '@/lib/media/competition-statistics.mjs';
+import { leadingTotalLabel } from '@/lib/media/home-competition-spotlight.mjs';
 import { teamCrestUrl } from '@/lib/media/team-crest-source.mjs';
 
 const LEAGUE_MAP: Record<string, string> = STATISTICS_LEAGUE_CODES;
@@ -116,12 +117,13 @@ export default function LeagueLeaders({ leagueName, edition, compact = false, sn
                     </div>
                 ) : (
                     activeList.map((player, index) => (
-                        <div key={player.playerId || player.name} className="p-3 md:p-4 flex items-center justify-between hover:bg-slate-50 transition-colors">
-                            <div className="flex items-center gap-3">
+                        <div key={player.playerId || player.name} className={`p-3 md:p-4 flex items-center justify-between gap-2 transition-colors ${compact && index===0 ? "bg-slate-50 border-l-2 border-blue-600" : "hover:bg-slate-50"}`}>
+                            <div className="flex min-w-0 items-center gap-3">
                                 <span className="text-[10px] md:text-xs font-black text-slate-400 w-4 text-center">
                                     #{index + 1}
                                 </span>
-                                <div>
+                                <div className="min-w-0">
+                                    {compact && snapshot && leadingTotalLabel(activeList,index) && <p className="mb-1 text-[10px] font-bold uppercase tracking-wider text-blue-700">{leadingTotalLabel(activeList,index)}</p>}
                                     <h4 className="font-black text-slate-800 text-xs md:text-sm">{player.name}</h4>
                                     <p className="text-[9px] md:text-[10px] text-slate-500 font-bold uppercase tracking-wider flex items-center gap-1 mt-0.5">
                                         {teamCrestUrl(player.teamCrest) ? <img src={teamCrestUrl(player.teamCrest)} alt="" loading="lazy" width={16} height={16} className="object-contain shrink-0" /> : <Shield size={12} className="text-slate-400" />} {player.team}
@@ -129,7 +131,7 @@ export default function LeagueLeaders({ leagueName, edition, compact = false, sn
                                     {player.appearances != null && <p className="text-[10px] text-slate-500">{player.appearances} appearances</p>}
                                 </div>
                             </div>
-                            <div className="flex items-center gap-1.5 bg-blue-50 text-blue-700 px-2.5 py-1 rounded-full border border-blue-100 shadow-sm">
+                            <div className="flex shrink-0 items-center gap-1.5 bg-blue-50 text-blue-700 px-2.5 py-1 rounded-full border border-blue-100 shadow-sm">
                                 <span className="font-black text-xs md:text-sm">{player.value}</span>
                                 <span className="text-[8px] md:text-[9px] font-bold uppercase tracking-widest text-blue-500">
                                     {leadersType === 'goals' ? 'G' : 'A'}
