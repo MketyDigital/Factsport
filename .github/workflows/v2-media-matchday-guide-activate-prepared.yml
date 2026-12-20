@@ -1,0 +1,358 @@
+name: Factsport Media - M438 activate exact prepared matchday guide after community audit
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/v2-media-matchday-guide-activate-prepared.yml'
+permissions:
+  contents: read
+  actions: read
+  pull-requests: read
+concurrency:
+  group: factsport-production-worker-version
+  cancel-in-progress: false
+jobs:
+  release:
+    if: github.repository == 'MketyDigital/Factsport' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      GH_TOKEN: ${{ github.token }}
+      EXPECTED_SHA: f2a23d88a28f4759ac1951402d8fe484e12c5728
+
+      WORKER: factsport-v2-staging
+      NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: placeholder_for_build_only
+    steps:
+      - name: Require exact reviewed candidate and completed checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api repos/MketyDigital/Factsport/pulls/438 | jq -e --arg sha "$EXPECTED_SHA" '.state=="open" and .head.sha==$sha and .base.sha=="de766c962927af5e5b9a4fc21eff235268a00ef3" and .head.repo.full_name=="MketyDigital/Factsport"' >/dev/null
+          gh api "repos/MketyDigital/Factsport/compare/de766c962927af5e5b9a4fc21eff235268a00ef3...$EXPECTED_SHA" | jq -e '.ahead_by==9 and .behind_by==0 and ([.files[].filename]|sort)==["app/components/HomeDashboardClient.tsx","app/components/HomeMatchdayGuide.tsx","app/page.tsx","lib/adapters/postgres-editorial.ts","lib/media/home-matchday-guide.mjs","tests/home-matchday-guide.test.mjs","tests/premium-homepage.test.mjs"]' >/dev/null
+          gh api repos/MketyDigital/Factsport/actions/runs/50521894556 | jq -e --arg sha "$EXPECTED_SHA" '.head_sha==$sha and .conclusion=="success" and .status=="completed"' >/dev/null
+          gh api repos/MketyDigital/Factsport/actions/runs/50583709407 | jq -e '.head_sha=="ef0b6db74b151425c22a7e63529db9e43e419225" and .conclusion=="success" and .path==".github/workflows/v2-media-matchday-guide-preflight.yml"' >/dev/null
+          gh api repos/MketyDigital/Factsport/actions/runs/50583709407/jobs | jq -e '([.jobs[]|select(.conclusion=="success")|.name]|sort)==["analysis-database","hydration","rehearse"]' >/dev/null
+          gh api repos/MketyDigital/Factsport/actions/runs/50503931948 | jq -e '.conclusion=="success" and .path==".github/workflows/v2-media-combined-homepage-release.yml"' >/dev/null
+          gh api repos/MketyDigital/Factsport/actions/runs/50099115901 | jq -e '.head_sha=="4e118db8c51bd133e479fc3703fc71ef3c22c536" and .conclusion=="success" and .path==".github/workflows/v2-media-combined-homepage-preflight.yml"' >/dev/null
+          gh api repos/MketyDigital/Factsport/actions/runs/50454518192 | jq -e '.head_sha=="5b7a4a1f556f768e11d8311d968f2f68bc9df0f6" and .conclusion=="success" and .path==".github/workflows/v2-media-hydration-preflight.yml"' >/dev/null
+          gh api repos/MketyDigital/Factsport/actions/runs/50454518192/jobs | jq -e '([.jobs[]|select(.conclusion=="success")|.name]|sort)==["hydration","rehearse"]' >/dev/null
+          gh api repos/MketyDigital/Factsport/actions/runs/50099115901/jobs | jq -e '([.jobs[]|select(.conclusion=="success")|.name]|sort)==["rehearse","snapshot-database"]' >/dev/null
+          gh api repos/MketyDigital/Factsport/actions/runs/50089981874 | jq -e '.head_sha=="d10e1ac9ba9a0a4179f8aa9900ecbcd174b27a07" and .conclusion=="success"' >/dev/null
+          gh api repos/MketyDigital/Factsport/actions/runs/50086699242 | jq -e '.head_sha=="9e22d4b21626fdd5efa5c827c269487693e44ecc" and .conclusion=="failure"' >/dev/null
+          gh api repos/MketyDigital/Factsport/actions/runs/50078243478 | jq -e '.head_sha=="a3897fc82feea9753c4f1ef29e85323f6a005936" and .conclusion=="success"' >/dev/null
+          gh api repos/MketyDigital/Factsport/actions/runs/50014152470 | jq -e '.head_sha=="66fcafd11b63a64400efaff7a0547e5fbc974cfe" and .conclusion=="success"' >/dev/null
+          gh api repos/MketyDigital/Factsport/actions/runs/50014152470/artifacts | jq -e 'any(.artifacts[];.id==17097466001 and .name=="factsport-m431-seed-receipt" and .expired==false)' >/dev/null
+          for file in allInOne.yml schedule.yml matchmaker.yml monthly-audit.yml; do
+            gh api "repos/MketyDigital/Factsport/actions/workflows/$file" | jq -e '.state=="disabled_manually"' >/dev/null
+          done
+          gh api repos/MketyDigital/Factsport/actions/runs/50584139693 | jq -e '.head_sha=="60afc94289454a4680158172d9d58724cadf8bfd" and .conclusion=="failure" and .status=="completed"' >/dev/null
+          gh api repos/MketyDigital/Factsport/actions/runs/50584139693/artifacts | jq -e 'any(.artifacts[];.id==17349070876 and .name=="factsport-combined-homepage-version-receipt" and .expired==false)' >/dev/null
+          gh api repos/MketyDigital/Factsport/actions/runs/50596233720 | jq -e '.head_sha=="ac88bf397d3db6c4306fca9075d7911370a91517" and .conclusion=="success" and .status=="completed"' >/dev/null
+          gh api repos/MketyDigital/Factsport/actions/runs/50596233720/artifacts | jq -e 'any(.artifacts[];.id==17353802715 and .name=="factsport-m440-community-readiness-diagnostic" and .expired==false)' >/dev/null
+      - uses: actions/download-artifact@v4
+        with:
+          name: factsport-combined-homepage-version-receipt
+          run-id: 50584139693
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/media-version-receipt
+      - uses: actions/download-artifact@v4
+        with:
+          name: factsport-m440-community-readiness-diagnostic
+          run-id: 50596233720
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/m440-audit
+      - name: Verify immutable version and successful restricted database audit
+        run: |
+          set -euo pipefail
+          jq -e --arg sha "$EXPECTED_SHA" '.sha==$sha and .previousVersion=="ec50c0d2-4878-4090-ba75-7e2ef887077c" and .candidateVersion=="d8c8f9fc-fcd0-490b-98f8-2ec7ce704dd9" and .bindingsVerified and .trafficUnchanged' "$RUNNER_TEMP/media-version-receipt/receipt.json" >/dev/null
+          jq -e '.active=="ec50c0d2-4878-4090-ba75-7e2ef887077c" and .latest=="d8c8f9fc-fcd0-490b-98f8-2ec7ce704dd9"' "$RUNNER_TEMP/m440-audit/version.json" >/dev/null
+          jq -es 'any(.[];.http=="200" and .ok and .readOnly and .exactResult==true and .exactError==null and .checks.membership and .checks.restricted and ([.checks[]|objects|.passed]|length==14) and all(.checks[]|objects;.passed==true))' "$RUNNER_TEMP"/m440-audit/audit-*.json >/dev/null
+          echo 'Restricted database audit passed. The original production readiness gate remains mandatory.'
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Retain reviewed browser acceptance script
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/m438-browser"
+          cp ops/factsport-m438-production-acceptance.mjs "$RUNNER_TEMP/m438-browser/acceptance.mjs"
+          node --check "$RUNNER_TEMP/m438-browser/acceptance.mjs"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install pinned browser acceptance runtime before activation
+        run: |
+          set -euo pipefail
+          npm install --prefix "$RUNNER_TEMP/m438-browser" --no-audit --no-fund --save-exact playwright@1.51.1
+          "$RUNNER_TEMP/m438-browser/node_modules/.bin/playwright" install --with-deps chromium
+      - uses: actions/download-artifact@v4
+        with:
+          name: factsport-m431-seed-receipt
+          run-id: 50014152470
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/m431-seed
+      - name: Activate exact prepared homepage version and verify each essential service
+        shell: bash
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_2 || secrets.CLOUDFLARE_KEY }}
+          PROCESS_TOKEN: ${{ secrets.FACTSPORT_MEDIA_AUTOMATION_TOKEN }}
+          DISPATCH_TOKEN: ${{ secrets.FACTSPORT_SOCIAL_DISPATCH_TOKEN }}
+          EDITORIAL_TOKEN: ${{ secrets.FACTSPORT_EDITORIAL_SCHEDULER_TOKEN }}
+        run: |
+          set -euo pipefail
+          umask 077
+          [[ "$CLOUDFLARE_ACCOUNT_ID" =~ ^[a-f0-9]{32}$ && -n "$CLOUDFLARE_API_TOKEN" && -n "$PROCESS_TOKEN" && -n "$DISPATCH_TOKEN" && -n "$EDITORIAL_TOKEN" ]]
+          tmp="$(mktemp -d)"
+          receipt="$RUNNER_TEMP/media-version-receipt/receipt.json"
+          jq -e --arg sha "$EXPECTED_SHA" '.sha==$sha and .bindingsVerified==true and .trafficUnchanged==true' "$receipt" >/dev/null
+          old="$(jq -r .previousVersion "$receipt")"
+          new="$(jq -r .candidateVersion "$receipt")"
+          [[ "$old" == ec50c0d2-4878-4090-ba75-7e2ef887077c && "$new" == d8c8f9fc-fcd0-490b-98f8-2ec7ce704dd9 && "$old" != "$new" ]]
+          api="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/$WORKER"
+          base=https://factsport-v2-staging.dry-glitter-7e16.workers.dev
+          attempted=0
+          committed=0
+          created=""
+          already_active=0
+          get() {
+            printf 'Authorization: Bearer %s\n' "$CLOUDFLARE_API_TOKEN" | curl -q -fsS --max-time 40 --proto '=https' -H @- "$api/$1" > "$2" || return 1
+            jq -e '.success==true' "$2" >/dev/null
+          }
+          active() {
+            get deployments "$tmp/deployments.json" || return 1
+            jq -er '.result.deployments[0].versions | select(length==1 and .[0].percentage==100) | .[0].version_id' "$tmp/deployments.json"
+          }
+          latest() {
+            get 'versions?per_page=10' "$tmp/versions.json" || return 1
+            jq -er '.result.items | max_by(.number) | .id' "$tmp/versions.json"
+          }
+          deploy() {
+            local id="$1" response current
+            jq -n --arg id "$id" '{strategy:"percentage",versions:[{version_id:$id,percentage:100}]}' > "$tmp/deploy-body.json" || return 1
+            # One rollback POST only. Even an ambiguous response is reconciled
+            # against active deployment GETs, never by issuing a second POST.
+            response="$(printf 'Authorization: Bearer %s\n' "$CLOUDFLARE_API_TOKEN" | curl -q -sS --max-time 60 --proto '=https' -H @- -H 'Content-Type: application/json' -X POST --data-binary @"$tmp/deploy-body.json" "$api/deployments" -o "$tmp/rollback.json" -w '%{http_code}')" || response=000
+            echo "Rollback POST HTTP: $response" >&2
+            for i in $(seq 1 12); do
+              current="$(active 2>/dev/null || true)"
+              if [[ "$current" == "$id" ]]; then
+                jq -er '.result.deployments[0].id' "$tmp/deployments.json"
+                return
+              fi
+              [[ -z "$current" || "$current" == "$new" ]] || return 1
+              sleep 5
+            done
+            return 1
+          }
+          mkdir -p "$RUNNER_TEMP/activation"
+          health="$RUNNER_TEMP/activation/health.jsonl"
+          phase=baseline
+          record(){
+            local check="$1" http="$2" passed="$3" details="$4"
+            jq -cn --arg phase "$phase" --arg check "$check" --arg http "$http" --argjson passed "$passed" --argjson details "$details" '{phase:$phase,check:$check,http:$http,passed:$passed,details:$details}' | tee -a "$health"
+          }
+          probe() {
+            local route="$1" token="$2" gate="$3" body="$4" http passed=false details
+            rm -f "$tmp/probe.json"
+            http="$(printf 'Authorization: Bearer %s\n' "$token" | curl -q -sS --max-time 40 --proto '=https' -H @- -H 'Content-Type: application/json' --data "$body" "$base/$route" -o "$tmp/probe.json" -w '%{http_code}')" || http=000
+            details="$(jq -c '{status:(if .status=="probe" then "probe" else null end),identityOk,runtimeEnabled,captureEnabled,dispatchEnabled,ok,receiptOnly,schedulerCredential,schedulerExecutionEnabled,sqlState:(.sqlState|if type=="string" and test("^[0-9A-Z]{5}$") then . else null end)}|with_entries(select(.value|type=="boolean" or type=="null" or .=="probe" or (type=="string" and test("^[0-9A-Z]{5}$"))))' "$tmp/probe.json" 2>/dev/null || echo '{}')"
+            if [[ "$http" == 200 ]]; then
+              if [[ "$gate" == schedulerExecutionEnabled ]]; then
+                if jq -e '.ok and .receiptOnly and .schedulerCredential and .schedulerExecutionEnabled' "$tmp/probe.json" >/dev/null 2>&1; then passed=true;fi
+              else
+                if jq -e --arg gate "$gate" '.status=="probe" and .identityOk and .runtimeEnabled and .[$gate]==true' "$tmp/probe.json" >/dev/null 2>&1; then passed=true;fi
+              fi
+            fi
+            record "$route" "$http" "$passed" "$details"
+            [[ "$passed" == true ]]
+          }
+          community(){
+            local http passed=false details
+            rm -f "$tmp/community.json"
+            http="$(printf 'Authorization: Bearer %s\n' "$PROCESS_TOKEN" | curl -q -sS --max-time 40 --proto '=https' -H @- -X POST "$base/api/internal/community/chat-readiness" -o "$tmp/community.json" -w '%{http_code}')" || http=000
+            details="$(jq -c '{configured,databaseVerified,writesEnabled,readinessOnly}|with_entries(select(.value|type=="boolean" or type=="null"))' "$tmp/community.json" 2>/dev/null || echo '{}')"
+            if [[ "$http" == 200 ]] && jq -e '.readinessOnly==true and .configured==true and .databaseVerified==true and .writesEnabled==true' "$tmp/community.json" >/dev/null 2>&1;then passed=true;fi
+            record community-chat-readiness "$http" "$passed" "$details"
+            [[ "$passed" == true ]]
+          }
+          html_check(){
+            local name="$1" route="$2" http passed=false
+            rm -f "$tmp/html"
+            http="$(curl -q -sS --max-time 30 --proto '=https' "$base/$route" -o "$tmp/html" -w '%{http_code}')" || http=000
+            if [[ "$http" == 200 ]] && grep -qi '<html' "$tmp/html"; then passed=true;fi
+            if [[ "$name" == news ]] && grep -Eq 'News is temporarily unavailable|This story is temporarily unavailable' "$tmp/html";then passed=false;fi
+            record "$name" "$http" "$passed" '{}'
+            [[ "$passed" == true ]]
+          }
+          verify_live() {
+            local failed=0 http passed=false match
+            probe api/internal/social/events/process "$PROCESS_TOKEN" captureEnabled '{"probe":true}' || failed=1
+            probe api/internal/social/events/dispatch "$DISPATCH_TOKEN" dispatchEnabled '{"probe":true}' || failed=1
+            probe api/internal/editorial-ai/generate "$EDITORIAL_TOKEN" schedulerExecutionEnabled '{"task":"editorial-preview","dryRun":true,"receiptOnly":true}' || failed=1
+            http="$(curl -q -sS --max-time 30 --proto '=https' --get --data-urlencode 'league=Premier League' --data-urlencode type=results --data-urlencode cursor=2026-12-15 "$base/api/matches" -o "$tmp/results.json" -w '%{http_code}')" || http=000
+            if [[ "$http" == 200 ]] && jq -e 'type=="array" and length>0 and (.[0].id|type=="string")' "$tmp/results.json" >/dev/null 2>&1; then passed=true;fi
+            record match-results "$http" "$passed" '{}'
+            if [[ "$passed" == true ]];then
+              match="$(jq -er '.[0].id' "$tmp/results.json")"
+              if [[ "$match" =~ ^[0-9a-f-]{36}$ ]];then html_check match "match/$match" || failed=1;else failed=1;fi
+            else failed=1;fi
+            if [[ "$phase" == candidate ]]; then
+              # Preserve all deployed goals and assists leaderboards.
+              local comp season stat http
+              while IFS=$'\t' read -r comp season; do
+                for stat in goals assists; do
+                  http="$(curl -q -sS --max-time 30 --proto '=https' --get --data-urlencode "league=$comp" --data-urlencode "edition=$season" --data-urlencode "stat=$stat" --data-urlencode "release=$GITHUB_RUN_ID" "$base/api/standings/leaders" -o "$tmp/leaders.json" -w '%{http_code}')" || http=000
+                  passed=false
+                  if [[ "$http" == 200 ]] && jq -e --arg s "$season" 'type=="array" and length>0 and all(.[];.season==$s and .value>0 and (.playerId|startswith("espn:")))' "$tmp/leaders.json" >/dev/null 2>&1;then passed=true;fi
+                  record "leaders-$comp-$stat" "$http" "$passed" '{}'
+                  if [[ "$passed" == true && "$comp" == PL ]]; then
+                    mkdir -p "$RUNNER_TEMP/m438-leader-reference"
+                    cp "$tmp/leaders.json" "$RUNNER_TEMP/m438-leader-reference/PL-$stat.json"
+                  fi
+                  [[ "$passed" == true ]] || failed=1
+                done
+              done < <(jq -er '.competitions[]|[.code,.season]|@tsv' "$RUNNER_TEMP/m431-seed/receipt.json")
+              html_check tournament "tournaments/Premier%20League?edition=2026" || failed=1
+            fi
+            html_check news news || failed=1
+            community || failed=1
+            [[ "$failed" == 0 ]]
+          }
+          verify_with_retry(){
+            for attempt in 1 2 3 4; do
+              echo "Health check phase=$phase attempt=$attempt"
+              if verify_live;then return 0;fi
+              sleep 10
+            done
+            return 1
+          }
+          # An unknown deployment must never be overwritten, even on failure.
+          cleanup() {
+            rc=$?
+            trap - EXIT
+            if [[ "$attempted" == 1 && "$committed" == 0 ]]; then
+              current="$(active 2>/dev/null || true)"
+              deployment="$(jq -r '.result.deployments[0].id // empty' "$tmp/deployments.json" 2>/dev/null || true)"
+              if [[ "$current" == "$new" && -n "$created" && "$deployment" == "$created" ]]; then
+                if rollback="$(deploy "$old")" && [[ "$(active)" == "$old" ]]; then
+                  echo "::error::Activation checks failed; previous production version restored."
+                  echo "Rollback deployment: $rollback" >> "$GITHUB_STEP_SUMMARY"
+                else
+                  echo "::error::Automatic rollback could not be confirmed. Inspect Cloudflare immediately."
+                fi
+              elif [[ "$current" == "$old" ]]; then
+                echo "Original production version remains active."
+              else
+                echo "::error::Deployment outcome or ownership uncertain; no automatic overwrite. Inspect Cloudflare immediately."
+              fi
+            fi
+            rm -rf "$tmp"
+            exit "$rc"
+          }
+          trap cleanup EXIT
+          current="$(active)"
+          [[ "$(latest)" == "$new" && "$current" == "$old" ]] || { echo "::error::Unrelated version or deployment changed since preparation. No action taken."; exit 1; }
+          echo "Active version: $current; prepared version: $new; previous version: $old" | tee -a "$GITHUB_STEP_SUMMARY"
+          if [[ "$current" == "$new" ]]; then already_active=1; fi
+          get "versions/$new" "$tmp/new.json"
+          get "versions/$old" "$tmp/old.json"
+          # Version identities are immutable; the exact prepared receipt remains authoritative.
+          jq -e --arg id "$new" '.result.id==$id and (.result.resources.bindings|type=="array")' "$tmp/new.json" >/dev/null
+          jq -e --arg id "$old" '.result.id==$id and (.result.resources.bindings|type=="array")' "$tmp/old.json" >/dev/null
+          # Reconfirm exact version tag and binding parity from immutable versions.
+          printf 'Authorization: Bearer %s\n' "$CLOUDFLARE_API_TOKEN" | curl -q -fsS --max-time 40 --proto '=https' -H @- "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/workers/$WORKER/versions/$new" > "$tmp/new-v2.json"
+          jq -e --arg id "$new" --arg tag "media-$EXPECTED_SHA" '.success==true and .result.id==$id and .result.annotations["workers/tag"]==$tag' "$tmp/new-v2.json" >/dev/null
+          node --input-type=module - "$tmp/old.json" "$tmp/new.json" <<'NODE'
+          import fs from 'node:fs';
+          const [old,candidate]=process.argv.slice(2).map(p=>JSON.parse(fs.readFileSync(p)).result);
+          const stable=x=>Array.isArray(x)?x.map(stable):x&&typeof x==='object'?Object.fromEntries(Object.keys(x).sort().map(k=>[k,stable(x[k])])):x;
+          const bindings=x=>x.resources.bindings.map(b=>b.type==='secret_text'||b.type==='assets'?{name:b.name,type:b.type}:b).sort((a,b)=>a.name.localeCompare(b.name));
+          if(JSON.stringify(stable(bindings(old)))!==JSON.stringify(stable(bindings(candidate))))throw Error('Binding parity no longer confirmed');
+          console.log('Exact prepared candidate binding parity confirmed.');
+          NODE
+          if ! verify_with_retry; then echo "::error::Current production baseline did not pass; no activation requested."; exit 1; fi
+          # Public edge may challenge CI. If reachable, compare canonical login callback before/after without completing login.
+          public_auth() {
+            local code
+            code="$(curl -q -sS --max-time 25 --proto '=https' -D "$tmp/auth.headers" -o /dev/null -w '%{http_code}' 'https://factsport.com/api/auth/entra/start?returnTo=%2Fadmin')" || return 1
+            [[ "$code" == 302 ]] || return 1
+            python3 - "$tmp/auth.headers" <<'PY'
+          import sys
+          from urllib.parse import urlsplit,parse_qs
+          with open(sys.argv[1]) as f:
+              headers=f.readlines()
+          loc=next((x.split(':',1)[1].strip() for x in headers if x.lower().startswith('location:')), '')
+          u=urlsplit(loc)
+          p=parse_qs(u.query)
+          assert u.scheme=='https' and p.get('redirect_uri')==['https://factsport.com/api/auth/entra/callback'] and p.get('code_challenge_method')==['S256']
+          PY
+          }
+          auth_before=0
+          if public_auth; then auth_before=1; else echo "::warning::Canonical login initiation is not verifiable from CI; owner browser confirmation is still required."; fi
+          if [[ "$already_active" == 1 ]]; then
+            [[ "$(active)" == "$new" && "$(latest)" == "$new" ]]
+            created="$(jq -er '.result.deployments[0].id' "$tmp/deployments.json")"
+            echo 'Prepared version is already serving traffic; no second deployment requested.'
+          else
+            [[ "$(active)" == "$old" && "$(latest)" == "$new" ]]
+            attempted=1
+            # Cloudflare may return a partial response; reconcile against GET rather than repeating POST.
+            jq -n --arg id "$new" --arg message "Factsport combined homepage release $GITHUB_RUN_ID" '{strategy:"percentage",versions:[{version_id:$id,percentage:100}],annotations:{"workers/message":$message}}' > "$tmp/deploy-body.json"
+            code="$(printf 'Authorization: Bearer %s\n' "$CLOUDFLARE_API_TOKEN" | curl -q -sS --max-time 60 --proto '=https' -H @- -H 'Content-Type: application/json' -X POST --data-binary @"$tmp/deploy-body.json" -o "$tmp/deployed.json" -w '%{http_code}' "$api/deployments")" || code=000
+            echo "Deployment POST HTTP: $code"
+            if [[ -s "$tmp/deployed.json" ]]; then jq '{success,errors:[.errors[]?|{code,message}],resultKeys:(.result|if type=="object" then keys else [] end)}' "$tmp/deployed.json"; fi
+            [[ "$code" =~ ^2[0-9][0-9]$ ]] && jq -e '.success==true' "$tmp/deployed.json" >/dev/null
+            response_id="$(jq -r '.result.id // empty' "$tmp/deployed.json")"
+            for i in 1 2 3; do
+              if [[ "$(active)" == "$new" ]]; then break; fi
+              sleep 5
+            done
+            [[ "$(active)" == "$new" ]]
+            current_id="$(jq -er '.result.deployments[0].id' "$tmp/deployments.json")"
+            if [[ -n "$response_id" && "$response_id" == "$current_id" ]]; then created="$current_id"; else
+              # The API may omit response id or annotations. A successful POST
+              # and the exact prepared version serving is sufficient for read-only
+              # verification, but rollback is allowed only with proven ownership.
+              if get "deployments/$current_id" "$tmp/current-deployment.json" &&
+                jq -e --arg message "Factsport combined homepage release $GITHUB_RUN_ID" '.result.annotations["workers/message"]==$message' "$tmp/current-deployment.json" >/dev/null; then
+                created="$current_id"
+              else
+                echo "::warning::Candidate is active; deployment ownership not confirmed. No automatic overwrite on failure."
+              fi
+            fi
+          fi
+          phase=candidate
+          if ! verify_with_retry;then echo "::error::Candidate health check failed; see individual receipts.";exit 1;fi
+          # Browser acceptance is inside the guarded activation transaction.
+          # Only a proven owned deployment is eligible for rollback.
+          mkdir -p "$RUNNER_TEMP/m438-browser-receipts"
+          env -u CLOUDFLARE_API_TOKEN -u CLOUDFLARE_ACCOUNT_ID -u PROCESS_TOKEN -u DISPATCH_TOKEN -u EDITORIAL_TOKEN -u GH_TOKEN node "$RUNNER_TEMP/m438-browser/acceptance.mjs" "$RUNNER_TEMP/m438-browser-receipts" "$RUNNER_TEMP/m438-leader-reference"
+          jq -e '.candidate and (.results|length==2) and all(.results[];.serverFirstPaint and .goalRows>0 and .assistRows>0 and .networkFreeSwitch and .leaderboardRequests==0 and .competitionLinks>=6 and .overflow==false and .uncaughtPageErrors==0 and (.leagueChecks|length==5) and (.guide.guideCards>=0 and .guide.guideCards<=4 and .guide.analysisCards>=0 and .guide.analysisCards<=3))' "$RUNNER_TEMP/m438-browser-receipts/receipt.json" >/dev/null
+          if [[ "$auth_before" == 1 ]]; then
+            if public_auth;then record canonical-login 302 true '{}';else record canonical-login unknown false '{}';exit 1;fi
+          fi
+          [[ "$(active)" == "$new" ]] || { echo "::error::Active candidate identity changed.";exit 1; }
+          verified_deployment="$(jq -er '.result.deployments[0].id' "$tmp/deployments.json")"
+          [[ -z "$created" || "$verified_deployment" == "$created" ]] || { echo "::error::Deployment ownership changed.";exit 1; }
+          created="$verified_deployment"
+          committed=1
+          printf '## Production activation confirmed\n\nCommit: %s\n\nActive version: %s\n\nPrevious version: %s\n\nDeployment: %s\n\nSocial capture, dispatcher, editorial scheduler and match/news reads verified. No new social posts or editorial drafts requested.\n' "$EXPECTED_SHA" "$new" "$old" "$created" >> "$GITHUB_STEP_SUMMARY"
+          mkdir -p "$RUNNER_TEMP/activation"
+          jq -n --arg sha "$EXPECTED_SHA" --arg old "$old" --arg new "$new" --arg deployment "$created" --argjson auth "$auth_before" '{sha:$sha,previousVersion:$old,activeVersion:$new,deploymentId:$deployment,essentialChecksPassed:true,canonicalAuthVerified:($auth==1)}' > "$RUNNER_TEMP/activation/receipt.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: factsport-combined-homepage-activation-receipt
+          path: ${{ runner.temp }}/activation
+          if-no-files-found: warn
+          retention-days: 14
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: factsport-m438-homepage-browser-acceptance
+          path: ${{ runner.temp }}/m438-browser-receipts
+          if-no-files-found: warn
+          retention-days: 14
