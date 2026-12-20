@@ -227,7 +227,7 @@ export default async function Home({ searchParams }: { searchParams: { league?: 
           latestNewsNode={
               <div className="w-full m-0 p-0"><LatestNewsList latestNews={latestNews} /></div>
           }
-          miniStandingsNode={<MiniStandings leagueName={selectedLeague || 'Premier League'} />}
+          miniStandingsNode={<MiniStandings leagueName={selectedLeague || 'Premier League'} spotlight />}
       />
 
       <div className="mt-8">
