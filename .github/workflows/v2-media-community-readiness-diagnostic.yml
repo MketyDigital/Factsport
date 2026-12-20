@@ -1,0 +1,158 @@
+name: Factsport Media - M440 community database readiness diagnostic (read only)
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/v2-media-community-readiness-diagnostic.yml'
+      - 'ops/factsport-m440-community-readiness-audit.mjs'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: factsport-production-worker-version
+  cancel-in-progress: false
+jobs:
+  reconcile:
+    if: github.repository == 'MketyDigital/Factsport' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+      OLD: ec50c0d2-4878-4090-ba75-7e2ef887077c
+      CANDIDATE: d8c8f9fc-fcd0-490b-98f8-2ec7ce704dd9
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Confirm exact interrupted release and prepared immutable version
+        run: |
+          set -euo pipefail
+          gh api repos/MketyDigital/Factsport/actions/runs/50584139693 | jq -e '.head_sha=="60afc94289454a4680158172d9d58724cadf8bfd" and .conclusion=="failure" and .status=="completed"' >/dev/null
+          gh api repos/MketyDigital/Factsport/actions/runs/50584139693/artifacts | jq -e 'any(.artifacts[];.id==17349070876 and .name=="factsport-combined-homepage-version-receipt" and .expired==false)' >/dev/null
+      - uses: actions/download-artifact@v4
+        with:
+          name: factsport-combined-homepage-version-receipt
+          run-id: 50584139693
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/m440-previous
+      - name: Reconcile Cloudflare active version and deployment history using GET only
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_2 || secrets.CLOUDFLARE_KEY }}
+        run: |
+          set -euo pipefail
+          umask 077
+          mkdir -p "$RUNNER_TEMP/m440-reconciliation"
+          jq -e --arg old "$OLD" --arg new "$CANDIDATE" '.sha=="f2a23d88a28f4759ac1951402d8fe484e12c5728" and .previousVersion==$old and .candidateVersion==$new and .bindingsVerified==true and .trafficUnchanged==true' "$RUNNER_TEMP/m440-previous/receipt.json" >/dev/null
+          root="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers"
+          worker=factsport-v2-staging
+          get(){ printf 'Authorization: Bearer %s\n' "$CLOUDFLARE_API_TOKEN" | curl -q -fsS --max-time 40 --proto '=https' -H @- "$root/$1"; }
+          get "scripts/$worker/deployments" | jq -e '.success and (.result.deployments|length>0)' >/dev/null
+          get "scripts/$worker/deployments" | jq '{deployments:[.result.deployments[0:6][]|{id,created_on,source,strategy,versions,annotations:{"workers/message":.annotations["workers/message"]}}]}' > "$RUNNER_TEMP/m440-reconciliation/deployments.json"
+          active="$(jq -er '.deployments[0].versions|select(length==1 and .[0].percentage==100)|.[0].version_id' "$RUNNER_TEMP/m440-reconciliation/deployments.json")"
+          latest="$(get "scripts/$worker/versions?per_page=10" | jq -er 'select(.success)|.result.items|max_by(.number)|.id')"
+          get "workers/$worker/versions/$CANDIDATE" | jq -e --arg v "$CANDIDATE" '.success and .result.id==$v and .result.annotations["workers/tag"]=="media-f2a23d88a28f4759ac1951402d8fe484e12c5728"' >/dev/null
+          jq -n --arg active "$active" --arg latest "$latest" --arg old "$OLD" --arg new "$CANDIDATE" '{active:$active,latest:$latest,previous:$old,candidate:$new,knownActive:($active==$old or $active==$new)}' | tee "$RUNNER_TEMP/m440-reconciliation/version.json"
+          [[ "$active" == "$OLD" && "$latest" == "$CANDIDATE" ]] || { echo "::error::Unrelated production version; no action."; exit 1; }
+          printf 'ACTIVE=%s\n' "$active" >> "$GITHUB_ENV"
+      - uses: actions/checkout@v4
+        with:
+          ref: de766c962927af5e5b9a4fc21eff235268a00ef3
+          path: reviewed
+          persist-credentials: false
+      - name: Prepare exact active-source readiness query
+        run: |
+          set -euo pipefail
+          cd reviewed
+          [[ "$(git rev-parse HEAD)" == de766c962927af5e5b9a4fc21eff235268a00ef3 ]]
+          npm ci --ignore-scripts --no-audit --no-fund
+          cp ../ops/factsport-m440-community-readiness-audit.mjs workers/
+          node --check workers/factsport-m440-community-readiness-audit.mjs
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const source=fs.readFileSync('lib/media/community-chat-readiness.ts','utf8');
+          const query=source.match(/await sql\x60([\s\S]*?)\x60/)?.[1];
+          if(!query||!query.startsWith('SELECT current_database()')||!query.trim().endsWith('AS ok')||query.includes(';'))throw Error('Unexpected exact readiness query');
+          fs.writeFileSync('workers/community-readiness-query.json',JSON.stringify({query}));
+          NODE
+      - name: Diagnose restricted community Hyperdrive without changing database or production
+        working-directory: reviewed
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_2 || secrets.CLOUDFLARE_KEY }}
+          PROCESS_TOKEN: ${{ secrets.FACTSPORT_MEDIA_AUTOMATION_TOKEN }}
+          TEMP_WORKER: factsport-m440-chat-${{ github.run_id }}-${{ github.run_attempt }}
+        run: |
+          set -euo pipefail
+          umask 077
+          [[ "$TEMP_WORKER" == "factsport-m440-chat-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" ]]
+          tmp="$(mktemp -d)"
+          account="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID"
+          prod="$account/workers/scripts/factsport-v2-staging"
+          api="$account/workers/scripts/$TEMP_WORKER"
+          out="$RUNNER_TEMP/m440-reconciliation"
+          cf(){ printf 'Authorization: Bearer %s\n' "$CLOUDFLARE_API_TOKEN" | curl -q -fsS --max-time 40 --proto '=https' -H @- "$@"; }
+          active(){ cf "$prod/deployments" | jq -er '.result.deployments[0].versions|select(length==1 and .[0].percentage==100)|.[0].version_id'; }
+          [[ "$(active)" == "$OLD" ]]
+          cf "$account/workers/workers/factsport-v2-staging/versions/$OLD" > "$tmp/active.json"
+          jq -e --arg v "$OLD" '.success and .result.id==$v and .result.annotations["workers/tag"]=="media-de766c962927af5e5b9a4fc21eff235268a00ef3"' "$tmp/active.json" >/dev/null
+          hd="$(jq -er '.result.resources.bindings[]|select(.name=="FACTSPORT_COMMUNITY_HYPERDRIVE" and .type=="hyperdrive")|.id|select(test("^[a-f0-9]{32}$"))' "$tmp/active.json")"
+          cf "$account/hyperdrive/configs/$hd" | jq -e '.success and .result.name=="factsport-v2-community-postgres" and .result.origin.database=="factsport_v2" and .result.origin.user=="factsport_v2_community_app" and .result.mtls.sslmode=="require" and .result.caching.disabled==true' >/dev/null
+          attempted=0
+          cleanup(){
+            rc=$?
+            trap - EXIT
+            if [[ "$attempted" == 1 ]]; then
+              if ! cf -X DELETE "$api" > "$tmp/delete.json" || ! jq -e '.success' "$tmp/delete.json" >/dev/null; then
+                echo "::error::Check temporary Worker $TEMP_WORKER"; rc=1
+              fi
+            fi
+            rm -rf "$tmp"
+            exit "$rc"
+          }
+          trap cleanup EXIT
+          production_probe(){
+            local code
+            code="$(printf 'Authorization: Bearer %s\n' "$PROCESS_TOKEN" | curl -q -sS --max-time 40 --proto '=https' -H @- -X POST 'https://factsport.com/api/internal/community/chat-readiness' -o "$tmp/prod.json" -w '%{http_code}')" || code=000
+            jq -c --arg http "$code" '{http:$http,configured,databaseVerified,writesEnabled,readinessOnly}' "$tmp/prod.json" 2>/dev/null || jq -cn --arg http "$code" '{http:$http}'
+          }
+          production_probe | tee "$out/production-before.json"
+          jq -n --arg name "$TEMP_WORKER" --arg main "$PWD/workers/factsport-m440-community-readiness-audit.mjs" --arg hd "$hd" '{name:$name,main:$main,compatibility_date:"2026-11-03",compatibility_flags:["nodejs_compat"],workers_dev:true,preview_urls:false,observability:{enabled:false},hyperdrive:[{binding:"COMMUNITY",id:$hd}]}' > "$tmp/wrangler.json"
+          token="$(openssl rand -hex 32)"
+          echo "::add-mask::$token"
+          attempted=1
+          npx --yes wrangler@4.171.0 deploy --config "$tmp/wrangler.json"
+          printf '%s' "$token" | npx --yes wrangler@4.171.0 secret put AUDIT_TOKEN --config "$tmp/wrangler.json"
+          if ! cf "$api/subdomain" | jq -e '.success and .result.enabled==true' >/dev/null; then
+            cf -X POST -H 'Content-Type: application/json' --data '{"enabled":true,"previews_enabled":false}' "$api/subdomain" >/dev/null
+          fi
+          domain="$(cf "$account/workers/subdomain" | jq -er '.result.subdomain')"
+          [[ "$domain" == dry-glitter-7e16 ]]
+          url="https://$TEMP_WORKER.$domain.workers.dev"
+          ready=0
+          for i in $(seq 1 12); do
+            code="$(printf 'Authorization: Bearer %s\n' "$token" | curl -q -sS --max-time 20 --proto '=https' -H @- -X POST -o "$tmp/ready.json" -w '%{http_code}' "$url/probe")" || code=000
+            if [[ "$code" == 200 ]] && jq -e '.ok and .readinessOnly and .databaseConnected==false' "$tmp/ready.json" >/dev/null; then ready=1; break; fi
+            sleep 5
+          done
+          [[ "$ready" == 1 && "$(active)" == "$OLD" ]]
+          for i in $(seq 1 3); do
+            code="$(printf 'Authorization: Bearer %s\n' "$token" | curl -q -sS --max-time 60 --proto '=https' -H @- -X POST -o "$tmp/audit.json" -w '%{http_code}' "$url/audit")" || code=000
+            jq -c --arg http "$code" '{http:$http,ok,readOnly,phase,exactResult,exactError,checks,sqlState,transport,databaseMatches,loginMatches}' "$tmp/audit.json" > "$out/audit-$i.json" 2>/dev/null || jq -cn --arg http "$code" '{http:$http}' > "$out/audit-$i.json"
+            cat "$out/audit-$i.json"
+            if [[ "$code" == 200 ]] && jq -e '.ok and .readOnly' "$out/audit-$i.json" >/dev/null; then break; fi
+            sleep 8
+          done
+          production_probe | tee "$out/production-after.json"
+          [[ "$(active)" == "$OLD" ]]
+          echo 'Read-only diagnostic complete; no production activation, credential rotation, grants, messages or votes.'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: factsport-m440-community-readiness-diagnostic
+          path: ${{ runner.temp }}/m440-reconciliation
+          if-no-files-found: warn
+          retention-days: 14
