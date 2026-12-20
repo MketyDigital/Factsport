@@ -19,7 +19,7 @@ export default function HomeCompetitionInsights({ leagueName = 'Premier League',
                 <Link href="/tournaments" className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-800 hover:border-blue-500 hover:text-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-700">All competitions <ArrowUpRight size={16} aria-hidden="true"/></Link>
             </div>
             <div className={`grid gap-4 ${showStandings ? "lg:grid-cols-2" : ""}`}>
-                {showStandings && <div className="min-w-0"><MiniStandings leagueName={name}/></div>}
+                {showStandings && <div className="min-w-0"><MiniStandings leagueName={name} spotlight/></div>}
                 <div className="min-w-0"><ServerLeagueLeaders key={name} leagueName={name} compact/></div>
             </div>
             <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
