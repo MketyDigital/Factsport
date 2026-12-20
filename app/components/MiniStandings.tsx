@@ -1,10 +1,11 @@
 import Link from 'next/link';
+import { selectTableSpotlight } from '@/lib/media/home-competition-spotlight.mjs';
 import {teamCrestUrl} from '@/lib/media/team-crest-source.mjs';
 import { listCurrentCompetitionStandings } from '@/lib/adapters/postgres-homepage';
 import { ChevronRight, BarChart2 } from 'lucide-react';
 import { getPublicMediaCompetition } from '@/lib/media/competition-catalog';
 
-export default async function MiniStandings({ leagueName = 'Premier League' }: { leagueName?: string }) {
+export default async function MiniStandings({ leagueName = 'Premier League', spotlight = false }: { leagueName?: string; spotlight?: boolean }) {
     const competition = getPublicMediaCompetition(leagueName);
     const leagueCode = competition?.standingsCode;
     const tableHref = leagueCode
@@ -53,6 +54,7 @@ export default async function MiniStandings({ leagueName = 'Premier League' }: {
 
     if (dbStandings.length === 0) return unavailable('Standings are not available right now.');
 
+    const tableSpotlight = spotlight && !competition?.knockoutBracket ? selectTableSpotlight(dbStandings,new Date()) : null;
     const total = dbStandings.length;
     // Get Top 5 and Bottom 3
     const topTeams = dbStandings.slice(0, 5);
@@ -78,6 +80,14 @@ export default async function MiniStandings({ leagueName = 'Premier League' }: {
                     <BarChart2 aria-hidden="true" size={12} className="text-blue-400"/> {leagueName === 'Premier League' ? 'EPL' : leagueName} Table
                 </h3>
             </div>
+            {tableSpotlight && <div aria-label="Table spotlight" className="border-b border-slate-200 bg-slate-50 px-4 py-3">
+                <p className="text-[10px] font-bold uppercase tracking-widest text-blue-700">Table spotlight · Edition {tableSpotlight.season}</p>
+                <div className="mt-2 flex items-center gap-3">
+                    {teamCrestUrl(tableSpotlight.crest) && <img src={teamCrestUrl(tableSpotlight.crest)} alt="" width={36} height={36} loading="lazy" decoding="async" className="h-9 w-9 shrink-0 object-contain"/>}
+                    <div className="min-w-0 flex-1"><p className="break-words text-sm font-bold text-slate-900">{tableSpotlight.team}</p><p className="text-xs text-slate-600">{tableSpotlight.gap===0?'Level on points with second place':tableSpotlight.gap+' '+(tableSpotlight.gap===1?'point':'points')+' ahead of second place'}</p></div>
+                    <div className="shrink-0 text-right"><p className="text-2xl font-black tabular-nums text-slate-900">{tableSpotlight.points}</p><p className="text-[10px] font-semibold uppercase text-slate-600">Points</p></div>
+                </div>
+            </div>}
             <div className="flex-1 p-2 flex flex-col justify-between">
                 <div className="overflow-x-auto">
                     <table className="w-full text-xs">
