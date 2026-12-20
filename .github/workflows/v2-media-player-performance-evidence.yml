@@ -1,0 +1,46 @@
+name: Factsport Media - M441 individual player match performance evidence (read only)
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/v2-media-player-performance-evidence.yml'
+      - 'ops/factsport-player-performance-evidence.mjs'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  evidence:
+    if: github.repository == 'MketyDigital/Factsport' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: control
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: e5a3a2a7b6dfd865ecfe27a564ae1495dca54dc3
+          path: v2
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Audit exact completed fixtures and player statistic field coverage without writes
+        working-directory: v2
+        run: |
+          set -euo pipefail
+          [[ "$(git rev-parse HEAD)" == "e5a3a2a7b6dfd865ecfe27a564ae1495dca54dc3" ]]
+          cp ../control/ops/factsport-player-performance-evidence.mjs .factsport-player-performance-evidence.mjs
+          trap 'rm -f .factsport-player-performance-evidence.mjs' EXIT
+          node --check .factsport-player-performance-evidence.mjs
+          mkdir -p "$RUNNER_TEMP/m441"
+          node .factsport-player-performance-evidence.mjs "$RUNNER_TEMP/m441/receipt.json"
+          jq -e '.readOnly and .summary.competitions==8 and .summary.verifiedCompleted>0' "$RUNNER_TEMP/m441/receipt.json"
+          jq -r '.summary|to_entries[]|"- "+.key+": "+(.value|tostring)' "$RUNNER_TEMP/m441/receipt.json" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: factsport-m441-player-performance-evidence
+          path: ${{ runner.temp }}/m441
+          retention-days: 14
