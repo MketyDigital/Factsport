@@ -22,6 +22,7 @@ import MatchHeaderClient from '@/app/components/MatchHeaderClient';
 import MatchMobileHub from '@/app/components/MatchMobileHub';
 import ScoreAxisWidget from '@/app/components/ScoreAxisWidget';
 import { getPostgresVerifiedHeadToHead } from '@/lib/adapters/postgres-matches';
+import type { PlayerMatchPerformances } from '@/lib/media/player-match-performances.mjs';
 import { getEspnEditorialSupplement } from '@/lib/adapters/espn-editorial-supplement';
 import HeadToHeadStats from '@/app/components/HeadToHeadStats';
 import { listPublicMatchEditorial } from '@/lib/adapters/postgres-editorial';
@@ -348,6 +349,8 @@ export default async function MatchDetailsPage({ params, searchParams }: Props) 
   // be serialized through the public Media match page or its live context.
   delete data.predictor;
 
+  let playerPerformances:PlayerMatchPerformances|null=null;
+  const completedForPerformances=['FT','FINISHED','AET','PEN'].includes(String(dbData.status||'').trim().toUpperCase());
   if (isPostgresMatchDetail()) {
       const fixture={id:String(dbData.id),home_team:String(dbData.home_team),away_team:String(dbData.away_team),match_date:new Date(dbData.match_date).toISOString()};
       data.h2h = null;
@@ -356,9 +359,10 @@ export default async function MatchDetailsPage({ params, searchParams }: Props) 
       } catch {
           matchSupplementUnavailable = true;
       }
-      if (dbData.espn_id && ((!data.h2h || data.h2h.matches.length<5) || !Array.isArray(data.referees) || !data.referees.length)) {
+      if (dbData.espn_id && (completedForPerformances || (!data.h2h || data.h2h.matches.length<5) || !Array.isArray(data.referees) || !data.referees.length)) {
           try {
               const extra=await getEspnEditorialSupplement({...fixture,espn_id:String(dbData.espn_id)});
+              if(completedForPerformances && extra?.playerPerformances?.eventId===String(dbData.espn_id))playerPerformances=extra.playerPerformances;
               if(extra?.historicalRows.length) {
                   try {
                       data.h2h=await getPostgresVerifiedHeadToHead(fixture,extra.historicalRows)||data.h2h;
@@ -534,7 +538,7 @@ export default async function MatchDetailsPage({ params, searchParams }: Props) 
                   <ShareButton title={`${dbData.home_team} vs ${dbData.away_team} | FactSport Match Centre`} url={`https://factsport.com/match/${dbData.id}`} label="Share match" />
               </div>
               {!hasWidget ? (
-                  <MatchMobileHub matchId={dbData.id} espnId={dbData.espn_id} dbData={clientMatchData} chatWrites={mediaChatWritesEnabled()} communityWrites={env.FACTSPORT_MEDIA_COMMUNITY_WRITES === 'enabled' && Boolean(env.FACTSPORT_COMMUNITY_HYPERDRIVE?.connectionString)} turnstileSiteKey={env.FACTSPORT_MEDIA_TURNSTILE_SITE_KEY || ''} chatEnabled={(env.FACTSPORT_MEDIA_COMMUNITY_BACKEND ?? process.env.FACTSPORT_MEDIA_COMMUNITY_BACKEND) === 'postgres'} />
+                  <MatchMobileHub playerPerformances={playerPerformances} matchId={dbData.id} espnId={dbData.espn_id} dbData={clientMatchData} chatWrites={mediaChatWritesEnabled()} communityWrites={env.FACTSPORT_MEDIA_COMMUNITY_WRITES === 'enabled' && Boolean(env.FACTSPORT_COMMUNITY_HYPERDRIVE?.connectionString)} turnstileSiteKey={env.FACTSPORT_MEDIA_TURNSTILE_SITE_KEY || ''} chatEnabled={(env.FACTSPORT_MEDIA_COMMUNITY_BACKEND ?? process.env.FACTSPORT_MEDIA_COMMUNITY_BACKEND) === 'postgres'} />
               ) : (
                   <ScoreAxisWidget matchId={dbData.widget_id} />
               )}
