@@ -1,0 +1,142 @@
+name: Factsport Media - M442 live newsroom and social evidence
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/v2-media-newsroom-social-live-audit.yml'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: factsport-production-worker-version
+  cancel-in-progress: false
+jobs:
+  diagnose:
+    if: github.repository == 'MketyDigital/Factsport' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      EXPECTED_SHA: f0b7f4153104848068baaed01642f76a6df0dfaf
+      ACTIVE: dd538df5-5906-416c-9a39-3dcd26f77e30
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_2 || secrets.CLOUDFLARE_KEY }}
+      TEMP_WORKER: factsport-m442-diagnostic-${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Retain aggregate-only audit
+        run: |
+          set -euo pipefail
+          cp ops/factsport-m442-newsroom-social-audit.mjs "$RUNNER_TEMP/m442-audit.mjs"
+          node --check "$RUNNER_TEMP/m442-audit.mjs"
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.EXPECTED_SHA }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify exact production release and audit runtime
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$(git rev-parse HEAD)" == "$EXPECTED_SHA" ]]
+          gh api repos/MketyDigital/Factsport/actions/runs/50598883726 | jq -e '.head_sha=="24bb7fa5c6c1f9b98174212fbc28b01ba6e1b69c" and .conclusion=="success" and .path==".github/workflows/v2-media-player-performance-release.yml"' >/dev/null
+          npm ci --ignore-scripts --no-audit --no-fund
+          cp "$RUNNER_TEMP/m442-audit.mjs" workers/factsport-m442-newsroom-social-audit.mjs
+      - name: Inspect scheduler receipts without invoking generation
+        env:
+          SCHEDULER_TOKEN: ${{ secrets.FACTSPORT_EDITORIAL_SCHEDULER_TOKEN }}
+        run: |
+          set -euo pipefail
+          umask 077
+          [[ -n "$SCHEDULER_TOKEN" ]]
+          out="$RUNNER_TEMP/news-diagnostic"
+          mkdir -p "$out"
+          for task in editorial-preview match-analysis results-roundup; do
+            jq -n --arg task "$task" '{task:$task,dryRun:true,receiptOnly:true}' > "$out/request.json"
+            http="$(printf 'Authorization: Bearer %s\n' "$SCHEDULER_TOKEN" | curl -q -sS --max-time 40 --proto '=https' -H @- -H 'Content-Type: application/json' --data-binary @"$out/request.json" -o "$out/raw.json" -w '%{http_code}' 'https://factsport-v2-staging.dry-glitter-7e16.workers.dev/api/internal/editorial-ai/generate')" || http=000
+            echo "Scheduler receipt $task: HTTP $http"
+            if [[ "$http" == 200 ]] && jq -e --arg task "$task" '.ok and .receiptOnly and .task==$task and .schedulerCredential and .schedulerExecutionEnabled and (.receipts|type=="array")' "$out/raw.json" >/dev/null; then
+              jq '{task,receiptOnly,schedulerCredential,schedulerExecutionEnabled,receipts:[.receipts[]|{status,errorCode,createdAt,updatedAt,hasArticle}]}' "$out/raw.json" > "$out/$task.json"
+              cat "$out/$task.json"
+            else
+              jq -n --arg task "$task" --arg http "$http" '{task:$task,http:$http,confirmed:false}' > "$out/$task.json"
+            fi
+            rm -f "$out/raw.json" "$out/request.json"
+          done
+      - name: Inspect three restricted read-only production database roles
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          [[ "$CLOUDFLARE_ACCOUNT_ID" =~ ^[a-f0-9]{32}$ && -n "$CLOUDFLARE_API_TOKEN" ]]
+          [[ "$TEMP_WORKER" == "factsport-m442-diagnostic-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" ]]
+          tmp="$(mktemp -d)"
+          mkdir -p "$RUNNER_TEMP/news-diagnostic"
+          out="$RUNNER_TEMP/news-diagnostic"
+          account="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID"
+          prod="$account/workers/scripts/factsport-v2-staging"
+          api="$account/workers/scripts/$TEMP_WORKER"
+          cf(){ printf 'Authorization: Bearer %s\n' "$CLOUDFLARE_API_TOKEN" | curl -q -fsS --max-time 40 --proto '=https' -H @- "$@"; }
+          active(){ cf "$prod/deployments" | jq -er '.result.deployments[0].versions|select(length==1 and .[0].percentage==100)|.[0].version_id'; }
+          [[ "$(active)" == "$ACTIVE" ]] || { echo "::error::Unexpected active production version"; exit 1; }
+          cf "$prod/versions/$ACTIVE" > "$tmp/live.json"
+          cf "$account/workers/workers/factsport-v2-staging/versions/$ACTIVE" | jq -e --arg sha "$EXPECTED_SHA" '.success and .result.annotations["workers/tag"]==("media-"+$sha)' >/dev/null
+          reader="$(jq -er '.result.resources.bindings[]|select(.name=="FACTSPORT_HYPERDRIVE" and .type=="hyperdrive")|.id' "$tmp/live.json")"
+          editorial="$(jq -er '.result.resources.bindings[]|select(.name=="FACTSPORT_EDITORIAL_HYPERDRIVE" and .type=="hyperdrive")|.id' "$tmp/live.json")"
+          [[ "$reader" == 895cca4c06104b8ab9f7c1b72a8ba18f && "$editorial" == 57ee2a1f84744e74b2a51cee07f830a4 ]]
+          dispatcher="$(jq -er '.result.resources.bindings[]|select(.name=="FACTSPORT_SOCIAL_DISPATCHER_HYPERDRIVE" and .type=="hyperdrive")|.id' "$tmp/live.json")"
+          [[ "$dispatcher" =~ ^[a-f0-9]{32}$ && "$dispatcher" != "$reader" && "$dispatcher" != "$editorial" ]]
+          cf "$account/hyperdrive/configs/$dispatcher" | jq -e '.result.origin.user=="factsport_v2_social_dispatcher_app"' >/dev/null
+          for hd in "$reader" "$editorial" "$dispatcher"; do
+            cf "$account/hyperdrive/configs/$hd" | jq -e '.success and .result.origin.database=="factsport_v2" and .result.mtls.sslmode=="require"' >/dev/null
+          done
+          cf "$account/hyperdrive/configs/$editorial" | jq -e '.result.origin.user=="factsport_v2_editorial_app"' >/dev/null
+          attempted=0
+          cleanup(){
+            rc=$?
+            trap - EXIT
+            if [[ "$attempted" == 1 ]]; then
+              if ! cf -X DELETE "$api" > "$tmp/delete.json" || ! jq -e '.success' "$tmp/delete.json" >/dev/null; then
+                echo "::error::Check temporary Worker $TEMP_WORKER"
+                rc=1
+              fi
+            fi
+            rm -rf "$tmp"
+            exit "$rc"
+          }
+          trap cleanup EXIT
+          jq -n --arg name "$TEMP_WORKER" --arg main "$GITHUB_WORKSPACE/workers/factsport-m442-newsroom-social-audit.mjs" --arg reader "$reader" --arg editorial "$editorial" --arg dispatcher "$dispatcher" '{name:$name,main:$main,compatibility_date:"2026-11-03",compatibility_flags:["nodejs_compat"],workers_dev:true,preview_urls:false,hyperdrive:[{binding:"READER",id:$reader},{binding:"EDITORIAL",id:$editorial},{binding:"DISPATCHER",id:$dispatcher}]}' > "$tmp/wrangler.json"
+          token="$(openssl rand -hex 32)"
+          echo "::add-mask::$token"
+          attempted=1
+          npx --yes wrangler@4.171.0 deploy --config "$tmp/wrangler.json"
+          printf '%s' "$token" | npx --yes wrangler@4.171.0 secret put PROBE_TOKEN --config "$tmp/wrangler.json"
+          if ! cf "$api/subdomain" | jq -e '.success and .result.enabled==true' >/dev/null; then
+            cf -X POST -H 'Content-Type: application/json' --data '{"enabled":true,"previews_enabled":false}' "$api/subdomain" >/dev/null
+          fi
+          domain="$(cf "$account/workers/subdomain" | jq -er '.result.subdomain')"
+          [[ "$domain" == dry-glitter-7e16 ]]
+          url="https://$TEMP_WORKER.$domain.workers.dev/diagnose"
+          ok=0
+          for i in $(seq 1 10); do
+            status="$(printf 'Authorization: Bearer %s\n' "$token" | curl -q -sS --max-time 120 --proto '=https' -H @- -X POST -o "$tmp/receipt.json" -w '%{http_code}' "$url")" || status=000
+            echo "Read-only diagnosis attempt $i: HTTP $status"
+            if jq -e '.readOnly==true and .writes==0 and (.errors|type=="array")' "$tmp/receipt.json" >/dev/null 2>&1; then
+              cp "$tmp/receipt.json" "$out/database.json"
+              jq -c '{ok,errors,editorial,dispatcher,reader}' "$out/database.json"
+              if [[ "$status" == 200 ]] && jq -e '.ok==true' "$out/database.json" >/dev/null; then ok=1; break; fi
+            fi
+            sleep 6
+          done
+          [[ "$(active)" == "$ACTIVE" ]]
+          [[ "$ok" == 1 ]]
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: factsport-m442-newsroom-social-evidence
+          path: ${{ runner.temp }}/news-diagnostic
+          retention-days: 7
