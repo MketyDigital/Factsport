@@ -504,16 +504,29 @@ export async function POST(request: Request) {
       contextCoverage: { lineups: candidate.facts.filter(f => jsonArray(jsonObject(f.context?.lineups).home).length + jsonArray(jsonObject(f.context?.lineups).away).length > 0).length, referees: candidate.facts.filter(f => jsonArray(f.context?.referees).length > 0).length, recentResults: candidate.facts.filter(f => jsonArray(f.context?.home_recent).length + jsonArray(f.context?.away_recent).length > 0).length, standings: candidate.facts.filter(f => Boolean(f.context?.home_standing || f.context?.away_standing)).length, progression: candidate.facts.filter(f => Boolean(f.context?.competition_progression)).length },
     }, { headers: { 'Cache-Control': 'private, no-store' } });
 
+    // A scheduler may move to a DIFFERENT subject after a 12-hour cooldown
+    // for an unlinked reconciliation receipt. Preserve the failed receipt;
+    // never retry its subject, a linked run, or any still-generating lease.
+    // Operator-triggered generation retains the task-wide reconciliation gate.
+    // Repeat the same predicate inside the advisory-locked claim.
     diagnosticPhase = 'generation_preflight';
     const unresolved = await withFactsportEditorialPostgres(sql => sql`
       SELECT 1 FROM public.media_ai_generation_runs WHERE task=${task}
-      AND status IN ('generating','needs_reconciliation') LIMIT 1
+      AND status IN ('generating','needs_reconciliation')
+      AND (NOT ${scheduler}::boolean OR status='generating'
+        OR regexp_replace(subject_key,'-retry1$','')=regexp_replace(${candidate.subjectKey}::text,'-retry1$','')
+        OR article_id IS NOT NULL OR revision_id IS NOT NULL
+        OR updated_at >= now()-interval '12 hours') LIMIT 1
     `);
     if (unresolved.length) return NextResponse.json({ok:false,dryRun:false,task,status:'needs_reconciliation',error:'unresolved_generation_requires_review'}, {status:409,headers:{'Cache-Control':'private, no-store'}});
     const selected = await createConfiguredAiProvider();
     const claim = await withFactsportEditorialPostgres(sql => sql.begin(async tx => {
       await tx`SELECT pg_advisory_xact_lock(hashtext('factsport-media-ai-daily-budget'))`;
-      const pending = await tx`SELECT 1 FROM public.media_ai_generation_runs WHERE task=${task} AND status IN ('generating','needs_reconciliation') LIMIT 1`;
+      const pending = await tx`SELECT 1 FROM public.media_ai_generation_runs WHERE task=${task} AND status IN ('generating','needs_reconciliation')
+      AND (NOT ${scheduler}::boolean OR status='generating'
+        OR regexp_replace(subject_key,'-retry1$','')=regexp_replace(${candidate.subjectKey}::text,'-retry1$','')
+        OR article_id IS NOT NULL OR revision_id IS NOT NULL
+        OR updated_at >= now()-interval '12 hours') LIMIT 1`;
       if (pending.length) return { claimed: false, status: 'needs_reconciliation' };
       const existing = await tx`
         SELECT status, article_id::text AS article_id, error_code, updated_at
