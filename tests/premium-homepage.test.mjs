@@ -15,7 +15,11 @@ test('homepage starts with match content rather than a hydration-only placeholde
  assert.doesNotMatch(dashboard,/aria-label="Loading match center"/);
  assert.match(page,/const now = new Date\(\);/);
  assert.match(page,/initialNow=\{now\.toISOString\(\)\}/);
- assert.match(page,/selectMatchdayGuide\(matches, featuredMatches, now, selectedLeague\)/);
+ assert.doesNotMatch(page,/selectMatchdayGuide|guideFixtures/);
+ assert.match(page,/HomeMatchdayGuide analysis=\{featuredAnalysis\}/);
+ const guide=read('app/components/HomeMatchdayGuide.tsx');
+ assert.doesNotMatch(guide,/matchday-guide-title|The next 48 hours|fixtures\.map/);
+ assert.match(guide,/Featured match analysis/);
  assert.match(page,/selectDailyBriefing\(news, now\)/);
  assert.match(dashboard,/\{installBannerNode\}/);
  assert.match(dashboard,/fetchLiveScoreSnapshotDeduplicated/);
