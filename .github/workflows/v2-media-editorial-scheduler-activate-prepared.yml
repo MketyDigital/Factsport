@@ -123,18 +123,19 @@ jobs:
           jq -e --arg tag "media-$EXPECTED_SHA" '.result.annotations["workers/tag"]==$tag' "$tmp/$new-v2.json" >/dev/null
           node --input-type=module - "$tmp" "$old" "$new" <<'NODE'
           import fs from 'node:fs';
-          import assert from 'node:assert/strict';
           const [dir,old,next]=process.argv.slice(2);
           const load=(id,v)=>JSON.parse(fs.readFileSync(dir+'/'+id+'-'+v+'.json')).result;
           const a=load(old,'v2'),b=load(next,'v2'),x=load(old,'v1'),y=load(next,'v1');
           const stable=v=>Array.isArray(v)?v.map(stable):v&&typeof v==='object'?Object.fromEntries(Object.keys(v).sort().map(k=>[k,stable(v[k])])):v;
           const sorted=rows=>rows.slice().sort((a,b)=>a.name.localeCompare(b.name));
           const v1=z=>sorted(z.resources.bindings.map(v=>['secret_text','assets'].includes(v.type)?{name:v.name,type:v.type}:v));
-          assert.equal(a.bindings.length,66);
-          assert.deepEqual(stable(sorted(a.bindings)),stable(sorted(b.bindings)));
-          assert.deepEqual(stable(v1(x)),stable(v1(y)));
-          for(const k of ['compatibility_date','compatibility_flags','cache_options','limits','usage_model','placement','exports'])assert.deepEqual(stable(a[k]??null),stable(b[k]??null),k);
-          assert.deepEqual(stable(a.assets?.config),stable(b.assets?.config));
+          const equal=(a,b)=>JSON.stringify(stable(a))===JSON.stringify(stable(b));
+          const gate=(ok,name)=>{if(!ok)throw Error('Reconciliation mismatch: '+name);};
+          gate(a.bindings.length===66,'binding count');
+          gate(equal(sorted(a.bindings),sorted(b.bindings)),'v2 bindings');
+          gate(equal(v1(x),v1(y)),'v1 bindings');
+          for(const k of ['compatibility_date','compatibility_flags','cache_options','limits','usage_model','placement','exports'])gate(equal(a[k]??null,b[k]??null),k);
+          gate(equal(a.assets?.config,b.assets?.config),'asset config');
           console.log('Exact immutable candidate, 66 bindings and runtime/asset configuration verified.');
           NODE
           get "workers/scripts/$WORKER/deployments" "$tmp/deployments.json"
