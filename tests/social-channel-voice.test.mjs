@@ -70,3 +70,11 @@ test('first-publication article summaries use separate voices and second account
  assert.match(p.find(d=>d.channelId===id(2)).contentText,/Liverpool visit Manchester City/);
  assert.ok(p.every(d=>d.linkUrl==='https://factsport.com/news/city-liverpool'));
 });
+
+test('legacy CTA and LINK placeholders render one canonical URL, not two',()=>{
+ const p=plan('kickoff',{...oldMatch,status:'SCHEDULED'},oldMatch,[{channel_id:id(1),event_key:'kickoff',template_text:'Kickoff: [HOME] vs [AWAY]\n[CTA]\n[LINK]\n[HASHTAGS]'}]);
+ const x=p.deliveries.find(d=>d.channelId===id(1)).contentSnapshot;
+ assert.equal(x.contentText.split(x.linkUrl).length,2);
+ assert.match(x.contentText,/Follow the match centre/);
+ assert.ok(x.artworkSpec);
+});
