@@ -1,0 +1,736 @@
+name: Factsport Media - M443 editorial scheduler isolation production release
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/v2-media-editorial-scheduler-release.yml'
+permissions:
+  contents: read
+  actions: read
+  pull-requests: read
+concurrency:
+  group: factsport-production-worker-version
+  cancel-in-progress: false
+jobs:
+  release:
+    if: github.repository == 'MketyDigital/Factsport' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 100
+    env:
+      GH_TOKEN: ${{ github.token }}
+      EXPECTED_SHA: 581eec0bf45a7cb54df02007dde0f3e7d834b787
+
+      WORKER: factsport-v2-staging
+      NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: placeholder_for_build_only
+    steps:
+      - name: Require exact reviewed candidate and completed checks
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api repos/MketyDigital/Factsport/pulls/452 | jq -e --arg sha "$EXPECTED_SHA" '.state=="open" and .head.sha==$sha and .base.sha=="f0b7f4153104848068baaed01642f76a6df0dfaf" and .head.repo.full_name=="MketyDigital/Factsport"' >/dev/null
+          gh api "repos/MketyDigital/Factsport/compare/f0b7f4153104848068baaed01642f76a6df0dfaf...$EXPECTED_SHA" | jq -e '.ahead_by==2 and .behind_by==0 and ([.files[].filename]|sort)==["app/api/internal/editorial-ai/generate/route.ts","tests/editorial-scheduler-subject-isolation.test.mjs"]' >/dev/null
+          gh api repos/MketyDigital/Factsport/actions/runs/50623748389 | jq -e --arg sha "$EXPECTED_SHA" '.head_sha==$sha and .conclusion=="success" and .status=="completed"' >/dev/null
+          gh api repos/MketyDigital/Factsport/actions/runs/50623941756 | jq -e '.head_sha=="5145a4ca132c7beb68820c331d96b142eb7a2853" and .conclusion=="success" and .path==".github/workflows/v2-media-editorial-scheduler-preflight.yml"' >/dev/null
+          gh api repos/MketyDigital/Factsport/actions/runs/50623941756/jobs | jq -e '([.jobs[]|select(.conclusion=="success")|.name]|sort)==["buffer-asset-evidence","rehearse","scheduler-database"]' >/dev/null
+          gh api repos/MketyDigital/Factsport/actions/runs/50598883726 | jq -e '.head_sha=="24bb7fa5c6c1f9b98174212fbc28b01ba6e1b69c" and .conclusion=="success"' >/dev/null
+          gh api repos/MketyDigital/Factsport/actions/runs/50596348640 | jq -e '.head_sha=="ff4fbf7444c051f577f0886a9ac33242edd22e8e" and .conclusion=="success" and .path==".github/workflows/v2-media-player-performance-evidence.yml"' >/dev/null
+          gh api repos/MketyDigital/Factsport/actions/runs/50596430113 | jq -e '.head_sha=="509eaedc031611b998f2eb10ccf89d2d27c53b8b" and .conclusion=="success" and .path==".github/workflows/v2-media-matchday-guide-activate-prepared.yml"' >/dev/null
+          gh api repos/MketyDigital/Factsport/actions/runs/50583709407 | jq -e '.head_sha=="ef0b6db74b151425c22a7e63529db9e43e419225" and .conclusion=="success"' >/dev/null
+          gh api repos/MketyDigital/Factsport/actions/runs/50014152470 | jq -e '.head_sha=="66fcafd11b63a64400efaff7a0547e5fbc974cfe" and .conclusion=="success"' >/dev/null
+          gh api repos/MketyDigital/Factsport/actions/runs/50014152470/artifacts | jq -e 'any(.artifacts[];.id==17097466001 and .name=="factsport-m431-seed-receipt" and .expired==false)' >/dev/null
+          for file in allInOne.yml schedule.yml matchmaker.yml monthly-audit.yml; do
+            gh api "repos/MketyDigital/Factsport/actions/workflows/$file" | jq -e '.state=="disabled_manually"' >/dev/null
+          done
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Retain reviewed browser acceptance script
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/m441-browser"
+          cp ops/factsport-m441-production-acceptance.mjs "$RUNNER_TEMP/m441-browser/acceptance.mjs"
+          node --check "$RUNNER_TEMP/m441-browser/acceptance.mjs"
+          cp ops/factsport-m441-real-player-reference.mjs "$RUNNER_TEMP/m441-player-reference.mjs"
+          node --check "$RUNNER_TEMP/m441-player-reference.mjs"
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.EXPECTED_SHA }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install locked dependencies and verify CLI supports version-only upload
+        run: |
+          set -euo pipefail
+          [[ "$(git rev-parse HEAD)" == "$EXPECTED_SHA" ]]
+          npm ci --ignore-scripts --no-audit --no-fund
+          npx --no-install cf workers versions create --help > "$RUNNER_TEMP/version-create-help.txt"
+          grep -q -- '--tag' "$RUNNER_TEMP/version-create-help.txt"
+          grep -q -- '--mode' "$RUNNER_TEMP/version-create-help.txt"
+          grep -q -- '--prebuilt' "$RUNNER_TEMP/version-create-help.txt"
+      - name: Install pinned browser acceptance runtime before uploading
+        run: |
+          set -euo pipefail
+          npm install --prefix "$RUNNER_TEMP/m441-browser" --no-audit --no-fund --save-exact playwright@1.51.1
+          "$RUNNER_TEMP/m441-browser/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Verify exact real provider player projections before upload
+        run: |
+          set -euo pipefail
+          cp "$RUNNER_TEMP/m441-player-reference.mjs" .m441-player-reference.mjs
+          trap 'rm -f .m441-player-reference.mjs' EXIT
+          node .m441-player-reference.mjs "$RUNNER_TEMP/m441-player-reference"
+          jq -e '.readOnly and (.references|length==2) and all(.references[];(.performances.home|length)>=11 and (.performances.away|length)>=11)' "$RUNNER_TEMP/m441-player-reference/receipt.json" >/dev/null
+      - uses: actions/upload-artifact@v4
+        with:
+          name: factsport-m441-real-player-reference
+          path: ${{ runner.temp }}/m441-player-reference/receipt.json
+          if-no-files-found: error
+          retention-days: 14
+      - name: Snapshot current production version and upload candidate without deploying
+        shell: bash
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_2 || secrets.CLOUDFLARE_KEY }}
+          PROCESS_TOKEN: ${{ secrets.FACTSPORT_MEDIA_AUTOMATION_TOKEN }}
+          DISPATCH_TOKEN: ${{ secrets.FACTSPORT_SOCIAL_DISPATCH_TOKEN }}
+          EDITORIAL_TOKEN: ${{ secrets.FACTSPORT_EDITORIAL_SCHEDULER_TOKEN }}
+        run: |
+          set -euo pipefail
+          umask 077
+          [[ "$CLOUDFLARE_ACCOUNT_ID" =~ ^[a-f0-9]{32}$ && -n "$CLOUDFLARE_API_TOKEN" && -n "$PROCESS_TOKEN" && -n "$DISPATCH_TOKEN" && -n "$EDITORIAL_TOKEN" ]]
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          api="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/$WORKER"
+          get() {
+            printf 'Authorization: Bearer %s\n' "$CLOUDFLARE_API_TOKEN" | curl -q -fsS --max-time 40 --proto '=https' -H @- "$api/$1" > "$2"
+            jq -e '.success==true' "$2" >/dev/null
+          }
+          active() {
+            get deployments "$tmp/deployments.json"
+            jq -er '.result.deployments[0].versions | select(length==1 and .[0].percentage==100) | .[0].version_id' "$tmp/deployments.json"
+          }
+          latest() {
+            get 'versions?per_page=10' "$tmp/versions.json"
+            jq -er '.result.items | max_by(.number) | .id' "$tmp/versions.json"
+          }
+          probe() {
+            local route="$1" token="$2" gate="$3" body="$4"
+            local attempt http
+            for attempt in 1 2 3; do
+              http="$(printf 'Authorization: Bearer %s\n' "$token" | curl -q -sS --max-time 40 --proto '=https' -H @- -H 'Content-Type: application/json' --data "$body" -o "$tmp/probe.json" -w '%{http_code}' "https://factsport-v2-staging.dry-glitter-7e16.workers.dev/$route")" || http=000
+              echo "Read-only baseline probe $route attempt $attempt: HTTP $http"
+              if [[ "$http" == 200 ]]; then
+                if [[ "$gate" == schedulerExecutionEnabled ]]; then
+                  if jq -e '.ok and .receiptOnly and .schedulerCredential and .schedulerExecutionEnabled' "$tmp/probe.json" >/dev/null; then return 0; fi
+                  jq -c '{ok,receiptOnly,schedulerCredential,schedulerExecutionEnabled}' "$tmp/probe.json" || true
+                else
+                  if jq -e --arg gate "$gate" '.status=="probe" and .identityOk and .runtimeEnabled and .[$gate]==true' "$tmp/probe.json" >/dev/null; then return 0; fi
+                  jq -c --arg gate "$gate" '{status,identityOk,runtimeEnabled,gate:.[$gate]}' "$tmp/probe.json" || true
+                fi
+              fi
+              sleep 5
+            done
+            echo "::error::Read-only baseline gate failed: $route ($gate)"
+            return 1
+          }
+          verify_live() {
+            probe api/internal/social/events/process "$PROCESS_TOKEN" captureEnabled '{"probe":true}' || return 1
+            probe api/internal/social/events/dispatch "$DISPATCH_TOKEN" dispatchEnabled '{"probe":true}' || return 1
+            probe api/internal/editorial-ai/generate "$EDITORIAL_TOKEN" schedulerExecutionEnabled '{"task":"editorial-preview","dryRun":true,"receiptOnly":true}' || return 1
+          }
+          old="$(active)" || { echo "::error::Unable to read active production version."; exit 1; }
+          echo "Active version: $old"
+          initial_latest="$(latest)"
+          echo "Latest uploaded version: $initial_latest"
+          [[ "$old" == dd538df5-5906-416c-9a39-3dcd26f77e30 ]] || { echo "::error::The last confirmed Media production version is not active; stop for reconciliation."; exit 1; }
+          # Stop on an unrecognized inactive upload; never activate or delete it.
+          [[ "$initial_latest" == dd538df5-5906-416c-9a39-3dcd26f77e30 ]] || { echo "::error::Unrecognized inactive version; stop for reconciliation."; exit 1; }
+          printf 'Authorization: Bearer %s\n' "$CLOUDFLARE_API_TOKEN" | curl -q -fsS --max-time 40 --proto '=https' -H @- "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/workers/$WORKER/versions/$initial_latest" | jq -e --arg id "$initial_latest" '.success and .result.id==$id and .result.annotations["workers/tag"]=="media-f0b7f4153104848068baaed01642f76a6df0dfaf"' >/dev/null
+          get "versions/$old" "$tmp/old.json"
+          jq -e '.result.resources.bindings | type=="array" and length>0' "$tmp/old.json" >/dev/null
+          # Never print binding values or secret material. The active version is
+          # the authority for the dynamic Azure and Hyperdrive configuration.
+          binding() { jq -r --arg n "$1" '.result.resources.bindings[] | select(.name==$n) | '"$2" "$tmp/old.json"; }
+          for name in FACTSPORT_SOCIAL_DISPATCHER_HYPERDRIVE FACTSPORT_MEDIA_AUTOMATION_HYPERDRIVE FACTSPORT_COMMUNITY_HYPERDRIVE; do
+            id="$(binding "$name" '.id // empty')"
+            if [[ -n "$id" ]]; then
+              [[ "$id" =~ ^[a-f0-9]{32}$ ]]
+              export "${name}_ID=$id"
+            elif [[ "$name" != FACTSPORT_COMMUNITY_HYPERDRIVE ]]; then
+              echo "::error::Required active Hyperdrive binding missing: $name"; exit 1
+            fi
+          done
+          export FACTSPORT_LIVE_AZURE_PRIMARY="$(binding FACTSPORT_LIVE_AZURE_PRIMARY '.text // empty')"
+          export FACTSPORT_LIVE_POLL_ROOM_URL="$(binding FACTSPORT_LIVE_POLL_ROOM_URL '.text // empty')"
+          [[ "$FACTSPORT_LIVE_AZURE_PRIMARY" == true || "$FACTSPORT_LIVE_AZURE_PRIMARY" == false ]] || { echo "::error::Active Azure primary binding is not a readable boolean."; exit 1; }
+          [[ "$FACTSPORT_LIVE_POLL_ROOM_URL" =~ ^https://factsportv2stg[a-z0-9]+\.azurewebsites\.net/api/media/live-room$ ]] || { echo "::error::Active live room URL did not match the expected Azure route."; exit 1; }
+          for name in ENTRA_EXTERNAL_REDIRECT_URI FACTSPORT_INDEXING_ENABLED FACTSPORT_SITEMAP_BACKEND FACTSPORT_LIVE_SYNC_TOKEN FACTSPORT_EDITORIAL_SCHEDULER_TOKEN FACTSPORT_MEDIA_AUTOMATION_TOKEN FACTSPORT_SOCIAL_DISPATCH_TOKEN; do
+            jq -e --arg n "$name" 'any(.result.resources.bindings[];.name==$n and .type=="secret_text")' "$tmp/old.json" >/dev/null || { echo "::error::Required active secret binding missing: $name"; exit 1; }
+          done
+          verify_live || { echo "::error::Existing production baseline failed. No upload requested."; exit 1; }
+          [[ "$(active)" == "$old" && "$(latest)" == "$initial_latest" ]] || { echo "::error::Production version changed during preflight."; exit 1; }
+          echo "Active rollback version: $old" >> "$GITHUB_STEP_SUMMARY"
+          # Upload only the exact tested source and inherit every non-asset
+          # binding explicitly from the reviewed active version.
+          # Match the successful credential-free packaging diagnostic, but
+          # retain the real, read-only active configuration for this build.
+          # Do not pass production auth tokens to the framework subprocess.
+          if ! env -u CLOUDFLARE_API_TOKEN -u CLOUDFLARE_API_KEY -u CLOUDFLARE_EMAIL -u PROCESS_TOKEN -u DISPATCH_TOKEN -u EDITORIAL_TOKEN -u GH_TOKEN npx --no-install cf build --mode production > "$tmp/build.log" 2>&1; then
+            echo "::error::Separate Cloudflare package build failed with active configuration; no version upload attempted."
+            exit 1
+          fi
+          echo "Separate Cloudflare package build passed."
+          [[ "$(git rev-parse HEAD)" == "$EXPECTED_SHA" && "$(active)" == "$old" && "$(latest)" == "$initial_latest" ]]
+          # cf beta.32 aborts on remote-origin conflicts, even for an inactive
+          # version. Use the official version API with explicit active binding
+          # inheritance and exact live configuration; never a force deploy.
+          uploader="$PWD/.factsport-version-upload-$GITHUB_RUN_ID.mjs"
+          trap 'rm -rf "$tmp"; rm -f "$uploader"' EXIT
+          cat > "$uploader" <<'NODE'
+          import fs from 'node:fs';
+          import path from 'node:path';
+          import crypto from 'node:crypto';
+          import assert from 'node:assert/strict';
+          import ignore from 'ignore';
+          import mimeTypes from 'mime-types';
+          const [oldPath,receiptPath]=process.argv.slice(2);
+          const rehearsal=process.env.FACTSPORT_UPLOAD_REHEARSAL==='1';
+          let old=JSON.parse(fs.readFileSync(oldPath,'utf8')).result;
+          const account=process.env.CLOUDFLARE_ACCOUNT_ID,token=process.env.CLOUDFLARE_API_TOKEN,sha=process.env.EXPECTED_SHA;
+          const worker='factsport-v2-staging';
+          const root='.cloudflare/output/v0/workers/default',bundle=path.join(root,'bundle'),assetRoot=path.join(root,'assets');
+          const cfg=JSON.parse(fs.readFileSync(path.join(root,'worker.config.json'),'utf8'));
+          const api='https://api.cloudflare.com/client/v4/accounts/'+account;
+          const legacy='/workers/scripts/'+worker,versions='/workers/workers/'+worker+'/versions';
+          let mockLive,mockCreated,mockManifest,mockHashes=new Set(),mockWrites=0;
+          const mockId='aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee';
+          const stable=x=>Array.isArray(x)?x.map(stable):x&&typeof x==='object'?Object.fromEntries(Object.keys(x).sort().map(k=>[k,stable(x[k])])):x;
+          const eq=(a,b)=>JSON.stringify(stable(a))===JSON.stringify(stable(b));
+          function gate(ok,reason){if(!ok)throw Error(reason);}
+          async function request(route,method='GET',body,auth=token){
+           if(rehearsal){
+            // Entire transport is mocked in rehearsal; no external request can escape.
+            if(method==='GET'&&route===legacy+'/deployments')return {deployments:[{versions:[{percentage:100,version_id:old.id}]}]};
+            if(method==='GET'&&route===legacy+'/versions?per_page=10')return {items:[{number:1,id:old.id}]};
+            if(method==='GET'&&route===versions+'/'+old.id)return mockLive;
+            if(method==='POST'&&route===legacy+'/assets-upload-session'){
+             gate(!mockManifest&&body?.manifest&&Object.keys(body.manifest).length>0,'rehearsal invalid manifest');
+             mockManifest=body.manifest;mockWrites++;
+             const hashes=[...new Set(Object.values(mockManifest).map(x=>x.hash))];
+             return {jwt:'rehearsal-upload-token-not-real',buckets:Array.from({length:Math.ceil(hashes.length/30)},(_,i)=>hashes.slice(i*30,i*30+30))};
+            }
+            if(method==='POST'&&route==='/workers/assets/upload?base64=true'){
+             gate(auth==='rehearsal-upload-token-not-real'&&body instanceof FormData,'rehearsal asset auth or form');
+             for(const [hash,part] of body.entries()){
+              const entry=Object.entries(mockManifest).find(([,v])=>v.hash===hash);
+              gate(entry&&part instanceof Blob&&!mockHashes.has(hash),'rehearsal asset mismatch');
+              const raw=Buffer.from(await part.text(),'base64');
+              const ext=path.extname(decodeURIComponent(entry[0])).slice(1);
+              gate(raw.length===entry[1].size&&crypto.createHash('sha256').update(raw.toString('base64')+ext).digest('hex').slice(0,32)===hash,'rehearsal asset byte mismatch');
+              mockHashes.add(hash);
+             }
+             mockWrites++;
+             return mockHashes.size===new Set(Object.values(mockManifest).map(x=>x.hash)).size?{jwt:'rehearsal-completion-token-not-real'}:{};
+            }
+            if(method==='POST'&&route===versions+'?deploy=false'){
+             gate(!mockCreated&&body.assets.jwt==='rehearsal-completion-token-not-real'&&mockHashes.size===new Set(Object.values(mockManifest).map(x=>x.hash)).size,'rehearsal incomplete assets');
+             gate(body.bindings.every(b=>b.type==='assets'||b.type==='inherit'&&b.version_id===old.id),'rehearsal binding inheritance');
+             gate(body.modules.some(m=>m.name===body.main_module&&m.content_type==='application/javascript+module'),'rehearsal main module');
+             gate(new Set(body.modules.map(m=>m.name)).size===body.modules.length,'rehearsal duplicate modules');
+             for(const m of body.modules)gate(typeof m.content_base64==='string'&&Buffer.from(m.content_base64,'base64').toString('base64')===m.content_base64,'rehearsal module bytes');
+             gate(body.deploy===false&&eq(body.compatibility_flags,mockLive.compatibility_flags||[])&&body.compatibility_date===mockLive.compatibility_date,'rehearsal runtime flags');
+             gate(eq(body.assets.config,mockLive.assets.config),'rehearsal asset routing');
+             for(const k of ['cache_options','limits','usage_model','placement','exports'])gate(eq(body[k]??null,mockLive[k]??null),'rehearsal runtime metadata: '+k);
+             for(const name of ['_headers','_redirects'])if(assetNames.includes(name))gate(body.modules.some(m=>m.name===name&&m.content_type==='text/plain'&&Buffer.from(m.content_base64,'base64').equals(safeFile(assetRoot,name)))&&!Object.hasOwn(mockManifest,'/'+name),'rehearsal control module');
+             mockCreated={...mockLive,id:mockId,annotations:body.annotations};mockWrites++;
+             return {...mockCreated,exports_reconciliation:{created:[],deleted:[],renamed:[],transferred:[],transfer_pending:[],updated:[]}};
+            }
+            if(method==='GET'&&route===versions+'/'+mockId&&mockCreated)return mockCreated;
+            throw Error('rehearsal unrecognized request');
+           }
+           const headers={Authorization:'Bearer '+auth};
+           if(body&&!(body instanceof FormData))headers['Content-Type']='application/json';
+           const r=await fetch(api+route,{method,headers,body:body instanceof FormData?body:body===undefined?undefined:JSON.stringify(body),redirect:'error',signal:AbortSignal.timeout(180000)});
+           let j;try{j=await r.json();}catch{throw Error('API response not JSON, HTTP '+r.status);}
+           if(!r.ok||j.success!==true){
+            console.error(JSON.stringify({operation:route.replace(account,'[account]'),http:r.status,codes:(j.errors||[]).map(e=>Number(e.code)).filter(Number.isFinite)}));
+            throw Error('Cloudflare API request failed');
+           }
+           return j.result;
+          }
+          async function baseline(){
+           const [d,v]=await Promise.all([request(legacy+'/deployments'),request(legacy+'/versions?per_page=10')]);
+           const current=d.deployments?.[0]?.versions;
+           gate(current?.length===1&&current[0].percentage===100&&current[0].version_id===old.id,'active version drift');
+           gate(v.items?.length&&v.items.reduce((a,b)=>a.number>b.number?a:b).id===(rehearsal?old.id:'dd538df5-5906-416c-9a39-3dcd26f77e30'),'latest version drift');
+          }
+          function walk(dir,base=dir){
+           return fs.readdirSync(dir,{withFileTypes:true}).flatMap(e=>{
+            const p=path.join(dir,e.name);gate(!e.isSymbolicLink(),'unexpected symlink in build');
+            if(e.isDirectory())return walk(p,base);
+            gate(e.isFile(),'unexpected build file type');return [path.relative(base,p).split(path.sep).join('/')];
+           });
+          }
+          function safeFile(dir,name){
+           gate(typeof name==='string'&&name.length<512&&!name.startsWith('/')&&!name.includes('\\')&&!name.split('/').some(p=>p==='..'||p==='.'||!p),'unsafe module path');
+           const p=path.join(dir,name);gate(fs.lstatSync(p).isFile(),'missing build file');return fs.readFileSync(p);
+          }
+          gate(/^[a-f0-9]{32}$/.test(account)&&token&&/^[a-f0-9]{40}$/.test(sha),'invalid release identity');
+          gate(old.id==='dd538df5-5906-416c-9a39-3dcd26f77e30'&&cfg.name===worker,'unexpected target');
+          if(rehearsal){
+           mockLive={...old.rehearsalLive,id:old.id,bindings:old.resources.bindings};
+           gate(mockLive.bindings.length>0,'rehearsal missing configuration');
+          }
+          await baseline();
+          const live=await request(versions+'/'+old.id);
+          gate(live.id===old.id&&Array.isArray(live.bindings)&&live.bindings.length>0,'active metadata unavailable');
+          const cleanBinding=b=>b.type==='secret_text'||b.type==='assets'?{name:b.name,type:b.type}:b;
+          const sorted=a=>a.map(cleanBinding).sort((x,y)=>x.name.localeCompare(y.name));
+          gate(eq(sorted(live.bindings),sorted(old.resources.bindings)),'active API binding views differ');
+          const bindings=live.bindings.map(b=>b.type==='assets'?{name:b.name,type:'assets'}:{name:b.name,type:'inherit',version_id:old.id});
+          gate(bindings.filter(b=>b.type==='assets').length===1&&bindings.some(b=>b.name==='ASSETS'&&b.type==='assets'),'assets binding missing');
+          const names=new Set(bindings.map(b=>b.name));
+          gate(names.size===bindings.length&&Object.keys(cfg.env||{}).every(n=>names.has(n)),'candidate adds unreviewed binding');
+          gate(live.compatibility_date===cfg.compatibilityDate&&eq([...(live.compatibility_flags||[])].sort(),[...(cfg.compatibilityFlags||[])].sort()),'runtime configuration differs');
+          gate(live.assets?.config&&typeof live.assets.config==='object','active asset routing config unavailable');
+          gate(!live.containers?.length,'unexpected container configuration');
+          const exports=live.exports||old.resources?.script_runtime?.exports;
+          if(exports){
+           gate(Object.values(exports).every(e=>!e.state||e.state==='created'),'nonlive export lifecycle');
+           gate(Object.keys(cfg.exports||{}).every(n=>Object.hasOwn(exports,n)),'candidate changes exports');
+          }
+          const manifest=cfg.manifest;
+          gate(manifest&&['complete','partial'].includes(manifest.type)&&typeof manifest.mainModule==='string','unexpected bundle manifest');
+          const inventory=new Map(Object.entries(manifest.modules||{}));
+          if(manifest.type==='partial'){
+           for(const p of walk(bundle)){
+            if(!inventory.has(p)&&/\.(js|mjs|map)$/.test(p))inventory.set(p,{type:p.endsWith('.map')?'source-map':'esm'});
+           }
+          }
+          if(!inventory.has(manifest.mainModule))inventory.set(manifest.mainModule,{type:'esm'});
+          const types={esm:'application/javascript+module',commonjs:'application/javascript',text:'text/plain',data:'application/octet-stream',wasm:'application/wasm','compiled-wasm':'application/wasm','source-map':'application/source-map',sourcemap:'application/source-map',json:'application/json'};
+          const modules=[];
+          let total=0;
+          for(const [name,m] of inventory){
+           const type=types[typeof m==='string'?m:m?.type];
+           gate(type,'unsupported module type '+String(m?.type||m));
+           const bytes=safeFile(bundle,name);total+=bytes.length;
+           modules.push({name:name===manifest.mainModule?name:'./'+name,content_type:type,content_base64:bytes.toString('base64')});
+          }
+          gate(modules.length>0&&modules.length<3000&&total<100000000,'module inventory bound');
+          const assetManifest=Object.create(null),files=new Map();
+          const controlFiles=new Set(['_headers','_redirects','.assetsignore']);
+          const assetNames=walk(assetRoot);
+          const filter=ignore();
+          if(assetNames.includes('.assetsignore')){
+           const rules=new TextDecoder('utf-8',{fatal:true}).decode(safeFile(assetRoot,'.assetsignore'));
+           gate(!rules.includes('\0')&&rules.length<100000,'invalid asset ignore rules');
+           filter.add(rules);
+          }
+          let ignored=0;
+          const controls=[];
+          for(const name of ['_headers','_redirects']){
+           if(!assetNames.includes(name))continue;
+           const bytes=safeFile(assetRoot,name);
+           const decoded=new TextDecoder('utf-8',{fatal:true}).decode(bytes);
+           gate(!decoded.includes('\0')&&bytes.length<=256000,'invalid asset control file');
+           gate(!modules.some(m=>m.name===name||m.name==='./'+name),'duplicate asset control module');
+           modules.push({name,content_type:'text/plain',content_base64:bytes.toString('base64')});
+           controls.push(name);
+           total+=bytes.length;
+          }
+          for(const name of assetNames){
+           if(controlFiles.has(name)||filter.ignores(name)){ignored++;continue;}
+           // Do not accidentally serve local runtime configuration or credentials.
+           gate(!name.split('/').some(p=>p==='.dev.vars'||p==='.env'||p.startsWith('.env.')||p==='.git'||p==='worker.config.json'||p==='wrangler.json'||p==='wrangler.toml'||p==='wrangler.jsonc'),'unexpected private asset');
+           const bytes=safeFile(assetRoot,name),ext=path.extname(name).slice(1);
+           gate(bytes.length<=25*1024*1024,'asset too large');
+           const hash=crypto.createHash('sha256').update(bytes.toString('base64')+ext).digest('hex').slice(0,32);
+           const manifestPath='/'+name.split('/').map(encodeURIComponent).join('/');
+           gate(!Object.hasOwn(assetManifest,manifestPath),'duplicate asset path');
+           assetManifest[manifestPath]={hash,size:bytes.length};
+           const previous=files.get(hash);
+           gate(!previous||previous.bytes.equals(bytes),'asset hash collision');
+           files.set(hash,{bytes,type:mimeTypes.lookup(name)||'application/octet-stream'});
+          }
+          gate(!Object.keys(assetManifest).some(p=>controlFiles.has(p.slice(1))),'asset controls exposed');
+          gate(modules.length<3000&&total<100000000,'module inventory bound after controls');
+          gate(Object.keys(assetManifest).length>0&&Object.keys(assetManifest).length<20000,'asset inventory bound');
+          console.log(JSON.stringify({source:live.source||old.metadata?.source||'unknown',modules:modules.length,moduleBytes:total,assets:Object.keys(assetManifest).length,bindings:bindings.length,explicitInheritance:true,controlModules:controls,ignoredAssets:ignored,rehearsal}));
+          await baseline();
+          const session=await request(legacy+'/assets-upload-session','POST',{manifest:assetManifest});
+          gate(typeof session.jwt==='string'&&Array.isArray(session.buckets),'invalid asset session');
+          let completion=session.buckets.length?null:session.jwt;
+          for(const bucket of session.buckets){
+           gate(Array.isArray(bucket)&&bucket.length>0,'invalid asset upload bucket');
+           const form=new FormData();
+           for(const h of bucket){
+            const f=files.get(h);gate(f,'unknown requested asset hash');
+            form.append(h,new Blob([f.bytes.toString('base64')],{type:f.type}),h);
+           }
+           const result=await request('/workers/assets/upload?base64=true','POST',form,session.jwt);
+           if(result?.jwt)completion=result.jwt;
+          }
+          gate(typeof completion==='string'&&completion.length>20,'asset completion missing');
+          await baseline();
+          const payload={main_module:manifest.mainModule,modules,bindings,compatibility_date:live.compatibility_date,compatibility_flags:live.compatibility_flags||[],assets:{jwt:completion,config:live.assets.config},annotations:{'workers/tag':'media-'+sha,'workers/message':'Factsport verified source '+sha},deploy:false};
+          for(const k of ['cache_options','limits','usage_model','placement'])if(live[k]!=null)payload[k]=live[k];
+          if(exports)payload.exports=exports;
+          const created=await request(versions+'?deploy=false','POST',payload);
+          gate(/^[a-f0-9-]{36}$/.test(created.id)&&created.id!==old.id,'invalid version creation receipt');
+          console.log('Inactive version API receipt: '+created.id);
+          fs.writeFileSync(receiptPath,JSON.stringify({id:created.id,sha,previous:old.id}),{mode:0o600});
+          const recon=created.exports_reconciliation;
+          if(recon)for(const k of ['created','deleted','renamed','transferred','transfer_pending','updated'])gate(!recon[k]?.length,'unexpected durable object reconciliation');
+          const candidate=await request(versions+'/'+created.id);
+          gate(candidate.id===created.id&&candidate.annotations?.['workers/tag']==='media-'+sha,'candidate tag mismatch');
+          gate(eq(sorted(candidate.bindings||[]),sorted(live.bindings)),'candidate binding mismatch');
+          for(const k of ['compatibility_date','compatibility_flags','cache_options','limits','usage_model','placement','exports'])gate(eq(candidate[k]??null,live[k]??null),'candidate runtime mismatch: '+k);
+          gate(eq(candidate.assets?.config,live.assets.config),'candidate asset routing mismatch');
+          console.log('Version API binding, runtime and asset routing parity passed.');
+          if(rehearsal){gate(mockCreated&&mockWrites>=3,'rehearsal did not exercise upload stages');console.log('Full package transport rehearsal passed; zero external writes.');}
+          NODE
+          node --check "$uploader"
+          # Fetch only active configuration, not secret values or content modules.
+          # Rehearse exact package with a mocked transport before any write call.
+          printf 'Authorization: Bearer %s\n' "$CLOUDFLARE_API_TOKEN" | curl -q -fsS --max-time 40 --proto '=https' -H @- "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/workers/$WORKER/versions/$old" > "$tmp/active-v2.json"
+          jq -e --arg old "$old" '.success==true and .result.id==$old' "$tmp/active-v2.json" >/dev/null
+          jq --slurpfile v2 "$tmp/active-v2.json" '.result.rehearsalLive=$v2[0].result' "$tmp/old.json" > "$tmp/rehearsal.json"
+          FACTSPORT_UPLOAD_REHEARSAL=1 CLOUDFLARE_API_TOKEN=rehearsal-only node "$uploader" "$tmp/rehearsal.json" "$tmp/rehearsal-receipt.json" > "$tmp/rehearsal.log" 2>&1 || { sed -n '/^{"source":/p; /^Error: /p' "$tmp/rehearsal.log"; echo "::error::Actual package rehearsal failed; no Cloudflare write attempted."; exit 1; }
+          grep -F 'Full package transport rehearsal passed; zero external writes.' "$tmp/rehearsal.log"
+          [[ "$(active)" == "$old" && "$(latest)" == "$initial_latest" ]]
+          set +e
+          node "$uploader" "$tmp/old.json" "$tmp/direct-version.json" > "$tmp/upload.log" 2>&1
+          upload_rc=$?
+          set -e
+          # The uploader emits only counts, safe codes and bounded gate labels.
+          sed -n '/^{"source":/p; /^{"operation":/p; /^Inactive version API receipt:/p; /^Version API binding,/p; /^Error: /p' "$tmp/upload.log" | sed -E 's/[A-Za-z0-9_+=\/-]{40,}/[redacted]/g'
+          [[ "$upload_rc" == 0 ]] || { echo "::error::Version API preparation failed; no activation requested."; exit 1; }
+          jq -e --arg sha "$EXPECTED_SHA" --arg old "$old" '.sha==$sha and .previous==$old and (.id|test("^[a-f0-9-]{36}$"))' "$tmp/direct-version.json" >/dev/null
+          new="$(jq -er .id "$tmp/direct-version.json")"
+          [[ "$new" =~ ^[0-9a-f-]{36}$ && "$new" != "$old" ]]
+          for attempt in 1 2 3 4 5; do
+            [[ "$(active)" == "$old" ]] || { echo "::error::Active deployment changed unexpectedly."; exit 1; }
+            observed="$(latest)"
+            [[ "$observed" == "$new" ]] && break
+            [[ "$observed" == "$old" ]] || { echo "::error::Unrecognized version appeared during preparation."; exit 1; }
+            sleep 3
+          done
+          [[ "$(latest)" == "$new" ]] || { echo "::error::Could not tie latest version to the API receipt."; exit 1; }
+          [[ "$(active)" == "$old" ]] || { echo "::error::Active deployment changed unexpectedly; inspect Cloudflare immediately."; exit 1; }
+          get "versions/$new" "$tmp/new.json"
+          echo "Inactive source upload: $new"
+          # Bindings must retain exact names, types and non-secret configuration.
+          # Only the reviewed competition/community read-model additions or
+          # disabled-to-postgres transitions may differ. Unknown changes block.
+          node --input-type=module - "$tmp/old.json" "$tmp/new.json" <<'NODE'
+          import fs from 'node:fs';
+          import assert from 'node:assert/strict';
+          const read=p=>JSON.parse(fs.readFileSync(p,'utf8')).result.resources.bindings;
+          const normalize=x=>{
+            if(x.type==='secret_text'||x.type==='assets')return {name:x.name,type:x.type};
+            return x;
+          };
+          const stable=x=>Array.isArray(x)?x.map(stable):x&&typeof x==='object'?Object.fromEntries(Object.keys(x).sort().map(k=>[k,stable(x[k])])):x;
+          const a=read(process.argv[2]),b=read(process.argv[3]);
+          assert.ok(Array.isArray(a)&&Array.isArray(b)&&a.length&&b.length);
+          const byName=new Map(b.map(x=>[x.name,x]));
+          const allowed=new Set(); // No binding changes allowed. Existing secure community runtime remains intact.
+          const problems=[];
+          for(const x of a){
+            const y=byName.get(x.name);
+            if(!y){problems.push('missing: '+x.name);continue;}
+            byName.delete(x.name);
+            if(JSON.stringify(stable(normalize(x)))===JSON.stringify(stable(normalize(y))))continue;
+            if(allowed.has(x.name)&&x.type==='plain_text'&&y.type==='plain_text'&&x.text==='disabled'&&y.text==='postgres')continue;
+            problems.push('changed: '+x.name);
+          }
+          for(const [name,y] of byName){
+            if(allowed.has(name)&&y.type==='plain_text'&&y.text==='postgres')continue;
+            problems.push('unexpected: '+name);
+          }
+          if(problems.length){console.error(problems.join('\n'));process.exit(1);}
+          console.log('Binding identities and readable configuration verified; secret names preserved.');
+          NODE
+          verify_live || { echo "::error::Production baseline failed after inactive upload. No activation requested."; exit 1; }
+          [[ "$(active)" == "$old" && "$(latest)" == "$new" ]]
+          printf '\nCandidate commit: %s\n\nInactive version: %s\n\nActive rollback version: %s\n\nProduction traffic unchanged. No provider messages, drafts, DNS changes, or database writes requested.\n' "$EXPECTED_SHA" "$new" "$old" >> "$GITHUB_STEP_SUMMARY"
+          mkdir -p "$RUNNER_TEMP/media-version-receipt"
+          jq -n --arg sha "$EXPECTED_SHA" --arg previous "$old" --arg candidate "$new" '{sha:$sha,previousVersion:$previous,candidateVersion:$candidate,bindingsVerified:true,trafficUnchanged:true}' > "$RUNNER_TEMP/media-version-receipt/receipt.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: factsport-m443-version-receipt
+          path: ${{ runner.temp }}/media-version-receipt/receipt.json
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/download-artifact@v4
+        with:
+          name: factsport-m431-seed-receipt
+          run-id: 50014152470
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/m431-seed
+      - name: Activate exact prepared homepage version and verify each essential service
+        shell: bash
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_2 || secrets.CLOUDFLARE_KEY }}
+          PROCESS_TOKEN: ${{ secrets.FACTSPORT_MEDIA_AUTOMATION_TOKEN }}
+          DISPATCH_TOKEN: ${{ secrets.FACTSPORT_SOCIAL_DISPATCH_TOKEN }}
+          EDITORIAL_TOKEN: ${{ secrets.FACTSPORT_EDITORIAL_SCHEDULER_TOKEN }}
+        run: |
+          set -euo pipefail
+          umask 077
+          [[ "$CLOUDFLARE_ACCOUNT_ID" =~ ^[a-f0-9]{32}$ && -n "$CLOUDFLARE_API_TOKEN" && -n "$PROCESS_TOKEN" && -n "$DISPATCH_TOKEN" && -n "$EDITORIAL_TOKEN" ]]
+          tmp="$(mktemp -d)"
+          receipt="$RUNNER_TEMP/media-version-receipt/receipt.json"
+          jq -e --arg sha "$EXPECTED_SHA" '.sha==$sha and .bindingsVerified==true and .trafficUnchanged==true' "$receipt" >/dev/null
+          old="$(jq -r .previousVersion "$receipt")"
+          new="$(jq -r .candidateVersion "$receipt")"
+          [[ "$old" == dd538df5-5906-416c-9a39-3dcd26f77e30 && "$new" =~ ^[0-9a-f-]{36}$ && "$old" != "$new" ]]
+          api="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/$WORKER"
+          base=https://factsport-v2-staging.dry-glitter-7e16.workers.dev
+          attempted=0
+          committed=0
+          created=""
+          already_active=0
+          get() {
+            printf 'Authorization: Bearer %s\n' "$CLOUDFLARE_API_TOKEN" | curl -q -fsS --max-time 40 --proto '=https' -H @- "$api/$1" > "$2" || return 1
+            jq -e '.success==true' "$2" >/dev/null
+          }
+          active() {
+            get deployments "$tmp/deployments.json" || return 1
+            jq -er '.result.deployments[0].versions | select(length==1 and .[0].percentage==100) | .[0].version_id' "$tmp/deployments.json"
+          }
+          latest() {
+            get 'versions?per_page=10' "$tmp/versions.json" || return 1
+            jq -er '.result.items | max_by(.number) | .id' "$tmp/versions.json"
+          }
+          deploy() {
+            local id="$1" response current
+            jq -n --arg id "$id" '{strategy:"percentage",versions:[{version_id:$id,percentage:100}]}' > "$tmp/deploy-body.json" || return 1
+            # One rollback POST only. Even an ambiguous response is reconciled
+            # against active deployment GETs, never by issuing a second POST.
+            response="$(printf 'Authorization: Bearer %s\n' "$CLOUDFLARE_API_TOKEN" | curl -q -sS --max-time 60 --proto '=https' -H @- -H 'Content-Type: application/json' -X POST --data-binary @"$tmp/deploy-body.json" "$api/deployments" -o "$tmp/rollback.json" -w '%{http_code}')" || response=000
+            echo "Rollback POST HTTP: $response" >&2
+            for i in $(seq 1 12); do
+              current="$(active 2>/dev/null || true)"
+              if [[ "$current" == "$id" ]]; then
+                jq -er '.result.deployments[0].id' "$tmp/deployments.json"
+                return
+              fi
+              [[ -z "$current" || "$current" == "$new" ]] || return 1
+              sleep 5
+            done
+            return 1
+          }
+          mkdir -p "$RUNNER_TEMP/activation"
+          health="$RUNNER_TEMP/activation/health.jsonl"
+          phase=baseline
+          record(){
+            local check="$1" http="$2" passed="$3" details="$4"
+            jq -cn --arg phase "$phase" --arg check "$check" --arg http "$http" --argjson passed "$passed" --argjson details "$details" '{phase:$phase,check:$check,http:$http,passed:$passed,details:$details}' | tee -a "$health"
+          }
+          probe() {
+            local route="$1" token="$2" gate="$3" body="$4" http passed=false details
+            rm -f "$tmp/probe.json"
+            http="$(printf 'Authorization: Bearer %s\n' "$token" | curl -q -sS --max-time 40 --proto '=https' -H @- -H 'Content-Type: application/json' --data "$body" "$base/$route" -o "$tmp/probe.json" -w '%{http_code}')" || http=000
+            details="$(jq -c '{status:(if .status=="probe" then "probe" else null end),identityOk,runtimeEnabled,captureEnabled,dispatchEnabled,ok,receiptOnly,schedulerCredential,schedulerExecutionEnabled,sqlState:(.sqlState|if type=="string" and test("^[0-9A-Z]{5}$") then . else null end)}|with_entries(select(.value|type=="boolean" or type=="null" or .=="probe" or (type=="string" and test("^[0-9A-Z]{5}$"))))' "$tmp/probe.json" 2>/dev/null || echo '{}')"
+            if [[ "$http" == 200 ]]; then
+              if [[ "$gate" == schedulerExecutionEnabled ]]; then
+                if jq -e '.ok and .receiptOnly and .schedulerCredential and .schedulerExecutionEnabled' "$tmp/probe.json" >/dev/null 2>&1; then passed=true;fi
+              else
+                if jq -e --arg gate "$gate" '.status=="probe" and .identityOk and .runtimeEnabled and .[$gate]==true' "$tmp/probe.json" >/dev/null 2>&1; then passed=true;fi
+              fi
+            fi
+            record "$route" "$http" "$passed" "$details"
+            [[ "$passed" == true ]]
+          }
+          community(){
+            local http passed=false details
+            rm -f "$tmp/community.json"
+            http="$(printf 'Authorization: Bearer %s\n' "$PROCESS_TOKEN" | curl -q -sS --max-time 40 --proto '=https' -H @- -X POST "$base/api/internal/community/chat-readiness" -o "$tmp/community.json" -w '%{http_code}')" || http=000
+            details="$(jq -c '{configured,databaseVerified,writesEnabled,readinessOnly}|with_entries(select(.value|type=="boolean" or type=="null"))' "$tmp/community.json" 2>/dev/null || echo '{}')"
+            if [[ "$http" == 200 ]] && jq -e '.readinessOnly==true and .configured==true and .databaseVerified==true and .writesEnabled==true' "$tmp/community.json" >/dev/null 2>&1;then passed=true;fi
+            record community-chat-readiness "$http" "$passed" "$details"
+            [[ "$passed" == true ]]
+          }
+          html_check(){
+            local name="$1" route="$2" http passed=false
+            rm -f "$tmp/html"
+            http="$(curl -q -sS --max-time 30 --proto '=https' "$base/$route" -o "$tmp/html" -w '%{http_code}')" || http=000
+            if [[ "$http" == 200 ]] && grep -qi '<html' "$tmp/html"; then passed=true;fi
+            if [[ "$name" == news ]] && grep -Eq 'News is temporarily unavailable|This story is temporarily unavailable' "$tmp/html";then passed=false;fi
+            record "$name" "$http" "$passed" '{}'
+            [[ "$passed" == true ]]
+          }
+          verify_live() {
+            local failed=0 http passed=false match
+            probe api/internal/social/events/process "$PROCESS_TOKEN" captureEnabled '{"probe":true}' || failed=1
+            probe api/internal/social/events/dispatch "$DISPATCH_TOKEN" dispatchEnabled '{"probe":true}' || failed=1
+            probe api/internal/editorial-ai/generate "$EDITORIAL_TOKEN" schedulerExecutionEnabled '{"task":"editorial-preview","dryRun":true,"receiptOnly":true}' || failed=1
+            http="$(curl -q -sS --max-time 30 --proto '=https' --get --data-urlencode 'league=Premier League' --data-urlencode type=results --data-urlencode cursor=2026-12-15 "$base/api/matches" -o "$tmp/results.json" -w '%{http_code}')" || http=000
+            if [[ "$http" == 200 ]] && jq -e 'type=="array" and length>0 and (.[0].id|type=="string")' "$tmp/results.json" >/dev/null 2>&1; then passed=true;fi
+            record match-results "$http" "$passed" '{}'
+            if [[ "$passed" == true ]];then
+              match="$(jq -er '.[0].id' "$tmp/results.json")"
+              if [[ "$match" =~ ^[0-9a-f-]{36}$ ]];then html_check match "match/$match" || failed=1;else failed=1;fi
+            else failed=1;fi
+            if [[ "$phase" == candidate ]]; then
+              # Preserve all deployed goals and assists leaderboards.
+              local comp season stat http
+              while IFS=$'\t' read -r comp season; do
+                for stat in goals assists; do
+                  http="$(curl -q -sS --max-time 30 --proto '=https' --get --data-urlencode "league=$comp" --data-urlencode "edition=$season" --data-urlencode "stat=$stat" --data-urlencode "release=$GITHUB_RUN_ID" "$base/api/standings/leaders" -o "$tmp/leaders.json" -w '%{http_code}')" || http=000
+                  passed=false
+                  if [[ "$http" == 200 ]] && jq -e --arg s "$season" 'type=="array" and length>0 and all(.[];.season==$s and .value>0 and (.playerId|startswith("espn:")))' "$tmp/leaders.json" >/dev/null 2>&1;then passed=true;fi
+                  record "leaders-$comp-$stat" "$http" "$passed" '{}'
+                  if [[ "$passed" == true && "$comp" == PL ]]; then
+                    mkdir -p "$RUNNER_TEMP/m441-leader-reference"
+                    cp "$tmp/leaders.json" "$RUNNER_TEMP/m441-leader-reference/PL-$stat.json"
+                  fi
+                  [[ "$passed" == true ]] || failed=1
+                done
+              done < <(jq -er '.competitions[]|[.code,.season]|@tsv' "$RUNNER_TEMP/m431-seed/receipt.json")
+              html_check tournament "tournaments/Premier%20League?edition=2026" || failed=1
+            fi
+            html_check news news || failed=1
+            community || failed=1
+            [[ "$failed" == 0 ]]
+          }
+          verify_with_retry(){
+            for attempt in 1 2 3 4; do
+              echo "Health check phase=$phase attempt=$attempt"
+              if verify_live;then return 0;fi
+              sleep 10
+            done
+            return 1
+          }
+          # An unknown deployment must never be overwritten, even on failure.
+          cleanup() {
+            rc=$?
+            trap - EXIT
+            if [[ "$attempted" == 1 && "$committed" == 0 ]]; then
+              current="$(active 2>/dev/null || true)"
+              deployment="$(jq -r '.result.deployments[0].id // empty' "$tmp/deployments.json" 2>/dev/null || true)"
+              if [[ "$current" == "$new" && -n "$created" && "$deployment" == "$created" ]]; then
+                if rollback="$(deploy "$old")" && [[ "$(active)" == "$old" ]]; then
+                  echo "::error::Activation checks failed; previous production version restored."
+                  echo "Rollback deployment: $rollback" >> "$GITHUB_STEP_SUMMARY"
+                else
+                  echo "::error::Automatic rollback could not be confirmed. Inspect Cloudflare immediately."
+                fi
+              elif [[ "$current" == "$old" ]]; then
+                echo "Original production version remains active."
+              else
+                echo "::error::Deployment outcome or ownership uncertain; no automatic overwrite. Inspect Cloudflare immediately."
+              fi
+            fi
+            rm -rf "$tmp"
+            exit "$rc"
+          }
+          trap cleanup EXIT
+          current="$(active)"
+          [[ "$(latest)" == "$new" && "$current" == "$old" ]] || { echo "::error::Unrelated version or deployment changed since preparation. No action taken."; exit 1; }
+          echo "Active version: $current; prepared version: $new; previous version: $old" | tee -a "$GITHUB_STEP_SUMMARY"
+          if [[ "$current" == "$new" ]]; then already_active=1; fi
+          get "versions/$new" "$tmp/new.json"
+          get "versions/$old" "$tmp/old.json"
+          # Version identities are immutable; the exact prepared receipt remains authoritative.
+          jq -e --arg id "$new" '.result.id==$id and (.result.resources.bindings|type=="array")' "$tmp/new.json" >/dev/null
+          jq -e --arg id "$old" '.result.id==$id and (.result.resources.bindings|type=="array")' "$tmp/old.json" >/dev/null
+          # Reconfirm exact version tag and binding parity from immutable versions.
+          printf 'Authorization: Bearer %s\n' "$CLOUDFLARE_API_TOKEN" | curl -q -fsS --max-time 40 --proto '=https' -H @- "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/workers/$WORKER/versions/$new" > "$tmp/new-v2.json"
+          jq -e --arg id "$new" --arg tag "media-$EXPECTED_SHA" '.success==true and .result.id==$id and .result.annotations["workers/tag"]==$tag' "$tmp/new-v2.json" >/dev/null
+          node --input-type=module - "$tmp/old.json" "$tmp/new.json" <<'NODE'
+          import fs from 'node:fs';
+          const [old,candidate]=process.argv.slice(2).map(p=>JSON.parse(fs.readFileSync(p)).result);
+          const stable=x=>Array.isArray(x)?x.map(stable):x&&typeof x==='object'?Object.fromEntries(Object.keys(x).sort().map(k=>[k,stable(x[k])])):x;
+          const bindings=x=>x.resources.bindings.map(b=>b.type==='secret_text'||b.type==='assets'?{name:b.name,type:b.type}:b).sort((a,b)=>a.name.localeCompare(b.name));
+          if(JSON.stringify(stable(bindings(old)))!==JSON.stringify(stable(bindings(candidate))))throw Error('Binding parity no longer confirmed');
+          console.log('Exact prepared candidate binding parity confirmed.');
+          NODE
+          if ! verify_with_retry; then echo "::error::Current production baseline did not pass; no activation requested."; exit 1; fi
+          # Public edge may challenge CI. If reachable, compare canonical login callback before/after without completing login.
+          public_auth() {
+            local code
+            code="$(curl -q -sS --max-time 25 --proto '=https' -D "$tmp/auth.headers" -o /dev/null -w '%{http_code}' 'https://factsport.com/api/auth/entra/start?returnTo=%2Fadmin')" || return 1
+            [[ "$code" == 302 ]] || return 1
+            python3 - "$tmp/auth.headers" <<'PY'
+          import sys
+          from urllib.parse import urlsplit,parse_qs
+          with open(sys.argv[1]) as f:
+              headers=f.readlines()
+          loc=next((x.split(':',1)[1].strip() for x in headers if x.lower().startswith('location:')), '')
+          u=urlsplit(loc)
+          p=parse_qs(u.query)
+          assert u.scheme=='https' and p.get('redirect_uri')==['https://factsport.com/api/auth/entra/callback'] and p.get('code_challenge_method')==['S256']
+          PY
+          }
+          auth_before=0
+          if public_auth; then auth_before=1; else echo "::warning::Canonical login initiation is not verifiable from CI; owner browser confirmation is still required."; fi
+          if [[ "$already_active" == 1 ]]; then
+            [[ "$(active)" == "$new" && "$(latest)" == "$new" ]]
+            created="$(jq -er '.result.deployments[0].id' "$tmp/deployments.json")"
+            echo 'Prepared version is already serving traffic; no second deployment requested.'
+          else
+            [[ "$(active)" == "$old" && "$(latest)" == "$new" ]]
+            attempted=1
+            # Cloudflare may return a partial response; reconcile against GET rather than repeating POST.
+            jq -n --arg id "$new" --arg message "Factsport M443 editorial scheduler isolation release $GITHUB_RUN_ID" '{strategy:"percentage",versions:[{version_id:$id,percentage:100}],annotations:{"workers/message":$message}}' > "$tmp/deploy-body.json"
+            code="$(printf 'Authorization: Bearer %s\n' "$CLOUDFLARE_API_TOKEN" | curl -q -sS --max-time 60 --proto '=https' -H @- -H 'Content-Type: application/json' -X POST --data-binary @"$tmp/deploy-body.json" -o "$tmp/deployed.json" -w '%{http_code}' "$api/deployments")" || code=000
+            echo "Deployment POST HTTP: $code"
+            if [[ -s "$tmp/deployed.json" ]]; then jq '{success,errors:[.errors[]?|{code,message}],resultKeys:(.result|if type=="object" then keys else [] end)}' "$tmp/deployed.json"; fi
+            [[ "$code" =~ ^2[0-9][0-9]$ ]] && jq -e '.success==true' "$tmp/deployed.json" >/dev/null
+            response_id="$(jq -r '.result.id // empty' "$tmp/deployed.json")"
+            for i in 1 2 3; do
+              if [[ "$(active)" == "$new" ]]; then break; fi
+              sleep 5
+            done
+            [[ "$(active)" == "$new" ]]
+            current_id="$(jq -er '.result.deployments[0].id' "$tmp/deployments.json")"
+            if [[ -n "$response_id" && "$response_id" == "$current_id" ]]; then created="$current_id"; else
+              # The API may omit response id or annotations. A successful POST
+              # and the exact prepared version serving is sufficient for read-only
+              # verification, but rollback is allowed only with proven ownership.
+              if get "deployments/$current_id" "$tmp/current-deployment.json" &&
+                jq -e --arg message "Factsport M443 editorial scheduler isolation release $GITHUB_RUN_ID" '.result.annotations["workers/message"]==$message' "$tmp/current-deployment.json" >/dev/null; then
+                created="$current_id"
+              else
+                echo "::warning::Candidate is active; deployment ownership not confirmed. No automatic overwrite on failure."
+              fi
+            fi
+          fi
+          phase=candidate
+          if ! verify_with_retry;then echo "::error::Candidate health check failed; see individual receipts.";exit 1;fi
+          # Browser acceptance is inside the guarded activation transaction.
+          # Only a proven owned deployment is eligible for rollback.
+          mkdir -p "$RUNNER_TEMP/m441-browser-receipts"
+          env -u CLOUDFLARE_API_TOKEN -u CLOUDFLARE_ACCOUNT_ID -u PROCESS_TOKEN -u DISPATCH_TOKEN -u EDITORIAL_TOKEN -u GH_TOKEN node "$RUNNER_TEMP/m441-browser/acceptance.mjs" "$RUNNER_TEMP/m441-browser-receipts" "$RUNNER_TEMP/m441-leader-reference" "$RUNNER_TEMP/m441-player-reference"
+          jq -e '.candidate and (.results|length==2) and all(.results[];.serverFirstPaint and .goalRows>0 and .assistRows>0 and .networkFreeSwitch and .leaderboardRequests==0 and .competitionLinks>=6 and .overflow==false and .uncaughtPageErrors==0 and .playerSpotlight and .playerPerformances.verifiedDetails and .playerPerformances.homeRows>=11 and .playerPerformances.awayRows>=11 and (.leagueChecks|length==5) and (.guide.guideCards>=0 and .guide.guideCards<=4 and .guide.analysisCards>=0 and .guide.analysisCards<=3))' "$RUNNER_TEMP/m441-browser-receipts/receipt.json" >/dev/null
+          if [[ "$auth_before" == 1 ]]; then
+            if public_auth;then record canonical-login 302 true '{}';else record canonical-login unknown false '{}';exit 1;fi
+          fi
+          [[ "$(active)" == "$new" ]] || { echo "::error::Active candidate identity changed.";exit 1; }
+          verified_deployment="$(jq -er '.result.deployments[0].id' "$tmp/deployments.json")"
+          [[ -z "$created" || "$verified_deployment" == "$created" ]] || { echo "::error::Deployment ownership changed.";exit 1; }
+          created="$verified_deployment"
+          committed=1
+          printf '## Production activation confirmed\n\nCommit: %s\n\nActive version: %s\n\nPrevious version: %s\n\nDeployment: %s\n\nSocial capture, dispatcher, editorial scheduler and match/news reads verified. No new social posts or editorial drafts requested.\n' "$EXPECTED_SHA" "$new" "$old" "$created" >> "$GITHUB_STEP_SUMMARY"
+          mkdir -p "$RUNNER_TEMP/activation"
+          jq -n --arg sha "$EXPECTED_SHA" --arg old "$old" --arg new "$new" --arg deployment "$created" --argjson auth "$auth_before" '{sha:$sha,previousVersion:$old,activeVersion:$new,deploymentId:$deployment,essentialChecksPassed:true,canonicalAuthVerified:($auth==1)}' > "$RUNNER_TEMP/activation/receipt.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: factsport-m443-activation-receipt
+          path: ${{ runner.temp }}/activation
+          if-no-files-found: warn
+          retention-days: 14
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: factsport-m443-browser-acceptance
+          path: ${{ runner.temp }}/m441-browser-receipts
+          if-no-files-found: warn
+          retention-days: 14
