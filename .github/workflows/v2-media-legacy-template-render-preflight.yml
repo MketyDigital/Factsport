@@ -1,0 +1,43 @@
+name: Factsport Media - M448 original template rendering preflight
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/v2-media-legacy-template-render-preflight.yml'
+permissions:
+  contents: read
+jobs:
+  original-template-render:
+    if: github.repository == 'MketyDigital/Factsport' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Retain reviewed in-memory preview
+        run: cp ops/factsport-m448-legacy-template-render-preflight.mjs "$RUNNER_TEMP/m448-preview.mjs"
+      - uses: actions/checkout@v4
+        with:
+          ref: 5b5b2fd09092aec7a6e066cacc4eadb1609bc599
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Preview original templates with synthetic fixtures, without publishing
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          set -euo pipefail
+          [[ "$(git rev-parse HEAD)" == 5b5b2fd09092aec7a6e066cacc4eadb1609bc599 ]]
+          mkdir -p "$RUNNER_TEMP/m448"
+          cp "$RUNNER_TEMP/m448-preview.mjs" .m448-preview.mjs
+          node --check .m448-preview.mjs
+          node .m448-preview.mjs "$RUNNER_TEMP/m448/receipt.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: factsport-m448-original-template-render
+          path: ${{ runner.temp }}/m448/receipt.json
+          retention-days: 7
