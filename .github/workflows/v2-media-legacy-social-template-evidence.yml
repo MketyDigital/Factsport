@@ -1,0 +1,64 @@
+name: Factsport Media - M447 legacy social template evidence
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/v2-media-legacy-social-template-evidence.yml'
+permissions:
+  contents: read
+jobs:
+  legacy-template-evidence:
+    if: github.repository == 'MketyDigital/Factsport' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 581eec0bf45a7cb54df02007dde0f3e7d834b787
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Inspect legacy template presence and wording distinctions without exporting raw text
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          set -euo pipefail
+          [[ "$(git rev-parse HEAD)" == 581eec0bf45a7cb54df02007dde0f3e7d834b787 ]]
+          mkdir -p "$RUNNER_TEMP/m447"
+          node <<'NODE'
+          const fs=require('node:fs');
+          const {readLegacyRows}=require('./scripts/inspect-legacy-social-inventory.cjs');
+          const events=['goals','lineups','kickoff','fulltime','halftime','var_overturn','penalty_awarded','daily_preview','daily_summary','daily_fixtures','daily_results'];
+          const channels=['buf_x1','buf_x2','buf_fb1','buf_fb2','fb1','fb2','make1','make2','tg_general','tg_public_1','tg_public_2'];
+          const allowed=new Set(['HOME','AWAY','H_SCORE','A_SCORE','LINK','TIME','SCORER','STATUS','HASHTAGS','STAKES','ROUND','GROUP','CTA','PRE_CTA','AI_TEXT','MATCH_LIST','DATE','COUNT']);
+          const norm=v=>v.normalize('NFKC').toLowerCase().replace(/https?:\/\/\S+/gu,' ').replace(/#[\p{L}\p{N}_]+/gu,' ').replace(/[^\p{L}\p{N}]+/gu,' ').trim().replace(/\s+/g,' ');
+          (async()=>{
+           const [row]=await readLegacyRows(process.env);
+           const templates=row.social_config.templates||{};
+           const report={readOnly:true,rawTextExported:false,templates:[],pairs:[]};
+           for(const event of events){
+            const group=templates[event];
+            if(!group||typeof group!=='object'||Array.isArray(group))continue;
+            const found=[];
+            for(const channel of channels){
+             const value=group[channel];
+             if(typeof value!=='string'||!value.trim())continue;
+             const placeholders=[...new Set([...value.matchAll(/\[([A-Z_]+)\]/g)].map(m=>m[1]))];
+             const compatible=value.length<=10000&&placeholders.every(p=>allowed.has(p))&&!/https?:\/\/|<[^>]*>|\b(?:bet now|bonus code|free bet|pro slip)\b/i.test(value);
+             report.templates.push({event,channel,characters:value.length,compatible,recognizedPlaceholders:placeholders.filter(p=>allowed.has(p)),unknownPlaceholderCount:placeholders.filter(p=>!allowed.has(p)).length});
+             found.push({channel,normalized:norm(value)});
+            }
+            for(let i=0;i<found.length;i++)for(let j=i+1;j<found.length;j++)report.pairs.push({event,a:found[i].channel,b:found[j].channel,sameWords:found[i].normalized===found[j].normalized});
+           }
+           fs.writeFileSync(process.env.RUNNER_TEMP+'/m447/receipt.json',JSON.stringify(report,null,2));
+           console.log(JSON.stringify(report));
+          })().catch(()=>{console.error('Legacy template evidence unavailable; no raw response exported.');process.exitCode=1;});
+          NODE
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: factsport-m447-legacy-template-evidence
+          path: ${{ runner.temp }}/m447/receipt.json
+          retention-days: 7
