@@ -19,7 +19,7 @@ jobs:
         run: cp ops/factsport-m448-legacy-template-render-preflight.mjs "$RUNNER_TEMP/m448-preview.mjs"
       - uses: actions/checkout@v4
         with:
-          ref: 5b5b2fd09092aec7a6e066cacc4eadb1609bc599
+          ref: 05335d92038a28d396a102c176fd62b06c346009
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -30,7 +30,7 @@ jobs:
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
         run: |
           set -euo pipefail
-          [[ "$(git rev-parse HEAD)" == 5b5b2fd09092aec7a6e066cacc4eadb1609bc599 ]]
+          [[ "$(git rev-parse HEAD)" == 05335d92038a28d396a102c176fd62b06c346009 ]]
           mkdir -p "$RUNNER_TEMP/m448"
           cp "$RUNNER_TEMP/m448-preview.mjs" .m448-preview.mjs
           node --check .m448-preview.mjs
