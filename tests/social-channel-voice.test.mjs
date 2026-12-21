@@ -78,3 +78,17 @@ test('legacy CTA and LINK placeholders render one canonical URL, not two',()=>{
  assert.match(x.contentText,/Follow the match centre/);
  assert.ok(x.artworkSpec);
 });
+
+test('short legacy templates retain long fixture goal facts within X limits and penalty identifies both teams',()=>{
+ const home='Borussia Monchengladbach',away='Bayer Leverkusen';
+ const base={...oldMatch,home_team:home,away_team:away,league:'Bundesliga'};
+ const goal={...base,home_score:1,match_events:[{id:'goal1',type:'goal',team:'home',player:'Synthetic Player With Long Name',time:'12'}]};
+ const templates=[1,2].map(n=>({channel_id:id(n),event_key:'goals',template_text:'Live football score update: [HOME] [H_SCORE] - [A_SCORE] [AWAY]\n[STATUS]\n[SCORER]\n[CTA]\n[LINK]\n[HASHTAGS]'}));
+ const p=planMatchSocialDeliveries({oldMatch:base,newMatch:goal,settings,channels:channels.slice(0,2),routes:channels.slice(0,2).map(c=>({channel_id:c.id,event_key:'goals',is_enabled:true})),templates,vipTeams:[{display_name:home,is_enabled:true}],vipLeagues:[],nowMs});
+ assert.equal(p.deliveries.length,2);
+ distinct(p.deliveries.map(d=>d.contentSnapshot.contentText));
+ for(const d of p.deliveries){assert.match(d.contentSnapshot.contentText,/Synthetic Player With Long Name/);assert.ok(d.contentSnapshot.contentText.length<=250);}
+ const penalty=plan('penalty_awarded',oldMatch,{...oldMatch,match_events:[{id:'pen1',type:'penalty_awarded',time:'12'}]},[{channel_id:id(3),event_key:'penalty_awarded',template_text:'Penalty awarded at [TIME]\n[CTA]\n[LINK]'}]);
+ const fb=penalty.deliveries.find(d=>d.channelId===id(3)).contentSnapshot.contentText;
+ assert.match(fb,/Man City/);assert.match(fb,/Liverpool/);
+});
