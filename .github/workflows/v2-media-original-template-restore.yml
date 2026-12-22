@@ -1,0 +1,133 @@
+name: Factsport Media - M472 original template restoration
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/v2-media-original-template-restore.yml'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: factsport-production-worker-version
+  cancel-in-progress: false
+jobs:
+  diagnose:
+    if: github.repository == 'MketyDigital/Factsport' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      EXPECTED_SHA: 3da0075c61b4cdc08374c417c516c54f5c9d061b
+      ACTIVE: 4f7c71a9-9c20-44c4-a1ff-13e350ccddfb
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_2 || secrets.CLOUDFLARE_KEY }}
+      TEMP_WORKER: factsport-m472-restore-${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Retain reviewed restoration script
+        run: |
+          set -euo pipefail
+          cp ops/factsport-m472-template-restore.mjs "$RUNNER_TEMP/m472-restore.mjs"
+          node --check "$RUNNER_TEMP/m472-restore.mjs"
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.EXPECTED_SHA }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify exact production release and restoration runtime
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$(git rev-parse HEAD)" == "$EXPECTED_SHA" ]]
+          gh api repos/MketyDigital/Factsport/actions/runs/51038991402 | jq -e '.head_sha=="d2ec185f87cb8893af46e9974b2459f251029d4c" and .conclusion=="success"' >/dev/null
+          gh api repos/MketyDigital/Factsport/actions/runs/51065229021 | jq -e '.head_sha=="90b4088bad6eaddacc2ffc98110e27463865fbdf" and .conclusion=="success"' >/dev/null
+          npm ci --ignore-scripts --no-audit --no-fund
+          cp "$RUNNER_TEMP/m472-restore.mjs" workers/factsport-m472-template-restore.mjs
+      - name: Restore missing templates using restricted editorial role
+        shell: bash
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          set -euo pipefail
+          umask 077
+          [[ "$CLOUDFLARE_ACCOUNT_ID" =~ ^[a-f0-9]{32}$ && -n "$CLOUDFLARE_API_TOKEN" ]]
+          [[ "$TEMP_WORKER" == "factsport-m472-restore-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" ]]
+          tmp="$(mktemp -d)"
+          mkdir -p "$RUNNER_TEMP/template-restore"
+          out="$RUNNER_TEMP/template-restore"
+          account="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID"
+          prod="$account/workers/scripts/factsport-v2-staging"
+          api="$account/workers/scripts/$TEMP_WORKER"
+          cf(){ printf 'Authorization: Bearer %s\n' "$CLOUDFLARE_API_TOKEN" | curl -q -fsS --max-time 40 --proto '=https' -H @- "$@"; }
+          active(){ cf "$prod/deployments" | jq -er '.result.deployments[0].versions|select(length==1 and .[0].percentage==100)|.[0].version_id'; }
+          [[ "$(active)" == "$ACTIVE" ]] || { echo "::error::Unexpected active production version"; exit 1; }
+          cf "$prod/versions/$ACTIVE" > "$tmp/live.json"
+          cf "$account/workers/workers/factsport-v2-staging/versions/$ACTIVE" | jq -e --arg sha "$EXPECTED_SHA" '.success and .result.annotations["workers/tag"]==("media-"+$sha)' >/dev/null
+          editorial="$(jq -er '.result.resources.bindings[]|select(.name=="FACTSPORT_EDITORIAL_HYPERDRIVE" and .type=="hyperdrive")|.id' "$tmp/live.json")"
+          [[ "$editorial" == 57ee2a1f84744e74b2a51cee07f830a4 ]]
+          cf "$account/hyperdrive/configs/$editorial" | jq -e '.success and .result.origin.database=="factsport_v2" and .result.origin.user=="factsport_v2_editorial_app" and .result.mtls.sslmode=="require"' >/dev/null
+          attempted=0
+          cleanup(){
+            rc=$?
+            trap - EXIT
+            if [[ "$attempted" == 1 ]]; then
+              if ! cf -X DELETE "$api" > "$tmp/delete.json" || ! jq -e '.success' "$tmp/delete.json" >/dev/null; then
+                echo "::error::Check temporary Worker $TEMP_WORKER"
+                rc=1
+              fi
+            fi
+            rm -rf "$tmp"
+            exit "$rc"
+          }
+          trap cleanup EXIT
+          jq -n --arg name "$TEMP_WORKER" --arg main "$GITHUB_WORKSPACE/workers/factsport-m472-template-restore.mjs" --arg editorial "$editorial" '{name:$name,main:$main,compatibility_date:"2026-11-03",compatibility_flags:["nodejs_compat"],workers_dev:true,preview_urls:false,hyperdrive:[{binding:"EDITORIAL",id:$editorial}]}' > "$tmp/wrangler.json"
+          token="$(openssl rand -hex 32)"
+          echo "::add-mask::$token"
+          attempted=1
+          npx --yes wrangler@4.171.0 deploy --config "$tmp/wrangler.json"
+          printf '%s' "$token" | npx --yes wrangler@4.171.0 secret put PROBE_TOKEN --config "$tmp/wrangler.json"
+          if ! cf "$api/subdomain" | jq -e '.success and .result.enabled==true' >/dev/null; then
+            cf -X POST -H 'Content-Type: application/json' --data '{"enabled":true,"previews_enabled":false}' "$api/subdomain" >/dev/null
+          fi
+          domain="$(cf "$account/workers/subdomain" | jq -er '.result.subdomain')"
+          [[ "$domain" == dry-glitter-7e16 ]]
+          url="https://$TEMP_WORKER.$domain.workers.dev/restore"
+          # Read only the validated template strings; never export legacy credentials.
+          export RESTORE_PAYLOAD="$tmp/templates.json"
+          node <<'NODE'
+          const fs=require('node:fs');
+          const {readLegacyRows}=require('./scripts/inspect-legacy-social-inventory.cjs');
+          (async()=>{
+            const [row]=await readLegacyRows(process.env);
+            const source=row.social_config.templates;
+            const selection={goals:['buf_x1','buf_x2','fb1'],lineups:['make1','fb1'],kickoff:['buf_x1','buf_x2','fb1'],fulltime:['make1','buf_x2','fb1'],halftime:['make1','fb1'],var_overturn:['make1','fb1'],penalty_awarded:['fb1']};
+            const output={};
+            for(const [event,keys] of Object.entries(selection)){
+              output[event]={};
+              for(const key of keys){
+                const value=source?.[event]?.[key];
+                if(typeof value!=='string'||!value.trim()||value.length>10000)throw Error('invalid template');
+                output[event][key]=value;
+              }
+            }
+            fs.writeFileSync(process.env.RESTORE_PAYLOAD,JSON.stringify(output),{mode:0o600});
+          })().catch(()=>{console.error('Validated legacy template retrieval failed.');process.exitCode=1;});
+          NODE
+          [[ "$(active)" == "$ACTIVE" ]]
+          status="$(printf 'Authorization: Bearer %s\n' "$token" | curl -q -sS --max-time 120 --proto '=https' -H @- -H 'Content-Type: application/json' --data-binary @"$tmp/templates.json" -o "$tmp/receipt.json" -w '%{http_code}' "$url")" || status=000
+          echo "Restoration HTTP $status"
+          jq -e '.ok==true and .planned==16 and (.inserted+.preserved+.skipped)==16 and (.rows|length)==16' "$tmp/receipt.json" >/dev/null
+          jq '{ok,planned,inserted,preserved,skipped,rows:[.rows[]|{channel,event,outcome,nonblank}]}' "$tmp/receipt.json" > "$out/database.json"
+          cat "$out/database.json"
+          [[ "$status" == 200 && "$(active)" == "$ACTIVE" ]]
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: factsport-m472-template-restore-receipt
+          path: ${{ runner.temp }}/template-restore
+          retention-days: 7
