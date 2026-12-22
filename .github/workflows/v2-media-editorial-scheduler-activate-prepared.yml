@@ -98,7 +98,7 @@ jobs:
           tmp="$(mktemp -d)"
           trap 'rm -rf "$tmp"' EXIT
           gh api repos/MketyDigital/Factsport/actions/runs/50832933844 | jq -e '.head_sha=="24ad78526aafe20dc618c511f9f55c6875861721" and .conclusion=="failure" and .path==".github/workflows/v2-media-editorial-scheduler-release.yml"' >/dev/null
-          gh api repos/MketyDigital/Factsport/actions/jobs/156884703261/logs > "$tmp/job.log"
+          gh api --allow-escape-sequences repos/MketyDigital/Factsport/actions/jobs/156884703261/logs > "$tmp/job.log"
           grep -F 'Inactive version API receipt: deefefa4-30d8-493a-935d-fba07bc5edc2' "$tmp/job.log" >/dev/null
           grep -F 'Version API preparation failed; no activation requested.' "$tmp/job.log" >/dev/null
           [[ "$CLOUDFLARE_ACCOUNT_ID" =~ ^[a-f0-9]{32}$ && -n "$CLOUDFLARE_API_TOKEN" ]]
