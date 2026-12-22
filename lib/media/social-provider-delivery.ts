@@ -191,8 +191,7 @@ async function dispatchBufferDirect(job:any,token:string,organizationId:string):
     return {...receipt,responseSummary:{...receipt.responseSummary,provider:'buffer',artworkAttached:false,artworkFallback:reason}};
   };
   const mayFallback=bufferXArtworkFallback(job);
-  const requiredXImage=job.provider==='buffer'&&['buf_x1','buf_x2'].includes(job.channelKey)&&['lineups','kickoff'].includes(job.eventType);
-  if(requiredXImage&&!hasMedia)return providerError('permanent_failure','required_artwork_missing','X kickoff and lineup posts require artwork.');
+  const requiredXImage=hasMedia&&job.provider==='buffer'&&['buf_x1','buf_x2'].includes(job.channelKey)&&['lineups','kickoff'].includes(job.eventType);
   if(hasMedia){
     const metadata=bufferUploadMetadata(organizationId);
     if(!metadata)return mayFallback?fallback('buffer_organization_missing'):providerError('retryable_failure','buffer_organization_missing','Buffer media organization is not configured.');
