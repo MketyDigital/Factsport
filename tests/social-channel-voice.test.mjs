@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {planMatchSocialDeliveries} from '../lib/media/match-social-routing.mjs';
 import {planDailySocial} from '../lib/media/daily-social.mjs';
 import {planPublishedArticleShares} from '../lib/media/daily-article-social.mjs';
+import {appendMatchHashtags,matchHashtagGroups} from '../lib/media/match-social-hashtags.mjs';
 import {socialProseKey} from '../lib/media/social-channel-voice.mjs';
 const id=n=>'00000000-0000-4000-8000-'+String(n).padStart(12,'0');
 const keys=['buf_x1','buf_x2','fb1','fb2','buf_fb1','buf_fb2','tg_public_1','tg_public_2','make1','make2'];
@@ -91,4 +92,11 @@ test('short legacy templates retain long fixture goal facts within X limits and 
  const penalty=plan('penalty_awarded',oldMatch,{...oldMatch,match_events:[{id:'pen1',type:'penalty_awarded',time:'12'}]},[{channel_id:id(3),event_key:'penalty_awarded',template_text:'Penalty awarded at [TIME]\n[CTA]\n[LINK]'}]);
  const fb=penalty.deliveries.find(d=>d.channelId===id(3)).contentSnapshot.contentText;
  assert.match(fb,/Man City/);assert.match(fb,/Liverpool/);
+});
+
+test('oversized captions with all required hashtags still trigger compact fallback',()=>{
+ const tags=matchHashtagGroups(oldMatch).primary.join(' ');
+ assert.equal(appendMatchHashtags('A'.repeat(250)+' '+tags,oldMatch,250),null);
+ const compact=appendMatchHashtags('Goal update '+tags,oldMatch,250);
+ assert.ok(compact&&compact.length<=250);
 });
