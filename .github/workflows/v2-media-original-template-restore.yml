@@ -1,4 +1,4 @@
-name: Factsport Media - M472 original template restoration
+name: Factsport Media - M476 restore templates for configured paused channels
 on:
   push:
     branches: [main]
@@ -44,6 +44,7 @@ jobs:
           set -euo pipefail
           [[ "$(git rev-parse HEAD)" == "$EXPECTED_SHA" ]]
           gh api repos/MketyDigital/Factsport/actions/runs/51038991402 | jq -e '.head_sha=="d2ec185f87cb8893af46e9974b2459f251029d4c" and .conclusion=="success"' >/dev/null
+          gh api repos/MketyDigital/Factsport/actions/runs/51145446502 | jq -e '.head_sha=="e76a87646fc9fbb9ce72b72b6e99dd4e4cba61e9" and .conclusion=="success"' >/dev/null
           gh api repos/MketyDigital/Factsport/actions/runs/51065229021 | jq -e '.head_sha=="90b4088bad6eaddacc2ffc98110e27463865fbdf" and .conclusion=="success"' >/dev/null
           npm ci --ignore-scripts --no-audit --no-fund
           cp "$RUNNER_TEMP/m472-restore.mjs" workers/factsport-m472-template-restore.mjs
@@ -122,12 +123,12 @@ jobs:
           status="$(printf 'Authorization: Bearer %s\n' "$token" | curl -q -sS --max-time 120 --proto '=https' -H @- -H 'Content-Type: application/json' --data-binary @"$tmp/templates.json" -o "$tmp/receipt.json" -w '%{http_code}' "$url")" || status=000
           echo "Restoration HTTP $status"
           jq -e '.ok==true and .planned==16 and (.inserted+.preserved+.skipped)==16 and (.rows|length)==16' "$tmp/receipt.json" >/dev/null
-          jq '{ok,planned,inserted,preserved,skipped,rows:[.rows[]|{channel,event,outcome,nonblank}]}' "$tmp/receipt.json" > "$out/database.json"
+          jq '{ok,planned,inserted,preserved,skipped,rows:[.rows[]|{channel,event,outcome,channelEnabled,nonblank}]}' "$tmp/receipt.json" > "$out/database.json"
           cat "$out/database.json"
           [[ "$status" == 200 && "$(active)" == "$ACTIVE" ]]
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: factsport-m472-template-restore-receipt
+          name: factsport-m476-template-restore-receipt
           path: ${{ runner.temp }}/template-restore
           retention-days: 7
