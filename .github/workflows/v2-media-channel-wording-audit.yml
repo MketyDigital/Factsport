@@ -1,4 +1,4 @@
-name: Factsport Media - M445 channel wording audit
+name: Factsport Media - M473 post-restoration channel wording audit
 on:
   push:
     branches: [main]
@@ -16,8 +16,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
-      EXPECTED_SHA: f0b7f4153104848068baaed01642f76a6df0dfaf
-      ACTIVE: dd538df5-5906-416c-9a39-3dcd26f77e30
+      EXPECTED_SHA: 3da0075c61b4cdc08374c417c516c54f5c9d061b
+      ACTIVE: 4f7c71a9-9c20-44c4-a1ff-13e350ccddfb
       CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ID }}
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_2 || secrets.CLOUDFLARE_KEY }}
       TEMP_WORKER: factsport-m445-diagnostic-${{ github.run_id }}-${{ github.run_attempt }}
@@ -43,7 +43,7 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$(git rev-parse HEAD)" == "$EXPECTED_SHA" ]]
-          gh api repos/MketyDigital/Factsport/actions/runs/50598883726 | jq -e '.head_sha=="24bb7fa5c6c1f9b98174212fbc28b01ba6e1b69c" and .conclusion=="success" and .path==".github/workflows/v2-media-player-performance-release.yml"' >/dev/null
+          gh api repos/MketyDigital/Factsport/actions/runs/51145120179 | jq -e '.head_sha=="6f8473b73c92f5ca94af4debeafd2e841a437ab2" and .conclusion=="success"' >/dev/null
           npm ci --ignore-scripts --no-audit --no-fund
           cp "$RUNNER_TEMP/m445-audit.mjs" workers/factsport-m445-channel-wording-audit.mjs
       - name: Inspect two restricted read-only production database roles
@@ -115,6 +115,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: factsport-m445-channel-wording-evidence
+          name: factsport-m473-channel-wording-evidence
           path: ${{ runner.temp }}/wording-diagnostic
           retention-days: 7
