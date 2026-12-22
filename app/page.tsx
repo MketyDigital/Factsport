@@ -20,7 +20,7 @@ import HomeDashboardClient from '@/app/components/HomeDashboardClient';
 import HomeCompetitionInsights from '@/app/components/HomeCompetitionInsights';
 import HomeDailyBriefing from '@/app/components/HomeDailyBriefing';
 import HomeMatchdayGuide from '@/app/components/HomeMatchdayGuide';
-import { selectMatchdayGuide, selectFeaturedAnalysis } from '@/lib/media/home-matchday-guide.mjs';
+import { selectFeaturedAnalysis } from '@/lib/media/home-matchday-guide.mjs';
 import { selectDailyBriefing } from '@/lib/media/home-daily-briefing.mjs';
 import { isFinishedMatchStatus, isLiveMatchStatus } from '@/lib/media/match-phase';
 
@@ -194,7 +194,6 @@ export default async function Home({ searchParams }: { searchParams: { league?: 
   const briefingSlugs = new Set(dailyBriefings.map(entry => entry.article.slug));
   const featuredAnalysis = selectFeaturedAnalysis(analysisRows, [...Array.from(briefingSlugs),...finalHeadlines.map((article:any)=>article.slug)], now);
   const analysisSlugs = new Set(featuredAnalysis.map((article:any)=>article.slug));
-  const guideFixtures = matchDataUnavailable ? [] : selectMatchdayGuide(matches, featuredMatches, now, selectedLeague);
   const latestNews = nonHeadlineNews.filter((article: any) => !briefingSlugs.has(article.slug)&&!analysisSlugs.has(article.slug)).slice(0, 5);
   const rawTicker = nonHeadlineNews.slice(0, 20);
   const tickerNews = [...rawTicker, ...rawTicker];
@@ -211,7 +210,7 @@ export default async function Home({ searchParams }: { searchParams: { league?: 
           matchDataUnavailable={matchDataUnavailable}
           selectedLeague={selectedLeague}
           initialNow={now.toISOString()}
-          matchdayGuideNode={guideFixtures.length||featuredAnalysis.length?<HomeMatchdayGuide fixtures={guideFixtures} analysis={featuredAnalysis}/>:null}
+          matchdayGuideNode={featuredAnalysis.length?<HomeMatchdayGuide analysis={featuredAnalysis}/>:null}
           dailyBriefingNode={<HomeDailyBriefing entries={dailyBriefings} />}
           competitionInsightsNode={<HomeCompetitionInsights leagueName={selectedLeague || 'Premier League'} showStandings={!selectedLeague} />}
 
