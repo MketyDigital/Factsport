@@ -42,8 +42,8 @@ test('Buffer media is attached only using ready hosted asset IDs',()=>{
  for(const url of ['https://unknown.example/api/media/x','https://factsport.com/api/media/x?token=x','https://factsport.com/private/x','http://factsport.com/api/media/x'])assert.equal(bufferPublicImageRequest({...asset,url},'org_1'),null);
 });
 
-test('X lineup and kickoff never silently fall back to text-only',async()=>{
+test('X lineup and kickoff may fall back before post submission',async()=>{
  const {bufferXArtworkFallback}=await import('../lib/media/direct-social-provider-policy.mjs');
- for(const eventType of ['lineups','kickoff'])for(const channelKey of ['buf_x1','buf_x2'])assert.equal(bufferXArtworkFallback({provider:'buffer',channelKey,eventType}),false);
+ for(const eventType of ['lineups','kickoff'])for(const channelKey of ['buf_x1','buf_x2'])assert.equal(bufferXArtworkFallback({provider:'buffer',channelKey,eventType}),true);
  assert.equal(bufferXArtworkFallback({provider:'buffer',channelKey:'buf_x1',eventType:'goals'}),true);
 });
