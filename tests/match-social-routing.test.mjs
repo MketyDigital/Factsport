@@ -220,7 +220,7 @@ test('goal poster snapshot reconstructs with the scoring side and verified playe
  assert.equal(matchArtworkSpec('goals',oldMatch).goal,undefined);
 });
 
-test('X posts use identity-safe team, competition and match tags and require lineup/kickoff artwork',async()=>{
+test('X posts use identity-safe team, competition and match tags and prefer lineup/kickoff artwork',async()=>{
  const x={...channels[0],channel_key:'buf_x1',provider:'buffer'};
  const before={...oldMatch,home_team:'Man City',away_team:'Liverpool',league:'Premier League',status:'SCHEDULED'};
  const after={...before,status:'LIVE'};
@@ -231,7 +231,10 @@ test('X posts use identity-safe team, competition and match tags and require lin
  assert.equal(post.artworkSpec.type,'kickoff');
  for(const tag of ['#ManCity','#LFC','#PL','#MCILIV'])assert.ok(post.contentText.includes(tag),tag);
  assert.ok(post.contentText.includes(post.linkUrl));
- assert.equal(planMatchSocialDeliveries({...args,settings:{...settings,images_enabled:false}}).reason,'no_eligible_route');
+ const fallback=planMatchSocialDeliveries({...args,settings:{...settings,images_enabled:false}});
+ assert.equal(fallback.reason,'planned');
+ assert.equal(fallback.deliveries[0].contentSnapshot.artworkSpec,null);
+ for(const tag of ['#ManCity','#LFC','#PL','#MCILIV'])assert.ok(fallback.deliveries[0].contentSnapshot.contentText.includes(tag));
  const g=planMatchSocialDeliveries({...input,channels:[x],routes:[{channel_id:x.id,event_key:'goals',is_enabled:true}]});
  assert.equal(g.deliveries[0].contentSnapshot.artworkSpec,null);
  assert.match(g.deliveries[0].contentSnapshot.contentText,/#ManCity/);
