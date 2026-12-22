@@ -1,0 +1,40 @@
+name: Factsport Media - M463 Microsoft verification endpoint audit
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/v2-media-microsoft-verification-audit.yml'
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: 3da0075c61b4cdc08374c417c516c54f5c9d061b
+          persist-credentials: false
+      - name: Inspect public verification response without credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/ms-verification"
+          mkdir -p "$out"
+          expected=public/.well-known/microsoft-identity-association.json
+          jq -e '(.associatedApplications|length)>0' "$expected" >/dev/null
+          for host in factsport.com www.factsport.com factsport-v2-staging.dry-glitter-7e16.workers.dev; do
+            status="$(curl -q -sS --max-time 30 --proto '=https' -H 'Accept: application/json' -D "$out/headers" -o "$out/body" -w '%{http_code}' "https://$host/.well-known/microsoft-identity-association.json")" || status=000
+            content_type="$(awk 'tolower($0) ~ /^content-type:/ {sub(/^[^:]*:[[:space:]]*/, ""); sub(/\r$/, ""); print}' "$out/headers" | tail -1)"
+            challenge=false
+            if grep -Eiq '^cf-mitigated:[[:space:]]*challenge' "$out/headers"; then challenge=true; fi
+            match=false
+            if [[ "$status" == 200 ]] && jq -e -s 'length==2 and .[0]==.[1]' "$expected" "$out/body" >/dev/null 2>&1; then match=true; fi
+            jq -n --arg host "$host" --arg http "$status" --arg type "$content_type" --argjson challenge "$challenge" --argjson match "$match" '{host:$host,http:$http,contentType:$type,edgeChallenge:$challenge,exactJson:$match}' | tee "$out/$host.json"
+            rm -f "$out/headers" "$out/body"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: factsport-m463-public-verification
+          path: ${{ runner.temp }}/ms-verification/*.json
+          retention-days: 7
