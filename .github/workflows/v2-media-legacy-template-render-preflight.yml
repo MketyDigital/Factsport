@@ -1,4 +1,4 @@
-name: Factsport Media - M448 original template rendering preflight
+name: Factsport Media - M466 original template rendering against active artwork fallback
 on:
   push:
     branches: [main]
@@ -19,7 +19,7 @@ jobs:
         run: cp ops/factsport-m448-legacy-template-render-preflight.mjs "$RUNNER_TEMP/m448-preview.mjs"
       - uses: actions/checkout@v4
         with:
-          ref: 05335d92038a28d396a102c176fd62b06c346009
+          ref: 3da0075c61b4cdc08374c417c516c54f5c9d061b
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
@@ -30,14 +30,15 @@ jobs:
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
         run: |
           set -euo pipefail
-          [[ "$(git rev-parse HEAD)" == 05335d92038a28d396a102c176fd62b06c346009 ]]
+          [[ "$(git rev-parse HEAD)" == 3da0075c61b4cdc08374c417c516c54f5c9d061b ]]
           mkdir -p "$RUNNER_TEMP/m448"
           cp "$RUNNER_TEMP/m448-preview.mjs" .m448-preview.mjs
           node --check .m448-preview.mjs
           node .m448-preview.mjs "$RUNNER_TEMP/m448/receipt.json"
+          jq -e '.ready==true and .readOnly==true and .providerSends==0 and (.selected|length)==16' "$RUNNER_TEMP/m448/receipt.json" >/dev/null
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: factsport-m448-original-template-render
+          name: factsport-m466-original-template-render
           path: ${{ runner.temp }}/m448/receipt.json
           retention-days: 7
