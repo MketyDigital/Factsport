@@ -19,13 +19,13 @@ export default {async fetch(req,env){
    if(identity.db!=='factsport_v2'||identity.role!=='factsport_v2_editorial_app'||!identity.permitted)throw Error('identity');
    const result={ok:true,planned:16,inserted:0,preserved:0,skipped:0,rows:[]};
    for(const p of plan){
-    const rows=await tx`SELECT c.id::text AS id,c.is_enabled AND r.is_enabled AS enabled FROM public.media_social_channels c JOIN public.media_social_event_routes r ON r.channel_id=c.id WHERE c.channel_key=${p.channel} AND c.surface_scope='public_media' AND r.event_key=${p.event} FOR SHARE OF c,r`;
+    const rows=await tx`SELECT c.id::text AS id,r.is_enabled AS enabled,c.is_enabled AS channel_enabled FROM public.media_social_channels c JOIN public.media_social_event_routes r ON r.channel_id=c.id WHERE c.channel_key=${p.channel} AND c.surface_scope='public_media' AND r.event_key=${p.event} FOR SHARE OF c,r`;
     if(rows.length>1)throw Error('ambiguous');
     if(rows.length!==1||!rows[0].enabled){result.skipped++;result.rows.push({channel:p.channel,event:p.event,outcome:'skipped'});continue;}
     const inserted=await tx`INSERT INTO public.media_social_event_templates(event_key,channel_id,template_text) VALUES(${p.event},${rows[0].id}::uuid,${p.text}) ON CONFLICT(event_key,channel_id) DO NOTHING RETURNING event_key`;
     const [saved]=await tx`SELECT template_text FROM public.media_social_event_templates WHERE event_key=${p.event} AND channel_id=${rows[0].id}::uuid`;
     if(!saved||(inserted.length&&saved.template_text!==p.text))throw Error('receipt');
-    const outcome=inserted.length?'inserted':'preserved';result[outcome]++;result.rows.push({channel:p.channel,event:p.event,outcome,nonblank:!!saved.template_text.trim()});
+    const outcome=inserted.length?'inserted':'preserved';result[outcome]++;result.rows.push({channel:p.channel,event:p.event,outcome,channelEnabled:rows[0].channel_enabled,nonblank:!!saved.template_text.trim()});
    }
    return result;
   });
