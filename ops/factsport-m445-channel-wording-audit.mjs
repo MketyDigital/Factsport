@@ -26,25 +26,25 @@ export default {async fetch(request,env){
    WHERE c.surface_scope='public_media' ORDER BY c.channel_key,r.event_key`;
   const channels=rows.map(({template_text,...r})=>({...r,hasTemplate:typeof template_text==='string'&&!!template_text.trim()}));
   const pairs=[];
-  const active=rows.filter(r=>r.channel_enabled&&r.route_enabled);
+  const active=rows.filter(r=>r.route_enabled);
   for(let i=0;i<active.length;i++)for(let j=i+1;j<active.length;j++){
    const a=active[i],b=active[j];
    if(a.event_key!==b.event_key||a.channel_key===b.channel_key)continue;
    const x=normalize(a.template_text),y=normalize(b.template_text);
-   pairs.push({event:a.event_key,a:a.channel_key,b:b.channel_key,bothCustom:!!x&&!!y,sameTemplate:!!x&&x===y,bothFallback:!x&&!y});
+   pairs.push({event:a.event_key,a:a.channel_key,b:b.channel_key,bothChannelsEnabled:a.channel_enabled&&b.channel_enabled,bothCustom:!!x&&!!y,sameTemplate:!!x&&x===y,bothFallback:!x&&!y});
   }
   const articleRoutes=await tx`SELECT c.channel_key,c.provider,c.is_enabled AS channel_enabled,r.kind,r.is_enabled AS route_enabled,r.include_cover FROM public.media_social_article_routes r JOIN public.media_social_channels c ON c.id=r.channel_id WHERE c.surface_scope='public_media' ORDER BY 1,4`;
   return {channels,pairs,articleRoutes};
  });
  await run('dispatcher',env.DISPATCHER,'factsport_v2_social_dispatcher_app','factsport_v2_social_dispatcher',async tx=>{
-  const match=await tx`SELECT e.event_type,a.channel_key AS a,b.channel_key AS b,count(*)::int AS paired,
+  const match=await tx`SELECT e.event_type,a.channel_key AS a,b.channel_key AS b,CASE WHEN e.detected_at >= '2026-12-22T19:56:05Z'::timestamptz THEN 'after_template_restoration' ELSE 'before_template_restoration' END AS period,count(*)::int AS paired,
    count(*) FILTER(WHERE d.content_snapshot->>'contentText'=f.content_snapshot->>'contentText')::int AS identical,
    count(*) FILTER(WHERE regexp_replace(lower(regexp_replace(regexp_replace(d.content_snapshot->>'contentText','https?://[^[:space:]]+','','g'),'#[[:alnum:]_]+','','g')),'[^[:alnum:]]','','g')=regexp_replace(lower(regexp_replace(regexp_replace(f.content_snapshot->>'contentText','https?://[^[:space:]]+','','g'),'#[[:alnum:]_]+','','g')),'[^[:alnum:]]','','g'))::int AS same_words,
-   count(*) FILTER(WHERE d.status='succeeded' AND f.status='succeeded')::int AS both_succeeded,
-   count(*) FILTER(WHERE d.status='succeeded' AND f.status='succeeded' AND d.content_snapshot->>'contentText'=f.content_snapshot->>'contentText')::int AS identical_succeeded
+   count(*) FILTER(WHERE d.status='completed' AND f.status='completed' AND d.provider_post_id IS NOT NULL AND f.provider_post_id IS NOT NULL)::int AS both_completed_with_provider_id,
+   count(*) FILTER(WHERE d.status='completed' AND f.status='completed' AND d.provider_post_id IS NOT NULL AND f.provider_post_id IS NOT NULL AND d.content_snapshot->>'contentText'=f.content_snapshot->>'contentText')::int AS identical_completed_with_provider_id
    FROM public.media_social_match_deliveries d JOIN public.media_social_match_deliveries f ON f.event_id=d.event_id
    JOIN public.media_social_match_events e ON e.id=d.event_id JOIN public.media_social_channels a ON a.id=d.channel_id JOIN public.media_social_channels b ON b.id=f.channel_id
-   WHERE a.channel_key<b.channel_key AND a.surface_scope='public_media' AND b.surface_scope='public_media' AND e.detected_at>=now()-interval '7 days' GROUP BY 1,2,3 ORDER BY 1,2,3`;
+   WHERE a.channel_key<b.channel_key AND a.surface_scope='public_media' AND b.surface_scope='public_media' AND e.detected_at>=now()-interval '7 days' GROUP BY 1,2,3,4 ORDER BY 1,2,3,4`;
   const articles=await tx`SELECT p.auto_article_kind AS kind,a.channel_key AS a,b.channel_key AS b,count(*)::int AS paired,
    count(*) FILTER(WHERE p.content_text=q.content_text)::int AS identical,
    count(*) FILTER(WHERE p.status='published' AND q.status='published')::int AS both_published,
