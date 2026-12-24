@@ -1,4 +1,4 @@
-name: Factsport Media - M478 post-restoration newsroom and social evidence
+name: Factsport Media - M482 editorial candidate and publication evidence
 on:
   push:
     branches: [main]
@@ -66,6 +66,34 @@ jobs:
               jq -n --arg task "$task" --arg http "$http" '{task:$task,http:$http,confirmed:false}' > "$out/$task.json"
             fi
             rm -f "$out/raw.json" "$out/request.json"
+          done
+      - name: Diagnose current editorial eligibility without generation
+        env:
+          SCHEDULER_TOKEN: ${{ secrets.FACTSPORT_EDITORIAL_SCHEDULER_TOKEN }}
+        run: |
+          set -euo pipefail
+          umask 077
+          [[ -n "$SCHEDULER_TOKEN" ]]
+          out="$RUNNER_TEMP/news-diagnostic"
+          mkdir -p "$out"
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          for mode in daily-preview individual-preview match-analysis daily-roundup; do
+            case "$mode" in
+              daily-preview) task=editorial-preview; digest=true ;;
+              individual-preview) task=editorial-preview; digest=false ;;
+              match-analysis) task=match-analysis; digest=false ;;
+              daily-roundup) task=results-roundup; digest=true ;;
+            esac
+            jq -n --arg task "$task" --argjson digest "$digest" '{task:$task,digest:$digest,dryRun:true}' > "$tmp/request.json"
+            http="$(printf 'Authorization: Bearer %s\n' "$SCHEDULER_TOKEN" | curl -q -sS --max-time 90 --proto '=https' -H @- -H 'Content-Type: application/json' --data-binary @"$tmp/request.json" -o "$tmp/raw.json" -w '%{http_code}' 'https://factsport-v2-staging.dry-glitter-7e16.workers.dev/api/internal/editorial-ai/generate')" || http=000
+            if jq -e 'type=="object"' "$tmp/raw.json" >/dev/null 2>&1; then
+              jq --arg mode "$mode" --arg http "$http" '{mode:$mode,http:$http,ok:(.ok==true),dryRun:(.dryRun==true),status:(.status|if type=="string" and test("^[a-zA-Z0-9_.-]{1,100}$") then . else null end),error:(.error|if type=="string" and test("^[a-zA-Z0-9_.-]{1,100}$") then . else null end),phase:(.phase|if type=="string" and test("^[a-zA-Z0-9_.-]{1,100}$") then . else null end),sourceCount:(.sourceCount|if type=="number" then . else null end),coverageCount:(.coverageCount|if type=="number" then . else null end)}' "$tmp/raw.json" > "$out/$mode-candidate.json"
+            else
+              jq -n --arg mode "$mode" --arg http "$http" '{mode:$mode,http:$http,confirmed:false}' > "$out/$mode-candidate.json"
+            fi
+            cat "$out/$mode-candidate.json"
+            rm -f "$tmp/raw.json"
           done
       - name: Inspect three restricted read-only production database roles
         shell: bash
@@ -137,6 +165,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: factsport-m478-newsroom-social-evidence
+          name: factsport-m482-editorial-candidate-evidence
           path: ${{ runner.temp }}/news-diagnostic
           retention-days: 7
