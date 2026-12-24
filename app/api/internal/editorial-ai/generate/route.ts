@@ -123,7 +123,7 @@ async function selectFacts(task: Task, recheckSubject: string | null = null, dig
           m.final_result_provider, m.final_result_verified_at
         FROM public.matches m
         WHERE m.league IN ${sql(EDITORIAL_COMPETITIONS)}
-          AND m.status IN ('SCHEDULED','TIMED')
+          AND m.status IN ('SCHEDULED','TIMED','NS','PRE_MATCH')
           AND m.match_date >= now() + interval '2 hours'
           AND m.match_date <= now() + interval '48 hours'
           AND m.source_updated_at >= now() - interval '24 hours'
