@@ -1,4 +1,4 @@
-name: Factsport Media - M482 editorial candidate and publication evidence
+name: Factsport Media - M483 editorial fixture inventory and candidate evidence
 on:
   push:
     branches: [main]
@@ -165,6 +165,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: factsport-m482-editorial-candidate-evidence
+          name: factsport-m483-editorial-fixture-evidence
           path: ${{ runner.temp }}/news-diagnostic
           retention-days: 7
