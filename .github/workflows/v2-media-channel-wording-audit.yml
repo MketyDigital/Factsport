@@ -1,4 +1,4 @@
-name: Factsport Media - M473 post-restoration channel wording audit
+name: Factsport Media - M484 corrected publication evidence and restored-template audit
 on:
   push:
     branches: [main]
@@ -43,7 +43,7 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$(git rev-parse HEAD)" == "$EXPECTED_SHA" ]]
-          gh api repos/MketyDigital/Factsport/actions/runs/51145120179 | jq -e '.head_sha=="6f8473b73c92f5ca94af4debeafd2e841a437ab2" and .conclusion=="success"' >/dev/null
+          gh api repos/MketyDigital/Factsport/actions/runs/51154867097 | jq -e '.head_sha=="72d6692b2dcf90fc6b891173186876008afc4c4c" and .conclusion=="success"' >/dev/null
           npm ci --ignore-scripts --no-audit --no-fund
           cp "$RUNNER_TEMP/m445-audit.mjs" workers/factsport-m445-channel-wording-audit.mjs
       - name: Inspect two restricted read-only production database roles
@@ -115,6 +115,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: factsport-m473-channel-wording-evidence
+          name: factsport-m484-channel-wording-evidence
           path: ${{ runner.temp }}/wording-diagnostic
           retention-days: 7
