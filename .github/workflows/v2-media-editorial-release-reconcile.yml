@@ -1,0 +1,67 @@
+name: Factsport Production - M488 deployment reconciliation
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/v2-media-editorial-release-reconcile.yml']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: factsport-production-worker-version
+  cancel-in-progress: false
+jobs:
+  reconcile:
+    if: github.repository == 'MketyDigital/Factsport' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_2 || secrets.CLOUDFLARE_KEY }}
+      PROCESS_TOKEN: ${{ secrets.FACTSPORT_MEDIA_AUTOMATION_TOKEN }}
+      EDITORIAL_TOKEN: ${{ secrets.FACTSPORT_EDITORIAL_SCHEDULER_TOKEN }}
+      DISPATCH_TOKEN: ${{ secrets.FACTSPORT_SOCIAL_DISPATCH_TOKEN }}
+    steps:
+      - name: Reconcile exact production versions and live readiness (read only)
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          mkdir -p "$RUNNER_TEMP/reconcile"
+          root="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID"
+          worker=factsport-v2-staging
+          old=4f7c71a9-9c20-44c4-a1ff-13e350ccddfb
+          new=b4ef325c-47b5-4e61-b9ac-e133c0ae64fe
+          get(){ printf 'Authorization: Bearer %s\n' "$CLOUDFLARE_API_TOKEN" | curl -q -fsS --max-time 40 --proto '=https' -H @- "$root/$1"; }
+          get "workers/scripts/$worker/deployments" > "$tmp/deployments.json"
+          jq -e '.success' "$tmp/deployments.json" >/dev/null
+          jq '{deployments:[.result.deployments[:5][]|{id,created_on,versions,annotations}]}' "$tmp/deployments.json" > "$RUNNER_TEMP/reconcile/deployments.json"
+          cat "$RUNNER_TEMP/reconcile/deployments.json"
+          active="$(jq -er '.result.deployments[0].versions|select(length==1 and .[0].percentage==100)|.[0].version_id' "$tmp/deployments.json")"
+          [[ "$active" == "$old" || "$active" == "$new" ]] || { echo "::error::Unrecognized active version; no mutation attempted"; exit 1; }
+          for id in "$old" "$new"; do
+            get "workers/workers/$worker/versions/$id" > "$tmp/$id.json"
+            jq -e --arg id "$id" '.success and .result.id==$id' "$tmp/$id.json" >/dev/null
+            jq '{id:.result.id,tag:.result.annotations["workers/tag"]}' "$tmp/$id.json"
+          done
+          echo "Active production version: $active"
+          base="https://$worker.dry-glitter-7e16.workers.dev"
+          probe(){
+            local name="$1" route="$2" token="$3" body="$4"
+            local http
+            http="$(printf 'Authorization: Bearer %s\n' "$token" | curl -q -sS --max-time 40 --proto '=https' -H @- -H 'Content-Type: application/json' --data "$body" -o "$tmp/probe.json" -w '%{http_code}' "$base/$route")" || http=000
+            jq -c --arg name "$name" --arg http "$http" '{name:$name,http:$http,configured,databaseVerified,writesEnabled,readinessOnly,ok,receiptOnly,schedulerExecutionEnabled,identityOk,captureEnabled,dispatchEnabled}' "$tmp/probe.json" | tee "$RUNNER_TEMP/reconcile/$name.json"
+          }
+          probe community api/internal/community/chat-readiness "$PROCESS_TOKEN" '{}'
+          probe editorial api/internal/editorial-ai/generate "$EDITORIAL_TOKEN" '{"task":"editorial-preview","dryRun":true,"receiptOnly":true}'
+          probe capture api/internal/social/events/process "$PROCESS_TOKEN" '{"probe":true}'
+          probe dispatch api/internal/social/events/dispatch "$DISPATCH_TOKEN" '{"probe":true}'
+          get "workers/scripts/$worker/deployments" | jq -e --arg active "$active" '.result.deployments[0].versions|length==1 and .[0].percentage==100 and .[0].version_id==$active' >/dev/null
+          jq -n --arg active "$active" --arg old "$old" '{activeVersion:$active,rollbackConfirmed:($active==$old),readOnly:true}' | tee "$RUNNER_TEMP/reconcile/receipt.json"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: factsport-m488-reconciliation
+          path: ${{ runner.temp }}/reconcile
+          retention-days: 14
