@@ -52,7 +52,15 @@ export default {async fetch(request,env){
    FROM public.media_social_event_routes r JOIN public.media_social_channels c ON c.id=r.channel_id WHERE c.channel_key IN ('buf_x1','buf_x2') ORDER BY 1,2`;
   const [automation]=await tx`SELECT is_enabled,images_enabled FROM public.media_social_automation_settings WHERE singleton_id=1`;
   const [eligible]=await tx`SELECT count(*)::int AS count FROM public.public_automatic_daily_social_release`;
-  return {states,generation,daily,artwork,routes,xRoutes,automation,eligible};
+  // Aggregate fixture inventory distinguishes an empty matchday from scope/status exclusions.
+  const fixtures=await tx`SELECT ((match_date AT TIME ZONE 'Africa/Lagos')::date)::text AS day,league,status,
+   count(*)::int AS count,
+   count(*) FILTER(WHERE final_result_provider IN ('espn','football-data') AND final_result_verified_at IS NOT NULL AND home_score IS NOT NULL AND away_score IS NOT NULL)::int AS verified_scores
+   FROM public.matches
+   WHERE match_date>=((now() AT TIME ZONE 'Africa/Lagos')::date-3)::timestamp AT TIME ZONE 'Africa/Lagos'
+     AND match_date<((now() AT TIME ZONE 'Africa/Lagos')::date+3)::timestamp AT TIME ZONE 'Africa/Lagos'
+   GROUP BY 1,2,3 ORDER BY 1,2,3`;
+  return {states,generation,daily,artwork,routes,xRoutes,automation,eligible,fixtures};
  });
  await run('dispatcher',env.DISPATCHER,'factsport_v2_social_dispatcher_app','factsport_v2_social_dispatcher',async tx=>{
   const articles=await tx`SELECT p.auto_article_kind AS kind,c.channel_key,c.provider,p.status,
