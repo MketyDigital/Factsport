@@ -108,9 +108,10 @@ cleanup
 check_admin_hyperdrive
 cv > "$root/after.json"
 cmp -s "$root/before.json" "$root/after.json" || { echo 'Production deployment or binding metadata changed during the audit.'; exit 1; }
+receipt="$(jq -er -f ops/factsport-m491-ledger-receipt.jq "$root/after.json")"
 {
   echo '### M491 production ledger preflight - read only'
-  jq -r '"- Candidate: `\(.candidate)`\n- Active and rollback version: `\(.baseline)`\n- Deployment: `\(.deploymentId)`\n- Active binding fingerprint: `\(.bindingsSha256)`\n- Verified live 80-entry ledger fingerprint: `\(.expectedLedgerSha256)`\n- Only pending migration: `\(.migration)` (SHA-256 `\(.migrationHash)`)' "$root/after.json"
+  printf '%s\n' "$receipt"
   echo '- Temporary audit Worker cleanup verified. No migration, activation, generation or sends.'
   echo '- Recheck live identity and ledger immediately before any write.'
 } >> "$GITHUB_STEP_SUMMARY"

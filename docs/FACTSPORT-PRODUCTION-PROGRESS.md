@@ -22,6 +22,8 @@ After review, run **Factsport Media - M491 production preflight (read only)** fr
 
 M491 direct preflight [52107363600](https://github.com/MketyDigital/Factsport/actions/runs/52107363600) confirmed the active Worker, rollback artifact, and reader/editorial Hyperdrive origin checks. The GitHub-hosted runner could not complete the direct PostgreSQL query; this is not evidence of ledger drift. The fallback **M491 live ledger audit via Hyperdrive** is manual-only (`VERIFY-M491-VIA-HYPERDRIVE`), uses the existing admin Hyperdrive, and requires a fresh read-only ledger fingerprint and verified deletion of its run-scoped Worker before accepting the receipt. It does not apply 0080, change database access, or create staging. If cancellation or an API failure prevents cleanup verification, reconcile the exact run-scoped Worker named in the job log before retrying; the request token expires after five minutes and does not delete the Worker.
 
+The first Hyperdrive audit ([52111432973](https://github.com/MketyDigital/Factsport/actions/runs/52111432973)) matched the live 80-entry ledger, verified deletion of the temporary Worker, and passed the final metadata checks. It failed while formatting the summary, so it is not an accepted rollout receipt. The workflow now tests the same receipt formatter before loading production credentials. Require a green rerun before proceeding; neither 0080 nor application traffic changed in the first run.
+
 ## Owner decisions / invariants
 
 - Continue autonomously with bounded implementation, tests and guarded releases; no routine manual confirmation.
