@@ -14,6 +14,12 @@ This is the central continuation record. Update it at every milestone, including
 - Main is operational workflow/documentation history and is NOT the active application source. Branch application changes from the exact active source; avoid merging divergent main blindly.
 - Community database, social capture, dispatcher, editorial scheduler, match and news reads, competition leaders and browser acceptance passed.
 
+## M491 release preflight (not deployed)
+
+Candidate `75d67a31e1495d2b8ecb803bdba11f4f58e847dd` passed [source CI](https://github.com/MketyDigital/Factsport/actions/runs/52105333092) and [disposable PostgreSQL CI](https://github.com/MketyDigital/Factsport/actions/runs/52105333195). M433’s successful migration job already recorded 0079 (`0079_factsport_preserve_standings_crest.sql`); M491 restores that exact Git blob and uses 0080. No staging environment or live mutation is needed for preflight.
+
+After review, run **Factsport Media - M491 production preflight (read only)** from `main` with `VERIFY-M491-PRODUCTION`. It verifies the recorded active Worker and rollback version, reader and editorial database origins, and the full live ledger through 0079. If anything differs or cannot be read, stop and reconcile; do not substitute a different database or reuse an old receipt. A passing preflight does not prepare or activate a version or apply a migration. Publish the run receipt here before proposing rollout and recheck live identity and checksums immediately before any write.
+
 ## Owner decisions / invariants
 
 - Continue autonomously with bounded implementation, tests and guarded releases; no routine manual confirmation.

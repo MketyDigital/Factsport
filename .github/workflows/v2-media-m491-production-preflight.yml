@@ -1,0 +1,55 @@
+name: Factsport Media - M491 production preflight (read only)
+on:
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: Type VERIFY-M491-PRODUCTION (no changes)
+        required: true
+        type: string
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: factsport-production-worker-version
+  cancel-in-progress: false
+jobs:
+  preflight:
+    if: github.repository == 'MketyDigital/Factsport' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.confirmation == 'VERIFY-M491-PRODUCTION'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    env:
+      CANDIDATE: 75d67a31e1495d2b8ecb803bdba11f4f58e847dd
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Require both successful exact-source CI runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for pair in '52105333092|Factsport v2 source review (no deployment)' '52105333195|Factsport v2 disposable PostgreSQL migration verification'; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/${pair%%|*}" |
+              jq -e --arg sha "$CANDIDATE" --arg name "${pair#*|}" '.head_sha==$sha and .name==$name and .status=="completed" and .conclusion=="success"' >/dev/null
+          done
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.CANDIDATE }}
+          path: m491-candidate
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Validate preflight and pinned manifest before granting credentials
+        env:
+          M491_CANDIDATE_CHECKOUT: m491-candidate
+        run: |
+          set -euo pipefail
+          psql --version
+          node --test tests/m491-production-preflight.test.mjs
+      - name: Verify live Worker and exact migration ledger using read-only operations
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_2 || secrets.CLOUDFLARE_KEY }}
+          FACTSPORT_ADMIN_DB_URL: ${{ secrets.DATABASE_URL }}
+        run: node ops/factsport-m491-production-preflight.mjs m491-candidate
