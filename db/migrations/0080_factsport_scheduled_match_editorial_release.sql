@@ -1,5 +1,7 @@
 -- Explicit individual-match automatic release policy, no data backfill.
 BEGIN;
+SET LOCAL lock_timeout = '5s';
+SET LOCAL statement_timeout = '45s';
 ALTER TABLE public.editorial_articles DROP CONSTRAINT editorial_automatic_release_scope,
  ADD CONSTRAINT editorial_automatic_release_scope CHECK (
  automatic_release_at IS NULL OR (origin='automated' AND
