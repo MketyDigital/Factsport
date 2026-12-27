@@ -1,0 +1,72 @@
+name: Factsport Media - M491 prepare version (no traffic change)
+on:
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: Type PREPARE-M491-NO-TRAFFIC to upload only an inactive version
+        required: true
+        type: string
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: factsport-production-worker-version
+  cancel-in-progress: false
+jobs:
+  prepare:
+    if: github.repository == 'MketyDigital/Factsport' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.confirmation == 'PREPARE-M491-NO-TRAFFIC'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      EXPECTED_SHA: 75d67a31e1495d2b8ecb803bdba11f4f58e847dd
+      WORKER: factsport-v2-staging
+      NEXT_PUBLIC_SUPABASE_URL: https://example.supabase.co
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: placeholder_for_build_only
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Require exact successful source, database and live audit runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for pair in '52105333092|Factsport v2 source review (no deployment)' '52105333195|Factsport v2 disposable PostgreSQL migration verification'; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/${pair%%|*}" |
+              jq -e --arg sha "$EXPECTED_SHA" --arg name "${pair#*|}" '.head_sha==$sha and .name==$name and .status=="completed" and .conclusion=="success"' >/dev/null
+          done
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52112215345" |
+            jq -e '.head_sha=="c218acb4f969d27b4cfb6b077875c16523f5354e" and .head_branch=="main" and .workflow_id==470311772 and .event=="workflow_dispatch" and .status=="completed" and .conclusion=="success"' >/dev/null
+          for file in allInOne.yml schedule.yml matchmaker.yml monthly-audit.yml; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$file" | jq -e '.state=="disabled_manually"' >/dev/null
+          done
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.EXPECTED_SHA }}
+          path: m491-candidate
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install candidate locked dependencies and check release scripts without credentials
+        run: |
+          set -euo pipefail
+          [[ "$(git -C m491-candidate rev-parse HEAD)" == "$EXPECTED_SHA" ]]
+          bash -n ops/factsport-m491-version-prepare.sh
+          node --check ops/factsport-m491-version-upload.mjs
+          npm ci --prefix m491-candidate --ignore-scripts --no-audit --no-fund
+          node --test tests/m491-production-preflight.test.mjs
+      - name: Verify baseline, rehearse packaged upload, and create inactive version
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_2 || secrets.CLOUDFLARE_KEY }}
+          PROCESS_TOKEN: ${{ secrets.FACTSPORT_MEDIA_AUTOMATION_TOKEN }}
+          DISPATCH_TOKEN: ${{ secrets.FACTSPORT_SOCIAL_DISPATCH_TOKEN }}
+          EDITORIAL_TOKEN: ${{ secrets.FACTSPORT_EDITORIAL_SCHEDULER_TOKEN }}
+        run: bash ops/factsport-m491-version-prepare.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: factsport-m491-version-receipt
+          path: ${{ runner.temp }}/m491-version-receipt/receipt.json
+          if-no-files-found: error
+          retention-days: 30

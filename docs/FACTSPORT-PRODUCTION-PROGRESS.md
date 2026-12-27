@@ -24,6 +24,8 @@ M491 direct preflight [52107363600](https://github.com/MketyDigital/Factsport/ac
 
 The first Hyperdrive audit ([52111432973](https://github.com/MketyDigital/Factsport/actions/runs/52111432973)) matched the live 80-entry ledger, verified deletion of the temporary Worker, and passed the final metadata checks. It failed while formatting the summary, so it is not an accepted rollout receipt. The workflow now tests the same receipt formatter before loading production credentials. Require a green rerun before proceeding; neither 0080 nor application traffic changed in the first run.
 
+The corrected audit ([52112215345](https://github.com/MketyDigital/Factsport/actions/runs/52112215345)) passed, including the ledger receipt and verified cleanup. Next, dispatch **M491 prepare version (no traffic change)** from `main` with `PREPARE-M491-NO-TRAFFIC`. It pins that audit and the candidate checks, requires the recorded M489 version to be active and latest with version previews disabled, rehearses the exact build package without Cloudflare writes, then uploads a version without deploying it. The receipt records the inactive version and unchanged baseline. If the upload was attempted but no verified receipt is available, reconcile Cloudflare versions before retrying. An inactive-version receipt does not authorize activation: recheck the live ledger immediately before applying 0080 and verify the migration receipt before any traffic change.
+
 ## Owner decisions / invariants
 
 - Continue autonomously with bounded implementation, tests and guarded releases; no routine manual confirmation.
