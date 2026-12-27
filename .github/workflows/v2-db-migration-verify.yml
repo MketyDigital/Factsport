@@ -6,11 +6,13 @@ on:
   push:
     branches:
       - refactor/factsport-v2
+      - codex/media-m487-individual-auto-release
     paths:
       - 'db/migrations/**'
       - 'scripts/verify-media-social-capture.sql'
       - 'scripts/verify-match-social-runtime.mjs'
       - 'lib/media/*match-social*.mjs'
+      - 'tests/sql/editorial-*-release-acceptance.sql'
       - '.github/workflows/v2-db-migration-verify.yml'
 
   pull_request:
@@ -20,13 +22,14 @@ on:
       - 'scripts/verify-media-social-capture.sql'
       - 'scripts/verify-match-social-runtime.mjs'
       - 'lib/media/*match-social*.mjs'
+      - 'tests/sql/editorial-*-release-acceptance.sql'
       - '.github/workflows/v2-db-migration-verify.yml'
 
 permissions:
   contents: read
 
 concurrency:
-  group: factsport-v2-disposable-postgres
+  group: ${{ github.ref_name == 'codex/media-m487-individual-auto-release' && 'factsport-v2-disposable-postgres-m491' || 'factsport-v2-disposable-postgres' }}
   cancel-in-progress: true
 
 jobs:
@@ -124,8 +127,10 @@ jobs:
           }
           echo "Applied and checksummed $count ordered migrations in PostgreSQL 18 disposable CI."
 
-      - name: Verify automatic daily website publication and optional media metadata (disposable only)
-        run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/sql/editorial-daily-release-acceptance.sql
+      - name: Verify automatic daily and match publication boundaries (disposable only)
+        run: |
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/sql/editorial-daily-release-acceptance.sql
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/sql/editorial-match-release-acceptance.sql
 
       - name: Verify private chat email and separate marketing consent (disposable only)
         run: psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f tests/sql/media-chat-email-acceptance.sql

@@ -15,3 +15,13 @@ Claim and deliver recheck enabled automatic route and existing release eligibili
 ## Validation
 
 Pure planner tests cover provenance, kind, matchday, destination conflicts, idempotency and cover requirements. Disposable PostgreSQL script checks default-off route rows and grants, including revocation of the enabled-route projection after disabling. No production migration, deployment, provider call or paid generation performed by this PR.
+
+## Follow-up: scheduled individual-match articles (M491)
+
+Migration 0079 adds exact system attestation for new scheduled individual previews and match analyses. Apply and verify 0079 before running application code that uses the unified article attestation view. Previously reviewed articles and daily releases retain their existing paths. Individual release requires the unchanged first draft, matching evidence and a verified generated hero; recovery is limited to two hours and does not regenerate the text. A released article keeps its original creation date and remains pending admin review.
+
+Individual shares use the `news_article` policy: a short summary and canonical link, no cover, and only enabled, ready public destinations from the daily route union. Claim and delivery both check the exact released revision and the route. No destination is enabled by this change; do not resume paused destinations or replay unknown provider outcomes. Validate the daily and match editorial fixtures in the disposable PostgreSQL workflow before staging acceptance.
+
+A disposable native PostgreSQL 18.1 rehearsal applied all 80 migrations and passed the daily and match editorial fixtures. A separate upgrade from 0078 preserved an existing daily attestation and scheduled share and passed the match fixture. This was local verification, not GitHub Actions CI or staging acceptance.
+
+The Worker named `factsport-v2-staging` serves production (M490); do not use its name or the legacy staging workflow as evidence of isolation. For pre-production acceptance, verify separate Worker, PostgreSQL, and R2 bindings, with no production scheduler or live social credentials. Apply and verify 0079 there first. Exercise one fresh preview and one fresh analysis and check original publication dates, pending admin review, and exact-revision queue eligibility without sending to providers. Keep production migration and deployment as separate, explicit steps.

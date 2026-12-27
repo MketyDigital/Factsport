@@ -9,7 +9,7 @@ import { withFactsportEditorialPostgres, withFactsportPostgres } from '@/lib/ada
 import { selectRoundupSubject, roundupResultHints } from '@/lib/media/roundup-recovery.mjs';
 import { buildAiEvidenceCatalog, fingerprintAiFacts } from '@/lib/media/ai-editorial-jobs.mjs';
 import { EDITORIAL_COMPETITIONS, digestHighlights, editorialDay, editorialDayWindow, localTimeMarkdown, renderDailyMatchCoverage, verifiedDigestResult } from '@/lib/media/daily-editorial.mjs';
-import {DAILY_AUTO_POLICY,publishScheduledDailyEditorial} from '@/lib/media/automatic-daily-editorial';
+import {DAILY_AUTO_POLICY,MATCH_AUTO_POLICY,MATCH_SUBJECT,publishScheduledEditorial} from '@/lib/media/automatic-daily-editorial';
 import {validateNewsroomStory} from '@/lib/media/editorial-newsroom-story.mjs';
 import { competitionProgression } from '@/lib/media/competition-progression.mjs';
 import { editorialSeason, exactEditorialStanding } from '@/lib/media/editorial-standings.mjs';
@@ -464,6 +464,7 @@ export async function POST(request: Request) {
     // Resume only the current scheduled daily article, without another AI call.
     // The private generation marker prevents retroactive release of old drafts.
     const autoDaily=scheduler&&digest&&!dryRun&&(task==='editorial-preview'||task==='results-roundup');
+    const autoMatch=scheduler&&!digest&&!dryRun&&(task==='editorial-preview'||task==='match-analysis');
     if(autoDaily){
       const day=editorialDay(task);
       const [pending]=await withFactsportEditorialPostgres(sql=>sql`
@@ -479,8 +480,43 @@ export async function POST(request: Request) {
         const saved=jsonObject(pending.snapshot),facts=jsonArray(jsonObject(pending.source).facts);
         const created={articleId:String(pending.article_id),revisionId:String(pending.revision_id)};
         if(!pending.has_hero)await createPrivateGeneratedCover({...created,data:{...saved,task,facts},automatedRecovery:true});
-        const released=await publishScheduledDailyEditorial({...created,task:task as 'editorial-preview'|'results-roundup',day});
+        const released=await publishScheduledEditorial({...created,task,day});
         return NextResponse.json({ok:true,task,status:released?'published':'draft_created',...created,adminReviewPending:released},{headers:{'Cache-Control':'private, no-store'}});
+      }
+    }
+    if(autoMatch){
+      diagnosticPhase='match_release_recovery';
+      const [pending]=await withFactsportEditorialPostgres(sql=>sql`
+        SELECT g.article_id::text,g.revision_id::text,g.subject_key,g.source_fingerprint,g.content_sha256,r.snapshot::text AS snapshot,
+         EXISTS(SELECT 1 FROM public.editorial_article_revision_media rm WHERE rm.revision_id=r.id AND rm.placement='hero' AND rm.position=0) AS has_hero
+        FROM public.media_ai_generation_runs g JOIN public.editorial_articles a ON a.id=g.article_id
+        JOIN public.editorial_article_revisions r ON r.id=g.revision_id AND r.article_id=a.id
+        WHERE g.task=${task} AND g.status='draft_created' AND g.created_at>=now()-interval '2 hours'
+        AND g.source_snapshot->>'automaticReleasePolicy'=${MATCH_AUTO_POLICY} AND r.snapshot->>'automatic_release_policy'=${MATCH_AUTO_POLICY}
+        AND a.origin='automated' AND a.status='draft' AND a.review_status='pending'
+        AND r.workflow_status='draft' AND r.revision_number=1 AND r.changed_by IS NULL
+        AND a.slug=(CASE WHEN g.task='editorial-preview' THEN 'ai-match-preview-' ELSE 'ai-match-analysis-' END)||replace(g.subject_key,'-','')
+        AND a.slug=r.snapshot->>'slug' AND a.body_markdown=r.snapshot->>'body_markdown'
+        AND a.title=r.snapshot->>'title' AND a.excerpt IS NOT DISTINCT FROM r.snapshot->>'excerpt'
+        AND a.canonical_url IS NOT DISTINCT FROM r.snapshot->>'canonical_url' AND g.claim_source_refs<>'[]'::jsonb
+        AND NOT EXISTS(SELECT 1 FROM public.editorial_article_revision_media rm WHERE rm.revision_id=r.id AND rm.remove_media)
+        AND NOT EXISTS(SELECT 1 FROM public.editorial_article_revisions newer WHERE newer.article_id=a.id AND newer.revision_number>1)
+        ORDER BY g.created_at DESC,g.run_key LIMIT 1`);
+      const matchId=String(pending?.subject_key||'');
+      if(pending&&MATCH_SUBJECT.test(matchId)){
+        const current=await findFacts(task,matchId,false,false);
+        const snapshot=jsonObject(pending.snapshot);
+        if(current?.subjectKey===matchId&&
+           await fingerprintAiFacts({facts:current.facts,coverageBody:''})===String(pending.source_fingerprint).trim()&&
+           await fingerprintAiFacts({bodyMarkdown:snapshot.body_markdown})===String(pending.content_sha256).trim()){
+          const created={articleId:String(pending.article_id),revisionId:String(pending.revision_id)};
+          const cover=pending.has_hero?null:await createPrivateGeneratedCover({...created,data:{...snapshot,task,facts:current.facts},automatedRecovery:true});
+          const latest=cover&&cover.status!=='unavailable'?await findFacts(task,matchId,false,false):current;
+          const released=cover?.status!=='unavailable'&&latest?.subjectKey===matchId&&
+            await fingerprintAiFacts({facts:latest.facts,coverageBody:''})===String(pending.source_fingerprint).trim()&&
+            await publishScheduledEditorial({...created,task,matchId});
+          return NextResponse.json({ok:true,task,status:released?'published':'draft_created',...created,adminReviewPending:released},{headers:{'Cache-Control':'private, no-store'}});
+        }
       }
     }
     diagnosticPhase = 'candidate_selection';
@@ -488,6 +524,8 @@ export async function POST(request: Request) {
     if (!candidate) return NextResponse.json({ ok: true, dryRun, status: 'no_candidate' }, { headers: { 'Cache-Control': 'private, no-store' } });
     diagnosticPhase = 'evidence_catalog';
     const sourceIds = candidate.facts.map(fact => fact.id);
+    const releasePolicy=autoDaily?DAILY_AUTO_POLICY:
+      autoMatch&&MATCH_SUBJECT.test(candidate.subjectKey)&&sourceIds.length===1&&sourceIds[0]===candidate.subjectKey?MATCH_AUTO_POLICY:null;
     const evidenceCatalog = buildAiEvidenceCatalog(candidate.facts);
     if (new TextEncoder().encode(JSON.stringify(evidenceCatalog)).length > 160_000) throw new Error('editorial_evidence_catalog_too_large');
     diagnosticPhase = 'coverage_render';
@@ -563,7 +601,7 @@ export async function POST(request: Request) {
           (run_key, task, subject_key, source_fingerprint, status, source_snapshot, provider_id)
         VALUES (
           ${runKey}, ${task}, ${candidate.subjectKey}, ${sourceFingerprint}, 'generating',
-          ${JSON.stringify({ sourceIds, facts: candidate.facts, coverage: candidate.coverage, day:candidate.day, ...(autoDaily?{automaticReleasePolicy:DAILY_AUTO_POLICY}:{}) })}::text::jsonb, ${selected.id}
+          ${JSON.stringify({ sourceIds, facts: candidate.facts, coverage: candidate.coverage, day:candidate.day, ...(releasePolicy?{automaticReleasePolicy:releasePolicy}:{}) })}::text::jsonb, ${selected.id}
         )
       `;
       return { claimed: true, status: 'generating' };
@@ -624,7 +662,7 @@ export async function POST(request: Request) {
               seo_title: metadata.title, seo_description: metadata.excerpt,
               canonical_url: null, author_display_name: 'FactSport Desk',
               is_headline: false, is_breaking: false,
-              ...(autoDaily?{automatic_release_policy:DAILY_AUTO_POLICY}:{})
+              ...(releasePolicy?{automatic_release_policy:releasePolicy}:{})
             })}::text::jsonb, 'Automated source-referenced draft; editorial review required.', 'draft'
           ) RETURNING id::text AS id
         `;
@@ -676,8 +714,16 @@ export async function POST(request: Request) {
       // The draft is already committed. Cover failure must not cause another paid text generation.
       const cover=await createPrivateGeneratedCover({...created,data:{...metadata,category:'Football',task,team_1_name:leadMatch.home_team,team_2_name:leadMatch.away_team,facts:[leadMatch,...candidate.facts.filter(f=>f.id!==leadMatch.id)]}});
       let released=false;
-      if(autoDaily&&candidate.day&&cover.status==='pending_review'){
-        try{released=await publishScheduledDailyEditorial({...created,task:task as 'editorial-preview'|'results-roundup',day:candidate.day});}catch{console.error('Scheduled daily publication remains a saved draft');}
+      if(releasePolicy&&cover.status==='pending_review'){
+        try{
+          if(autoDaily&&candidate.day)released=await publishScheduledEditorial({...created,task,day:candidate.day});
+          if(autoMatch&&releasePolicy===MATCH_AUTO_POLICY){
+            const latest=await findFacts(task,candidate.subjectKey,false,false);
+            if(latest?.subjectKey===candidate.subjectKey&&await fingerprintAiFacts({facts:latest.facts,coverageBody:''})===sourceFingerprint){
+              released=await publishScheduledEditorial({...created,task,matchId:candidate.subjectKey});
+            }
+          }
+        }catch{console.error('Scheduled publication remains a saved draft');}
       }
       return NextResponse.json({ ok: true, dryRun: false, task, status: released?'published':'draft_created', ...created, coverStatus:cover.status,adminReviewPending:released }, {
         headers: { 'Cache-Control': 'private, no-store' },

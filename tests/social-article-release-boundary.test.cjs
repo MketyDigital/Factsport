@@ -14,6 +14,8 @@ test('article shares are revision-bound and checked both at claim and handoff',(
  for(const source of [claim,deliver]){
   assert.match(source,/release\.article_id=p\.article_id/);
   assert.match(source,/p\.article_revision_id IS NULL OR release\.revision_id=p\.article_revision_id/);
+  assert.match(source,/public\.public_automatic_article_social_release ar WHERE ar\.article_id=p\.article_id AND ar\.revision_id=p\.article_revision_id AND ar\.kind=p\.auto_article_kind AND ar\.policy=p\.automatic_content_policy/);
+  assert.match(source,/public\.public_social_article_route_enabled route WHERE route\.kind=p\.auto_article_kind AND route\.channel_id=p\.channel_id/);
  }
  assert.match(deliver,/row\.article_release_eligible!==true/);
  assert.ok(deliver.indexOf('if (job.channelInvalid)')<deliver.indexOf('await dispatchSocialProvider(job)'));

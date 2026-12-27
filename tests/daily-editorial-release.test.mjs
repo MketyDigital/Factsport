@@ -24,10 +24,11 @@ test('daily stories retain canonical match links but do not append repetitive ki
 test('automatic publication is scheduler-scoped, tied to a new untouched revision and records a persistent review notice',()=>{
  const route=read('app/api/internal/editorial-ai/generate/route.ts'),release=read('lib/media/automatic-daily-editorial.ts'),sql=read('db/migrations/0076_factsport_scheduled_daily_editorial_release.sql');
  assert.match(route,/const autoDaily=scheduler&&digest&&!dryRun/);
- assert.match(route,/automaticReleasePolicy:DAILY_AUTO_POLICY/);
+ assert.match(route,/const releasePolicy=autoDaily\?DAILY_AUTO_POLICY/);
+ assert.match(route,/automaticReleasePolicy:releasePolicy/);
  assert.match(release,/r.revision_number!==1/);
  assert.match(release,/r.changed_by!==null/);
- assert.match(release,/source.automaticReleasePolicy!==DAILY_AUTO_POLICY/);
+ assert.match(release,/source\.automaticReleasePolicy!==policy/);
  assert.match(release,/inspectPublicMediaArticle\(snapshot\).eligible/);
  assert.match(release,/object.customMetadata\?\.sha256/);
  assert.match(release,/automatic_review_pending=true/);
