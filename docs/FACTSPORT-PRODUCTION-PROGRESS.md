@@ -26,6 +26,8 @@ The first Hyperdrive audit ([52111432973](https://github.com/MketyDigital/Factsp
 
 The corrected audit ([52112215345](https://github.com/MketyDigital/Factsport/actions/runs/52112215345)) passed, including the ledger receipt and verified cleanup. Next, dispatch **M491 prepare version (no traffic change)** from `main` with `PREPARE-M491-NO-TRAFFIC`. It pins that audit and the candidate checks, requires the recorded M489 version to be active and latest with version previews disabled, rehearses the exact build package without Cloudflare writes, then uploads a version without deploying it. The receipt records the inactive version and unchanged baseline. If the upload was attempted but no verified receipt is available, reconcile Cloudflare versions before retrying. An inactive-version receipt does not authorize activation: recheck the live ledger immediately before applying 0080 and verify the migration receipt before any traffic change.
 
+The first prepare-only run ([52113839035](https://github.com/MketyDigital/Factsport/actions/runs/52113839035)) stopped before uploading because Cloudflare did not confirm that version URLs were disabled. Dispatch the same workflow from `main` with `INSPECT-M491-VERSION-URLS` to read just the two routing flags. This runs a separate GET-only job, never the prepare job. A missing or ambiguous response does not clear the upload gate; do not change the `workers.dev` route or retry preparation until the version URL setting is reconciled.
+
 ## Owner decisions / invariants
 
 - Continue autonomously with bounded implementation, tests and guarded releases; no routine manual confirmation.
