@@ -20,6 +20,8 @@ Candidate `75d67a31e1495d2b8ecb803bdba11f4f58e847dd` passed [source CI](https://
 
 After review, run **Factsport Media - M491 production preflight (read only)** from `main` with `VERIFY-M491-PRODUCTION`. It verifies the recorded active Worker and rollback version, reader and editorial database origins, and the full live ledger through 0079. If anything differs or cannot be read, stop and reconcile; do not substitute a different database or reuse an old receipt. A passing preflight does not prepare or activate a version or apply a migration. Publish the run receipt here before proposing rollout and recheck live identity and checksums immediately before any write.
 
+M491 direct preflight [52107363600](https://github.com/MketyDigital/Factsport/actions/runs/52107363600) confirmed the active Worker, rollback artifact, and reader/editorial Hyperdrive origin checks. The GitHub-hosted runner could not complete the direct PostgreSQL query; this is not evidence of ledger drift. The fallback **M491 live ledger audit via Hyperdrive** is manual-only (`VERIFY-M491-VIA-HYPERDRIVE`), uses the existing admin Hyperdrive, and requires a fresh read-only ledger fingerprint and verified deletion of its run-scoped Worker before accepting the receipt. It does not apply 0080, change database access, or create staging. If cancellation or an API failure prevents cleanup verification, reconcile the exact run-scoped Worker named in the job log before retrying; the request token expires after five minutes and does not delete the Worker.
+
 ## Owner decisions / invariants
 
 - Continue autonomously with bounded implementation, tests and guarded releases; no routine manual confirmation.
