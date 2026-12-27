@@ -1,0 +1,71 @@
+name: Factsport Media - M491 live ledger audit via Hyperdrive
+on:
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: Type VERIFY-M491-VIA-HYPERDRIVE to run and remove a temporary read-only Worker
+        required: true
+        type: string
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: factsport-production-worker-version
+  cancel-in-progress: false
+jobs:
+  audit:
+    if: github.repository == 'MketyDigital/Factsport' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.confirmation == 'VERIFY-M491-VIA-HYPERDRIVE'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    env:
+      CANDIDATE: 75d67a31e1495d2b8ecb803bdba11f4f58e847dd
+      WRANGLER_SEND_METRICS: 'false'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Require exact successful source and disposable database workflows
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for pair in '52105333092|Factsport v2 source review (no deployment)' '52105333195|Factsport v2 disposable PostgreSQL migration verification'; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/${pair%%|*}" |
+              jq -e --arg sha "$CANDIDATE" --arg name "${pair#*|}" '.head_sha==$sha and .name==$name and .status=="completed" and .conclusion=="success"' >/dev/null
+          done
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.CANDIDATE }}
+          path: m491-candidate
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Test ledger proof and prepare the Worker without production credentials
+        env:
+          M491_CANDIDATE_CHECKOUT: m491-candidate
+        run: |
+          set -euo pipefail
+          bash -n ops/factsport-m491-ledger-audit.sh
+          node --test tests/m491-production-preflight.test.mjs tests/m491-ledger-audit.test.mjs
+          npm ci --prefix m491-candidate --ignore-scripts --no-audit --no-fund
+          npm install --prefix "$RUNNER_TEMP/m491-wrangler" --ignore-scripts --no-audit --no-fund --no-save wrangler@4.171.0
+          cp ops/factsport-m491-ledger-audit-worker.mjs m491-candidate/workers/
+          jq -n --arg main "$GITHUB_WORKSPACE/m491-candidate/workers/factsport-m491-ledger-audit-worker.mjs" \
+            '{name:"factsport-m491-ledger-dry-run", main:$main, compatibility_date:"2026-11-18", compatibility_flags:["nodejs_compat"]}' \
+            > "$RUNNER_TEMP/m491-ledger-dry-run.json"
+          "$RUNNER_TEMP/m491-wrangler/node_modules/.bin/wrangler" deploy --dry-run \
+            --config "$RUNNER_TEMP/m491-ledger-dry-run.json" --outdir "$RUNNER_TEMP/m491-ledger-bundle"
+      - name: Read the live ledger, delete the audit Worker, and verify production stayed on the same version
+        timeout-minutes: 6
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_2 || secrets.CLOUDFLARE_KEY }}
+        run: bash ops/factsport-m491-ledger-audit.sh
+      - name: Verify cleanup on failure or interruption
+        if: always()
+        timeout-minutes: 3
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_2 || secrets.CLOUDFLARE_KEY }}
+        run: bash ops/factsport-m491-ledger-audit.sh --cleanup

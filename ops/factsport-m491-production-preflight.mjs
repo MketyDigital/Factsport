@@ -109,7 +109,9 @@ async function main() {
   const manifest = readManifest(process.argv[2]);
   const { CLOUDFLARE_ACCOUNT_ID: account, CLOUDFLARE_API_TOKEN: token, FACTSPORT_ADMIN_DB_URL: dbUrl } = process.env;
   requireGate(/^[0-9a-f]{32}$/.test(account) && token, 'Cloudflare credentials are unavailable.');
-  const pgEnv = postgresEnv(dbUrl);
+  const cloudflareOnly = process.argv[3] === '--cloudflare-only';
+  requireGate(process.argv.length === (cloudflareOnly ? 4 : 3), 'Unexpected preflight arguments.');
+  const pgEnv = cloudflareOnly ? null : postgresEnv(dbUrl);
   const api = `https://api.cloudflare.com/client/v4/accounts/${account}`;
   const worker = `workers/scripts/${expectedWorker}`;
   async function get(path) {
@@ -142,17 +144,24 @@ async function main() {
     `${name} does not resolve to the expected production database.`);
   }
 
-  verifyLedger(queryLedger(pgEnv), manifest);
+  if (!cloudflareOnly) verifyLedger(queryLedger(pgEnv), manifest);
   requireGate(await current() === deploymentId, 'Production deployment changed during preflight.');
   const bindingMetadata = bindings.map(({ name, type, ...metadata }) =>
     ['secret_text', 'assets'].includes(type) ? { name, type } : { name, type, ...metadata })
     .sort((a, b) => a.name.localeCompare(b.name, 'en'));
+  const bindingsSha256 = hash(JSON.stringify(stable(bindingMetadata)));
+  if (cloudflareOnly) {
+    console.log(JSON.stringify({ candidate, baseline, deploymentId, bindingsSha256,
+      expectedLedgerSha256: hash(JSON.stringify(manifest.slice(0, 80).map(row => [row.version, row.filename, row.checksum]))),
+      migration, migrationHash }));
+    return;
+  }
   const summary = [
     '### M491 production preflight — read only',
     `- Candidate: \`${candidate}\``,
     `- Active and rollback version: \`${baseline}\` (100%)`,
     `- Deployment: \`${deploymentId}\``,
-    `- Active binding metadata fingerprint: \`${hash(JSON.stringify(stable(bindingMetadata)))}\``,
+    `- Active binding metadata fingerprint: \`${bindingsSha256}\``,
     '- Reader and editorial binding origins match the verified production database.',
     `- Live ledger matches all 80 Git entries through \`${penultimate}\`.`,
     `- Only pending migration: \`${migration}\` (SHA-256 \`${migrationHash}\`).`,
