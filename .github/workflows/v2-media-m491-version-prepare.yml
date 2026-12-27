@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       confirmation:
-        description: Type PREPARE-M491-NO-TRAFFIC to upload only an inactive version
+        description: PREPARE-M491-NO-TRAFFIC uploads an inactive version; INSPECT-M491-VERSION-URLS only reads routing
         required: true
         type: string
 permissions:
@@ -13,6 +13,41 @@ concurrency:
   group: factsport-production-worker-version
   cancel-in-progress: false
 jobs:
+  inspect-routing:
+    if: github.repository == 'MketyDigital/Factsport' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.confirmation == 'INSPECT-M491-VERSION-URLS'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    permissions: {}
+    steps:
+      - name: Read the live Worker's version URL setting without writing
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_2 || secrets.CLOUDFLARE_KEY }}
+        run: |
+          set -euo pipefail
+          umask 077
+          [[ "$CLOUDFLARE_ACCOUNT_ID" =~ ^[a-f0-9]{32}$ && -n "$CLOUDFLARE_API_TOKEN" ]]
+          response="$(mktemp)"
+          trap 'rm -f "$response"' EXIT
+          url="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/factsport-v2-staging/subdomain"
+          status="$(printf 'Authorization: Bearer %s\n' "$CLOUDFLARE_API_TOKEN" | curl -q -sS --max-time 25 --proto '=https' -H @- -o "$response" -w '%{http_code}' "$url")"
+          if [[ "$status" != 200 ]]; then
+            echo "Cloudflare routing read failed (HTTP $status)." >&2
+            exit 1
+          fi
+          if ! receipt="$(jq -ce '
+            def setting($key):
+              if has($key) | not then "missing"
+              elif .[$key] == null then "null"
+              elif (.[$key] | type) == "boolean" then .[$key]
+              else "non-boolean" end;
+            select(.success == true) | .result | objects |
+            {workersDev: setting("enabled"), versionUrls: setting("previews_enabled")}
+          ' "$response" 2>/dev/null)"; then
+            echo 'Cloudflare did not return a valid routing response.' >&2
+            exit 1
+          fi
+          printf 'Routing settings (read only): %s\n' "$receipt" | tee -a "$GITHUB_STEP_SUMMARY"
   prepare:
     if: github.repository == 'MketyDigital/Factsport' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.confirmation == 'PREPARE-M491-NO-TRAFFIC'
     runs-on: ubuntu-24.04
