@@ -1,20 +1,23 @@
 # Factsport production progress and resume checkpoint
 
-Last checkpoint: M490 — 2026-12-24, after successful M489 production activation.
-This is the central continuation record. Update it at every milestone, including failed attempts, exact source and deployment identities, verification receipts, remaining risks and next executable steps. Do not mark a change deployed merely because it was committed or tested. Do not record secrets, tokens, private connection strings or provider credentials.
+Last checkpoint: M491 — 2026-12-29 10:58 UTC, successful production activation; M492 follow-through initiated.
+This is the central continuation record. Keep exact source, deployment and verification receipts; distinguish source, deployment and live business outcomes. Never record secrets or provider credentials.
 
 ## Current verified production baseline
 
 - Worker: `factsport-v2-staging` (historical name; serving production).
-- Active Cloudflare version: `b4ef325c-47b5-4e61-b9ac-e133c0ae64fe`.
-- Application source: `495a562f590f284410bf06e56d399fee821c4219`, branch `codex/media-m485-preview-status`, PR #462 (open).
-- Release workflow commit: `21a6671af5cada617c0528d704c033bd994c9c5c`; successful run [51539005163](https://github.com/MketyDigital/Factsport/actions/runs/51539005163), job 159283089971.
-- Source CI: [51531455677](https://github.com/MketyDigital/Factsport/actions/runs/51531455677), 734/734 tests passed.
-- Previous rollback version: `4f7c71a9-9c20-44c4-a1ff-13e350ccddfb`.
-- Main is operational workflow/documentation history and is NOT the active application source. Branch application changes from the exact active source; avoid merging divergent main blindly.
-- Community database, social capture, dispatcher, editorial scheduler, match and news reads, competition leaders and browser acceptance passed.
+- Active Cloudflare version: `db1c1aaa-35f2-415d-9061-c9abaa23367a`.
+- Application source: `75d67a31e1495d2b8ecb803bdba11f4f58e847dd`, branch `codex/media-m487-individual-auto-release`.
+- Release control: PR #468 and #469; activation commit `bd8f2b05f4f649d1f63579652c14aa8d47ef9685`, successful [run 52505327929](https://github.com/MketyDigital/Factsport/actions/runs/52505327929), job 162437365577.
+- Source CI [52105333092](https://github.com/MketyDigital/Factsport/actions/runs/52105333092): 734 tests passed; disposable PostgreSQL CI [52105333195](https://github.com/MketyDigital/Factsport/actions/runs/52105333195) passed.
+- Migration 0080 applied exactly once in [run 52292009170](https://github.com/MketyDigital/Factsport/actions/runs/52292009170), migration job 161717609905; ledger 81 entries (0000–0080), temporary migrator deleted. The first release attempt stopped on editorial readiness; attempt 2 uploaded the exact version but stopped on community readiness. Activation-only retry succeeded on Dec 29. Do not rerun the migration or upload.
+- Rollback version: `b4ef325c-47b5-4e61-b9ac-e133c0ae64fe` (M489).
+- Community database, social capture, dispatcher, editorial scheduler, match and news reads, competition leaders and browser acceptance passed. Canonical login initiation was not verifiable from CI. Normal scheduled generation/publication and provider delivery after activation have not yet been independently verified.
+- No production route, Version URL, binding, scheduler or channel setting changes were required. Main is operational workflow/documentation history, not the application source. Branch application changes from the exact active source.
 
-## M491 release preflight (not deployed)
+## Historical M491 preflight and failed attempts (superseded)
+
+The following is retained as history, not current execution instructions. The M491 release used the established migration and version activation method instead; the preview URL gate no longer blocks release.
 
 Candidate `75d67a31e1495d2b8ecb803bdba11f4f58e847dd` passed [source CI](https://github.com/MketyDigital/Factsport/actions/runs/52105333092) and [disposable PostgreSQL CI](https://github.com/MketyDigital/Factsport/actions/runs/52105333195). M433’s successful migration job already recorded 0079 (`0079_factsport_preserve_standings_crest.sql`); M491 restores that exact Git blob and uses 0080. No staging environment or live mutation is needed for preflight.
 
@@ -56,8 +59,10 @@ The first prepare-only run ([52113839035](https://github.com/MketyDigital/Factsp
 | M488 | Reconcile production after rollback | Run 51538760077 passed; previous active version and chat readiness verified |
 | M489 | Reuse immutable prepared version, stabilization and extended rollback observation, full gates | Run 51539005163 passed; active version b4ef325c-47b5-4e61-b9ac-e133c0ae64fe |
 | M490 | Central progress checkpoint | This document |
+| M491 | Automatic individual match publication and eligible social release | 0080 applied once; source 75d67a3; activation 52505327929 successful |
+| M492 | Read-only production editorial follow-through | Initial evidence workflow; no application release or production configuration changes |
 
-## Immediate resume task — M491
+## Historical M491 implementation plan (completed and deployed)
 
 Continue the M487 branch based on the now-live M485 source. First inspect migration 0079 and validate SQL syntax/constraints with a database rehearsal, not just static CI. Implement individual release path with separate policy `factsport-match-auto-release-v1` and `factsport-match-social-v1`. Keep daily behavior compatible. Concrete files:
 - `db/migrations/0079_factsport_scheduled_match_editorial_release.sql` (committed, not applied)
@@ -68,9 +73,9 @@ Continue the M487 branch based on the now-live M485 source. First inspect migrat
 - Tests: daily release, social release boundary, claim/deliver, negative cases, stale/edited draft, disabled channel, duplicate and unknown outcome, migration rehearsal. Inspect any other consumers of policy strings and release views.
 - Ensure compatibility of new schema with current deployed app before migrating. Apply only reviewed migration with exact receipts, then deploy exact tested source with production binding parity, all acceptance gates, rollback. Do not apply migration until full integration and migration rehearsal pass.
 
-## Remaining ordered work
+## Remaining ordered work — M492 onward
 
-1. Individual match preview and analysis automatic website publication and eligible news summary distribution (M487/M491).
+1. Verify natural scheduled individual match preview and analysis website publication and eligible news summary distribution after M491; do not regenerate historic subjects. Start with read-only receipts and candidate eligibility from existing production routes. Record absence of evidence as unverified, not failure or proof of success.
 2. Verify morning/daily roundup on next eligible matchday; distinguish empty data from skipped slot, investigate feed completeness and scheduler narrow time windows. Avoid fabricated articles. Review broader competition eligibility (Championship excluded from current editorial allowlist; do not silently expand).
 3. Resolve active Facebook article unknown-result delivery without blind replay. Verify new deliveries only; Telegram article summary/link already verified.
 4. Recover missing legacy hero/team artwork (last audit: hero 8/16, team1 and team2 23/29); preserve original dates and optional metadata.
@@ -80,9 +85,13 @@ Continue the M487 branch based on the now-live M485 source. First inspect migrat
 
 ## Known limitations
 
-- Exact cause of first candidate community readiness failure not established; successful retry proves current candidate passed, not that original cause is understood.
+- Exact cause of intermittent editorial/community readiness failures remains unknown; M491 activation retry passed, not proof of a permanent fix.
 - Dec 23–25 absence of database fixtures is not independent proof of complete sports feed.
-- Individual automatic publishing migration still incomplete and unapplied.
+- Migration 0080 and application integration are deployed; normal scheduled publication and social delivery still need evidence.
 - Historical unknown provider results are not evidence of non-delivery; do not replay.
 - Main/application branch divergence remains; use exact source tags and guarded workflows.
 - Record every subsequent checkpoint here with timestamp, source/PR, CI/deployment IDs, verified active version, blockers and next executable task.
+
+## M492 execution boundaries
+
+Use existing production endpoints first; no additional diagnostic Worker, migration, forced generation, old delivery replay, or production routing changes. Capture receipt-only generation summaries and dry-run candidate counts, public fixture samples, public news and safe community/social readiness. Private social delivery ledger and artwork recovery require verified existing access and provenance; a healthy dispatcher is not proof of a Facebook send. Verify current upstream fixture inventory before treating an empty database day as a feed defect. Do not expand editorial competition scope or enable X1/X2 without owner approval. Record confirmed issues, then implement bounded fixes with exact-source CI and the established release method.
