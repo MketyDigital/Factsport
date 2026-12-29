@@ -1,0 +1,125 @@
+name: Factsport Media - M492 production editorial follow-through (read only)
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/v2-media-m492-production-followthrough.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: factsport-production-worker-version
+  cancel-in-progress: false
+jobs:
+  evidence:
+    if: github.repository == 'MketyDigital/Factsport' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    env:
+      GH_TOKEN: ${{ github.token }}
+      ACTIVE: db1c1aaa-35f2-415d-9061-c9abaa23367a
+      SOURCE: 75d67a31e1495d2b8ecb803bdba11f4f58e847dd
+      BASE: https://factsport-v2-staging.dry-glitter-7e16.workers.dev
+    steps:
+      - name: Require exact completed production release
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52505327929" | jq -e '.head_sha=="bd8f2b05f4f649d1f63579652c14aa8d47ef9685" and .conclusion=="success" and .status=="completed"' >/dev/null
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/52505327929/artifacts" | jq -e 'any(.artifacts[];.id==18136798685 and .name=="factsport-m491-activation-receipt" and .expired==false)' >/dev/null
+      - name: Confirm production identity before reading
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_2 || secrets.CLOUDFLARE_KEY }}
+        run: |
+          set -euo pipefail
+          api="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers"
+          get(){ printf 'Authorization: Bearer %s\n' "$CLOUDFLARE_API_TOKEN" | curl -q -fsS --max-time 35 --proto '=https' -H @- "$api/$1"; }
+          get scripts/factsport-v2-staging/deployments | jq -e --arg v "$ACTIVE" '.success and (.result.deployments[0].versions|length==1 and .[0].percentage==100 and .[0].version_id==$v)' >/dev/null
+          get "workers/factsport-v2-staging/versions/$ACTIVE" | jq -e --arg s "media-$SOURCE" '.success and .result.annotations["workers/tag"]==$s' >/dev/null
+      - name: Inspect scheduler receipts and candidate availability without generating
+        env:
+          SCHEDULER_TOKEN: ${{ secrets.FACTSPORT_EDITORIAL_SCHEDULER_TOKEN }}
+          PROCESS_TOKEN: ${{ secrets.FACTSPORT_MEDIA_AUTOMATION_TOKEN }}
+          DISPATCH_TOKEN: ${{ secrets.FACTSPORT_SOCIAL_DISPATCH_TOKEN }}
+        run: |
+          set -euo pipefail
+          umask 077
+          [[ -n "$SCHEDULER_TOKEN" && -n "$PROCESS_TOKEN" && -n "$DISPATCH_TOKEN" ]]
+          out="$RUNNER_TEMP/m492"
+          mkdir -p "$out"
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          post(){
+            local token="$1" route="$2" body="$3"
+            rm -f "$tmp/raw"
+            http="$(printf 'Authorization: Bearer %s\n' "$token" | curl -q -sS --max-time 75 --proto '=https' --max-filesize 1048576 -H @- -H 'Content-Type: application/json' --data "$body" "$BASE/$route" -o "$tmp/raw" -w '%{http_code}')" || http=000
+            if ! jq -e 'type=="object"' "$tmp/raw" >/dev/null 2>&1; then echo '{}' > "$tmp/raw"; fi
+          }
+          for task in editorial-preview match-analysis results-roundup; do
+            body="$(jq -cn --arg task "$task" '{task:$task,dryRun:true,receiptOnly:true}')"
+            post "$SCHEDULER_TOKEN" api/internal/editorial-ai/generate "$body"
+            jq --arg task "$task" --arg http "$http" '{task:$task,http:$http,ok:(.ok==true),receiptOnly:(.receiptOnly==true),schedulerCredential:(.schedulerCredential==true),schedulerExecutionEnabled:(.schedulerExecutionEnabled==true),receipts:[.receipts[]?|{status,errorCode,createdAt,updatedAt,hasArticle}],error:(.error|if type=="string" and test("^[a-zA-Z0-9_.-]{1,100}$") then . else null end),sqlState:(.sqlState|if type=="string" and test("^[A-Z0-9]{5}$") then . else null end)}' "$tmp/raw" > "$out/receipt-$task.json"
+            cat "$out/receipt-$task.json"
+          done
+          for mode in morning individual-preview individual-analysis evening; do
+            case "$mode" in
+              morning) task=editorial-preview; digest=true;;
+              individual-preview) task=editorial-preview; digest=false;;
+              individual-analysis) task=match-analysis; digest=false;;
+              evening) task=results-roundup; digest=true;;
+            esac
+            body="$(jq -cn --arg task "$task" --argjson digest "$digest" '{task:$task,digest:$digest,dryRun:true}')"
+            post "$SCHEDULER_TOKEN" api/internal/editorial-ai/generate "$body"
+            jq --arg mode "$mode" --arg http "$http" '{mode:$mode,http:$http,ok:(.ok==true),dryRun:(.dryRun==true),status:(.status|if type=="string" and test("^[a-zA-Z0-9_.-]{1,100}$") then . else null end),sourceCount:(.sourceCount|if type=="number" then . else null end),coverageCount:(.coverageCount|if type=="number" then . else null end),error:(.error|if type=="string" and test("^[a-zA-Z0-9_.-]{1,100}$") then . else null end),sqlState:(.sqlState|if type=="string" and test("^[A-Z0-9]{5}$") then . else null end)}' "$tmp/raw" > "$out/candidate-$mode.json"
+            cat "$out/candidate-$mode.json"
+          done
+          post "$PROCESS_TOKEN" api/internal/community/chat-readiness '{}'
+          jq --arg http "$http" '{http:$http,configured,databaseVerified,writesEnabled,readinessOnly}' "$tmp/raw" > "$out/community.json"
+          post "$PROCESS_TOKEN" api/internal/social/events/process '{"probe":true}'
+          jq --arg http "$http" '{http:$http,status,identityOk,runtimeEnabled,captureEnabled}' "$tmp/raw" > "$out/capture.json"
+          post "$DISPATCH_TOKEN" api/internal/social/events/dispatch '{"probe":true}'
+          jq --arg http "$http" '{http:$http,status,identityOk,runtimeEnabled,dispatchEnabled}' "$tmp/raw" > "$out/dispatch.json"
+          cat "$out/community.json" "$out/capture.json" "$out/dispatch.json"
+      - name: Read public match and newsroom evidence
+        run: |
+          set -euo pipefail
+          umask 077
+          out="$RUNNER_TEMP/m492"
+          mkdir -p "$out"
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          date -u +%FT%TZ > "$out/observed-at.txt"
+          for league in 'Premier League' 'Championship' 'La Liga' 'Serie A' 'Bundesliga' 'Ligue 1'; do
+            key="$(printf '%s' "$league" | tr ' A-Z' '_a-z')"
+            http="$(curl -q -sS --max-time 35 --proto '=https' --get --data-urlencode "league=$league" "$BASE/api/competitions/matches" -o "$tmp/matches" -w '%{http_code}')" || http=000
+            if [[ "$http" == 200 ]] && jq -e 'type=="array"' "$tmp/matches" >/dev/null; then
+              jq --arg league "$league" --arg http "$http" --arg from "$(date -u -d '2 days ago' +%FT%TZ)" --arg to "$(date -u -d '3 days' +%FT%TZ)" '{league:$league,http:$http,returned:length,nearby:[.[]|select((.match_date|type)=="string" and .match_date >= $from and .match_date <= $to)]|group_by(.match_date[0:10])|map({utcDay:.[0].match_date[0:10],count:length,statuses:(group_by(.status)|map({status:.[0].status,count:length}))})}' "$tmp/matches" > "$out/fixtures-$key.json"
+            else
+              jq -cn --arg league "$league" --arg http "$http" '{league:$league,http:$http,confirmed:false}' > "$out/fixtures-$key.json"
+            fi
+            cat "$out/fixtures-$key.json"
+          done
+          for page in news sitemap.xml; do
+            http="$(curl -q -sS --max-time 40 --proto '=https' "$BASE/$page" -o "$tmp/page" -w '%{http_code}')" || http=000
+            jq -cn --arg page "$page" --arg http "$http" '{page:$page,http:$http}' > "$out/public-$page.json"
+            if [[ "$http" == 200 ]]; then
+              grep -oE '(ai-match-(preview|analysis)-[a-f0-9]{20,32}|(morning-football-preview|evening-football-roundup)-[0-9]{4}-[0-9]{2}-[0-9]{2})' "$tmp/page" | sort -u > "$out/$page-article-slugs.txt" || true
+            fi
+          done
+          http="$(curl -q -sS --max-time 30 --proto '=https' 'https://factsport.com/api/auth/entra/start?returnTo=%2Fadmin' -o /dev/null -w '%{http_code}')" || http=000
+          jq -cn --arg http "$http" '{canonicalLoginInitiationHttp:$http,fullLoginVerified:false}' > "$out/canonical-login.json"
+      - name: Confirm production identity remained unchanged
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_2 || secrets.CLOUDFLARE_KEY }}
+        run: |
+          set -euo pipefail
+          printf 'Authorization: Bearer %s\n' "$CLOUDFLARE_API_TOKEN" | curl -q -fsS --max-time 35 --proto '=https' -H @- "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/scripts/factsport-v2-staging/deployments" | jq -e --arg v "$ACTIVE" '.success and (.result.deployments[0].versions|length==1 and .[0].percentage==100 and .[0].version_id==$v)' >/dev/null
+          echo 'Read-only observations captured; no generation, delivery, migration, new Worker or config writes. HTTP errors or absent receipts require reconciliation; a green collection is not a business acceptance.' >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: factsport-m492-production-evidence
+          path: ${{ runner.temp }}/m492
+          if-no-files-found: warn
+          retention-days: 30
