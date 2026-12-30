@@ -1,19 +1,17 @@
 # Factsport production progress and resume checkpoint
 
-Last checkpoint: M491 — 2026-12-29 10:58 UTC, successful production activation; M492 follow-through initiated.
+Last checkpoint: M492 — 2026-12-29 22:17 UTC, successful production activation; M493 source verified, release pending.
 This is the central continuation record. Keep exact source, deployment and verification receipts; distinguish source, deployment and live business outcomes. Never record secrets or provider credentials.
 
 ## Current verified production baseline
 
 - Worker: `factsport-v2-staging` (historical name; serving production).
-- Active Cloudflare version: `db1c1aaa-35f2-415d-9061-c9abaa23367a`.
-- Application source: `75d67a31e1495d2b8ecb803bdba11f4f58e847dd`, branch `codex/media-m487-individual-auto-release`.
-- Release control: PR #468 and #469; activation commit `bd8f2b05f4f649d1f63579652c14aa8d47ef9685`, successful [run 52505327929](https://github.com/MketyDigital/Factsport/actions/runs/52505327929), job 162437365577.
-- Source CI [52105333092](https://github.com/MketyDigital/Factsport/actions/runs/52105333092): 734 tests passed; disposable PostgreSQL CI [52105333195](https://github.com/MketyDigital/Factsport/actions/runs/52105333195) passed.
-- Migration 0080 applied exactly once in [run 52292009170](https://github.com/MketyDigital/Factsport/actions/runs/52292009170), migration job 161717609905; ledger 81 entries (0000–0080), temporary migrator deleted. The first release attempt stopped on editorial readiness; attempt 2 uploaded the exact version but stopped on community readiness. Activation-only retry succeeded on Dec 29. Do not rerun the migration or upload.
-- Rollback version: `b4ef325c-47b5-4e61-b9ac-e133c0ae64fe` (M489).
-- Community database, social capture, dispatcher, editorial scheduler, match and news reads, competition leaders and browser acceptance passed. Canonical login initiation was not verifiable from CI. Normal scheduled generation/publication and provider delivery after activation have not yet been independently verified.
-- No production route, Version URL, binding, scheduler or channel setting changes were required. Main is operational workflow/documentation history, not the application source. Branch application changes from the exact active source.
+- Active version: `fe31c21d-b4c1-4b4f-bbe6-572548e9bd7d` (M492).
+- Source: `3d2da4961465abbaeb331d012ebbc69c1495b0be`, branch `codex/media-m492-editorial-provider-budget`, PR #471.
+- Release control PR #472, commit `04c63305a75f9eec479d29fc3431953c8670ce72`, [run 52625047645](https://github.com/MketyDigital/Factsport/actions/runs/52625047645) passed Dec 29 22:17 UTC; activation artifact 18187369432. Source CI 736/736 tests passed. Production health, including community, and browser acceptance passed. Canonical login initiation could not be verified in CI.
+- Rollback version: `db1c1aaa-35f2-415d-9061-c9abaa23367a` (M491, source 75d67a3; activation run 52505327929).
+- Migration 0080 applied once in run 52292009170, ledger 81 entries, temporary migrator deleted. No new migration in M492.
+- No production route, Version URL, binding, scheduler or channel setting changes. Main remains operational workflow/documentation history, not active source. Branch from exact active source. Normal scheduled generation/publication and Facebook delivery remain to verify.
 
 ## Historical M491 preflight and failed attempts (superseded)
 
@@ -103,3 +101,10 @@ Use existing production endpoints first; no additional diagnostic Worker, migrat
 - Dry-run at 22:09 UTC Dec 29: morning no candidate (same-day receipt already exists); individual preview and analysis each one eligible source; evening roundup five coverage fixtures. Community DB readiness, capture and dispatcher passed. Public sampled leagues returned HTTP 200; Premier League and Championship returned nearby fixtures. The sample is not proof of upstream completeness, and Championship remains outside approved editorial scope.
 - Confirmed source defect: the editorial route uses newsroom-v8 but both AI adapters applied the explicit 4096-token newsroom output budget only to v7. Source PR #471, commit 3d2da4961465abbaeb331d012ebbc69c1495b0be restores v8 settings without relaxing validation or retrying provider calls. [CI 52624699391](https://github.com/MketyDigital/Factsport/actions/runs/52624699391) passed 736/736 tests, typecheck and Vinext build. Candidate release uses the established code-only upload/activation and full health gates; no migration. It is not yet the active baseline until activation evidence passes.
 - Next: verify new natural scheduled generations and publication/provider receipts after release. Private Facebook unknown-result reconciliation and legacy artwork provenance still require access; dispatcher readiness is not proof of publication. Do not change routes or send historical posts. The source-freshness rejection and provider availability require further evidence, not bypasses.
+
+## M493 — 2026-12-30
+
+- Source PR #473, exact candidate `d6306bcf84dd731581e132c965b3ba32b9ce274b` based on M492. First CI run 52645567856 found a TypeScript annotation issue; corrected and final [CI 52646051110](https://github.com/MketyDigital/Factsport/actions/runs/52646051110) passed 741/741 tests, typecheck and Vinext build.
+- Fixes: one retry only on the read-only source selection/enrichment race; compare unchanged complete football projection while permitting only forward ingestion bookkeeping and an uncited refresh timestamp, retain exact original snapshot fingerprint, refuse changes to cited timestamps, score, kickoff, verification, coverage or other facts. Existing saved-draft recovery stays strict. This addresses a plausible refresh race; prior failure root cause not independently proven. Roundup prompt now matches exact result count while preserving validator and reference rules.
+- Existing authenticated editorial receipt-only response now distinguishes saved drafts, publication timestamps and social eligibility. Existing social claim route accepts the exact receiptOnly command using the existing dispatcher credential, fixed public article scope, 14-day aggregate read-only SQL and a bounded result; it never claims or sends. Record sanitized attempt codes and receipt counts, not credentials, post IDs or content. No new Worker, migrations or configuration.
+- Code-only release follows M492 workflow, exact source and binding parity, existing essential and browser gates, new receipt-route checks, rollback to M492. Pending until actual successful release receipt. Facebook provider error and historical artwork recovery remain open; never replay historical unknown outcomes or relax article evidence.
