@@ -6,8 +6,8 @@ import { getEspnEditorialSupplement } from '@/lib/adapters/espn-editorial-supple
 import { createPrivateGeneratedCover } from '@/lib/media/store-generated-cover';
 import { createConfiguredAiProvider } from '@/lib/adapters/ai-provider';
 import { withFactsportEditorialPostgres, withFactsportPostgres } from '@/lib/adapters/postgres-client';
-import { selectRoundupSubject, roundupResultHints } from '@/lib/media/roundup-recovery.mjs';
-import { buildAiEvidenceCatalog, fingerprintAiFacts } from '@/lib/media/ai-editorial-jobs.mjs';
+import { selectRoundupSubject, roundupResultHints, roundupOutputContract } from '@/lib/media/roundup-recovery.mjs';
+import { buildAiEvidenceCatalog, fingerprintAiFacts, sameEditorialSourceFacts } from '@/lib/media/ai-editorial-jobs.mjs';
 import { EDITORIAL_COMPETITIONS, digestHighlights, editorialDay, editorialDayWindow, localTimeMarkdown, renderDailyMatchCoverage, verifiedDigestResult } from '@/lib/media/daily-editorial.mjs';
 import {DAILY_AUTO_POLICY,MATCH_AUTO_POLICY,MATCH_SUBJECT,publishScheduledEditorial} from '@/lib/media/automatic-daily-editorial';
 import {validateNewsroomStory} from '@/lib/media/editorial-newsroom-story.mjs';
@@ -199,7 +199,7 @@ async function selectFacts(task: Task, recheckSubject: string | null = null, dig
 
 // Read additional public football facts using the existing reader, not a new
 // editorial-role grant. Exact match identity/version must agree with selection.
-async function findFacts(task: Task, recheckSubject: string | null = null, digest = false, recoverRoundup = false) {
+async function findFactsOnce(task: Task, recheckSubject: string | null, digest: boolean, recoverRoundup: boolean) {
   const candidate = await selectFacts(task, recheckSubject, digest,recoverRoundup);
   if (!candidate) return null;
   const facts = await withFactsportPostgres(async sql => {
@@ -314,6 +314,17 @@ async function findFacts(task: Task, recheckSubject: string | null = null, diges
   // a candidate cannot fit; operator can review the dataset before retrying.
   if (new TextEncoder().encode(JSON.stringify(facts)).length > 160_000) throw new Error('editorial_context_too_large');
   return { ...candidate, facts };
+}
+
+// Retry only the read-only selection/enrichment race, once. Never repeat a
+// paid generation, publication, write or ambiguous provider request.
+async function findFacts(task: Task, recheckSubject: string | null = null, digest = false, recoverRoundup = false) {
+  for (let attempt=0;;attempt++) {
+    try { return await findFactsOnce(task,recheckSubject,digest,recoverRoundup); }
+    catch (error) {
+      if (attempt>=1 || !(error instanceof Error) || error.message!=='editorial_match_context_changed') throw error;
+    }
+  }
 }
 
 function taskTitle(task: Task, facts: MatchFact[], subjectKey: string): { title: string; slug: string; excerpt: string; tags: string[] } {
@@ -452,13 +463,29 @@ export async function POST(request: Request) {
     if (input.receiptOnly === true) {
       // Metadata only; never expose match IDs, model output, credentials or source snapshots.
       const rows = await withFactsportEditorialPostgres(sql => sql`
-        SELECT status, error_code, created_at, updated_at, (article_id IS NOT NULL) AS has_article
-        FROM public.media_ai_generation_runs WHERE task=${task}
-        ORDER BY created_at DESC LIMIT 5
+        WITH recent AS (
+          SELECT status,error_code,created_at,updated_at,article_id,revision_id,subject_key,
+            source_snapshot->>'automaticReleasePolicy' AS policy
+          FROM public.media_ai_generation_runs WHERE task=${task}
+          ORDER BY created_at DESC LIMIT 5
+        )
+        SELECT g.status, g.error_code, g.created_at, g.updated_at, (g.article_id IS NOT NULL) AS has_article,
+          CASE WHEN g.subject_key ~ '^daily-[0-9]{4}-[0-9]{2}-[0-9]{2}(-retry1)?$' THEN 'daily'
+            WHEN g.subject_key ~ '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$' THEN 'match'
+            ELSE 'other' END AS subject_scope,
+          a.status AS article_status, a.published_at, a.automatic_release_at,
+          CASE WHEN g.policy IN (${DAILY_AUTO_POLICY},${MATCH_AUTO_POLICY}) THEN g.policy ELSE NULL END AS release_policy,
+          EXISTS(SELECT 1 FROM public.public_automatic_article_social_release ar
+            WHERE ar.article_id=g.article_id AND ar.revision_id=g.revision_id) AS social_release_eligible
+        FROM recent g LEFT JOIN public.editorial_articles a ON a.id=g.article_id
+        ORDER BY g.created_at DESC
       `);
       return NextResponse.json({ok:true,receiptOnly:true,task,...(scheduler?{schedulerCredential:true,schedulerExecutionEnabled:(env as unknown as Record<string,unknown>).FACTSPORT_EDITORIAL_SCHEDULER_READY==='true'}:{}),receipts:rows.map(row => ({
         status: row.status, errorCode: typeof row.error_code === 'string' && /^[a-zA-Z0-9_.-]{1,100}$/.test(row.error_code) ? row.error_code : null,
-        createdAt:row.created_at, updatedAt:row.updated_at, hasArticle:row.has_article === true
+        createdAt:row.created_at, updatedAt:row.updated_at, hasArticle:row.has_article === true,
+        subjectScope:row.subject_scope,articleStatus:row.article_status,publishedAt:row.published_at,
+        automaticReleaseAt:row.automatic_release_at,releasePolicy:row.release_policy,
+        socialReleaseEligible:row.social_release_eligible===true
       }))},{headers:{'Cache-Control':'private, no-store'}});
     }
     // Resume only the current scheduled daily article, without another AI call.
@@ -617,14 +644,15 @@ export async function POST(request: Request) {
         task,
         promptVersion: 'factsport-media-newsroom-v8',
         sourceIds,
-        input: { jobRunKey: runKey, sourceIds, evidenceCatalog, ...(roundupHints?{roundupHints}:{}), outputContract: (task==='results-roundup'?outputContract.replace('1 to 8 integer IDs','1 to 12 integer IDs')+' For roundup, write one substantive result paragraph per roundupHints entry. Copy its four requiredRefs exactly into refs; add only directly supporting integer IDs for the same match (maximum 12 total). Each paragraph object must contain exactly text and refs; no nested claims, no string IDs, no repeated IDs. No separate overview is required. Include each highlighted result once.':outputContract) + (digest ? ' This is a single multi-match news article. Lead with the strongest supported story, then develop each selected match as a coherent editorial section. Each paragraph must cite only its own match. Do not output a fixture list or claim comprehensive coverage. Make each match section at least 45 words with two or more meaningful sentences. Explain why it matters: use recorded form, actual table context, competition stakes, verified events or statistics when present, and clearly qualify any inference. Cite those supporting evidence fields, not merely names, time, league and score. No repetitive kickoff sentences or fixture-list format. Give the lead the greatest editorial weight. The editorial matchday key is '+candidate.day+'. Do not repeat this key or a fixed timezone in the narrative.' : '') },
+        input: { jobRunKey: runKey, sourceIds, evidenceCatalog, ...(roundupHints?{roundupHints}:{}), outputContract: (task==='results-roundup'?roundupOutputContract(outputContract,candidate.facts.length):outputContract) + (digest ? ' This is a single multi-match news article. Lead with the strongest supported story, then develop each selected match as a coherent editorial section. Each paragraph must cite only its own match. Do not output a fixture list or claim comprehensive coverage. Make each match section at least 45 words with two or more meaningful sentences. Explain why it matters: use recorded form, actual table context, competition stakes, verified events or statistics when present, and clearly qualify any inference. Cite those supporting evidence fields, not merely names, time, league and score. No repetitive kickoff sentences or fixture-list format. Give the lead the greatest editorial weight. The editorial matchday key is '+candidate.day+'. Do not repeat this key or a fixed timezone in the narrative.' : '') },
       });
       const validated = validateNewsroomStory(generated.content, candidate.facts, task,{daily:digest});
       const leadMatch = candidate.facts.find(f=>f.id===validated.leadMatchId)!;
+      const verifiedClaims = [...validated.headlineClaims,...validated.claimSourceRefs.flatMap((entry:{claims:Array<{sourceId:string;path:string;value:unknown}>})=>entry.claims)];
       const current = await findFacts(task, candidate.subjectKey, digest,recoverRoundup);
       const currentCoverage = current?.coverage && current.day && task !== 'match-analysis' ? renderDailyMatchCoverage(current.coverage,task,current.day) : '';
       if (!current || current.subjectKey !== candidate.subjectKey ||
-          await fingerprintAiFacts({facts:current.facts,coverageBody:currentCoverage}) !== sourceFingerprint) {
+          currentCoverage !== coverageBody || !sameEditorialSourceFacts(candidate.facts,current.facts,verifiedClaims)) {
         throw new Error('source_facts_changed_during_generation');
       }
       const baseMetadata = digest && candidate.day ? {
@@ -719,7 +747,7 @@ export async function POST(request: Request) {
           if(autoDaily&&candidate.day)released=await publishScheduledEditorial({...created,task,day:candidate.day});
           if(autoMatch&&releasePolicy===MATCH_AUTO_POLICY){
             const latest=await findFacts(task,candidate.subjectKey,false,false);
-            if(latest?.subjectKey===candidate.subjectKey&&await fingerprintAiFacts({facts:latest.facts,coverageBody:''})===sourceFingerprint){
+            if(latest?.subjectKey===candidate.subjectKey&&sameEditorialSourceFacts(candidate.facts,latest.facts,verifiedClaims)){
               released=await publishScheduledEditorial({...created,task,matchId:candidate.subjectKey});
             }
           }

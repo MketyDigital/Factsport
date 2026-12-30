@@ -41,6 +41,43 @@ export async function POST(request: Request) {
     }catch{return reply({error:'Article dispatch probe not confirmed'},503);}
   }
   if(!executeAuthorized)return reply({error:'Not found'},404);
+  // Aggregate-only receipts: exact command, existing dispatcher credential,
+  // fixed public scope and a read-only transaction. Never claim, change
+  // leases, expose post IDs/content or invoke a provider.
+  if(keys?.length===1&&keys[0]==='receiptOnly'&&(command as {receiptOnly?:unknown}).receiptOnly===true){
+    try{
+      const rows=await withFactsportSocialDispatcherPostgres(sql=>sql.begin(async tx=>{
+        await tx`SET TRANSACTION READ ONLY`;
+        await tx`SET LOCAL statement_timeout='10s'`;
+        const [identity]=await tx`SELECT current_database()='factsport_v2'
+          AND current_user='factsport_v2_social_dispatcher_app'
+          AND pg_has_role(current_user,'factsport_v2_social_dispatcher','USAGE')
+          AND current_setting('transaction_read_only')='on' AS ok`;
+        if(identity?.ok!==true)throw Error('article_receipt_identity');
+        return tx`SELECT p.auto_article_kind AS kind,
+          CASE WHEN c.channel_key ~ '^[a-zA-Z0-9_-]{1,64}$' THEN c.channel_key ELSE 'other' END AS channel_key,
+          c.provider,p.status,o.status AS outbox_status,
+          CASE WHEN p.last_error_code ~ '^[a-zA-Z0-9_.-]{1,100}$' THEN p.last_error_code ELSE NULL END AS publication_error,
+          a.outcome AS attempt_outcome,
+          CASE WHEN a.error_code ~ '^[a-zA-Z0-9_.-]{1,100}$' THEN a.error_code ELSE NULL END AS attempt_error,
+          count(*)::int AS count,
+          count(*) FILTER(WHERE p.provider_post_id IS NOT NULL)::int AS confirmed_provider_receipts,
+          count(*) FILTER(WHERE a.provider_started_at IS NOT NULL)::int AS provider_handoffs,
+          max(p.updated_at) AS last_updated
+        FROM public.media_social_publications p
+        JOIN public.media_social_channels c ON c.id=p.channel_id
+        LEFT JOIN public.media_social_outbox o ON o.publication_id=p.id
+        LEFT JOIN LATERAL (SELECT outcome,error_code,provider_started_at,provider_response
+          FROM public.media_social_delivery_attempts WHERE publication_id=p.id ORDER BY attempt_number DESC LIMIT 1) a ON true
+        WHERE p.auto_article_kind IN ('morning_preview','evening_roundup','news_article')
+          AND p.article_id IS NOT NULL AND p.distribution_scope='public_media' AND c.surface_scope='public_media'
+          AND p.updated_at>=now()-interval '14 days'
+          AND COALESCE(a.provider_response->>'stagingCanary','false')<>'true'
+        GROUP BY 1,2,3,4,5,6,7,8 ORDER BY max(p.updated_at) DESC LIMIT 101`;
+      }));
+      return reply({status:'receiptOnly',readOnly:true,identityOk:true,windowDays:14,truncated:rows.length>100,receipts:rows.slice(0,100)});
+    }catch{return reply({error:'Article delivery receipts not confirmed'},503);}
+  }
   const fixedCanary=(env as unknown as Record<string,unknown>).FACTSPORT_SOCIAL_CANARY_ONLY==='true';
   const canaryOnly=fixedCanary||releasePrepared&&keys?.[0]==='publicationId';
   if(canaryOnly&&env.FACTSPORT_ENVIRONMENT!=='staging')return reply({error:'Not found'},404);
