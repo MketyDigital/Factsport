@@ -47,3 +47,25 @@ test('X lineup and kickoff may fall back before post submission',async()=>{
  for(const eventType of ['lineups','kickoff'])for(const channelKey of ['buf_x1','buf_x2'])assert.equal(bufferXArtworkFallback({provider:'buffer',channelKey,eventType}),true);
  assert.equal(bufferXArtworkFallback({provider:'buffer',channelKey:'buf_x1',eventType:'goals'}),true);
 });
+
+test('Buffer concrete mutation errors are not mislabeled as missing post IDs',()=>{
+ const types={
+  InvalidInputError:['permanent_failure','buffer_invalid_input'],
+  NotFoundError:['permanent_failure','buffer_destination_not_found'],
+  UnauthorizedError:['permanent_failure','buffer_destination_unauthorized'],
+  LimitReachedError:['permanent_failure','buffer_limit_reached'],
+  UnexpectedError:['unknown_result','buffer_unexpected_error'],
+  RestProxyError:['unknown_result','buffer_rest_proxy_error'],
+  FutureError:['unknown_result','buffer_unrecognized_mutation_error']
+ };
+ for(const [type,[outcome,errorCode]] of Object.entries(types)){
+  const payload={data:{createPost:{__typename:type,message:'Provider details must not be returned'}}};
+  assert.deepEqual(bufferReceipt(200,payload),{outcome,errorCode});
+  assert.equal(bufferReceipt(500,payload).outcome,'unknown_result');
+  assert.equal(bufferReceipt(200,{...payload,errors:[{message:'uncertain'}]}).outcome,'unknown_result');
+  assert.equal(bufferReceipt(200,{data:{createPost:{__typename:type}}}).outcome,'unknown_result');
+ }
+ assert.equal(bufferReceipt(200,{data:{createPost:{__typename:'InvalidInputError',message:'rejected',post:{id:'contradictory'}}}}).outcome,'unknown_result');
+ assert.equal(bufferReceipt(200,{data:{createPost:{__typename:'PostActionSuccess',post:null,message:'unexpected'}}}).outcome,'unknown_result');
+ assert.deepEqual(bufferReceipt(200,{data:{createPost:{__typename:'PostActionSuccess',post:{id:'confirmed'}}}}),{outcome:'succeeded',providerPostId:'confirmed'});
+});
