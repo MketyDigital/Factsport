@@ -632,7 +632,7 @@ export async function POST(request: Request) {
       });
       const validated = validateNewsroomStory(generated.content, candidate.facts, task,{daily:digest});
       const leadMatch = candidate.facts.find(f=>f.id===validated.leadMatchId)!;
-      const verifiedClaims = [...validated.headlineClaims,...validated.claimSourceRefs.flatMap(entry=>entry.claims)];
+      const verifiedClaims = [...validated.headlineClaims,...validated.claimSourceRefs.flatMap((entry:{claims:Array<{sourceId:string;path:string;value:unknown}>})=>entry.claims)];
       const current = await findFacts(task, candidate.subjectKey, digest,recoverRoundup);
       const currentCoverage = current?.coverage && current.day && task !== 'match-analysis' ? renderDailyMatchCoverage(current.coverage,task,current.day) : '';
       if (!current || current.subjectKey !== candidate.subjectKey ||
