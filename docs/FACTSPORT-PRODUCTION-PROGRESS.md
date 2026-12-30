@@ -1,17 +1,17 @@
 # Factsport production progress and resume checkpoint
 
-Last checkpoint: M492 — 2026-12-29 22:17 UTC, successful production activation; M493 source verified, release pending.
+Last checkpoint: M493 — 2026-12-30 00:35 UTC, successful production activation; M494 source verified, release pending.
 This is the central continuation record. Keep exact source, deployment and verification receipts; distinguish source, deployment and live business outcomes. Never record secrets or provider credentials.
 
 ## Current verified production baseline
 
 - Worker: `factsport-v2-staging` (historical name; serving production).
-- Active version: `fe31c21d-b4c1-4b4f-bbe6-572548e9bd7d` (M492).
-- Source: `3d2da4961465abbaeb331d012ebbc69c1495b0be`, branch `codex/media-m492-editorial-provider-budget`, PR #471.
-- Release control PR #472, commit `04c63305a75f9eec479d29fc3431953c8670ce72`, [run 52625047645](https://github.com/MketyDigital/Factsport/actions/runs/52625047645) passed Dec 29 22:17 UTC; activation artifact 18187369432. Source CI 736/736 tests passed. Production health, including community, and browser acceptance passed. Canonical login initiation could not be verified in CI.
-- Rollback version: `db1c1aaa-35f2-415d-9061-c9abaa23367a` (M491, source 75d67a3; activation run 52505327929).
-- Migration 0080 applied once in run 52292009170, ledger 81 entries, temporary migrator deleted. No new migration in M492.
-- No production route, Version URL, binding, scheduler or channel setting changes. Main remains operational workflow/documentation history, not active source. Branch from exact active source. Normal scheduled generation/publication and Facebook delivery remain to verify.
+- Active version: `ec7eb27d-c7c1-4e24-8d4c-4f19d229496b` (M493).
+- Source: `d6306bcf84dd731581e132c965b3ba32b9ce274b`, branch `codex/media-m493-editorial-freshness-contract`, PR #473.
+- Release control PR #474, commit `cdebf674d7f932bec9bd10034c1558b59272a104`, [run 52646387639](https://github.com/MketyDigital/Factsport/actions/runs/52646387639) passed Dec 30 00:35 UTC; activation artifact 18198645427. Source CI 741/741 tests passed. Essential and browser acceptance and read-only receipt queries passed. Canonical login initiation remains unverified from CI.
+- Rollback version: `fe31c21d-b4c1-4b4f-bbe6-572548e9bd7d` (M492, source 3d2da49; release run 52625047645).
+- Migration 0080 applied once in run 52292009170, ledger 81 entries, temporary migrator deleted. No new migrations in M492/M493.
+- No changes to routes, Version URLs, bindings, scheduler or channel settings. Main remains operational workflow/documentation history, not active app source. Natural scheduled generation and Facebook delivery still require evidence.
 
 ## Historical M491 preflight and failed attempts (superseded)
 
@@ -108,3 +108,10 @@ Use existing production endpoints first; no additional diagnostic Worker, migrat
 - Fixes: one retry only on the read-only source selection/enrichment race; compare unchanged complete football projection while permitting only forward ingestion bookkeeping and an uncited refresh timestamp, retain exact original snapshot fingerprint, refuse changes to cited timestamps, score, kickoff, verification, coverage or other facts. Existing saved-draft recovery stays strict. This addresses a plausible refresh race; prior failure root cause not independently proven. Roundup prompt now matches exact result count while preserving validator and reference rules.
 - Existing authenticated editorial receipt-only response now distinguishes saved drafts, publication timestamps and social eligibility. Existing social claim route accepts the exact receiptOnly command using the existing dispatcher credential, fixed public article scope, 14-day aggregate read-only SQL and a bounded result; it never claims or sends. Record sanitized attempt codes and receipt counts, not credentials, post IDs or content. No new Worker, migrations or configuration.
 - Code-only release follows M492 workflow, exact source and binding parity, existing essential and browser gates, new receipt-route checks, rollback to M492. Pending until actual successful release receipt. Facebook provider error and historical artwork recovery remain open; never replay historical unknown outcomes or relax article evidence.
+
+## M494 — 2026-12-30
+
+- M493 live receipts identify two historical Buffer Facebook article failures (Dec 17 morning, Dec 22 evening) with attempt error `buffer_post_id_missing`, one handoff each, zero confirmed provider IDs. Telegram Dec 22 evening completed with one provider ID. Dec 22 roundup was published with automatic release. Dec 29 22:40 roundup stopped before article creation on source-freshness validation; that occurred before M493 activation. Do not rerun historic subjects.
+- Official Buffer API error handling and PostActionPayload reference (https://developers.buffer.com/guides/error-handling.html and https://developers.buffer.com/reference.html) document concrete mutation errors implementing the MutationError interface. Existing parser recognized only a literal MutationError. M494 PR #475, exact candidate `24980591ea4b20ef78e4a85f778cb0b0104cf9f4`, classifies documented explicit rejections and preserves unknown outcomes for ambiguous errors; no raw provider messages, no blind replay, no success criterion or channel/routing changes. Source CI [52648378640](https://github.com/MketyDigital/Factsport/actions/runs/52648378640) passed 742/742 tests, typecheck and build. This corrects a confirmed parsing defect, not proof that either historical response was a particular rejection or that Facebook delivery is repaired.
+- Code-only release via established M493 workflow. Optional read-only historical provider lookup checks exact configured channel identity against existing Buffer organization credentials and limits searches to specific old article URLs and bounded date windows. It skips if exact plan/credentials are unavailable. No provider mutation or ledger updates; absent matches are not proof of non-delivery. Record actual release and history observations before further actions.
+- Remaining: verify normal post-M493 editorial publication; resolve provider delivery once exact evidence is available, then artwork recovery, fixture coverage, frontend/statistics, database reliability and final acceptance. Do not enable X1/X2 or rename live infrastructure as a side effect.
