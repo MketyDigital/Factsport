@@ -463,13 +463,29 @@ export async function POST(request: Request) {
     if (input.receiptOnly === true) {
       // Metadata only; never expose match IDs, model output, credentials or source snapshots.
       const rows = await withFactsportEditorialPostgres(sql => sql`
-        SELECT status, error_code, created_at, updated_at, (article_id IS NOT NULL) AS has_article
-        FROM public.media_ai_generation_runs WHERE task=${task}
-        ORDER BY created_at DESC LIMIT 5
+        WITH recent AS (
+          SELECT status,error_code,created_at,updated_at,article_id,revision_id,subject_key,
+            source_snapshot->>'automaticReleasePolicy' AS policy
+          FROM public.media_ai_generation_runs WHERE task=${task}
+          ORDER BY created_at DESC LIMIT 5
+        )
+        SELECT g.status, g.error_code, g.created_at, g.updated_at, (g.article_id IS NOT NULL) AS has_article,
+          CASE WHEN g.subject_key ~ '^daily-[0-9]{4}-[0-9]{2}-[0-9]{2}(-retry1)?$' THEN 'daily'
+            WHEN g.subject_key ~ '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$' THEN 'match'
+            ELSE 'other' END AS subject_scope,
+          a.status AS article_status, a.published_at, a.automatic_release_at,
+          CASE WHEN g.policy IN (${DAILY_AUTO_POLICY},${MATCH_AUTO_POLICY}) THEN g.policy ELSE NULL END AS release_policy,
+          EXISTS(SELECT 1 FROM public.public_automatic_article_social_release ar
+            WHERE ar.article_id=g.article_id AND ar.revision_id=g.revision_id) AS social_release_eligible
+        FROM recent g LEFT JOIN public.editorial_articles a ON a.id=g.article_id
+        ORDER BY g.created_at DESC
       `);
       return NextResponse.json({ok:true,receiptOnly:true,task,...(scheduler?{schedulerCredential:true,schedulerExecutionEnabled:(env as unknown as Record<string,unknown>).FACTSPORT_EDITORIAL_SCHEDULER_READY==='true'}:{}),receipts:rows.map(row => ({
         status: row.status, errorCode: typeof row.error_code === 'string' && /^[a-zA-Z0-9_.-]{1,100}$/.test(row.error_code) ? row.error_code : null,
-        createdAt:row.created_at, updatedAt:row.updated_at, hasArticle:row.has_article === true
+        createdAt:row.created_at, updatedAt:row.updated_at, hasArticle:row.has_article === true,
+        subjectScope:row.subject_scope,articleStatus:row.article_status,publishedAt:row.published_at,
+        automaticReleaseAt:row.automatic_release_at,releasePolicy:row.release_policy,
+        socialReleaseEligible:row.social_release_eligible===true
       }))},{headers:{'Cache-Control':'private, no-store'}});
     }
     // Resume only the current scheduled daily article, without another AI call.
